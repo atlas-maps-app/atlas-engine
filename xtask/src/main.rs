@@ -947,10 +947,11 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 14] = [
+const STARTING: [&str; 15] = [
     "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/ground.rs",
+    "crates/atlas_app/tests/live.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
@@ -1492,10 +1493,12 @@ mod mutants {
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
     /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
-    /// the connection by which somebody is asked, which only a Mac has so far (`wire`).
-    const OF_A_MAC: [&str; 7] = [
+    /// the connection by which somebody is asked, which only a Mac has so far (`wire`), with what the program makes of the
+    /// answers (`live`).
+    const OF_A_MAC: [&str; 8] = [
         "window",
         "wire",
+        "live",
         "night",
         "bundle",
         "e2e_a_program_in_a_bundle_looks_nowhere_else",
@@ -1970,6 +1973,7 @@ mod tests {
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
             one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
             one("wire", "crates/atlas_sys/src/connection.rs", "-p e2e --test wire"),
+            one("live", "crates/atlas_app/src/live.rs", "-p atlas_app --test live"),
             one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
         ];
@@ -1979,8 +1983,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 

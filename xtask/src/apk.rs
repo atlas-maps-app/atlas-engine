@@ -529,6 +529,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
         with("more than its budget", &|files| files[last].1.resize(LARGEST_PACKAGE, 0));
         with("more than their budget", &|files| files[last].1.resize(LARGEST_LIBRARY + 1, 0));
         with("a path of this machine", &|files| files[last].1.extend(root.as_os_str().as_encoded_bytes()));
+        with("somebody is in its library who asks others", &|files| files[last].1.extend(b"atlas-live"));
         with("cannot be mapped in pages of 16 KB", &|files| files[last].1.clone_from(&other));
 
         for (why, from, to) in [

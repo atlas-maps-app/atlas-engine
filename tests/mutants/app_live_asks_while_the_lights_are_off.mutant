@@ -1,0 +1,9 @@
+# Somebody is asked how strong the lights are, though they are switched off.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_switched_off_nobody_is_there
+--- find
+        if wanted != self.live.is_some() {
+--- replace
+        let wanted = wanted || true;
+        if wanted != self.live.is_some() {
+--- end

@@ -212,6 +212,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
+    // Where the user's folder is, and a folder of the program's own in it. That is for `--live` only.
+    ("crates/atlas_app/src/live.rs", &[("atlas_sys::make_folder", 1), ("atlas_sys::variable", 1)]),
     // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
     ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
@@ -221,7 +223,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // ...and the one place from which something is sent to somebody. What that is, is looked at below
-    // (`e2e_one_place_sends_and_only_what_may_be_asked`). Nothing in the program uses it yet.
+    // (`e2e_one_place_sends_and_only_what_may_be_asked`).
     (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
     // The functions are in a list of their own, below.
     (
@@ -462,7 +464,7 @@ const FUNCTIONS: &str = "CFRelease SecTrustEvaluateWithError SecTrustSetNetworkF
     _NSConcreteStackBlock _NSGetExecutablePath __sincos_stret _nw_content_context_default_message \
     _nw_parameters_configure_protocol_default_configuration abort acos asin atan atan2 calloc ceil clock_gettime \
     close cos dispatch_data_create dispatch_data_create_map dispatch_queue_create dispatch_release errno exp \
-    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc nw_connection_cancel \
+    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc mkdir nw_connection_cancel \
     nw_connection_create nw_connection_receive nw_connection_send nw_connection_set_queue \
     nw_connection_set_state_changed_handler nw_connection_start nw_endpoint_create_host nw_error_get_error_code \
     nw_error_get_error_domain nw_parameters_create_secure_tcp nw_parameters_set_privacy_context \
@@ -936,16 +938,29 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
     assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
     let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
     assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
-    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr(),PORT.as_ptr()".to_string())]);
+    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr().cast(),PORT.as_ptr()".to_string())]);
     for (file, text) in sources.iter().filter(|(file, _)| ![SYSTEM, CONNECTION].contains(&file.as_str())) {
         let of_a_connection = |t: &&Token| ["nw_", "sec_", "SecTrust"].iter().any(|begin| name_of(Some(t)).starts_with(begin));
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // Who has it asked.
+    // Who has it asked. (That this one does nothing without `--live` is what `crates/atlas_app/tests/live.rs` is about.)
     let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
     let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
-    assert_eq!(who, ["crates/atlas_live/src/lib.rs", WIRE], "CLAUDE.md rule 9: who lets the program ask somebody");
+    assert_eq!(
+        who,
+        ["crates/atlas_app/src/live.rs", "crates/atlas_live/src/lib.rs", WIRE],
+        "CLAUDE.md rule 9: who lets the program ask somebody"
+    );
+    // And there is one of it: one place starts it, and whoever has that is there once for the window and once for a single picture.
+    let made = |of: &[&str]| -> Vec<(&str, usize)> {
+        let count = |text: &str| lex(text).unwrap().windows(of.len()).filter(|it| it.iter().zip(of).all(|(t, of)| t.is(of))).count();
+        sources.iter().map(|(file, text)| (file.as_str(), count(text))).filter(|(_, count)| *count > 0).collect()
+    };
+    let (window, one_picture) = ("crates/atlas_app/src/fly.rs", "crates/atlas_app/src/lib.rs");
+    assert_eq!(made(&["Live", ":", ":", "start"]), [("crates/atlas_app/src/live.rs", 1)], "who has somebody asked");
+    let outside: Vec<_> = made(&["Lights", ":", ":", "new"]).into_iter().filter(|(file, _)| !file.ends_with("/live.rs")).collect();
+    assert_eq!(outside, [(window, 1), (one_picture, 1)], "who shows what they say");
 }
 
 /// What a test opens is for this machine only, also for a moment: whoever is in the same network could talk to it. (What the system's

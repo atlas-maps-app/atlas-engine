@@ -34,6 +34,7 @@ atlas_globe.workspace = true
 atlas_land.workspace = true
 atlas_gate.workspace = true
 atlas_ground.workspace = true
+atlas_live.workspace = true
 atlas_houses.workspace = true
 atlas_engine.workspace = true
 atlas_measure.workspace = true

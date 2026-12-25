@@ -8,9 +8,10 @@
 //! last one of them takes it away. (`docs/parts/ask.md` says what is promised of a connection, and how it is tested.)
 
 use crate::c;
+use crate::file::with_an_end;
 use crate::thread::{Guard, Shared};
 use crate::time::Instant;
-use alloc::{ffi::CString, sync::Arc, vec::Vec};
+use alloc::{sync::Arc, vec::Vec};
 use core::ffi::{CStr, c_int, c_void};
 use core::ptr::{null, null_mut};
 use core::time::Duration;
@@ -33,15 +34,17 @@ const LOOKS: Duration = Duration::from_millis(100);
 
 /// Asks `host`, which has to show a certificate for this name before anything is sent, and then sends it `text` and nothing
 /// else. What comes back is put into `room`, up to the end of the connection or of the room, and is so many bytes. Whether
-/// that is all of an answer only the answer can tell: a connection that was cut ends as well.
+/// that is all of an answer only the answer can tell: a connection that was cut ends as well. There has to be room for one byte
+/// at least: the system is asked for no more than fits, and nobody can ask it for nothing.
 ///
 /// All of it together takes no longer than `limit`, and ends soon after `wanted` says no.
 ///
 /// One place in the program may use this, `crates/atlas_live/src/wire.rs`, for what may be asked is not decided here.
 /// `tests/e2e/tests/rules.rs` holds that place, and what it hands over.
 pub fn https(host: &str, text: &[u8], room: &mut [u8], limit: Duration, wanted: &dyn Fn() -> bool) -> Result<usize, NoAnswer> {
+    assert!(!room.is_empty());
     let begin = Instant::now();
-    let host = CString::new(host).map_err(|_| Unsent("this is no name of a server"))?;
+    let host = with_an_end(host.as_bytes()).map_err(|_| Unsent("this is no name of a server"))?;
     // SAFETY: texts that end with a 0, and a queue that does one thing after the other, as they do if nothing is said. The
     // system's log does not hear of what shares this context.
     let (queue, privacy) = unsafe {
@@ -100,7 +103,8 @@ pub fn https(host: &str, text: &[u8], room: &mut [u8], limit: Duration, wanted: 
 
 /// What the system and the thread that asked share.
 struct Exchange {
-    host: CString,
+    /// With a 0 at its end.
+    host: Vec<u8>,
     queue: c::Queue,
     /// What the system remembers of connections, it remembers for all that share one of these. Nobody shares this one.
     privacy: c::Privacy,
@@ -130,10 +134,21 @@ unsafe impl Send for Exchange {}
 unsafe impl Sync for Exchange {}
 
 impl Exchange {
-    /// Something has happened, and whoever sleeps should know.
-    fn note(&self, what: impl FnOnce(&mut Happened)) {
+    /// Something has happened, and whoever sleeps should know. (These two stand alone, or each of those who call them would
+    /// have a copy.)
+    #[inline(never)]
+    fn note(&self, what: &dyn Fn(&mut Happened)) {
         what(&mut self.happened.lock());
         self.happened.wake();
+    }
+
+    /// It has gone wrong. Only the first reason counts: the others follow from it.
+    #[inline(never)]
+    fn fail(&self, why: &'static str, is_over: bool) {
+        self.note(&|happened| {
+            happened.wrong = happened.wrong.or(Some(why));
+            happened.over |= is_over;
+        });
     }
 }
 
@@ -162,7 +177,7 @@ impl<'a> Connection<'a> {
         // back once, at the end, and the connection has shares of its own. The texts end with a 0, and the system copies them.
         // It copies the blocks as well, before it returns.
         let connection = unsafe {
-            let endpoint = c::nw_endpoint_create_host(exchange.host.as_ptr(), PORT.as_ptr());
+            let endpoint = c::nw_endpoint_create_host(exchange.host.as_ptr().cast(), PORT.as_ptr());
             let demands = Block::new(configure as c::ToConfigure, Arc::as_ptr(exchange));
             let parameters = c::nw_parameters_create_secure_tcp(demands.at(), c::_nw_parameters_configure_protocol_default_configuration);
             // (Of proxies nothing is said: it takes one only if the user has set it.)
@@ -281,7 +296,7 @@ unsafe extern "C" fn configure(block: c::Itself, options: c::ProtocolOptions) {
         let exchange = &*share(block);
         let options = c::nw_tls_copy_sec_protocol_options(options);
         // The name that the certificate has to be for.
-        c::sec_protocol_options_set_tls_server_name(options, exchange.host.as_ptr());
+        c::sec_protocol_options_set_tls_server_name(options, exchange.host.as_ptr().cast());
         c::sec_protocol_options_set_min_tls_protocol_version(options, c::tls_protocol_version_TLSv12);
         // Nothing by which a server knows somebody again who has asked before. (A session of TLS 1.2 is not gone on with either
         // because nobody shares the privacy context, or because of the second line. Each of them alone was enough.)
@@ -305,8 +320,7 @@ unsafe extern "C" fn judge(block: c::Itself, _: c::Metadata, shown: c::Shown, an
             c::CFRelease(trust);
         }
         if !good {
-            let why = "the server does not show a good certificate for its name";
-            (*share(block)).note(|happened| happened.wrong = Some(why));
+            (*share(block)).fail("the server does not show a good certificate for its name", false);
         }
         ((*answer).call)(answer.cast(), good);
     }
@@ -317,12 +331,9 @@ unsafe extern "C" fn changed(block: c::Itself, state: c::State, failure: c::Fail
     // SAFETY: a failure of the system's or none, and a block of ours, as above.
     let (exchange, why) = unsafe { (&*share(block), why(failure)) };
     match state {
-        c::nw_connection_state_ready => exchange.note(|happened| happened.ready = true),
+        c::nw_connection_state_ready => exchange.note(&|happened| happened.ready = true),
         // "Waiting" is that it has failed, and that the system will try again whenever something changes, for ever.
-        c::nw_connection_state_waiting | c::nw_connection_state_failed => exchange.note(|happened| {
-            happened.wrong = happened.wrong.or(Some(why));
-            happened.over = true;
-        }),
+        c::nw_connection_state_waiting | c::nw_connection_state_failed => exchange.fail(why, true),
         _ => {}
     }
 }
@@ -332,7 +343,7 @@ unsafe extern "C" fn sent(block: c::Itself, failure: c::Failure) {
     if !failure.is_null() {
         // SAFETY: as above.
         let (exchange, why) = unsafe { (&*share(block), why(failure)) };
-        exchange.note(|happened| happened.wrong = happened.wrong.or(Some(why)));
+        exchange.fail(why, false);
     }
 }
 
@@ -343,15 +354,16 @@ unsafe extern "C" fn received(block: c::Itself, data: c::Data, _: c::Context, la
     unsafe {
         let map = if data.is_null() { null_mut() } else { c::dispatch_data_create_map(data, &mut bytes, &mut count) };
         let bytes = if count == 0 { &[] } else { core::slice::from_raw_parts(bytes.cast::<u8>(), count) };
-        (*share(block)).note(|happened| {
+        let exchange = &*share(block);
+        exchange.note(&|happened| {
             // (It is never more than was asked for.)
             let left = happened.most - happened.came.len();
             happened.came.extend_from_slice(&bytes[..count.min(left)]);
-            if !failure.is_null() {
-                happened.wrong = happened.wrong.or(Some(why(failure)));
-            }
-            happened.over |= last || !failure.is_null();
+            happened.over |= last && failure.is_null();
         });
+        if !failure.is_null() {
+            exchange.fail(why(failure), true);
+        }
         if !map.is_null() {
             c::dispatch_release(map);
         }
@@ -362,6 +374,7 @@ unsafe extern "C" fn received(block: c::Itself, data: c::Data, _: c::Context, la
 ///
 /// # Safety
 /// It is one of the system's, or none.
+#[inline(never)]
 unsafe fn why(failure: c::Failure) -> &'static str {
     if failure.is_null() {
         return "the connection has failed";

@@ -1,9 +1,11 @@
 # What the program may ask of others (`atlas_gate::ask`, `atlas_live`)
 
-**So far the program sends nothing.** There is a connection now, for a Mac, which is tested and which
-nothing uses yet. This part says what the program may send once it does: every request that there
-will ever be, word for word. `atlas --requests` prints the same. It will be off unless somebody
-switches it on.
+**The program sends nothing to anybody, unless somebody has said `--live kp`.** Then it asks one server
+how strong the northern lights are, eight times a day if all goes well and never more than 24 times (but for [a clock that somebody
+keeps setting](#when-it-asks-atlas_live)), and that is all. This part says what it sends:
+every request that there will ever be, word for word. `atlas --requests` prints the same. So far only
+a Mac has the connection that this takes. Elsewhere the program says so, and on Android it does not
+even ask the system for the permission.
 
 - **A request is a place in a list.** An `Ask` is a number of 16 bits, and its text follows from
   that number alone. Whatever number it is, its text is one of the list's: a test tries all 65,536.
@@ -51,7 +53,7 @@ The first and the last one of kp, by HTTPS to kp.gfz.de, port 443. All others di
 
 ## What others see
 
-Once it asks:
+If it asks:
 
 - **Who is asked** sees the internet address of whoever asks, when, and from the way in which the
   connection is made roughly which system that is. Every program that asks for something shows this.
@@ -84,7 +86,7 @@ Once it asks:
 ## The connection
 
 `Https` in `crates/atlas_live/src/wire.rs` is the only place in the program from which something is sent
-to somebody. It is 15 lines long, gets an `Ask`, and hands the name of the server and the text to
+to somebody. It gets an `Ask`, and hands the name of the server and the text to
 [`atlas_sys::https`](sys.md#a-question-by-https). `rules.rs` holds that nobody else calls this,
 that what is handed over comes from the `Ask`, and that nobody else has the system's functions for a
 connection. So far only a Mac has one. What `Wire` in `crates/atlas_live/src/lib.rs` promises, and
@@ -124,6 +126,45 @@ so that nothing gets out there either.) The program itself knows nothing of this
 What is said openly at the beginning of a connection has the name of the server in it, and whoever knows
 how Apple's library greets can tell that this is a Mac.
 
+## On show: `atlas --live kp`
+
+The northern lights in the picture are as strong as they are now: as the newest number says, for the
+moment that is shown.
+
+- **What was measured counts, whatever else was said.** `--aurora 5` or `--kp FILE` beside it is what
+  is shown as long as there is no number: before the first answer, if nobody answers, and once the
+  last number is more than nine hours old. Without either it is Kp 3, as usual. In which order the options stand
+  does not matter. That is so because whoever says both wants to see the real lights, and can say here what is to
+  be shown without them.
+- **The lights off, and nobody is asked**: `--no-aurora`, or the key `N` in the window. On again, it goes
+  on with what is on the disk.
+- **In a window** nothing waits for the answer. The number from the last time is there at once, if it still
+  counts, and so is the first one that comes. Every one after that glides in over 30 seconds. (Whoever
+  turns time back or forward sees the lights of that moment, as far as the last answer has them.)
+- **A single picture** (`--out`, `--measure`) waits for the answer, 35 seconds at most. An answer has 30.
+- **For a moment that is more than two days away** (`--time`) nobody is asked: no answer has a number for it.
+- **Who has measured it** is said wherever the number is, as the licence asks for: in the title of the
+  window as long as the lights are in sight, `Kp 4.33, 06:00 to 09:00 UTC, GFZ (CC BY 4.0)`, and in a line
+
+      kp               4.33, for the three hours from 06:00 UTC on (GFZ Helmholtz Centre for Geosciences, CC BY 4.0)
+
+  each time that there is a new one. Those are the hours that it was measured for, and a newer one may not be there yet.
+- **If there is no number** the same places say what is drawn instead: `Kp 3.00, not measured` in the title, and
+
+      kp               3.00, which nobody has measured
+
+  If something is wrong, a line says that, for instance `--live kp: kp.gfz.de: nobody answers, or the connection was cut`.
+  So it is too if the lights come on again and nobody can be asked any more, since the folder is gone: the number that was known
+  before is not on show then, and is not named.
+- **A number out of a file** (`--kp`) somebody has measured as well, and the same places say so, with `--live kp` and without it. In
+  the title there is `from a file` behind it.
+- **A picture in a file** has the number, its hours and who has measured it as its copyright, a text that programs that show
+  pictures know. If nobody has measured it there is no such text.
+- `--measure` says what was asked, and what came of it:
+
+      live kp          asked 1, answered 1, failed 0, refused 0, not sent 0, 151 bytes out, 626 in; the
+      last answer is of 0:00 h ago
+
 ## The answer
 
 GFZ Potsdam makes the [Kp index](https://kp.gfz.de/en/): how much the Earth's magnetic field is
@@ -140,9 +181,8 @@ opening the address above in a browser:
 
 ## When it asks (`atlas_live`)
 
-This is written and tested, and the program does not use it yet: there is no option that switches it
-on. Whoever starts it brings something that carries a request (`Wire`): [the connection](#the-connection),
-or in tests a function.
+Whoever starts it brings something that carries a request (`Wire`): the program
+[the connection](#the-connection), and tests a function.
 
 - **Once it is switched on, and then whenever three hours are over.** Each number is for three hours.
   It is asked for a quarter of an hour after they are over at the earliest and an hour after at the
@@ -170,8 +210,9 @@ or in tests a function.
 - **Nothing was sent**, since this machine has no connection, nobody knows the name or answers, or the
   server does not show a good certificate: again after an hour and up to twelve minutes, each time. That
   is not counted as if the server had failed, and does not make up for it if it had. Whoever keeps the
-  names may see it all the same ([above](#what-others-see)). Who comes back after hours without a connection may wait that long, or two hours if
-  it was more than a day, for a number that changes every three hours.
+  names may see it all the same ([above](#what-others-see)). Who comes back after hours without a
+  connection may wait that long, or two hours if it was more than a day, for a number that changes every
+  three hours.
 - **At most 24 times in 24 hours, and twelve a day in the long run**, whatever the server does and
   whatever comes of it. That is a limit of its own. Every attempt uses up two hours of a day, which come
   back as time goes by, and in no other way. That is written down before anybody is asked, and nobody
@@ -181,28 +222,33 @@ or in tests a function.
 - **That it asks is written to the disk before it asks**, as if it had failed already. So a program
   that is started again and again, or that ends each time in the middle of asking, asks no more
   often than one that runs. **If the disk does not take it, nobody is asked.** If it takes that and
-  not the answer, the answer is shown, and nobody is asked again because of it. If the machine goes to
-  sleep after that, also while the server is looked for, the question does not go out when it wakes up: what was
-  written down is too old by then. It is asked soon after.
+  not the answer, the answer is shown. Then nobody is asked again as long as the disk takes nothing. If it was only that
+  one time, somebody is asked again after a quarter of an hour, for the disk knows of no answer, and that counts like
+  every question. If the machine goes to sleep after it is written down, also while the server is looked for, the
+  question does not go out when it wakes up: what was written down is too old by then. It is asked soon after.
 - **If the disk has forgotten when somebody was asked, a day goes by without a question.** Whoever looks and finds
   the file gone, damaged, older than what he remembers, or newer and without what he remembers, writes that
   down at once, under the lock and after looking once more. It holds for him and for all other copies of the
   program. What he remembers is not put back, for others may have asked since. So a file that is
   damaged or taken away costs a day without a new number, and what is known is shown for as long as it counts.
-- **If the file is there and cannot be read at the moment**, nobody is asked, and nothing is written. A quarter of
-  an hour later the program looks again.
+- **If the file is there and cannot be read at the moment**, nobody is asked, and nothing is written. The
+  program looks again within five minutes.
 - **The very first start** is told from one that finds the file gone by `kp.lock`: whoever asks makes that first, and
   nobody takes it away. If it was not there, nobody was ever asked. (If two copies are started for the first time at
-  the same moment, or the first one ends before it has written anything, that costs a day as well.)
+  the same moment, or if the first one ends before it has written anything, or the disk does not take what it writes, that
+  costs a day as well.)
 - **If the program runs twice, one of them asks** at a time, and the others see on the disk what
-  came of it. All copies together ask no more often than one.
+  came of it. All copies together ask no more often than one, but for a clock that somebody keeps setting.
 - **A clock that was set back** makes nobody ask: what the disk says still holds. If the clock then
   stays before the time of the last question for a whole day, that time was the wrong one, and an
-  hour later it goes on. So setting the clock back brings no more questions, and it is not quiet for
-  40 years because a clock stood in 2066 once. **Setting it forward does bring more**: the program
-  takes it that so much time has gone by. While it runs there are 15 minutes between two questions
-  even so, by the clock that nobody can set. So who sets the clock forward by hours again and again
-  can have each copy that runs ask 96 times a day, and more if they start it anew each time.
+  hour later it goes on. So a clock that was set back once, or is behind now and then, brings no more
+  questions, and it is not quiet for 40 years because a clock stood in 2066 once. **Setting it to and fro all day does
+  bring more**: the step from one wrong time to another one counts as the whole day then. 48 hours back for 5 minutes, 3 hours back
+  for 10, right for 15, and all of that again and again, were 48 or 49 questions in 24 hours in a trial.
+- **Setting the clock forward brings more as well**: the program takes it that so much time has gone by. As long as the lights are
+  on there are 15 minutes between two questions even so, by the clock that nobody can set. Switched off and on
+  again, or started anew, it does not know that clock's time of the last question any more. So who sets the clock forward by hours
+  again and again can have each copy that runs ask 96 times a day, and more if they do that as well.
 
 **One thread does all of that**, with a stack of 256 KB. It sleeps, and looks at the clock and at
 the disk every five minutes, since the clock by which it sleeps stands still while the machine does.
@@ -211,7 +257,7 @@ the thread, nor for a server: what the disk has is there before anybody is asked
 nothing has to be waited for either: what still comes is thrown away, and not kept, and the thread
 ends by itself.
 
-`Told::line` is what `--measure` will say, for instance
+`Told::line` is what `--measure` says, for instance
 
     asked 1, answered 0, failed 1, refused 0, not sent 0, 151 bytes out, 0 in; the last answer is
     of 7:00 h ago; kp.gfz.de: there was no whole answer in time
@@ -222,14 +268,21 @@ connection.)
 
 ### What is kept on the disk
 
-Two files for each who is asked, which only the user may read (0600):
+Two files for each who is asked, which only the user may read (0600), in a folder that only the user may
+look into (0700): `Library/Application Support/atlas-maps-app` in the user's own. It is made when somebody is asked for the
+first time. That is one place for each user of the machine, wherever the program is started and lies. It is not
+`Library/Caches`, which a Mac empties when its disk is full, nor a folder for what is temporary, nor one that is carried to
+other machines, nor one that users share. If there is no such place nobody is asked. (`HOME` says where the user's folder is,
+as for other programs. Whoever starts it with another one each time has it ask each time, as if the files were deleted.
+If several machines have the user's folder over a network, it is one for all of them. Whether the lock holds there nobody has
+tried.)
 
 - `kp.kept`, 68 bytes and the answer, at most 4,164: when it was asked, when it may be asked again,
   when the answer was asked for, how much of the day is used up, since when the clock contradicts
   this, how often in a row nobody answered or the answer was of no use, the answer as it came, and a
   checksum. It is described in `crates/atlas_gate/src/kept.rs`. What is in it goes through the gate
-  again, the answer through the same reader as when it came. It is written beside the old one, as `kp.kept.new`, and takes its place when the disk has
-  it, so there is always a whole one.
+  again, the answer through the same reader as when it came. It is written beside the old one, as
+  `kp.kept.new`, and takes its place when the disk has it, so there is always a whole one.
 - `kp.lock`, which is empty: whoever asks has it locked. That it is there says that somebody was asked before.
 
 **It tells when the program last ran** with this switched on, to whoever can read the user's files.
@@ -238,14 +291,18 @@ nothing about the user or what they looked at.
 
 ### How it is switched off
 
-It is off unless somebody switches it on. Off, there is no thread, no connection and no file, and
-nobody is asked, not even for the address of the server. Whoever switches it off while a question is
-on its way does not wait for it, and its answer is thrown away. The two files stay, and may be
-deleted: if both are, and no copy of the program runs, it does not know any more when it asked, and asks at once
-when it is started the next time. So whoever deletes them before each start has it ask each time. (Whoever
-deletes only `kp.kept` has it wait for a day.)
+It is off unless somebody says `--live kp`, each time that the program starts: no file, no variable and nothing that is left of
+an earlier start switches it on. Off, there is no
+thread, no connection and no file, nobody is asked, not even for the address of the server, and not
+one of the system's libraries more is loaded than for a program that has a window (which brings
+those for a connection along). `crates/atlas_app/tests/live.rs` looks at all of that. In a window
+the key `N` switches it off with the lights. Whoever switches it off while a question is on its way
+does not wait for it, and its answer is thrown away. The two files stay, and may be deleted: if both are, and no
+copy of the program runs, it does not know any more when it asked, and asks at once when it is started the next time
+with this option. So whoever deletes them before each start has it ask each time. (Whoever deletes only `kp.kept`
+has it wait for a day.)
 
-## What has to be decided before the first question
+## What was decided before the first question
 
 1. **One real answer, as a sample: there is one**, of 25 December 2026. It was fetched by hand, with
    the 151 bytes above and nothing else. The reader, which was written after a description before
@@ -253,9 +310,8 @@ deletes only `kp.kept` has it wait for a day.)
    sign, with numbers and days that are made up.
 2. **The first connection**: that the program may ask `kp.gfz.de` once somebody has switched it on was
    decided on the same day: at most 24 questions a day, without a name, on a Mac first. The first
-   question of the program itself will show what nothing here can: whether the way to the server is as
-   demanded above, and what the system does besides (whom it asks for the address, and whether for
-   the certificate).
+   question of the program itself will show what no test here can: what the way to the real server is
+   like, and what the system does besides (whom it asks for the address, and whether for the certificate).
 
 **That the program does not say its name** (`User-Agent`) stays so: the server answered somebody who
 does not say it. What speaks for the name: whoever runs the server sees who asks if something goes
@@ -263,9 +319,13 @@ wrong with this program, and could write to those who make it instead of shuttin
 
 ## What it costs
 
-- **Switched off, which it is unless `--kp` is given: nothing.** No thread, no file, no memory, and
-  the picture is the one from before.
-- **`atlas` has 6,600 bytes of machine code more with it**, and 1,500 of constants and texts. Its
+- **Switched off, which it is without `--live` and `--kp`: nothing** while the program runs. No thread, no
+  file, no memory, and the picture is the one from before.
+- **Switched on: one thread** of ours, which sleeps, and those that the system makes for itself while there is a
+  connection. A picture takes nothing more: it looks at one number, and nothing is allocated.
+- **`atlas` is larger by 36 KB with `--live`**, whether it is used or not: its file grows in steps of 16 KB. 21,200
+  bytes of it are machine code. What for is in [app.md](app.md#how-large-it-is).
+- **For the requests and `--kp` it has 6,600 bytes of machine code more with it**, and 1,500 of constants and texts. Its
   file is larger by 48 bytes: it grows in steps of 16 KB. Where they are, by leaving out one after
   the other:
 
@@ -283,13 +343,8 @@ the ends of lines, and printing numbers of 64 bits with a sign, brought function
 along that nothing else in the program needs. (The gate is compiled to be fast, for the land, and
 Rust has no way to say something else for a part of a crate.)
 
-**What asks (`atlas_live`) is not in `atlas` yet**, and adds not one byte to it. Built into it for a
-trial, with a file in the place of a server, it brought 15,300 bytes of machine code, among them the
-reader for HTTP, what is kept, and what is told of it; the connection will come on top of that. That
-is two steps of 16 KB: the file had 369,504 bytes, more than [the limit](app.md#how-large-it-is) of
-350,000. Who builds it in has to raise that, and say so. It is compiled to be small, as all that
-runs seldom. That, and not using the function of Rust's library that compares words in any case (2
-KB, to be fast with long texts), saved 3,300.
+`atlas_live` is compiled to be small, as all that runs seldom. That, and not using the function of Rust's
+library that compares words in any case (2 KB, to be fast with long texts), saved 3,300 bytes.
 
 ## Tests
 
@@ -298,7 +353,7 @@ KB, to be fast with long texts), saved 3,300.
   clocks that cannot be right; that none has a line more than the three. In `ask.rs` itself: that
   each of the 65,536 numbers has a text of the list.
 - `crates/atlas_app/tests/requests.rs`: that this document has what the program prints; the picture
-  for a file against the one for its number, and what is said of files that are wrong.
+  for a file against the one for its number, who has measured it, and what is said of files that are wrong.
 - `crates/atlas_gate/tests/kp.rs` and `http.rs`: [the readers](gate.md#how-it-is-judged) of what
   comes back. One answer in there has the form of the first real one.
 - `crates/atlas_live/tests/rounds.rs`: when it asks, by a clock that the test sets, with servers
@@ -323,13 +378,19 @@ KB, to be fast with long texts), saved 3,300.
   wrong with the disk, and also if only single calls fail or the lock is taken away; 8.2 a day with a good server;
   and about 3 a day if the disk forgets something every few days, since each time costs a day.
 - `crates/atlas_live/tests/live.rs`: the thread, with a server that hangs.
+- `crates/atlas_app/tests/live.rs`: the option, in the program that ships, with [servers on this
+  machine](#the-connection): the whole way from the question to the picture, which is the one of
+  `--aurora` with the same number; what is said; what is on the disk, and who may read it; that the
+  next start knows the number without asking; no answer, no folder, a moment of long ago; that nothing
+  is there without the option; in a window, that a new number glides in, the key, that no number is left when the folder is
+  gone, and that it closes while a question is on its way.
 - `crates/atlas_gate/tests/kept.rs` and `crates/atlas_sys/tests/{files,alone,unseen}.rs`: the file,
   how it takes the place of the old one, and the lock.
 - `rules.rs`: no other file of the program has an address in it, the name of a server, or HTTP's
   name, and this one needs nothing of the others.
 
-Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, `live_*` and
-`app_kp_*`.
+Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, `live_*`, `wire_*`,
+`app_kp_*` and `app_live_*`.
 
 ## Known flaws
 
@@ -343,15 +404,22 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
 - When GFZ puts a number out is not known here, but for the one that was there half an hour before its
   hours were over. If it is mostly more than a quarter of an hour after that, some questions come too
   early, and there are more than eight a day. Nor is it known how much a first number still changes.
-- Where a number is shown nothing says that its hours are not over yet, only when they began.
+- Where a number is shown nothing says that it is an early one, only which hours it is for. Nor of which day they are. For one that was
+  asked for that is clear, since it is less than nine hours old. One out of a file stays on show in a window, however far somebody
+  turns the time.
 - **What the program cannot know**, and so may ask too often: somebody deletes both files, or puts an older state of
-  them back, and starts it after that. It asks once more than it should. (A copy that has been running all the time
-  finds its own questions missing within five minutes, and then a day goes by for all. If it could never read them so
-  far, it does not.) Or somebody takes away
-  `kp.lock` in the few thousandths of a second between the moment when a copy has locked it and the one when it has
-  written down its question, and starts another copy in that time.
+  them back, and starts it after that. It takes that for the first start of all, and has a whole day to use up again:
+  up to twelve questions more, each time. (Both files deleted twice, twelve hours apart, have brought 34 questions in 24
+  hours in a trial. A copy that has been running all the time finds its own questions missing within five minutes, and
+  then a day goes by for all. If it could never read them so far, it does not.) Or somebody takes away `kp.lock` in the
+  few thousandths of a second between the moment when a copy has locked it and the one when it has written down its
+  question, and starts another copy in that time.
 - During the day that goes by after the disk has forgotten something, a program that is started says nothing of the
   reason, only that there is no number.
+- **The lights know tenths of a number only** ([how they are packed](aurora.md)): 4.33 looks like 4.3, and what
+  glides in does so in steps of a tenth. Each makes the lights 6 % brighter or fainter, and moves the edge of the
+  oval by 23 km at midnight.
+- The program does not remember that somebody has switched it on. It has to be said each time.
 - The list ends with the year 2100.
 - **That nobody else in the program knows a server is found by looking at the texts in its source
   code**: for `://`, `HTTP/`, `Host:`, four numbers with points between them, and any word with a
