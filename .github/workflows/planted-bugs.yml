@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: apk_somebody_who_asks_others,app_draws_an_aurora_nobody_can_see,app_live_a_folder_where_it_starts,app_live_a_new_number_leaps,app_live_a_picture_of_nobody,app_live_asks_for_a_picture_of_long_ago,app_live_asks_while_the_lights_are_off,app_live_asks_without_being_told,app_live_goes_on_when_they_are_switched_off,app_live_is_remembered,app_live_nobody_says_that_nobody_measured,app_live_nobody_says_who_has_measured_it,app_live_the_first_number_glides,app_live_the_number_of_before,app_live_the_title_says_only_when_it_begins,app_live_two_of_them,app_live_what_was_given_wins,app_picture_of_an_ordinary_night,harness_a_file_of_tests_not_run_with_what_ships,live_nobody_says_that_it_is_settled,live_unreadable_under_the_lock_is_damaged,live_whoever_sets_the_clock_waits,sys_a_folder_that_all_may_look_into,sys_a_name_ends_at_a_zero
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
