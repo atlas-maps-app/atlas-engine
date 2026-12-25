@@ -45,7 +45,7 @@ fn e2e_every_dot_of_a_panel_is_where_it_was_asked_for() {
             frame.panel = mixed(&mut rng, at, 2);
             assert!(eng.capture_next_frame());
             assert_eq!(eng.render(&frame).unwrap().presents, 1);
-            let changed = judge(what, &eng, &below, &frame.panel);
+            let changed = judge(what, &eng, &below, &frame);
             assert!(changed > 60_000, "{what}, {turn:?}: only {changed} pixels are others, which would hide a mistake");
         }
     }

@@ -24,6 +24,10 @@ stand-in = ["atlas_window/stand-in"]
 # for everybody enables it.
 debug = ["atlas_window/debug", "atlas_engine/panel"]
 
+[[test]]
+name = "debug_panel"
+required-features = ["debug"]
+
 [dependencies]
 atlas_sys.workspace = true
 atlas_math.workspace = true

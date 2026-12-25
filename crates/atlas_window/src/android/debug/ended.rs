@@ -3,7 +3,6 @@
 use super::super::*;
 use super::java::{Java, number, thing};
 use super::kept::at;
-use crate::ndk::debug::SIGKILL;
 use crate::ndk::java::*;
 
 /// Android's reasons, in words. Its own for them are in its documentation
@@ -43,12 +42,7 @@ pub(super) struct End {
 impl End {
     /// Something has gone wrong, so that it is worth asking what the system's log has of it.
     pub fn is_bad(&self) -> bool {
-        match self.reason {
-            // (Signal 9 is no mistake of the program: some phones cannot say in another way that they needed the memory.)
-            REASON_SIGNALED => self.status != SIGKILL,
-            REASON_CRASH | REASON_CRASH_NATIVE | REASON_ANR | REASON_INITIALIZATION_FAILURE => true,
-            _ => false,
-        }
+        [REASON_SIGNALED, REASON_CRASH, REASON_CRASH_NATIVE, REASON_ANR, REASON_INITIALIZATION_FAILURE].contains(&self.reason)
     }
 }
 

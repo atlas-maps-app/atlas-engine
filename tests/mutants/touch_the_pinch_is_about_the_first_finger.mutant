@@ -2,7 +2,7 @@
 file: crates/atlas_camera/src/touch.rs
 killed-by: -p atlas_camera --test touch two_fingers_divide_the_height
 --- find
-Some(ground) => *camera = hold(earth, camera, view, ground, between(places), height, -turn),
+Some(ground) => *camera = hold(camera, view, ground, between(places), height, -turn),
 --- replace
-Some(ground) => *camera = hold(earth, camera, view, ground, places[0], height, -turn),
+Some(ground) => *camera = hold(camera, view, ground, places[0], height, -turn),
 --- end

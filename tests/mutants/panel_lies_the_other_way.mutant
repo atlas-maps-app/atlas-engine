@@ -1,6 +1,6 @@
 # On a phone that is held on its left side the panel is on the wrong side of the display, and upside down.
 file: shaders/panel.vert
-killed-by: -p e2e --features debug --test debug_panel_turned
+killed-by: -p e2e --features debug --test debug_panel_turned e2e_every_dot_of_a_panel_is_where_it_was_asked_for
 --- find
 if (QUARTERS == 3u) place = vec2(place.y, -place.x);
 --- replace

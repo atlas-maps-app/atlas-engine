@@ -1,8 +1,0 @@
-# There is no way to have this package show anything else: what an option says of the ground is not heard.
-file: crates/atlas_app/src/ground.rs
-killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
---- find
-    if !given().any(|option| SAY_SOMETHING.contains(&option)) &&
---- replace
-    if
---- end

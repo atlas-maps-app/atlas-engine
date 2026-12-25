@@ -18,6 +18,10 @@ jobs:
         include:
           - machine: ubuntu-24.04
             driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04
+            driver: /opt/google/chrome/libvk_swiftshader.so
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
     env:
@@ -35,4 +39,4 @@ jobs:
           dpkg-query --show mesa-vulkan-drivers
           rustc --version
       - name: Run every test
-        run: rustup target add aarch64-linux-android && cargo run -q -p xtask -- apk --debug --out files && ls -la files && sha256sum files/atlas-debug-*.apk && git status --porcelain && git rev-parse HEAD
+        run: cargo run -q -p xtask -- tests

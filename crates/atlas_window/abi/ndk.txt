@@ -315,14 +315,6 @@ field JNINativeInterface.GetStringLength Option<unsafe extern "C" fn(*mut JNIEnv
 off JNINativeInterface.GetStringUTFRegion 1768
 field JNINativeInterface.GetStringUTFRegion Option<unsafe extern "C" fn(*mut JNIEnv, jstring, i32, i32, *mut c_char)>
 const JNI_VERSION_1_6 65542
-size JavaVMAttachArgs 24
-align JavaVMAttachArgs 8
-off JavaVMAttachArgs.version 0
-field JavaVMAttachArgs.version i32
-off JavaVMAttachArgs.name 8
-field JavaVMAttachArgs.name *const c_char
-off JavaVMAttachArgs.group 16
-field JavaVMAttachArgs.group jobject
 size jvalue 8
 off jvalue.i 0
 field jvalue.i i32

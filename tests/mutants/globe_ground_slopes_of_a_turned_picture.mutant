@@ -1,8 +1,0 @@
-# Down in the picture is the other way than the axis up.
-file: shaders/globe.frag
-killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
---- find
-- away.y * normalize(pc.cam_u.xyz * real_size)
---- replace
-+ away.y * normalize(pc.cam_u.xyz * real_size)
---- end

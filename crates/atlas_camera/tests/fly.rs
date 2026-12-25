@@ -5,8 +5,8 @@
 //! vectors in their own planes, without quaternions.
 #![forbid(unsafe_code)]
 
-use atlas_camera::{Camera, FlyConfig, FlyInput, Ground};
-use atlas_geo::{Geodetic, WGS84_A, geodetic_to_ecef};
+use atlas_camera::{Camera, FlyConfig, FlyInput};
+use atlas_geo::{Geodetic, WGS84_A};
 use atlas_math::DVec3;
 use core::f64::consts::FRAC_PI_2;
 
@@ -135,50 +135,5 @@ fn speed_below_the_surface_is_that_of_the_same_height_above() {
         let step = c.pos - from;
         let expected = NORTH * (height.abs() * 0.01);
         assert!((step - expected).length() < 1e-3, "at height {height} m: moved by {step:.3?} m, not {expected:.3?}");
-    }
-}
-
-/// Over ground the speed goes by the height over that, and nobody gets into it or closer than 2 m: neither whoever dives, nor whoever starts there.
-#[test]
-fn over_ground_the_height_counts_from_there() {
-    struct High(f64);
-    impl Ground for High {
-        fn seen(&self, _: &Camera, _: DVec3) -> f64 {
-            self.0
-        }
-        fn under(&self, _: &Camera) -> Option<f64> {
-            Some(self.0)
-        }
-    }
-    let gone = |height: f64, ground: f64| {
-        let mut c = facing_north(height);
-        let from = c.pos;
-        c.fly_over(&High(ground), &FlyInput { forward: 1.0, ..STILL }, &FREE, 0.01);
-        (c.pos - from).length()
-    };
-    assert!((gone(5000.0, 4000.0) - 10.0).abs() < 1e-6 && (gone(5000.0, 0.0) - 50.0).abs() < 1e-6);
-    assert!((gone(4002.0, 4000.0) - 0.05).abs() < 1e-6, "5 m a second at least");
-    let mut c = facing_north(5000.0);
-    for _ in 0..100 {
-        c.fly_over(&High(4000.0), &FlyInput { up: -1.0, ..STILL }, &FREE, 0.1);
-        assert!(c.altitude() > 4002.0 - 1e-5);
-    }
-    assert!((c.altitude() - 4002.0).abs() < 1e-5, "{}", c.altitude());
-    // Down in it, on it, and well over it: only the first two are lifted, and just once.
-    for (height, wanted) in [(-300.0, 4002.0), (4001.0, 4002.0), (4003.0, 4003.0)] {
-        let mut c = facing_north(height);
-        c.lift(&High(4000.0));
-        let lifted = c;
-        c.lift(&High(4000.0));
-        assert!((c.altitude() - wanted).abs() < 1e-6 && c == lifted && c.orient == facing_north(height).orient);
-    }
-    // And so it is anywhere, though the last bit of a height comes out in one way here and in another one there.
-    for n in 0..500 {
-        let n = f64::from(n);
-        let mut c = Camera { pos: geodetic_to_ecef(Geodetic::from_degrees(0.35 * n - 88.0, 0.71 * n, 3000.0)), ..facing_north(0.0) };
-        c.lift(&High(4000.0));
-        let lifted = c;
-        c.lift(&High(4000.0));
-        assert_eq!(c, lifted, "it is never at rest");
     }
 }

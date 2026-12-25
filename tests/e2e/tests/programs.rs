@@ -13,7 +13,7 @@ use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
+use atlas_ground::shaders_gen::GROUND_VERT;
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
@@ -394,14 +394,13 @@ fn buffers_of(program: &[u32]) -> usize {
 /// How many images a program with these parts asks for, and in how many places it looks at them:
 /// the mask of the land, one image for all kinds of lines, and the slopes of the ground. (Roads and borders are looked up
 /// at once. The slopes it reads once, or from close by four times. That is five places.) And the three of the table of the
-/// air, and with the Moon the two of its light. In the place of the land's mask it has how far away the ground's surface is,
-/// and which way is up there in the place of the lines.
+/// air, and with the Moon the two of its light. In the place of the land's mask it has how far away the ground's surface is.
 fn images_of(features: Features) -> (usize, usize) {
     let on = |part| usize::from(features.contains(part));
     let (land, lines) = (on(Features::LAND), on(Features::RIVERS) + on(Features::BORDERS).max(on(Features::ROADS)));
     let relief = on(Features::RELIEF);
     let air = (3 + 2 * on(Features::MOON)) * on(Features::ATMOSPHERE.with(Features::AIR_TABLE));
-    let ground = land + 2 * on(Features::GROUND);
+    let ground = land + on(Features::GROUND);
     (ground + lines.min(1) + relief + air, ground + lines + 5 * relief + air)
 }
 
@@ -464,11 +463,11 @@ fn e2e_the_document_says_how_large_the_programs_are() {
     let commas = |n: usize| if n < 1000 { n.to_string() } else { format!("{},{:03}", n / 1000, n % 1000) };
     let globe: [&[u32]; 4] = [&GLOBE_VERT, &GLOBE_FRAG, &AIR_TABLE_VERT, &AIR_TABLE_FRAG];
     let others: [&[u32]; 7] = [&LAND_VERT, &COVER_VERT, &COVER_FRAG, &LINE_VERT, &LINE_FRAG, &NAME_VERT, &NAME_FRAG];
-    let programs = [&globe[..], &others, &[&HOUSE_VERT, &HOUSE_FRAG, &GROUND_VERT, &GROUND_FRAG]].concat();
+    let programs = [&globe[..], &others, &[&HOUSE_VERT, &HOUSE_FRAG, &GROUND_VERT]].concat();
     let bytes = programs.iter().map(|program| 4 * program.len()).sum();
     let packed = programs.iter().map(|program| atlas_spirv::packed_len(program)).sum();
     let mut right = vec![
-        format!("The fifteen programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
+        format!("The fourteen programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
         format!("| the whole shader | {} | |", commas(GLOBE_FRAG.len())),
     ];
     let (all, land) = (Features::ALL.with(Features::AURORA).with(Features::SUN), Features::LAND);
@@ -605,7 +604,7 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
 /// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
 #[test]
 fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 19] = [
+    let programs: [(&str, &[u32]); 18] = [
         ("globe.vert", &GLOBE_VERT),
         ("globe.frag", &GLOBE_FRAG),
         ("air_table.vert", &AIR_TABLE_VERT),
@@ -623,7 +622,6 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         ("name.frag, turned", &NAME_TURNED_FRAG),
         ("house.vert", &HOUSE_VERT),
         ("ground.vert", &GROUND_VERT),
-        ("ground.frag", &GROUND_FRAG),
         ("house.frag", &HOUSE_FRAG),
     ];
     let mut questions = 0;
@@ -682,10 +680,10 @@ fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
     // which the program looks in two places: for rivers before ice covers them, for borders after.
     // And there were two of one type until there was relief: its image is on the faces of a cube. And there are five
     // more with the air in them, and one with an aurora, at each of which it looks once. Where the ground has a surface,
-    // how far away that is takes the place of the land, and which way is up there that of the lines: two more looks.
+    // how far away that is takes the place of the land, and is one more look.
     assert_eq!(
         of_images(&GLOBE_FRAG),
-        (3, 3 + 5 + 1, 10 + 5 + 1),
+        (3, 3 + 5 + 1, 9 + 5 + 1),
         "the shipped program looks at three images, at five of the air, and at one of an aurora"
     );
     for output in [OutputMode::SdrSrgb, OutputMode::LinearHdr] {
@@ -840,7 +838,7 @@ fn e2e_the_driver_gets_the_program_of_the_ground_as_it_is() {
     }
     let (ground, surface) = maker.finish().unwrap();
     let programs = handed_over(|| eng.set_ground(Some(&surface)).unwrap());
-    assert!(programs == [GROUND_VERT.to_vec(), GROUND_FRAG.to_vec()], "{} programs, or another one than the shipped one", programs.len());
+    assert!(programs == [GROUND_VERT.to_vec()], "{} programs, or another one than the shipped one", programs.len());
 
     let features = Features::ALL.with(Features::GROUND);
     let picture = |ground| {
@@ -860,11 +858,7 @@ fn e2e_the_driver_gets_the_program_of_the_ground_as_it_is() {
         let expected = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
         assert!(programs.len() == 2 && programs[1] == expected, "{asked:?}");
         let (_, images, _) = of_images(&programs[1]);
-        assert_eq!(
-            images,
-            2 * usize::from(ground.is_some()),
-            "{asked:?}: how far away the ground is and which way is up, for a picture with none"
-        );
+        assert_eq!(images, usize::from(ground.is_some()), "{asked:?}: how far away the ground is, for a picture with none");
     }
 }
 
@@ -991,9 +985,8 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
         [false, true].map(of)
     });
     let images = programs.each_ref().map(|six| six.each_ref().map(|three| three.each_ref().map(|program| of_images(program))));
-    // (How far away the ground is comes out of the place of the land's mask, and which way is up there out of that of the lines: a look more for
-    // each, and no image more.)
-    let plain = [[(3, 0, 0), (3, 1, 2), (3, 2, 5)], [(3, 1, 5), (3, 2, 7), (3, 3, 10)]];
+    // (How far away the ground is comes out of the place of the land's mask: a look more, and no image more.)
+    let plain = [[(3, 0, 0), (3, 1, 2), (3, 2, 4)], [(3, 1, 5), (3, 2, 7), (3, 3, 9)]];
     assert_eq!(images, [plain, plain.map(|three| three.map(|(kinds, images, looks)| (kinds, images + 6, looks + 6)))]);
     let no_stars = without_stars(&GLOBE_VERT);
     assert_eq!((buffers_of(&GLOBE_VERT), buffers_of(&no_stars)), (1, 0));

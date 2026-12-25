@@ -1,0 +1,9 @@
+# Home is the place alone: it is as dark there as keys have made it.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_what_can_be_done
+--- find
+            app.moved = 0.0;
+            app.command
+--- replace
+            app.command
+--- end

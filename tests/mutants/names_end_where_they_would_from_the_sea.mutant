@@ -1,8 +1,0 @@
-# A town on a high plain begins to be seen from as far over the sea as if it was there.
-file: crates/atlas_names/src/choice.rs
-killed-by: -p e2e --test names_chosen e2e_a_town_on_high_ground_begins_where_it_does_at_the_sea
---- find
-(seat.high - self.highest).max(1e-7)
---- replace
-(seat.high - 0.0 * self.highest).max(1e-7)
---- end

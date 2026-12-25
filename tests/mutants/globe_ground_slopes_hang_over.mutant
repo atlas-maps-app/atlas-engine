@@ -1,8 +1,8 @@
-# Which way is away from a slope comes out of two ways on it, and in the wrong order it looks into the ground.
-file: shaders/ground.vert
+# Which way a slope looks comes out of two ways on it, and in the wrong order it looks into the ground.
+file: shaders/globe.frag
 killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
 --- find
-vec3 away = cross(along, across);
+(dot(own, n) < 0.0 ? -1.0 : 1.0)
 --- replace
-vec3 away = cross(across, along);
+(dot(own, n) < 0.0 ? 1.0 : -1.0)
 --- end

@@ -44,16 +44,16 @@ pub fn color(srgb: u32, output: OutputMode) -> [f64; 3] {
     }
 }
 
-/// What a pixel of the picture that people see shows, if it shows `below` without the panel.
-pub fn over(panel: &Panel, (x, y): (u32, u32), below: [f64; 3], output: OutputMode) -> [f64; 3] {
+/// Which colour a panel has at a pixel of the picture that people see, and how much of the picture that hides. None, if it is beside.
+fn has(panel: &Panel, (x, y): (u32, u32)) -> Option<(u32, f64)> {
     let (width, height) = (8 * panel.scale, 16 * panel.scale);
     if x < panel.at[0] || y < panel.at[1] {
-        return below;
+        return None;
     }
     let (x, y) = (x - panel.at[0], y - panel.at[1]);
     let (column, row) = (x / width, y / height);
     if column >= panel.columns || row >= panel.rows {
-        return below;
+        return None;
     }
     let word = panel.cells[(row * panel.columns + column) as usize];
     let (mut dot, mut line) = (x % width / panel.scale, y % height / panel.scale);
@@ -62,13 +62,36 @@ pub fn over(panel: &Panel, (x, y): (u32, u32), below: [f64; 3], output: OutputMo
     }
     let (which, share) =
         if is_ink(word & 0xff, dot, line) { (word >> 8 & 15, 1.0) } else { (word >> 12 & 15, f64::from(word >> 16 & 255) / 255.0) };
+    Some((which, share))
+}
+
+/// What a pixel shows then, if it shows `below` without the panel.
+pub fn over(panel: &Panel, at: (u32, u32), below: [f64; 3], output: OutputMode) -> [f64; 3] {
+    let Some((which, share)) = has(panel, at) else { return below };
     let color = color(SRGB[which as usize], output);
     [0, 1, 2].map(|c| color[c] * share + below[c] * (1.0 - share))
 }
 
+/// How far a pixel may be from that, on an output with steps of this size: as many roundings as there are, each of half a step.
+/// Where the panel hides all of the picture nothing is added up, and there is one alone.
+///
+/// In a pass with depth a pixel has four samples, which may show different colours. The panel is laid over each of them, and what
+/// that comes to is rounded. (A driver may round what it adds to it before, too, and Mesa does.) People see the mean of the four,
+/// which is rounded again; and so was the one without the panel that this is worked out from.
+fn near(panel: &Panel, at: (u32, u32), step: f64, has_samples: bool) -> f64 {
+    let Some((_, share)) = has(panel, at) else { return 0.0 };
+    let roundings = match (share < 1.0, has_samples) {
+        (false, _) => 1.0,
+        (true, false) => 2.0,
+        (true, true) => 3.0 + (1.0 - share),
+    };
+    // The panel's own colours are stored in steps of 1023.
+    0.5 * (roundings * step + share / 1023.0) + 1.0e-6
+}
+
 /// The lines of text in a picture of 8 bits, `width` pixels wide, where a panel is: what an eye reads there that knows the
 /// letters and nothing of the panel but where it is. Ink is what has one of the colours that text has. The signs of switches are
-/// there as well. What is none of these is `\u{fffd}`. (One that is twice as large is four of those.)
+/// there as well. What is none of these is `\u{fffd}`, and what is not all in the picture is empty. (One that is twice as large is four of those.)
 pub fn read(picture: &[[u8; 3]], width: u32, panel: &Panel) -> Vec<String> {
     let inks = [Color::Ink, Color::Dim, Color::Good, Color::Late, Color::Bad, Color::Title].map(|color| {
         let srgb = SRGB[color as usize];
@@ -77,6 +100,10 @@ pub fn read(picture: &[[u8; 3]], width: u32, panel: &Panel) -> Vec<String> {
     let shown = |x: u32, y: u32| picture[(y * width + x) as usize];
     let ink = |x: u32, y: u32| inks.iter().any(|ink| (0..3).all(|c| ink[c].abs_diff(shown(x, y)[c]) <= 2));
     let letter = |column: u32, row: u32| {
+        let ends = [panel.at[0] + 8 * (column + 1) * panel.scale, panel.at[1] + 16 * (row + 1) * panel.scale];
+        if ends[0] > width || ends[1] > picture.len() as u32 / width {
+            return ' ';
+        }
         let dot = |x: u32, y: u32| {
             let [x, y] = [panel.at[0] + (8 * column + x) * panel.scale, panel.at[1] + (16 * row + y) * panel.scale];
             // Both ends of it: it is as large as it should be.
@@ -156,7 +183,7 @@ pub fn turned((x, y): (u32, u32), (w, h): (u32, u32), turn: Turn) -> (u32, u32) 
 }
 
 /// Holds each pixel of an image against what has to be there over the same one without a panel. How many the panel changes.
-pub fn judge(what: &str, eng: &Engine, below: &[[f64; 3]], panel: &Panel) -> usize {
+pub fn judge(what: &str, eng: &Engine, below: &[[f64; 3]], Frame { panel, deep, .. }: &Frame) -> usize {
     let (size, (found, step)) = (eng.size(), numbers(eng));
     let across = if eng.turn() as u32 % 2 == 0 { size.0 } else { size.1 };
     let mut changed = 0;
@@ -164,9 +191,9 @@ pub fn judge(what: &str, eng: &Engine, below: &[[f64; 3]], panel: &Panel) -> usi
         let at = turned((x, y), size, eng.turn());
         let nth = (at.1 * across + at.0) as usize;
         let right = over(panel, (x, y), below[nth], eng.output());
-        // Its colours are rounded to a step of 1023, what is added up here was rounded before, and what it comes to is, too.
-        let near = |c: usize| (found[nth][c] - right[c]).abs() <= 1.5 * step + 1.0 / 1023.0;
-        assert!((0..3).all(near), "{what}, {:?}: ({x}, {y}) shows {:?} instead of {right:?}", eng.turn(), found[nth]);
+        let near = near(panel, (x, y), step, *deep);
+        let is_near = (0..3).all(|c| (found[nth][c] - right[c]).abs() <= near);
+        assert!(is_near, "{what}, {:?}: ({x}, {y}) shows {:?} instead of {right:?}, give or take {near}", eng.turn(), found[nth]);
         if right == below[nth] {
             assert_eq!(found[nth], below[nth], "{what}, {:?}: ({x}, {y}) is another one without a character there", eng.turn());
         }

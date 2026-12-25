@@ -15,7 +15,7 @@ use atlas_vk::*;
 use e2e::failing::{FAILURE, command, fail_each_call};
 use e2e::land::World;
 use e2e::life::{SDR, calls, live, norway, told};
-use e2e::panel::{ALL, GLOBE, PASSES, frame_of, give, is_ink, judge, mixed, numbers, read};
+use e2e::panel::{ALL, GLOBE, LAND, PASSES, frame_of, give, is_ink, judge, mixed, numbers, read};
 use e2e::reference::srgb_eotf;
 use e2e::{Rng, engine, gpu_lock, surface_engine};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -213,7 +213,7 @@ fn e2e_a_panel_has_the_same_colours_on_every_output() {
             for scale in [1, 2] {
                 frame.panel = mixed(&mut rng, [7, 9], scale);
                 eng.render(&frame).unwrap();
-                judge(&format!("{what}, {output:?}"), &eng, &below, &frame.panel);
+                judge(&format!("{what}, {output:?}"), &eng, &below, &frame);
             }
             // White, and nothing behind it.
             let white = Look { ink: Color::Ink, ground: Color::Ink, hides: 255 }.of(b' '.into());
@@ -480,6 +480,33 @@ fn e2e_pictures_on_their_way_keep_their_panels() {
     }
     eng.set_frame_timeout(DEFAULT_FRAME_TIMEOUT);
     assert_eq!(eng.render(&frame).unwrap().presents, 1);
+}
+
+/// When the land is gone there is no more than before it came, and likewise with depth: what drew the panel in passes with them is
+/// gone, too. (No picture shows that. A program for a pass that is gone would do for one that is like it.)
+#[test]
+fn e2e_a_panel_leaves_nothing_in_passes_that_are_gone() {
+    let _gpu = gpu_lock();
+    let size = (160, 120);
+    let mut eng = engine(size.0, size.1, SDR);
+    eng.set_panel(true).unwrap();
+    let draws = |eng: &mut Engine, features: Features, deep: bool| {
+        let mut frame = frame_of(size, Turn::None, (features, deep), SDR);
+        frame.panel = lines(&["over it"], [8, 8], 1);
+        eng.render(&frame).unwrap();
+        live(eng)
+    };
+    let settled = draws(&mut eng, GLOBE, false);
+    for round in 0..2 {
+        eng.set_land(Some(&World::with_lines().corners)).unwrap();
+        assert!(draws(&mut eng, LAND, false).live_objects > settled.live_objects);
+        eng.set_land(None).unwrap();
+        assert_eq!(draws(&mut eng, GLOBE, false), settled, "the land has left something, round {round}");
+        eng.set_depth(true).unwrap();
+        assert!(draws(&mut eng, GLOBE, true).live_objects > settled.live_objects);
+        eng.set_depth(false).unwrap();
+        assert_eq!(draws(&mut eng, GLOBE, false), settled, "depth has left something, round {round}");
+    }
 }
 
 /// Land comes and goes under it, depth does, and the picture gets another size and another format, in any order: a panel is in

@@ -71,8 +71,6 @@ const MOST_KEPT: usize = u8::MAX as usize;
 /// The stack of the program's thread. It is as large as that of a main thread elsewhere; only
 /// what is used of it takes memory.
 const STACK: usize = 8 << 20;
-/// What that thread is called, wherever Android names it.
-const THREAD: &CStr = c"atlas";
 
 /// What the system has said, for the program, and what the program has done, for the system.
 struct State {
@@ -284,7 +282,7 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
     // (Whoever fails ends the whole process, and nothing is left. In a test it is the thread alone.)
     #[cfg(feature = "stand-in")]
     let run = stand_in::which_may_fail(run);
-    let thread = Thread::start(THREAD, STACK, run);
+    let thread = Thread::start(c"atlas", STACK, run);
     if let Err(why) = &thread {
         note(format_args!("no thread: {why}"));
         shared.state.lock().over = true;

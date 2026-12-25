@@ -535,8 +535,8 @@ enum Paints {
     /// Its fragment shader writes their colour where nothing is closer, and what is farther away
     /// is hidden from then on. Triangles that go with the clock are not seen.
     Stands,
-    /// The same for the ground, of which not a colour is written but which way it goes.
-    Ground,
+    /// The same, but nothing is shaded, and there is no colour: only how far away it is.
+    Depth,
     /// Nothing is shaded or hidden. It is counted how many triangles are farther away than what is there: up for
     /// one side, down for the other.
     CountsBehind,
@@ -1619,7 +1619,7 @@ impl Gpu {
         // is destroyed once, after its only use.
         unsafe {
             let vert = self.create_shader_module(desc.vert)?;
-            let pipeline = if matches!(paints, Paints::Counts | Paints::CountsBehind) {
+            let pipeline = if matches!(paints, Paints::Counts | Paints::Depth | Paints::CountsBehind) {
                 self.create_pipeline(vert, None, desc, paints)
             } else {
                 self.create_shader_module(desc.frag).and_then(|frag| {
@@ -1660,25 +1660,25 @@ impl Gpu {
         let viewport = VkPipelineViewportStateCreateInfo { viewportCount: 1, scissorCount: 1, ..VkPipelineViewportStateCreateInfo::new() };
         let raster = VkPipelineRasterizationStateCreateInfo {
             polygonMode: VK_POLYGON_MODE_FILL,
-            cullMode: if matches!(paints, Paints::Stands | Paints::Ground) { VK_CULL_MODE_BACK_BIT } else { VK_CULL_MODE_NONE },
+            cullMode: if matches!(paints, Paints::Stands | Paints::Depth) { VK_CULL_MODE_BACK_BIT } else { VK_CULL_MODE_NONE },
             frontFace: VK_FRONT_FACE_COUNTER_CLOCKWISE,
             lineWidth: 1.0,
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Ground | Paints::Pages => (
+            Paints::Color | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Pages => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
             Paints::Counts => (layer::SAMPLES, 0),
-            Paints::CountsBehind => (VK_SAMPLE_COUNT_1_BIT, 0),
+            Paints::Depth | Paints::CountsBehind => (VK_SAMPLE_COUNT_1_BIT, 0),
             Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
             Paints::Most(lines) => (VK_SAMPLE_COUNT_1_BIT, lines.written()),
         };
         let samples = if desc.deep { layer::SAMPLES } else { samples };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
-        let tests = if desc.deep || matches!(paints, Paints::Ground | Paints::CountsBehind) {
+        let tests = if desc.deep || matches!(paints, Paints::Depth | Paints::CountsBehind) {
             Some(depth::state(paints))
         } else {
             layer::stencil_state(paints)
@@ -1702,7 +1702,7 @@ impl Gpu {
             | Paints::Counts
             | Paints::Counted { .. }
             | Paints::Stands
-            | Paints::Ground
+            | Paints::Depth
             | Paints::CountsBehind
             | Paints::Pages => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
@@ -1713,6 +1713,7 @@ impl Gpu {
         let blend = VkPipelineColorBlendStateCreateInfo {
             attachmentCount: match paints {
                 Paints::Pages => PAGES as u32,
+                Paints::Depth | Paints::CountsBehind => 0,
                 _ => 1,
             },
             pAttachments: blend_attachments.as_ptr(),

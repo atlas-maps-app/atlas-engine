@@ -1,9 +1,0 @@
-# Some phones cannot say that they needed the memory, and say signal 9. The next start
-# takes that for a crash and writes over what the system said of the last real one.
-file: crates/atlas_window/src/android/debug/ended.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_a_start_says_why_the_last_one_has_ended
---- find
-REASON_SIGNALED => self.status != SIGKILL,
---- replace
-REASON_SIGNALED => true,
---- end

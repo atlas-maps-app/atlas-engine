@@ -1,8 +1,0 @@
-# The camera is closer to a wall beside it than to the ground below.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib a_flight_stays_above_the_ground_that_is_drawn
---- find
-let far = 1.01 * around / WGS84_B
---- replace
-let far = 0.01 * around / WGS84_B
---- end

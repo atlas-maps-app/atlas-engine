@@ -1,0 +1,8 @@
+# Whoever tapped on the crash, and then on something else, crashes the program with one tap much later.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_what_can_be_done
+--- find
+core::mem::take(&mut panel.may_crash)
+--- replace
+panel.may_crash
+--- end

@@ -6,13 +6,11 @@ killed-by: -p atlas_camera --test fly a_step_that_turns_and_moves_flies_where_it
         self.orient = self.orient.mul(dq).normalize();
 
         let from = ecef_to_geodetic(self.pos);
-        let height = from.height - ground.under(self).unwrap_or(0.0);
-        let speed = (height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
+        let speed = (from.height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
         let step = (self.right() * input.right + self.up() * input.up + self.forward() * input.forward) * (speed * dt);
 --- replace
         let from = ecef_to_geodetic(self.pos);
-        let height = from.height - ground.under(self).unwrap_or(0.0);
-        let speed = (height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
+        let speed = (from.height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
         let step = (self.right() * input.right + self.up() * input.up + self.forward() * input.forward) * (speed * dt);
         self.orient = self.orient.mul(dq).normalize();
 --- end

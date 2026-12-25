@@ -7,7 +7,7 @@
 use atlas_camera::Camera;
 use atlas_frame::{Frame, MAX_DENSITY, MAX_NAMES, OutputMode, View};
 use atlas_geo::names::{Kind, Name};
-use atlas_geo::strokes::{FARTHEST, LAST_RANK};
+use atlas_geo::strokes::FARTHEST;
 use atlas_geo::{Place, WGS84_A, WGS84_B, geodetic_to_ecef, surface_normal};
 use atlas_math::{DQuat, DVec3};
 use atlas_text::{EDGE, STEPS, UNITS};
@@ -817,68 +817,4 @@ fn e2e_cameras_that_nobody_expects_have_names_or_none() {
             assert!((0.0..=1.0).contains(&push[4]), "view {n}: {push:?}");
         }
     }
-}
-
-/// Over ground that is 4,500 m high names stand on that: each is at its place up there, and from so many metres over the ground there are the same names as
-/// without it, when their places and the viewer are that much lower. So it is, too, for a viewer who is lower than the highest name of all.
-#[test]
-fn e2e_names_stand_on_high_ground_as_on_low_ground() {
-    let named = Named::shipped();
-    let (mut lifted, _) = atlas_names::Names::new(&named.names, &named.letters).expect("names");
-    let peak = named.at(100).place.geodetic(0.0);
-    let height = |place: DVec3| if (place - geodetic_to_ecef(peak)).length() < 1.0 { 8800.0 } else { 4500.0 };
-    lifted.stand_on(height);
-    let mut rng = Rng(29);
-    let (mut same, mut other, mut worst) = (0, 0, 0f64);
-    let mut frame = Frame::new();
-    for n in 0..3000 {
-        let (size, density) = SCREENS[n % SCREENS.len()];
-        let town = named.at((rng.next_u64() % named.names.len() as u64) as usize).place.geodetic(0.0);
-        let look = [rng.range(0.0, 360.0), rng.range(-90.0, -10.0), 0.0, rng.range(30.0, 70.0)];
-        let (lat, lon) = (town.lat.to_degrees(), town.lon.to_degrees() + rng.range(-0.01, 0.01));
-        let up = 10f64.powf(rng.range(1.5, 5.0));
-        let [low, high] = [up, up + 4500.0].map(|up| View { density, ..turned(lat, lon, up, look, size) });
-        frame.reset();
-        named.chosen.emit(&mut frame, &low, OutputMode::SdrSrgb);
-        let below = named.seen(&frame);
-        frame.reset();
-        lifted.emit(&mut frame, &high, OutputMode::SdrSrgb);
-        let above = named.seen(&frame);
-        for (seen, drawn) in above.iter().zip(frame.drawn_names()) {
-            let name = named.at(seen.which);
-            // (From a name's place to its first letter it is as far wherever that is. So the way there is that of the place itself.)
-            let place = name.place.geodetic(0.0);
-            let ground = atlas_geo::Geodetic { height: height(geodetic_to_ecef(place)), ..place };
-            let there = project(&high, geodetic_to_ecef(ground)).expect("in sight");
-            let (Some(flat), Some(origin)) = (project(&high, geodetic_to_ecef(place)), named.origin(&high, &name)) else { continue };
-            let wanted = [origin[0] - flat.0 + there.0, origin[1] - flat.1 + there.1];
-            let [x, y] = [5, 6].map(|i| f64::from(f32::from_bits(drawn.push[i])));
-            worst = worst.max((x - wanted[0]).hypot(y - wanted[1]));
-        }
-        let both = below.iter().filter(|seen| above.iter().any(|other| other.which == seen.which)).count();
-        same += both;
-        other += below.len() + above.len() - 2 * both;
-    }
-    println!("{same} names in both, {other} in one, {worst} pixels off");
-    assert!(worst < 0.05 && same > 2000 && other < same / 50, "{same} {other} {worst}");
-}
-
-/// A town of the last rank there is, on ground that is 4,500 m high, begins to be seen from as far over that as it does over the sea.
-#[test]
-fn e2e_a_town_on_high_ground_begins_where_it_does_at_the_sea() {
-    let size = (1280, 720);
-    let zoom = f64::from(size.1) / (2.0 * 25f64.to_radians().tan());
-    // (All of it is there half a rank after it begins, and half of it is drawn as nothing: 0.4 ranks, from 2,400 m.)
-    let far = FARTHEST * zoom * (-0.25 * (f64::from(LAST_RANK) + 0.4)).exp2();
-    let town = made_up(&[(Kind::Town, LAST_RANK, [30.0, 90.0], "Nagqu")]);
-    let mut frame = Frame::new();
-    let mut is_seen = |names: &atlas_names::Names, up: f64| {
-        frame.reset();
-        names.emit(&mut frame, &turned(30.0, 90.0, up, [0.0, -90.0, 0.0, 50.0], size), OutputMode::SdrSrgb);
-        !frame.drawn_names().is_empty()
-    };
-    assert!(is_seen(&town.chosen, far) && !is_seen(&town.chosen, far + 4500.0), "{far} m");
-    let (mut lifted, _) = atlas_names::Names::new(&town.names, &town.letters).expect("names");
-    lifted.stand_on(|_| 4500.0);
-    assert!(is_seen(&lifted, far + 4500.0), "not from {far} m over the ground");
 }

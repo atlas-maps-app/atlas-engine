@@ -1,74 +1,9 @@
 # The debug package (`atlas_window::debug`)
 
-Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)).
-The debug package is to do it with a finger: another program beside the one for everybody, with a panel over the
-picture, a log that is kept, and a way to hand it on. **The panel is not in it yet, so nobody can hand anything on so
-far, and no phone has run any of this.**
-
-## How to get one
-
-- **On GitHub** the workflow "debug package" (`.github/workflows/debug-package.yml`) makes it out of any branch, when
-  somebody of the project says so: `gh workflow run debug-package.yml`, or "Run workflow" on [its
-  page](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/debug-package.yml). The page of that run then
-  has it, for 90 days and for whoever is signed in to GitHub, as one file and not in an archive, and says its SHA-256.
-- **Here** `cargo run -p xtask -- apk --debug` makes it, out of what is here:
-
-```sh
-cargo run -p xtask -- apk --debug                    # makes target/apk-debug/atlas-debug.apk
-cargo run -p xtask -- apk --debug --out FOLDER       # and puts it there as atlas-debug-COMMIT.apk
-cargo run -p xtask -- apk --debug --finer FILE       # with finer ground for a part of the Earth in it
-cargo run -p xtask -- apk --debug --check FILE       # looks at one that is there
-```
-
-**How it gets onto a phone**, without a cable: open the page of the run in the phone's browser and tap the file, and
-then the file that it has fetched. Android asks once whether the browser may install programs, and each time whether
-this one is to be installed. It asks for no rights. (Android wants to know who has made a program, [from 2027
-on](https://developer.android.com/developer-verification) everywhere. Of this one nobody can say that. It will then take
-[`adb install`, or a switch for people who know what they do, which takes a
-day](https://developer.android.com/developer-verification/guides/faq).)
-
-## The package
-
-It is made as [the one for everybody](android.md#the-package) is, by the same compiler with the same settings, and out
-of the same files. So what it measures is what the other one would. What is not the same:
-
-| | for everybody | the debug package |
-|---|---|---|
-| what Android calls it | `io.github.atlas_maps_app.atlas` | `io.github.atlas_maps_app.atlas.debug` |
-| what is under its icon | Atlas | Atlas Debug |
-| its version | `0.1.0` | `0.1.0-debug-0123abcd`: from which commit it is |
-| its number for Android | a larger one for each version | always 1 |
-| the names of its functions | in a file beside it | in its library |
-| its key | of the machine that has made it | [in this repository](../../xtask/src/apk/public-key-proves-nothing.txt) |
-
-- **Both can be on one phone.** For Android they are two programs, each with files of its own.
-- **Each debug package takes the place of any other**, and the logs stay. For that Android wants [the same
-  key](https://developer.android.com/studio/publish/app-signing) and [no smaller
-  number](https://developer.android.com/studio/publish/versioning), so one can also go back to an older one. The key is
-  there for everybody, wherever a package is made. So **it says nothing about who has made one**: whoever wants to know
-  that has to compare the SHA-256 of the file with what its maker says. The one for everybody is refused if it is signed
-  with this key, for then anybody's could take its place.
-- **It says from which commit it is**, in its version, in the first line of its log and in the name of its file; if
-  something is in it that is in no commit, with `-changed` behind it. All three have to be the same.
-- **Android's report of a crash has the names of our functions**, for they stay in the library. That is what takes most
-  of what it is larger.
-- **Finer ground is seen without a word**, for it is for people who have no cable at hand: if there is a file for that
-  in the package and [no option](android.md#what-else-is-asked-of-the-system) says anything of the ground, it is as if
-  `--finer` had named it, and the log says so in one line. `--no-ground`, which only this package knows, leaves it out.
-  A flight that [goes on where it was](android.md#where-it-was) gets the ground of the package that is there now,
-  whichever has left it.
-
-| bytes | for everybody | the debug package |
-|---|---|---|
-| the library | 636,152 | 875,608 |
-| of that: what this page is about | | 30,616 |
-| of that: the names of its functions | | 208,840 |
-| all of it | 10,245,044 | 10,482,612 |
-| budget for the library and for all of it | 640,000 and 10,250,000 | 1,100,000 and 10,710,000 |
-
-It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
-library there have to be some words that only the log has, and in the one for everybody there may be none of them.
-`xtask ci` makes and checks both, and `xtask release` cannot make this one.
+Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)). A
+debug package is to do it with a finger: another program beside the one for everybody, with a panel over the picture, a
+log that is kept, and a way to hand it on. **There is no such package yet, only what will be in it, and no phone has run
+any of this.**
 
 ## Off means absent
 
@@ -86,9 +21,8 @@ Cargo unites the features of all that it builds in one call. So no package asks 
 `tests/debug*.rs`, which cargo leaves out without the feature. `xtask tests` and `xtask ci` build and run them in a
 second call, and clippy looks at both programs, here and for Android.
 
-The library for everybody has as many bytes as it had before any of this, 636,152. In [the package](#the-package) that
-has all of it [handing on](#handing-it-on) is not among them yet: what nobody calls is not linked, and the panel is to
-call it.
+The library for everybody has as many bytes as it had before any of this, 636,152. With the feature it has 664,816, and
+[handing on](#handing-it-on) is not among them yet: what nobody calls is not linked, and the panel is to call it.
 
 ```sh
 cargo test -p atlas_window --features debug --test 'debug*'
@@ -163,7 +97,7 @@ This runs on the thread that has crashed, wherever it was, and is written with t
   it](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_create.cpp) one of [32
   KB](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_internal.h), and [the first
   one](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/__libc_init_main_thread.cpp) too,
-  so also those of the driver and of Java. That is so in Android 10 as well. The handler takes 592 bytes of it, and what
+  so also those of the driver and of Java. That is so in Android 10 as well. The handler takes 576 bytes of it, and what
   it calls less than 200.
 - **It hands on.** Those who were called for these signals before come back first. To return would then be enough for
   what the processor has found wrong: it comes to the same place again. A signal that somebody has sent, as `abort`
@@ -215,9 +149,7 @@ the last of these in its log, with the reason in words:
 
 If something went wrong then, the system is asked for its log as after a crash that the program has seen itself. That is
 so for a signal, a crash, a program that did not answer any more, and one that could not begin; not if somebody has
-swept it away or Android needed the memory (which some phones [can only
-say](https://developer.android.com/reference/android/app/ApplicationExitInfo#REASON_LOW_MEMORY) as signal 9). A reason
-that is newer than this list stays a number.
+swept it away or Android needed the memory. A reason that is newer than this list stays a number.
 
 ## How hot the phone is
 
@@ -274,10 +206,7 @@ what it takes and gives, as a text.
   looked.
 - **After each call it is asked whether something was thrown.** Then nothing else is asked, and what was thrown becomes
   a sentence, in Java's own words. If a method gives nothing where there has to be something, that is one, too.
-- **Nothing is kept.** The thread that asks says so before and after, and gives back all that it has got. It says what
-  it is called, too. Else [Java gives it another
-  name](https://android.googlesource.com/platform/art/+/refs/heads/main/runtime/thread.cc), which every report of a
-  crash would have from then on.
+- **Nothing is kept.** The thread that asks says so before and after, and gives back all that it has got.
 - **Java opens the file and closes it.** In between its number is asked for (`getFd`), and the program writes there
   itself. `detachFd` would be one call less, but then the one who keeps the files does not hear when it is done ("[You
   should not detach](https://developer.android.com/reference/android/os/ParcelFileDescriptor) when the original creator
@@ -297,8 +226,8 @@ once by giving nothing: every time there is either a whole file, or none and a s
 - **What the stand-in cannot say:** that Android calls the handler as its sources say, that `/proc/self/maps` can be
   read then, how long a phone takes for a line, and whether its Java does what its documentation says. No phone has run
   this.
-- **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, in which time
-  zone, and which places of the map it has shown. Its first lines say so.
+- **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, and which places
+  of the map it has shown. Its first lines say so.
 - **An export takes as long as it takes**, and the picture stands still meanwhile: up to two seconds for the system's
   log alone, if that hangs.
 - **If the system ends the program without a signal that can be caught**, because it needs the memory or because

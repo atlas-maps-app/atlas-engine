@@ -1,6 +1,6 @@
 # What is to be twice as large is the same letter four times.
 file: shaders/panel.frag
-killed-by: -p e2e --features debug --test debug_panel_turned
+killed-by: -p e2e --features debug --test debug_panel_turned e2e_every_dot_of_a_panel_is_where_it_was_asked_for
 --- find
 if ((letter >> 24u & 1u) == 1u) place =
 --- replace

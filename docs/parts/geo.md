@@ -1,7 +1,7 @@
 # Geodesy, sun, Moon, planets and stars (`atlas_geo`)
 
 WGS84 constants, geodetic <-> ECEF, surface normal, ENU basis, a numerically
-stable ray/ellipsoid intersection, the last two and height also for an ellipsoid with longer axes (`Ellipsoid`), [the direction to the sun](#where-the-sun-is) in ECEF,
+stable ray/ellipsoid intersection, [the direction to the sun](#where-the-sun-is) in ECEF,
 [where the Moon is](moon.md#where-it-is), as a place in ECEF, and
 [where the planets are](planets.md#where-they-are), as directions with the light that comes from
 there, and [how the sky of the stars is turned](stars.md#where-they-come-from), with what is held in memory

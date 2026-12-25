@@ -1,8 +1,0 @@
-# Row by row heights go up, not down.
-file: shaders/ground.vert
-killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
---- find
-height(number + WIDE) - height(number - WIDE)
---- replace
-height(number - WIDE) - height(number + WIDE)
---- end

@@ -1,8 +1,0 @@
-# Whoever comes back to a flight that began with --ground or --finer begins at the start.
-file: crates/atlas_app/src/fly/again.rs
-killed-by: -p atlas_app --lib goes_on_from_wherever_options_lead
---- find
-2 * Features::GROUND.0 - 1
---- replace
-2 * Features::BUILDINGS.0 - 1
---- end

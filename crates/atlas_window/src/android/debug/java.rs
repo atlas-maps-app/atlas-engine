@@ -53,10 +53,8 @@ impl Java {
         // SAFETY: per the contract above, and there is room for the answer. (It is an error if this thread may not ask yet.)
         let ours = unsafe { GetEnv.get(vm)(vm, &mut there, JNI_VERSION_1_6) } != 0;
         if ours {
-            // (It stays what it is called. Else Java would give it a name of its own, and Android's report of a crash that one.)
-            let mut called = JavaVMAttachArgs { version: JNI_VERSION_1_6, name: THREAD.as_ptr(), group: null_mut() };
-            // SAFETY: as above, and what is handed over is there until this is done.
-            let answer = unsafe { AttachCurrentThread.get(vm)(vm, &mut jni, (&raw mut called).cast()) };
+            // SAFETY: as above.
+            let answer = unsafe { AttachCurrentThread.get(vm)(vm, &mut jni, null_mut()) };
             if answer != 0 {
                 return Err(format!("Java does not talk to this thread ({answer})"));
             }

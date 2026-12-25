@@ -101,7 +101,3 @@ opt-level = 2
 
 [profile.release.package.atlas_store]
 opt-level = 2
-
-# The ground with a surface: 6.8 KB less than at level 3, which is a step of the file's size (docs/parts/app.md).
-[profile.release.package.atlas_ground]
-opt-level = "s"

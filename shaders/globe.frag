@@ -78,7 +78,6 @@ layout(push_constant, std430) uniform Push {
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
 // How much of it is covered by rivers, and by borders, and by motorways and other roads if there are any
 // (shaders/line.frag).
-// Or, where the ground has a surface: which way is away from that (shaders/ground.frag).
 layout(input_attachment_index = 1, set = 0, binding = 2) uniform subpassInput u_lines;
 // How much the ground rises to the east and to the north on the way there: of both the root, by the
 // root of RELIEF_MOST, with the sign (atlas_relief). On a cube, in the direction of a place in unit space.
@@ -750,26 +749,24 @@ void main() {
         vec3 up = n; // away from the ground, for the light
         float shade = 1.0; // how much of light and shadow is as on a map
         if (F_GROUND) {
+            // Which way the triangle goes that the pixel shows: that is what the pixels beside it say, together with this one. (From
+            // the viewer on, where numbers are exact enough for that.)
+            vec3 way = d * (t_ground * WGS84_A) * vec3(1.0, 1.0, B_OVER_A); // metres
+            vec3 to_x = dFdxFine(way), to_y = dFdyFine(way);
             // Whatever is above the ellipsoid is land.
             if (is_raised) {
                 land = 1.0;
                 albedo = LAND_ALBEDO;
                 there = density(altitude(s)).xy;
-                // It is told in the axes of the picture. (These are in unit space here, where the Earth is a ball.)
-                // It is a square that was a ball: shaders/ground.frag. (What comes out of it is not 1 long.)
-                vec2 told = subpassLoad(u_lines).xy;
-                vec3 away = vec3(told, abs(told.x) + abs(told.y) - 1.0);
-                if (away.z > 0.0) {
-                    away.xy = (1.0 - abs(told.yx)) * vec2(told.x < 0.0 ? -1.0 : 1.0, told.y < 0.0 ? -1.0 : 1.0);
-                }
-                vec3 real_size = vec3(1.0, 1.0, B_OVER_A);
-                vec3 own = away.x * normalize(pc.cam_r.xyz * real_size) - away.y * normalize(pc.cam_u.xyz * real_size)
-                    + away.z * normalize(pc.cam_f.xyz * real_size);
+                // (No ground hangs over. Where the pixels beside it show what is behind a ridge, this comes out as the way that is
+                // up from the ridge's line, which is as good as any there.)
+                vec3 own = cross(to_x, to_y);
+                own *= inversesqrt(max(dot(own, own), 1e-30)) * (dot(own, n) < 0.0 ? -1.0 : 1.0);
                 // From close by the sun shines on slopes as they are, and from far away light is as on a map: by how wide the pixel
-                // is there.
+                // is there. And what is as steep as a wall is none of the ground's slopes.
                 float wide = (t_ground - eye) * WGS84_A * pc.cam_u.w / dir_len;
-                float real = 1.0 - smoothstep(REAL_SLOPES.x, REAL_SLOPES.y, wide);
-                up = normalize(mix(n, normalize(own), real));
+                float real = (1.0 - smoothstep(REAL_SLOPES.x, REAL_SLOPES.y, wide)) * smoothstep(0.05, 0.15, dot(own, n));
+                up = normalize(mix(n, own, real));
                 shade = 1.0 - real;
             }
         }

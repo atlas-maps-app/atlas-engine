@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/depth.rs
 killed-by: -p e2e --test ground e2e_the_ground_is_where_64_bits_see_it
 --- find
-let hides = matches!(paints, Paints::Stands | Paints::Ground);
+let hides = matches!(paints, Paints::Stands | Paints::Depth);
 --- replace
 let hides = paints == Paints::Stands;
 --- end

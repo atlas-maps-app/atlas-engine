@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fifteen programs have 169,008 bytes. In the application they take 56,020 (`pack.rs`). A word
+The fourteen programs have 165,432 bytes. In the application they take 54,882 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -60,7 +60,7 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
   fits into two or three of them.
 
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
-made. What comes out is what `xtask` made, word for word: tests look at each of the fifteen on its
+made. What comes out is what `xtask` made, word for word: tests look at each of the fourteen on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
 `…_of_names_as_they_are`, `…_of_buildings_without_what_is_off`, `…_the_program_of_the_ground_as_it_is`, and the one below for the globe's and
 those that fill the table of the air). On Android there are two more, for names on a display that is
@@ -141,30 +141,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 15,060 | |
-| all | 11,503 | 1,390 |
-| all but the roads | 11,461 | 1,384 |
-| nor relief | 10,739 | 1,275 |
-| nor the planets | 10,456 | 1,238 |
-| nor the Moon | 9,295 | 1,068 |
-| nor rivers and borders | 9,193 | 1,058 |
-| nor ice | 9,125 | 1,048 |
-| nor any land | 8,974 | 1,034 |
-| nor the sun | 8,667 | 991 |
-| aurora | 6,263 | 638 |
-| atmosphere and graticule | 4,968 | 431 |
-| atmosphere | 4,381 | 337 |
-| atmosphere out of a table | 3,977 | 265 |
-| relief | 3,286 | 187 |
-| Moon | 3,480 | 218 |
-| planets | 2,847 | 115 |
-| sun | 2,871 | 121 |
-| graticule | 3,151 | 172 |
-| land, rivers, borders and roads | 2,859 | 108 |
-| land, rivers and borders | 2,817 | 102 |
-| land and ice | 2,783 | 102 |
-| land | 2,715 | 92 |
-| none | 2,564 | 78 |
+| the whole shader | 14,941 | |
+| all | 11,502 | 1,390 |
+| all but the roads | 11,460 | 1,384 |
+| nor relief | 10,738 | 1,275 |
+| nor the planets | 10,455 | 1,238 |
+| nor the Moon | 9,294 | 1,068 |
+| nor rivers and borders | 9,192 | 1,058 |
+| nor ice | 9,124 | 1,048 |
+| nor any land | 8,973 | 1,034 |
+| nor the sun | 8,666 | 991 |
+| aurora | 6,262 | 638 |
+| atmosphere and graticule | 4,967 | 431 |
+| atmosphere | 4,380 | 337 |
+| atmosphere out of a table | 3,976 | 265 |
+| relief | 3,285 | 187 |
+| Moon | 3,479 | 218 |
+| planets | 2,846 | 115 |
+| sun | 2,870 | 121 |
+| graticule | 3,150 | 172 |
+| land, rivers, borders and roads | 2,858 | 108 |
+| land, rivers and borders | 2,816 | 102 |
+| land and ice | 2,782 | 102 |
+| land | 2,714 | 92 |
+| none | 2,563 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
@@ -173,7 +173,7 @@ Moon, whose light leaves 39 more in the air, 37 for the planets and their glare,
 for the formula that says [how deep the air is on the way to the sun](atmosphere.md#the-way-to-the-sun),
 33 for [roads](roads.md), 67 for [the table of the air](atmosphere.md#the-table), which leaves 46 more in
 the air without a table, 57 for [an image of the aurora](aurora.md#out-of-an-image), which leaves 29 more in an
-aurora that every pixel works out, and 58 for [the ground's surface](ground.md), which leaves 5 to 14 more where there is air
+aurora that every pixel works out, and 57 for [the ground's surface](ground.md), which leaves 5 to 14 more where there is air
 or an aurora. (Of those that do work it leaves one or two: a value that would have come two ways and now comes one. That is
 no work for a GPU.) (Beside borders roads that are off leave 22 more: labels, between which nothing is left
 to do.)

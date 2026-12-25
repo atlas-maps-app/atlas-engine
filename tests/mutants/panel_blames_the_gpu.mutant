@@ -1,0 +1,8 @@
+# The program itself is too slow, and the panel says that the GPU is.
+file: crates/atlas_app/src/fly/panel/numbers.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel it_says_what_holds
+--- find
+_ if share(sum.cpu[0]) > 0.5 => (Color::Bad, "Slow: the program itself, not the GPU")
+--- replace
+_ if share(sum.cpu[0]) > 0.5 => (Color::Bad, "Slow: the GPU has too much to do")
+--- end

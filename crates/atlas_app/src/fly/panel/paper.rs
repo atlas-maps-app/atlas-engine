@@ -1,0 +1,343 @@
+//! Where the panel is, and what is written and drawn on it: a grid of characters (`atlas_frame::panel`), with buttons that a
+//! finger finds. Nothing here asks for memory.
+
+use atlas_frame::panel::{CELL, Color, Look, MAX_CELLS, glyph};
+use atlas_sys::Float;
+use core::fmt;
+
+/// The least that a button is high and wide, and that the closed one stays off a corner of the picture, in points: as much as
+/// a finger needs (Android asks for 48), and more than the round corners of displays take away.
+const FINGER: f64 = 48.0;
+const OFF_THE_CORNER: f64 = 24.0;
+/// So many characters across, and so many rows, are enough: a page with more of them is moved with a finger. If fewer fit, letters
+/// are smaller, down to half of what the display would have them.
+pub const MADE_FOR: [u32; 2] = [36, 18];
+/// With fewer than so many across there is none: what is on its buttons would not fit.
+const LEAST_ACROSS: u32 = 33;
+/// And never more than this.
+pub const MOST: [u32; 2] = [64, 32];
+
+/// Where a panel is in a picture.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Place {
+    /// Its upper left corner, in pixels.
+    pub at: [u32; 2],
+    pub columns: u32,
+    pub rows: u32,
+    /// Pixels to a dot of a letter.
+    pub scale: u32,
+    /// So many columns on either side, and rows below, stay free: of all that is to be read.
+    pub free: [u32; 3],
+    /// So many rows a button has.
+    pub button: u32,
+}
+
+fn whole(x: f64) -> u32 {
+    x.max(0.0) as u32
+}
+
+impl Place {
+    /// Of an open one in a picture of this size with so many pixels to a point: the lower half, or the left one if it is wider
+    /// than high, and that is wide enough. Nothing, if there is too little room for anything.
+    pub fn open(size: (u32, u32), density: f64) -> Option<Self> {
+        let left = if size.0 > size.1 { Self::half(size, density, true) } else { None };
+        left.or_else(|| Self::half(size, density, false))
+    }
+
+    fn half((width, height): (u32, u32), density: f64, lies: bool) -> Option<Self> {
+        let most = if lies { (width / 2, height) } else { (width, height / 2) };
+        let wanted = whole(density + 0.5).max(1);
+        let fits = (most.0 / (CELL[0] * MADE_FOR[0])).min(most.1 / (CELL[1] * MADE_FOR[1]));
+        let scale = fits.clamp(wanted.div_ceil(2), wanted);
+        let (across, down) = (CELL[0] * scale, CELL[1] * scale);
+        // The side along the edge of the picture is covered to the last pixel, though a character may not fit any more.
+        let (columns, rows) = if lies { (most.0 / across, height.div_ceil(down)) } else { (width.div_ceil(across), most.1 / down) };
+        let (columns, rows) = (columns.min(MOST[0]), rows.min(MOST[1]));
+        let button = Self::button(density, scale);
+        // On a display that lies the corners are at the left end of every row; upright below the last one.
+        let corner = OFF_THE_CORNER * density;
+        let over_the_edge = [(columns * across).saturating_sub(if lies { most.0 } else { width }), (rows * down).saturating_sub(height)];
+        let free = if lies {
+            [whole(Float::ceil(corner / f64::from(across))), 0, over_the_edge[1].div_ceil(down)]
+        } else {
+            let below = whole(Float::ceil(corner * 0.75 / f64::from(down)));
+            [0, over_the_edge[0].div_ceil(across), below.min(rows / 8)]
+        };
+        let at = if lies { [0, 0] } else { [0, height - rows * down] };
+        let place = Self { at, columns, rows, scale, free, button };
+        (place.across() >= LEAST_ACROSS && rows >= 3 * button).then_some(place)
+    }
+
+    /// Of the button that opens it.
+    pub fn closed((width, height): (u32, u32), density: f64) -> Option<Self> {
+        let scale = Self::open((width, height), density)?.scale;
+        let corner = whole(Float::ceil(OFF_THE_CORNER * density));
+        let wide = whole(Float::ceil(FINGER * density / f64::from(CELL[0] * scale))).max(8);
+        let button = Self::button(density, scale).max(4);
+        let place = Self { at: [corner; 2], columns: wide, rows: button, scale, free: [0; 3], button };
+        let fits = corner + wide * CELL[0] * scale <= width && corner + button * CELL[1] * scale <= height;
+        fits.then_some(place)
+    }
+
+    fn button(density: f64, scale: u32) -> u32 {
+        whole(Float::ceil(FINGER * density / f64::from(CELL[1] * scale))).max(3)
+    }
+
+    /// The character at this place of the picture, in pixels. (It may be beside the last one on purpose: the panel is there.)
+    pub fn cell(&self, (x, y): (f64, f64)) -> Option<(u32, u32)> {
+        let along = |at: f64, from: u32, cell: u32, count: u32| {
+            let nth = (at - f64::from(from)) / f64::from(cell * self.scale);
+            (nth >= 0.0 && nth < f64::from(count)).then_some(nth as u32)
+        };
+        Some((along(x, self.at[0], CELL[0], self.columns)?, along(y, self.at[1], CELL[1], self.rows)?))
+    }
+
+    /// How many columns there are to write in.
+    pub fn across(&self) -> u32 {
+        self.columns.saturating_sub(self.free[0] + self.free[1])
+    }
+
+    /// And rows.
+    pub fn down(&self) -> u32 {
+        self.rows.saturating_sub(self.free[2])
+    }
+}
+
+/// A line of text that is made of numbers and words without asking for memory. What does not fit is cut off.
+pub struct Line {
+    text: [u8; 200],
+    length: usize,
+}
+
+impl Line {
+    pub const EMPTY: Self = Self { text: [0; 200], length: 0 };
+
+    pub fn of(what: fmt::Arguments<'_>) -> Self {
+        let mut line = Self::EMPTY;
+        // (It never fails: see below.)
+        let _ = fmt::Write::write_fmt(&mut line, what);
+        line
+    }
+
+    pub fn text(&self) -> &str {
+        core::str::from_utf8(&self.text[..self.length]).unwrap_or_default()
+    }
+}
+
+impl fmt::Write for Line {
+    fn write_str(&mut self, more: &str) -> fmt::Result {
+        for c in more.chars() {
+            let end = self.length + c.len_utf8();
+            if end > self.text.len() {
+                break;
+            }
+            c.encode_utf8(&mut self.text[self.length..end]);
+            self.length = end;
+        }
+        Ok(())
+    }
+}
+
+/// The character for one of a text: those that are no ASCII and the letters have not are a question mark.
+pub fn letter(c: char) -> u32 {
+    match c {
+        ' '..='~' => c as u32,
+        '°' => glyph::DEGREE,
+        '×' => glyph::TIMES,
+        '●' => glyph::ON,
+        '○' => glyph::OFF,
+        '–' => glyph::ABSENT,
+        _ => b'?'.into(),
+    }
+}
+
+/// How much of the picture the panel's ground hides, of 255.
+const HIDES: u8 = 244;
+
+pub const fn plain(ink: Color) -> Look {
+    Look { ink, ground: Color::Ground, hides: HIDES }
+}
+
+/// What is written on a button.
+pub const fn on(ground: Color) -> Look {
+    Look { ink: Color::Ink, ground, hides: 255 }
+}
+
+/// A button: which characters it has, from the first row and column to those behind the last, and what it does.
+#[derive(Clone, Copy)]
+pub struct Button<What> {
+    pub rows: [u32; 2],
+    pub columns: [u32; 2],
+    pub does: What,
+}
+
+/// More than any page has.
+pub const MOST_BUTTONS: usize = 40;
+
+/// The buttons that are to be seen.
+pub struct Buttons<What> {
+    pub all: [Option<Button<What>>; MOST_BUTTONS],
+    pub count: usize,
+}
+
+impl<What: Copy + PartialEq> Buttons<What> {
+    pub const NONE: Self = Self { all: [None; MOST_BUTTONS], count: 0 };
+
+    fn add(&mut self, button: Button<What>) {
+        if let Some(room) = self.all.get_mut(self.count) {
+            *room = Some(button);
+            self.count += 1;
+        }
+    }
+
+    /// What the button at this character does, if there is one.
+    pub fn at(&self, (column, row): (u32, u32)) -> Option<What> {
+        let is_there = |b: &&Button<What>| (b.rows[0]..b.rows[1]).contains(&row) && (b.columns[0]..b.columns[1]).contains(&column);
+        self.all[..self.count].iter().flatten().find(is_there).map(|button| button.does)
+    }
+}
+
+/// A panel while it is written.
+pub struct Paper<'a, What> {
+    cells: &'a mut [u32; MAX_CELLS],
+    buttons: &'a mut Buttons<What>,
+    place: Place,
+    /// What a finger is on.
+    pressed: Option<What>,
+    /// The rows that are written to now, from the first to the one behind the last, and by how many rows that is moved up
+    /// what is written there. Rows are counted from the first of these.
+    rows: [u32; 2],
+    up: u32,
+    /// The last row that somebody wanted to write to, and one more.
+    pub wanted: u32,
+}
+
+impl<'a, What: Copy + PartialEq> Paper<'a, What> {
+    /// An empty one.
+    pub fn new(cells: &'a mut [u32; MAX_CELLS], buttons: &'a mut Buttons<What>, place: Place, pressed: Option<What>) -> Self {
+        cells.fill(plain(Color::Ink).of(b' '.into()));
+        buttons.count = 0;
+        let rows = [0, place.down()];
+        Self { cells, buttons, place, pressed, rows, up: 0, wanted: 0 }
+    }
+
+    /// From now on only the rows from here on are written to, moved up by so many.
+    pub fn below(&mut self, row: u32, up: u32) {
+        (self.rows[0], self.up, self.wanted) = (row, up, 0);
+    }
+
+    /// How many rows can be seen of those.
+    pub fn seen(&self) -> u32 {
+        self.rows[1].saturating_sub(self.rows[0])
+    }
+
+    /// The columns that buttons have.
+    pub fn across(&self) -> u32 {
+        self.place.across()
+    }
+
+    /// And those that text has.
+    pub fn text_across(&self) -> u32 {
+        self.across().saturating_sub(2 * LEFT)
+    }
+
+    /// Rows of a button.
+    pub fn button_rows(&self) -> u32 {
+        self.place.button
+    }
+
+    fn row(&self, row: u32) -> Option<u32> {
+        let at = row.checked_sub(self.up)? + self.rows[0];
+        (at < self.rows[1]).then_some(at)
+    }
+
+    /// One character, wherever it is seen.
+    pub fn put(&mut self, column: u32, row: u32, word: u32) {
+        self.wanted = self.wanted.max(row + 1);
+        let Some(row) = self.row(row) else { return };
+        if column < self.across() {
+            let at = row * self.place.columns + self.place.free[0] + column;
+            if let Some(cell) = self.cells.get_mut(at as usize) {
+                *cell = word;
+            }
+        }
+    }
+
+    /// Writes a text from this column on, as far as there is room. The column behind it.
+    pub fn text(&mut self, column: u32, row: u32, look: Look, text: &str) -> u32 {
+        text.chars().fold(column, |at, c| {
+            self.put(at, row, look.of(letter(c)));
+            at + 1
+        })
+    }
+
+    /// The same with letters that are twice as large, for which it takes two rows.
+    pub fn large(&mut self, column: u32, row: u32, look: Look, text: &str) -> u32 {
+        text.chars().fold(column, |at, c| {
+            for (row, words) in (row..).zip(look.large(letter(c))) {
+                (at..).zip(words).for_each(|(column, word)| self.put(column, row, word));
+            }
+            at + 2
+        })
+    }
+
+    /// A button from this column on, so many wide, with what is on it, and what is said of it by its colour.
+    pub fn button(&mut self, [column, row]: [u32; 2], wide: u32, text: &str, ground: Color, does: What) {
+        let high = self.place.button;
+        let ground = if self.pressed == Some(does) { Color::Pressed } else { ground };
+        let (edge, inside) = (plain(ground), on(ground));
+        for (y, x) in (0..high).flat_map(|y| (0..wide).map(move |x| (y, x))) {
+            let part = |at: u32, count: u32| if at == 0 { 0 } else { 1 + usize::from(at == count - 1) };
+            let which = glyph::EDGES[part(y, high)][part(x, wide)];
+            let look = if which == b' '.into() { inside } else { edge };
+            self.put(column + x, row + y, look.of(which));
+        }
+        // In the middle, or a row above it.
+        let long = text.chars().count() as u32;
+        let first = text.chars().next().unwrap_or(' ');
+        let from = if "●○–".contains(first) { 1 } else { wide.saturating_sub(long).div_ceil(2) };
+        self.text(column + from.max(1), row + (high - 1) / 2, inside, text);
+        // Only what can be seen of it can be touched.
+        let last = (row + high).saturating_sub(self.up) + self.rows[0];
+        let rows = [(row + self.rows[0]).saturating_sub(self.up).max(self.rows[0]), last.min(self.rows[1])];
+        if rows[0] < rows[1] {
+            let from = self.place.free[0] + column;
+            self.buttons.add(Button { rows, columns: [from, from + wide], does });
+        }
+    }
+
+    /// Says at the right end of the first and the last row that there is more above, or below.
+    pub fn more(&mut self, above: bool, below: bool) {
+        let (last, across) = (self.seen().saturating_sub(1), self.across());
+        for (_, row, which) in [(above, 0, glyph::ABOVE), (below, last, glyph::BELOW)].into_iter().filter(|(is, ..)| *is) {
+            let up = core::mem::take(&mut self.up);
+            self.put(across - 1, row, plain(Color::Title).of(which));
+            self.up = up;
+        }
+    }
+}
+
+/// Text begins so many columns from the edge, where buttons begin, and ends as many before the other one.
+pub const LEFT: u32 = 1;
+/// Rows of a text behind its first one begin so much later.
+pub const INDENT: u32 = 2;
+
+/// Cuts a text into rows of so many characters, those behind the first one with some less, and hands them over with their
+/// numbers. How many there are: at least one.
+pub fn rows_of(text: &str, across: u32, mut each: impl FnMut(u32, &str)) -> u32 {
+    let (mut rest, mut nth) = (text.trim_end(), 0);
+    loop {
+        let room = (if nth == 0 { across } else { across.saturating_sub(INDENT) }).max(1) as usize;
+        let Some((end, _)) = rest.char_indices().nth(room) else {
+            each(nth, rest);
+            return nth + 1;
+        };
+        // The last space that leaves at least half a row. What comes behind it begins the next one.
+        let fits = &rest[..end];
+        let after = rest[end..].starts_with(' ').then_some(end);
+        let cut = after.or_else(|| fits.rfind(' ').filter(|at| fits[..*at].chars().count() >= room / 2)).unwrap_or(end);
+        each(nth, &rest[..cut]);
+        rest = rest[cut..].trim_start();
+        nth += 1;
+    }
+}

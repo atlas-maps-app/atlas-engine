@@ -66,10 +66,8 @@ impl Words {
 /// A name on the globe.
 #[derive(Clone, Copy, Debug)]
 struct Spot {
-    /// Where, on the unit sphere (metres divided by the ellipsoid's semi-axes), or so far above it.
+    /// Where, on the unit sphere (metres divided by the ellipsoid's semi-axes).
     at: DVec3,
-    /// (To half a millimetre, and with that a name takes no more room than it did on the sphere.)
-    above: f32,
     /// Its first letter in the words.
     first: u32,
     /// How many letters it has there.
@@ -89,8 +87,6 @@ pub struct Names {
     /// The middle of the dot: how far it is from the beginning of a town's name, across and up, in units.
     dot: [f64; 2],
     id: u64,
-    /// How far above the unit sphere the highest of them is.
-    highest: f64,
 }
 
 impl Names {
@@ -138,7 +134,6 @@ impl Names {
             let place = geodetic_to_ecef(name.place.geodetic(0.0));
             spots.push(Spot {
                 at: place.mul_elem(DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B)),
-                above: 0.0,
                 first: begin as u32,
                 count: (words.len() - begin) as u8,
                 rank: name.rank,
@@ -149,22 +144,7 @@ impl Names {
             words.push(NONE);
         }
         let id = number(&words);
-        Ok((Self { spots, dot, id, highest: 0.0 }, Words { words, begin: begins, id }))
-    }
-
-    /// Puts every name on the ground, once: `height` says how many metres that is over the ellipsoid at a place on it. Whoever has no such ground does
-    /// without this, and then nothing is as if there were some.
-    pub fn stand_on(&mut self, height: impl Fn(DVec3) -> f64) {
-        let axes = DVec3::new(WGS84_A, WGS84_A, WGS84_B);
-        let unit = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
-        self.highest = 0.0;
-        for spot in &mut self.spots {
-            let place = spot.at.normalize();
-            let up = place.mul_elem(unit).normalize();
-            spot.at = place + up.mul_elem(unit) * height(place.mul_elem(axes));
-            spot.above = (spot.at.length() - 1.0) as f32;
-            self.highest = self.highest.max(f64::from(spot.above));
-        }
+        Ok((Self { spots, dot, id }, Words { words, begin: begins, id }))
     }
 
     /// How many there are.

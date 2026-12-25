@@ -6,6 +6,68 @@ characters over the picture, and buttons for fingers.
 **The program for everybody has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
 `atlas_frame`, which `atlas_app/debug` enables and nothing else does.
 
+## What people see (`atlas_app/src/fly/panel.rs`)
+
+It is there on phones alone. **Closed** it is a button in the upper left corner, 24 points off it, with the pictures a second and the GPU's time of the
+last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies. The other
+half goes on being a map (one that is hardly wider than high has it below as well): a finger belongs to where it went down, until it leaves. One that began on the panel never moves the
+camera, wherever it goes, and one that began on the map never presses a button.
+
+Letters have as many pixels to a dot as the display has to a point, rounded: 9 points wide and 18 high on a phone with 2.6. If
+36 characters and 18 rows do not fit they are smaller, down to half of that. Every button is at least 48 points high. What has
+no room on a page is reached by moving it with a finger, and a small triangle on the right says that there is more. On phones
+as long as those of today all of it fits but the log; on one of 16 to 9 pages have to be moved.
+
+| page | what is on it |
+|---|---|
+| NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
+| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. Over them what a picture takes now, so that everybody sees what a part costs |
+| LOG | The last 200 lines, moved with a finger. What comes meanwhile does not move what somebody reads |
+| DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was), five places to go to, home, and a crash on purpose, which takes two taps in a row |
+
+**A mark** is two lines in the log, for the moment in which something looks wrong. The first has all of the page with the
+numbers and the camera to all digits. The second one has the options with which `atlas` draws the picture that was on show on a desk:
+
+```
+mark 1 again: --size 1080x2340 --density 2.6 --lat 47.1 --lon 8.2 --alt 6500 --heading 34 --pitch 2 ...
+```
+
+**A place** is one of those that `--measure` looks at, in its own light: the time goes there, too. That is lent. Whoever goes
+on, or home, leaves it there, and a program that is started again goes on in the place that it was in and in the present. The
+mountains have the ground's surface lent as well, if it is off: so one tap is enough to see them.
+
+**The surface** has no key. Its switch reads the file as `--ground` does. An engine has a land or a surface, so the land goes for
+it and is – then, and comes back behind it. A program that is started again begins with the land.
+
+### Why it lags
+
+The first of these that is so, from what the pictures of the last second took. "Usual" is what half of them do not exceed.
+
+| the sentence | when |
+|---|---|
+| As fast as the display | at least 93 of a hundred pictures that the display could show, and no more than one in twenty late |
+| As fast as the finger | most pictures had to wait for the finger to move, and no more than one in twenty was late: some displays show more pictures in a second than the glass feels movements |
+| Slow: programs were made for the GPU | the driver made some in this second |
+| Slow: the GPU has too much to do | usually more than 85 % of the time for a picture (another wording if quality is fixed, or the least) |
+| Slow: the program itself, not the GPU | the CPU usually takes more than half of that time |
+| Uneven: the GPU, or the program, for single pictures | the worst one takes more than the time for a picture |
+| Slow, and neither the GPU nor the program | what is left: the system, the display, heat |
+
+**A movement** is over when nothing has moved for 0.3 seconds. A finger that lies still for less goes on with the same one, and
+the time in which it lay there counts for nobody. One of two pictures, or of less than 0.1 seconds, tells nothing: then what is
+said is still that of the movement before. So whoever drags the map until it lags can look at the panel, take the finger off, which rolls a
+little as fingers do, and mark what lagged. (The first version forgot it with the first half of a pixel.)
+
+### At rest
+
+It is written anew twice a second at the most, and only the characters are compared: a picture is drawn for it if one of
+them has changed, and none if not. So a phone that lies on the table with the panel open draws nothing. The numbers are
+those of the last movement by hand: a picture that is there for the panel alone does not count, and the log says nothing of it.
+Neither do northern lights over a globe at rest, which are drawn 15 times a second on purpose: that is not slow. While
+something moves the panel is drawn with the pictures that come anyway.
+
+**While the program measures itself nothing of it is drawn**, neither with `--measure` nor from its button.
+
 ## What the engine draws (`Frame::panel`)
 
 A grid of characters, as in a terminal: where its upper left corner is, how many columns and rows, how many pixels a dot
@@ -34,8 +96,8 @@ of the display, as those of [names](names.md) are.
 that is read stands out from what it stands on by at least 4.5 to 1.
 
 **Pictures on their way** never see it change: each of the two that may be in flight has its own place for colours and
-characters in one buffer. The rules of order (`atlas_vk::trace::order`) know from the number of the first vertex which words
-a draw reads, and every test of the panel is under them.
+characters in one buffer. The rules of order (`atlas_vk::trace::order`), under which all of its tests are, know from the number
+of the first vertex where the words of a draw begin, and of the first three that nobody writes there meanwhile.
 
 An engine has nothing of it, no buffer and no program, until `Engine::set_panel(true)`. A frame with a panel is refused
 before that, and so is a panel that does not fit: more than 2,048 characters, a character that does not exist.
@@ -59,16 +121,27 @@ next. That is no phone. There the panel can say it itself: the GPU's time with i
 
 ```sh
 cargo test -p e2e --features debug --test debug_panel --test debug_panel_turned
+cargo test -p atlas_app --features debug,e2e/debug --test debug_panel
+cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 ```
 
-- Every dot of every character in every colour, over all that a picture can have, in all six kinds of passes and all four
+- Every dot of every character in every colour, over all that a picture can have, in six kinds of passes and all four
   turns, compared with a second way to work it out (`e2e::panel::over`), and on all four outputs.
+- Where the picture shines through, what is right is right but for the roundings that there are: two of half a step, and four in a
+  pass with four samples to a pixel, for a driver may give each sample its own colour and round it by itself (Mesa does). Ink
+  has one.
 - What was asked for is read out of the picture as text again (`e2e::panel::read`), by whoever knows the letters and where to
   look. Some letters are drawn once more by hand in the test, so that a font in a mirror is noticed.
 - A frame without a panel is told to the driver word for word as by an engine that has never heard of one.
 - Each call that it consists of fails once, and nothing is left behind.
+- On a phone that is played (`crates/atlas_android/tests/debug_panel.rs`) somebody reads the panel out of the picture and taps
+  where the words are: every button in all four turns with one to four pixels to a point, every switch against its key, fingers
+  that begin on one side and go to the other, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
+  is drawn at rest.
+- No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory.
 
 ## Known flaws
 
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
 - No phone has drawn it yet.
+- With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.
