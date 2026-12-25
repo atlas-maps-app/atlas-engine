@@ -37,12 +37,15 @@ const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 14] = [
+const EXPECTED: [(&str, &str, &str, &str); 17] = [
     ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("tests/e2e/tests/air_life.rs", "e2e_a_table_stays_on_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+    ("tests/e2e/tests/depth.rs", "e2e_depth_moves_to_other_sizes_and_formats", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_with_ice_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/lines_life.rs", "e2e_land_with_lines_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+    ("tests/e2e/tests/lines_life.rs", "e2e_land_with_roads_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/names_life.rs", "e2e_names_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/names_life.rs", "e2e_names_without_land_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/relief_life.rs", "e2e_relief_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
@@ -560,6 +563,34 @@ vkCmdDraw(): once more, from a program that did not wait for the one before.
             assert_eq!(judge(file, None, &says(&[message, "VUID-vkCmdDraw-None-1"]), &well).len(), 1);
             assert_eq!(judge("tests/e2e/tests/look.rs", None, &says(&[message]), &well).len(), 1);
         }
+    }
+
+    /// Whoever tells the engine of a format that the driver's surface has not is on the list. The layer says so
+    /// each time, rightly, and else the next one to run it would have to find out whether something is wrong.
+    #[test]
+    fn whoever_plays_another_format_is_expected_to_be_heard() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the workspace");
+        let mut players = 0;
+        for folder in PACKAGES.map(|name| if name == "e2e" { "tests/e2e/tests".into() } else { format!("crates/{name}/tests") }) {
+            for entry in fs::read_dir(root.join(&folder)).into_iter().flatten() {
+                let path = entry.expect("an entry").path();
+                let Some(name) = path.file_name().and_then(|name| name.to_str()).filter(|name| name.ends_with(".rs")) else { continue };
+                let (file, text) = (format!("{folder}/{name}"), fs::read_to_string(&path).expect("a file"));
+                for test in text.split("#[test]\n").skip(1) {
+                    if ["Report::SurfaceFormats(", "moves_to_another_format("].iter().all(|word| !test.contains(word)) {
+                        continue;
+                    }
+                    players += 1;
+                    let (_, name) = test.split_once("fn ").expect("a function");
+                    let name = name.split('(').next().unwrap_or_default();
+                    let its = |(f, t, message, _): &&(&str, &str, &str, &str)| {
+                        *f == file && [name, WHOLE_FILE].contains(t) && *message == OTHER_FORMAT
+                    };
+                    assert!(EXPECTED.iter().any(|expected| its(&expected)), "{file}::{name} is not on the list");
+                }
+            }
+        }
+        assert!(players > 12, "only {players} are found");
     }
 
     /// Whatever crate has a test that waits for its turn on the GPU is one of those that are looked at.

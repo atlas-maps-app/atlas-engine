@@ -28,6 +28,7 @@ all of them, and of each piece nothing is kept but its 33 x 33 heights, 2,180 by
   kept. A program that wants the ground takes the closer one of the surface and the ellipsoid.
 - **Heights are steps of 25 cm**, in 16 bits, to the nearest one, from 1 km below the ellipsoid to 15 km above it. Two pieces have
   the same steps where they touch.
+- **Land is what is higher than 0**, by however little, and all else is water. That is said before a height is rounded to a step.
 - **Between land and sea there is a gap in height**, so that a GPU never has to tell two surfaces from each other that are a few
   centimetres apart. Water is at least 4 m deep. And land is at least as high as the middle of a flat triangle is below a round Earth,
   6.25 m with cells of 12.5 km and nothing with fine ones: else half of every triangle in a plain would be under water.
@@ -113,6 +114,10 @@ the other.
 With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image of depth has 4 bytes for each pixel, so 5.8 MB for
 1600 x 900, and there is one for all pictures. `atlas` is 33 KB larger, which is two [steps](app.md#how-large-it-is) of its file.
 
+A file with finer ground may have 4,096 tiles, and one with more is refused before any of them is read. Each takes 35 KB here, however
+few bytes it has in the file, and a tile of flat ground has some 50. So 4,096 of them are 143 MB, out of a file of 0.2 MB. A degree with
+cells of 30 m has 624.
+
 ## Beside other parts
 
 - **Land, lakes, ice and lines** are drawn on the ellipsoid, and would lie under the mountains. An engine has either a land or such a
@@ -158,7 +163,9 @@ With the heights that ship there are 2,446 pieces, which are 5.3 MB. The image o
   what they say together of a slope is wrong, and such a pixel is too light or too dark. Slopes also have one light for each triangle, so
   from very close by it can be seen that they are triangles. Both go when a corner knows how steep the ground is there.
 - **Where a part of the Earth ends** there is a wall, as high as the ground that ships differs from it: some 2 km around Mount Everest.
-  And the four levels before its finest one are rounded to steps of 16 to 256 m, for the coarser ones are never seen from close by.
+  And on the levels before its finest one heights are steps of up to 16 m, for the coarser ones are never seen from close by.
+- **Low coasts of the file that ships**: its steps are 20 m long on level 3, and it was made without regard to where 0 is. So land below 10 m can
+  be water in it. A file about a part of the Earth [does not do that](heights.md#a-part-of-the-earth).
 - **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
 - **The camera** keeps 2 m from the ellipsoid, not from the ground. Whoever flies low flies into a mountain, and then sees through it
   from below, as its lower side is not drawn.

@@ -220,10 +220,9 @@ impl Maker {
             let least = (2.0 * sag(level)).ceil() as i32;
             let steps = |i: usize| {
                 let height = heights.rows()[below + i / SIDE][left + i % SIDE];
-                let height = match (height + step / 2).div_euclid(step) {
-                    land @ 1.. => land.max(least),
-                    water => water.min(-WATER),
-                };
+                // (What is land the height itself says, and not the nearest step: that may be 0.)
+                let nearest = (height + step / 2).div_euclid(step);
+                let height = if height > 0 { nearest.max(least) } else { nearest.min(-WATER) };
                 (height + i32::from(ZERO)).clamp(0, i32::from(u16::MAX)) as u16
             };
             let [x, y] = [tile.x * PIECES as u32 + (piece % PIECES) as u32, tile.y * PIECES as u32 + (piece / PIECES) as u32];

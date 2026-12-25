@@ -1,0 +1,8 @@
+# A test that plays a surface of another format is not on the list of what the validation layer may say.
+file: xtask/src/validate.rs
+killed-by: -p xtask whoever_plays_another_format_is_expected_to_be_heard
+--- find
+"e2e_land_with_roads_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+--- replace
+"e2e_land_with_lines_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+--- end

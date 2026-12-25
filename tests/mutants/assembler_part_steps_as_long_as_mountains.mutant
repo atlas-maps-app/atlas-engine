@@ -1,0 +1,8 @@
+# The steps of a coarse level are twice as long as those of the next one, however long that is.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_on_every_level_of_a_part_land_is_land_and_water_is_water
+--- find
+steps.iter_mut().for_each(|step| *step = (*step).min(LONGEST * METRE as u16));
+--- replace
+let _ = &mut steps;
+--- end
