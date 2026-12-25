@@ -67,7 +67,7 @@ first). Finer ground is always a package by region, never in the base.
 | the same, Africa, Asia, Latin America | [Google Open Buildings v3](https://sites.research.google/gr/open-buildings/) | 1.8 billion outlines | 178 GB | ODbL (we choose it; or CC BY 4.0) | CSV with WKT |
 | heights there | [Google 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/), 2023 | about 4 m; 1.5 m off on average, tested elsewhere | not stated | the same choice | GeoTIFF |
 | heights in Europe | [EUBUCCO v0.2](https://docs.eubucco.com/latest/license/) | 322 million; 43% surveyed, the others estimated | not stated | ODbL, but not Prague and Abruzzo | Parquet |
-| real roofs, whole countries | [Luxembourg](https://data.public.lu/en/datasets/inspire-annex-iii-theme-buildings-building-3d/), 18 November 2026 | LoD 2.2, 20 cm or better, textures | 346,419,130 | CC0 | GML (INSPIRE's rules for buildings) |
+| real roofs, whole countries | [Luxembourg](https://data.public.lu/en/datasets/inspire-annex-iii-theme-buildings-building-3d/), 18 November 2026 | LoD 2.2, 20 cm or better, textures; **in the wrong place**, [below](#8-what-was-not-found-out) | 346,419,130 | CC0 | GML (INSPIRE's rules for buildings) |
 | | [Switzerland, 3.0 Beta](https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta), 16 November 2026 | roofs, ±30 to 50 cm | about 50 GB | free, name the source | CityGML 2.0, for 22 cantons |
 | | Netherlands, [3DBAG v20261215](https://docs.3dbag.nl/en/overview/release_notes/) | 11,044,912 models | 28,461,765,401 as GeoPackage | CC BY 4.0 | [CityJSON](https://docs.3dbag.nl/en/) |
 | real roofs, a city | [Berlin](https://gdi.berlin.de/data/a_lod2/atom/0.atom) | LoD2, tiles of 1 km | not stated | [dl-de/zero 2.0](https://www.govdata.de/dl-de/zero-2-0) | GML in ZIP |
@@ -148,22 +148,29 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 | far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,484 bytes in the [world's container](parts/store.md) |
 | shapes of OSM, 14 levels (steps of 38 cm) | 23 to 39 | **scaled** from Monaco (41,911 nodes) to the planet's [11,083,243,435](https://planet.openstreetmap.org/statistics/data_stats.html) |
 | tags of OSM: names, heights, kinds | ? | **not measured** |
-| heights, 30 m, none off by more than 1 m | 15 to 25 | **scaled** from one steep degree (N43 E007) and from ETOPO; 20 to 35 with 0.5 m |
+| heights, 30 m, none off by more than 1 m | 21 to 28 | **scaled** from [four degrees](parts/heights.md#four-degrees): flat land, forest, two of mountains; 30 to 40 with 0.5 m |
 | floor of the sea, cells of 1.6 km | 0.1 | **measured**, 123,170,206 bytes with the land in it |
-| land cover, small patches smoothed away | 12 to 16 | **guess**; 50 to 63 without loss |
+| land cover, 20 m, patches under 8 cells gone | 9 to 13 | **scaled** from one file (N42 E006), by the sizes of all; 23 to 33 at 10 m, 3 to 5 at 40 m |
 | heights of trees, 100 m, 8 steps | 0.7 | **guess**; 5.5 at 30 m |
 | climate, seasons, lights, the inside, all coarse | 0.03 | **guess** |
-| **sum of the base** | **51 to 81** | without tags, models, textures and letters |
-| outlines beyond OSM: 1.83 billion, [Overture's](https://docs.overturemaps.org/blog/2026/12/16/release-notes/) 2,545,042,161 less its 714,375,390 of OSM | 15 to 42 | **scaled**: 8 bytes each (a made-up village) to 23 (Monaco, 1,615 buildings) |
+| **sum of the base** | **54 to 81** | without tags, models, textures and letters |
+| outlines beyond OSM: 1.83 billion, [Overture's](https://docs.overturemaps.org/blog/2026/12/16/release-notes/) 2,545,042,161 less its 714,375,390 of OSM | 23 | **scaled** from Luxembourg: 12.3 bytes each, 221,465 buildings; a made-up village has 8, Monaco 23 |
 
-**It does not surely fit.** With the outlines beyond OSM it is 66 to 123 GB, with the finer choices named in
-the table up to 185, and nobody has measured the tags. So the base goes without those outlines, and 19 to
-49 GB are left for tags, models, textures and letters. The houses of OSM are in its shapes as plain lines;
-told as buildings with roofs they would be 6 to 17 GB, not to be added a second time.
+**It does not surely fit.** With the outlines beyond OSM it is 77 to 104 GB, with the finer choices named in
+the table up to 141, and nobody has measured the tags. So the base goes without those outlines, and 19 to
+46 GB are left for tags, models, textures and letters. The houses of OSM are in its shapes as plain lines;
+told as buildings with roofs they would be 9 GB, scaled from Luxembourg, not to be added a second time.
+
+**Land cover at 20 m** (level 11, cells of 17.6 m on average) was measured on 52 pieces of ground of that
+file: 0.091 bits a cell after the coarser level, 37 bytes a km2, as the chances allow. 95% of the cells on
+land keep the kind that they have at 10 m, and the map itself is right in [76.7% of all
+places](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf). Smoothing
+saves little, for the bytes are in the borders of large patches. Savanna, inner Australia and the north of
+Canada have files two to three times as large, and nobody has measured one.
 
 **What gives way, in this order:** (1) outlines beyond OSM: packages by region from the start; (2) land
-cover, at 20 m instead of 10; (3) heights under woods, in longer steps; (4) the last level of shapes away
-from towns. Fine ground, real roofs, textures and colour at 10 m are always packages by region.
+cover at 10 m, which has given way already; (3) heights under woods, in longer steps; (4) the last level of
+shapes away from towns. Fine ground, real roofs, textures and colour at 10 m are always packages by region.
 
 ## 4. How licences meet
 
@@ -255,8 +262,14 @@ the program shows what it has and says how old that is. In this order:
 
 ## 8. What was not found out
 
-- **Packing** in DeltaDTM, WorldCover, GEBCO, the mirror's tiles and the NDVI files, and whether the GML
-  of Luxembourg and Berlin is plain CityGML. One file of each says it, and which reader comes next.
+- **Packing** in DeltaDTM, GEBCO, the mirror's tiles and the NDVI files, and whether the GML of Berlin is plain
+  CityGML. One file of each says it, and which reader comes next. (WorldCover is packed with deflate, in tiles of
+  1024 x 1024.)
+- **Why Luxembourg's surveyed roofs lie in the wrong place.** They are no CityGML, but INSPIRE's own kind of GML,
+  and in the one file that was looked at (Saeul, 536 buildings) all lie 34.8 km beside their place, and
+  mirrored. If east and north are exchanged and the datum is taken the other way round they lie on OpenStreetMap to
+  0.2 m, so that is what must have happened to them. The file does not say so, and nobody has asked its makers.
+  A reader has to be told, and has to look whether it is so in the next edition.
 - **DeltaDTM and GLO-30 by land cover**, above all under trees: the paper's table could not be read. Its
   [abstract](https://repository.tudelft.nl/record/uuid:bf89da1d-0ef5-4ec6-b1d0-e39d4bfe3a99) has 0.45 m for v1.0.
 - **JRC's flood maps at JRC**, whose servers were out of service: licence, sizes, the ground used.

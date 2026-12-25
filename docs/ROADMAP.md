@@ -164,6 +164,9 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 9c ◻ **From afar and from close by.** Levels of detail, tiles that come and go with the viewer,
      what a phone says to all this, colours from the map, windows, shadows.
    - 9d ◻ **On the ground**, once that has a surface (8c), and roads.
+   - 9e ◻ **Gables for houses that say nothing.** Measured against 405 surveyed ones
+     ([how](parts/buildings.md#against-surveyed-houses)): their walls are right today, and their roofs are missing.
+     First a short way to write a plain gable down, or a country's file becomes twice as large.
 10. ◻ **Lighting for mobile.** Forward+ or subpass-deferred (input
     attachments keep the G-buffer on-tile), cascaded shadows, measured
     against simpler options per device tier.
@@ -228,9 +231,9 @@ has a step above. It is here so that nobody takes it for forgotten, or for promi
 The whole Earth within 100 GB is a target to design against, not a claim.
 [The data of the world](DATA.md#3-the-budget-of-100-gb) has it layer by layer, and says of each number
 whether it was measured, scaled up from a small piece, or guessed. As far as we know today the base
-takes 51 to 81 GB, without the tags of OpenStreetMap, which nobody has measured yet, and without
+takes 54 to 81 GB, without the tags of OpenStreetMap, which nobody has measured yet, and without
 models, textures and letters. With the 1.8 billion outlines of buildings that OpenStreetMap does not
-have it would be 66 to 123 GB. So these are meant to be packages by region from the start.
+have it would be 77 to 104 GB. So these are meant to be packages by region from the start.
 
 Dense LiDAR ("as fine as possible") for the whole planet does not fit in
 100 GB at any honest quality; it will be an optional, regional, streamed
