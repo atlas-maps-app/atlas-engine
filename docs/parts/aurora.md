@@ -11,6 +11,11 @@ It is a picture with physical places, heights, colours and brightness. The
 shape of the curtains and how they move are invented. It is neither a
 simulation nor a forecast.
 
+Where the air comes out of [a table](atmosphere.md#the-table), which is the default, the aurora comes
+[out of an image](#out-of-an-image) that every picture fills first. Without a table, and from so far away
+that a pixel sees 9 km of it, every pixel works out its own, and how well is said by the
+[tier](#quality-tiers).
+
 ## Model
 
 | quantity | value | where it comes from |
@@ -108,7 +113,88 @@ ground, for a ray meets the one or the other. So nothing of the ground and the a
 kept while the program is on its way through the layer, and it keeps little itself: a phone's
 GPU has few registers ([measured](#measured)).
 
+## Out of an image
+
+What few samples get wrong they get wrong along the ray. There is nothing to gain from more pixels: no
+part of the model is finer than some 5 km, and from low orbit a phone's pixel sees 1 km of the farthest
+curtains. So a picture with the air out of a table first fills an image with fewer texels than it has pixels
+(`atlas_globe::aurora`), and each of them gets as many samples as its ray needs. The globe's own program
+does that, with everything off but the aurora. Then the program of the picture looks into it once.
+
+- **A texel is 10 km wide** where the farthest curtains are that can be seen: √(|o|² − 1) radii of the
+  Earth and 1,211 km away. But it is never more than 10 pixels wide, and never less than 2.
+- **From one sample to the next it is 0.7% of that distance**, on average: 10 km from the ground, 25 km
+  from 400 km up, 99 km from 8,000. So from 400 km a ray that comes down steeply takes 10 of them, and one
+  that passes the Earth up to 73 on each side of its lowest point. Six it always takes. They lie as
+  described above, but not shifted: that would hide nothing any more.
+- **Neither is a whole number**, so nothing leaps when a viewer climbs or takes another lens. The last
+  of 20.3 samples is at the end of the way.
+- **It is the same at every tier**, in motion and at rest. Nothing changes when a finger lets go, and for
+  a whole flight there is one program for a picture with northern lights, and one that fills the image.
+- **It is there where it is of use.** Where a pixel is wider than 9 km at the farthest curtains two of
+  them are too wide for a texel, and every pixel works out its own aurora. A picture that is a radian
+  high and has 2,340 rows, as on a phone, has the image up to 14,500 km, one with 1,080 rows up to 4,300
+  km, and one with 385 up to 390 km. Without an aurora in the picture, or with
+  the part off, there is no image either, no pass and no command, and the program does not know of it.
+- **In it is light in kilorayleighs**, as four half floats: of the curtains and of the red glow, in front
+  of the air and behind it. The most there can be is 21,000 ([below](#when-it-is-drawn)), and a half
+  float holds 65,504.
+- **The edge of the Earth.** A pixel reads between four texels, and right above the edge some of these
+  have their middle on the ground. So the light behind the edge goes on for a texel and a half in the
+  image, as if there were no ground, and every pixel says itself whether it sees the ground or what is
+  behind it. From 2 km up the ground is what it is without an aurora, bit for bit. In each row of pixels
+  near the edge is 0.99 to 1.05 of the light that belongs there, and in the two rows that the edge
+  goes through at least 0.91 of what they have together
+  (`e2e_the_edge_of_the_earth_is_neither_lit_from_behind_nor_dark`, also from 300 and 2,000 km).
+
+**How exact.** Against four rays a pixel, followed on the CPU in `f64` in steps of 2 km, in steps of an
+8-bit display: single pixels / means of 4 x 4 / the worst mean of 8 x 8
+(`e2e_an_aurora_out_of_an_image_is_what_many_rays_see`). There are 3,120 pixels to a radian here.
+
+| | out of the image | tier 0 | tier 3 |
+|---|---:|---:|---:|
+| from 2 km, near the horizon | 0.6 / 0.6 / 2.7 | 3.8 / 2.9 / 15 | 1.4 / 0.7 / 3.0 |
+| from 2 km, higher in the sky | 0.5 / 0.5 / 3.4 | 13.2 / 12.2 / 52 | 4.7 / 2.4 / 14 |
+| the limb from 300 km | 3.5 / 3.3 / 19 | 22.7 / 16.7 / 66 | 7.2 / 5.9 / 28 |
+| the limb from 2,000 km | 5.1 / 3.9 / 25 | 17.0 / 12.7 / 77 | 5.1 / 3.5 / 24 |
+
+It has 1.001 to 1.017 of the light. Where the image ends the picture changes at once, from the image to tier
+0 by 1.2 times as much as from there to tier 3
+(`e2e_the_end_of_the_image_is_no_more_than_a_change_of_tier`).
+
+**In motion.** From one picture to the next it is off by something else, and that flickers. Here somebody
+climbs from 50 to 2,500 km, or takes a lens from a third to six times the angle of a
+phone's, by 1.5% from each picture to the next. What a picture changes by, less what it changes by with 256
+samples in every pixel, single pixels / means of 4 x 4:
+
+| | out of the image | tier 0 | tier 3 |
+|---|---:|---:|---:|
+| a climb | 1.6 / 1.4 | 9.9 / 3.4 | 5.9 / 0.9 |
+| another lens | 1.9 / 1.6 | 4.5 / 1.5 | 2.4 / 0.6 |
+
+No picture changes by more than 1.4 times what those around it do, though the number of texels and of samples is
+another one in each, and no pixel of a climb changes by more than it should at most
+(`e2e_no_northern_light_leaps_as_a_viewer_climbs`, `…_as_the_lens_changes`).
+
+**What it costs.** Numbers that are worked out for a pixel of a phone's picture (1080 x 2340, a radian high), if it were
+full of northern lights: for a ray 92, for each of its two sides 220, and for each sample 505, over all texels and divided by the
+number of pixels. Reading the image takes 44 more, and one look.
+
+| | straight down: image | tier 0 | tier 3 | level with the horizon: image | tier 0 | tier 3 |
+|---|---:|---:|---:|---:|---:|---:|
+| from 2 km | | | | 214 | 1,528 | 5,064 |
+| 400 km | 151 | 3,057 | 10,127 | 362 | 2,645 | 9,008 |
+| 2,000 km | 339 | 3,057 | 10,127 | 386 | 1,877 | 6,296 |
+| 8,000 km | 1,136 | 3,081 | 10,269 | 614 | 1,668 | 5,557 |
+| 12,000 km | 847 | 2,398 | 7,995 | 570 | 1,645 | 5,474 |
+
+On the [first phone](../PHONES.md#what-the-first-phone-said) that this engine ran on a millisecond was enough for some 820
+million of such numbers. By that northern lights take it 8 ms at tier 0 in a picture from 400 km that is level with the
+horizon, and out of the image one. (That is reckoned: this version has not been on a phone yet.)
+
 ## Quality tiers
+
+They hold where every pixel works out its own aurora.
 
 Samples on each side of the ray's lowest point, and the error against 512 samples:
 root mean square over everything that is not black, in steps of an 8-bit display, 5
@@ -168,16 +254,22 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
 
 ## Budget
 
-- No pass, no draw, no texture, no memory of its own, no byte more per frame: Kp
+- **Out of an image**: one pass, one draw of 3 vertices and 80 bytes more per picture
+  (`e2e_an_image_of_the_aurora_costs_what_it_says`). The image has room for a texel for 2 x 2 pixels,
+  of 8 bytes: 5 MB for a picture of 1080 x 2340. It is made with the first aurora in sight, and goes when
+  the picture gets another size. A frame allocates nothing. If there is no memory for it a picture comes all
+  the same, and every pixel works out its own (`e2e_an_image_of_the_aurora_that_fails_anywhere_leaves_nothing_behind`).
+- **Without**: no pass, no draw, no texture, no memory of its own, no byte more per frame. Kp
   and time share the one float of the 80-byte block that was unused
   (`pack_sky`), Kp in tenths and the time in 1/128 s.
-- Two more specialization constants: on or off, and the number of samples. Off,
-  neither the packet nor the program knows of the sky, and the packet of a still
+- Three more specialization constants: on or off, the number of samples, and what the image is to the
+  program. Off, neither the packet nor the program knows of the sky, and the packet of a still
   picture does not change.
 - Instructions that can run, per `e2e_the_gpu_program_stays_within_its_budget`:
-  637 alone, 1,273 with everything else on (713 without it).
+  637 alone, 1,273 with everything else on (713 without it). What fills the image has 631, and a picture
+  that reads it 24 more than one without an aurora.
 - Numbers that it keeps at a time, per `e2e_no_program_keeps_more_than_a_phone_has_room_for`:
-  54 alone, 56 with everything else on.
+  54 alone, 56 with everything else on, 54 in what fills the image, and 34 in what reads it with everything else on.
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn
@@ -370,7 +462,11 @@ waves around the pole: without them it would be 13% to 72% smaller.
   begins to be drawn, they may change by one step at once.
 - **It is always in colour.** People see faint auroras in grey; the exposure here
   is that of a camera.
-- **Grain at the lowest tiers**, most of all at the limb seen from low orbit,
+- **Out of the image folds melt a little** at the limb, where many stand behind each other: seen from low orbit
+  it is off by some 3.5 steps there, and texels half as wide would take four times the work.
+- **Where the image ends** ([above](#out-of-an-image)) the picture changes at once, as with a change of tier, and
+  from there on it goes by the tier again.
+- **Grain at the lowest tiers**, where every pixel works out its own, most of all at the limb seen from low orbit,
   where a sight line runs through the layer for up to 3600 km and a step is
   longer than the folds. A change of tier shows there. When the camera turns, single
   pixels flicker with it (numbers [above](#quality-tiers)); how that looks at few
@@ -384,7 +480,7 @@ waves around the pole: without them it would be 13% to 72% smaller.
   picture ([window](window.md#known-flaws)). Something small and bright that is not at
   the edge of the Earth would be missed.
 - The first aurora of a flight compiles its program on the render thread: a
-  hitch.
+  hitch. Out of an image it compiles two, one after the other, and later no more: not with another tier.
 - The two spheres that bound the layer are spheres in unit space: 80 and 330 km
   at the equator, 0.27 and 1.1 km less at the poles. The height within the layer is
   geodetic.

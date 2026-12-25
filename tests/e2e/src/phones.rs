@@ -25,7 +25,7 @@ use atlas_geo::planets::Light;
 use atlas_geo::stars::Stars;
 use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
-use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_globe::{MAX_TIER, aurora, pipeline_key};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::{DQuat, DVec3};
@@ -37,8 +37,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 // ---------------------------------------------------- what there is to be made --
 
 /// What a program costs does not depend on how large the picture is. But there has to be room for a name,
-/// and a line has to be wide enough to be seen.
-const SIZE: (u32, u32) = (192, 128);
+/// a line has to be wide enough to be seen, and a pixel narrow enough that northern lights come out of an
+/// image.
+const SIZE: (u32, u32) = (640, 432);
 /// The Gulf of Alaska from 300 km up: land, ice, rivers and the border with Canada.
 const PLACE: [f64; 2] = [59.0, -142.5];
 
@@ -76,7 +77,8 @@ struct Picture {
 /// - By day at tier 0, which is for the cheapest phones, without one part after the other. The
 ///   difference is what that part costs.
 /// - At night, when a program has the most to do, without what else is in the sky.
-/// - By day and at night with the air out of a table, where a tier has no say in it but for northern lights.
+/// - By day and at night with the air out of a table, and the northern lights out of an image. A tier has no
+///   say in either.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
 /// - By day at tier 0 with roads, for which the land is another one: so it comes last.
 fn pictures() -> Vec<Picture> {
@@ -108,7 +110,7 @@ fn pictures() -> Vec<Picture> {
     let table = BY_DAY.with(Features::AIR_TABLE);
     all.push(picture("by day, air from a table".into(), table, 0, SDR));
     all.push(picture("by day, air from a table, without the Moon".into(), table.without(Features::MOON), 0, SDR));
-    all.push(picture("at night, tier 0, air from a table".into(), table.with(Features::AURORA), 0, SDR));
+    all.push(picture("at night, air from a table, northern lights from an image".into(), table.with(Features::AURORA), 0, SDR));
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, HDR));
     all.push(picture("by day, tier 0, with roads".into(), BY_DAY.with(Features::ROADS), 0, SDR));
@@ -144,7 +146,8 @@ impl Picture {
 
     /// The frame, which has to need the program that it is there for: every part has to be in sight.
     fn frame(&self, named: &Named, sky: &Above) -> Result<Frame, String> {
-        let day = above(PLACE[0], PLACE[1], 300_000.0, -0.35, SIZE);
+        // (With as large a name as on a phone: on a display that is as wide with fewer pixels it would have no room.)
+        let day = View { density: 3.0, ..above(PLACE[0], PLACE[1], 300_000.0, -0.35, SIZE) };
         let night = self.features.contains(Features::AURORA);
         let view = if night { View { sun_dir: day.sun_dir * -1.0, exposure: NIGHT_EXPOSURE, ..day } } else { day };
         let scene = Scene {
@@ -170,13 +173,15 @@ impl Picture {
 }
 
 /// The program of these parts, in a frame of this engine. (A program with light and shadow on the ground says how wide
-/// the image is that it reads, too, or half of it.)
+/// the image is that it reads, too, or half of it. And one with the air out of a table has its northern lights out of an
+/// image: pixels are narrow here.)
 pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
     if atlas_globe::reads_relief(&key) {
         let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
         key.spec[atlas_globe::RELIEF_HALF_WORD] = half.to_bits();
     }
-    key
+    let has_lights = key.spec[5] == 1;
+    if atlas_globe::reads_air_table(&key) && has_lights { aurora::out_of_an_image(key) } else { key }
 }
 
 /// One of the engine's programs.
@@ -230,6 +235,8 @@ fn programs() -> Vec<Known> {
     all.extend([
         program("air_table.vert", VERTEX, AIR_TABLE_VERT.to_vec(), false),
         program("air_table.frag", FRAGMENT, AIR_TABLE_FRAG.to_vec(), false),
+        program("globe.vert, to fill an image of northern lights", VERTEX, globe(&GLOBE_VERT, aurora::FILLER), false),
+        program("globe.frag, to fill an image of northern lights", FRAGMENT, globe(&GLOBE_FRAG, aurora::FILLER), false),
         program("land.vert", VERTEX, LAND_VERT.to_vec(), false),
         program("cover.vert", VERTEX, COVER_VERT.to_vec(), true),
         program("cover.frag, land alone", FRAGMENT, cover(paint::LAND_ALONE), false),

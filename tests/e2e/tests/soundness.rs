@@ -12,7 +12,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, MAX_PIPELINES, Settings, vulkan_trace};
-use atlas_frame::{DrawPacket, Features, Frame, MAX_PACKETS, OutputMode, View};
+use atlas_frame::{AuroraDraw, DrawPacket, Features, Frame, MAX_PACKETS, OutputMode, View};
 use atlas_gpu::{Gpu, LineImage, PassEnd};
 use atlas_math::DVec3;
 use atlas_vk::{
@@ -20,6 +20,7 @@ use atlas_vk::{
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_VERTEX_BIT, VkSurfaceFormatKHR,
 };
 use e2e::land::{World, land_frame};
+use e2e::northern_lights::{NIGHT, Place};
 use e2e::{decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, stepped_frame, surface_engine, vulkan_library};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -515,7 +516,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     const END: u32 = 3.0e-4f32.to_bits();
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 39] = [
+    let broken: [(&str, DrawPacket); 43] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -541,6 +542,10 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("a table of the air that is 2", with(|p| p.key.spec[21] = 2)),
         ("a table of the air without any air", with(|p| (p.key.spec[0], p.key.spec[21]) = (0, 1))),
         ("a program that reads a table, in a frame without one", with(|p| p.key.spec[21] = 1)),
+        ("an aurora out of an image, without a table of the air", with(|p| p.key.spec[22] = 1)),
+        ("one out of an image and another one", with(|p| (p.key.spec[5], p.key.spec[6], p.key.spec[21], p.key.spec[22]) = (1, 4, 1, 1))),
+        ("the program that fills that image", with(|p| p.key = atlas_globe::aurora::FILLER)),
+        ("something else to do with that image", with(|p| p.key.spec[22] = 3)),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),
@@ -573,12 +578,13 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     for (what, packet) in broken {
         refused(what, packet);
     }
-    // Every constant is a switch but for these, and a switch that is not off or on is refused whatever else the
-    // packet says: with as many words as any program reads, and with points of light or without. (The 19th says how wide
-    // the image of the ground's slopes is. An engine takes none but that of its own: `relief_life.rs`.)
-    let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19];
-    assert_eq!(base.key.spec_len, 22, "is the new constant a switch?");
-    for word in (0..22).filter(|word| !samples_and_the_output.contains(word)) {
+    // Every constant is a switch but for these, and a switch that is not off or on is refused
+    // whatever else the packet says: with as many words as any program reads, and with points of
+    // light or without. (The 19th says how wide the image of the ground's slopes is. An engine
+    // takes none but that of its own: `relief_life.rs`. The 22nd is above.)
+    let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19, 22];
+    assert_eq!(base.key.spec_len, 23, "is the new constant a switch?");
+    for word in (0..23).filter(|word| !samples_and_the_output.contains(word)) {
         for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
             for value in [2, u32::MAX] {
                 let mut packet = base;
@@ -601,6 +607,54 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     frame.push(packet).unwrap();
     let (result, issued) = traced(|| eng.render(&frame));
     assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
+
+    // Nor an image of an aurora that is not as large as it says, that takes no samples or more than
+    // there may be, that nobody reads, or for which there is no table.
+    let lens = Place { height: 400.0e3, colat: 45.0, aside: 0.0, above: 0.0 }.view((v.width, v.height), 1.0e-3);
+    let frame = globe_frame(&lens, NIGHT, 1, SDR);
+    let aurora = frame.aurora.expect("a picture through such a lens has an image for its aurora");
+    let [width, height] = atlas_globe::aurora::image_for(v.width, v.height);
+    let samples = |samples: f32| {
+        let mut other = aurora;
+        other.push[7] = samples;
+        Some(other)
+    };
+    let sized = |size: [u32; 2]| Some(AuroraDraw { size, ..aurora });
+    let mut refused_with = |what: &str, change: &dyn Fn(&mut Frame)| {
+        let mut frame = globe_frame(&lens, NIGHT, 1, SDR);
+        change(&mut frame);
+        let (result, issued) = traced(|| eng.render(&frame));
+        assert!(matches!(result, Err(GpuError::InvalidArgument(_))), "{what}: {result:?}");
+        assert!(issued.is_empty(), "{what} reached Vulkan: {issued:?}");
+    };
+    for (what, aurora) in [
+        ("no image that it reads", None),
+        ("an image without columns", sized([0, 1])),
+        ("one without rows", sized([1, 0])),
+        ("one that is too wide", sized([width + 1, 1])),
+        ("one that is too high", sized([1, height + 1])),
+        ("one that is as wide as a number can say", sized([u32::MAX; 2])),
+        ("an aurora without samples", samples(0.0)),
+        ("one with less than none", samples(-20.0)),
+        ("one with more than there may be", samples(atlas_globe::MAX_AURORA_STEPS as f32 + 1.0)),
+        ("one that never ends", samples(f32::INFINITY)),
+        ("one with samples that are no number", samples(f32::NAN)),
+    ] {
+        refused_with(what, &|frame| frame.aurora = aurora);
+    }
+    refused_with("an image that nobody reads", &|frame| {
+        let mut packet = frame.packets()[0];
+        packet.key.spec[22] = 0;
+        let (air, target) = (frame.air, frame.target);
+        frame.reset();
+        (frame.air, frame.aurora, frame.target) = (air, Some(aurora), target);
+        frame.push(packet).unwrap();
+    });
+    refused_with("an image and no table", &|frame| {
+        let target = frame.target;
+        frame.reset();
+        (frame.aurora, frame.target) = (Some(aurora), target);
+    });
 
     // The engine is unharmed: same frame, same picture, nothing created.
     let s = eng.render(&good).unwrap();

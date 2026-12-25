@@ -235,9 +235,7 @@ fn the_program_still_does_what_the_model_does() {
             "moved = Instant::now(); // however long this one took",
             "let took = last.elapsed().saturating_sub(Duration::from_nanos(stats.gpu_wait_ns));",
             "let ahead = (left > 0.0).then_some(took + IN_TIME);",
-            // (Here stood `last`, which is when the program looks at the finger. Now it is when the finger was there, for the log.
-            // That changes what the log says, and not when anything happens. The model counts from the look.)
-            "let rest = app.engine.catch_up(input, ahead, app.window.refresh())",
+            "let rest = app.engine.catch_up(last, ahead, app.window.refresh())",
             "app.window.pause(rest);",
             "let seconds = if flying { GPU_SHARE.0 * refresh_interval }",
             &first,

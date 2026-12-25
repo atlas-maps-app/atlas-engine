@@ -59,12 +59,12 @@ the least.
 | what it did | what it does now | by reckoning |
 |---|---|---|
 | It drew tier 3 as soon as a finger lay still, 150 times in 318 seconds. Whoever dragged on waited for that | It does so when no finger has been there for 0.3 seconds ([pace](parts/pace.md#how-long-to-wait-at-rest)) | nobody waits for it in the middle of a drag |
-| It looked where the finger is, and then waited for the GPU | It waits first ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 20 ms it is seen 38 ms after the program has looked, and not 53 |
+| It looked where the finger is, and then waited for the GPU | It waits first ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 20 ms it is seen 38 ms after the finger was there, and not 53 |
 | It drew each of 4.5 million pixels, and worked out the air anew for each | At most 1080 across, and the display enlarges them ([android](parts/android.md#vulkan-on-android)). The air is read from [a small table](parts/atmosphere.md#the-table) | 44 % fewer pixels, and by day 672 numbers for each instead of 1,677 |
+| Under northern lights every pixel followed its ray through them, with 4 samples on each side of the lowest point in motion and 18 at rest | They come [out of an image](parts/aurora.md#out-of-an-image) that a picture fills first, with fewer texels and more samples | if they filled the screen, 150 to 1,140 numbers for a pixel, and not 1,500 to 3,100 in motion and 5,100 to 10,300 at rest |
 | It began a picture as soon as one of the five images was free. With less to draw all of them would have been full | It begins one when no more than one finished picture waits. The display tells when it has taken them ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 5 ms it is seen after 25 ms, and not 45 |
 
-Its log now also says how long after the finger was there a picture was seen. That is a little more than these numbers, for the program learns
-of a finger [some milliseconds late](parts/android.md#known-flaws).
+Its log now also says how long after the finger was there a picture was seen.
 
 ## What has come of this page
 
@@ -94,7 +94,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      so do [Mesa's compilers](#what-compilers-say).
    - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
      table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left. And of the second a part: a phone
-     draws at most 1080 pixels across, however many its screen has ([android](parts/android.md#vulkan-on-android)).
+     draws at most 1080 pixels across, however many its screen has ([android](parts/android.md#vulkan-on-android)). And the fourth: with the table there is
+     [an image for northern lights](parts/aurora.md#out-of-an-image).
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
@@ -102,7 +103,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      degrees are at most 0.00017 of full sunlight, by day less than one of 255 steps (r). **Measure:** GPU load and battery current for a minute at rest.
    - **Since:** tier 3 comes after 0.3 seconds without a movement or a finger, so that fewer strokes have to wait for it, and the first picture is a cheap
      one. How often it is drawn at rest, and what that costs, is as it was, but that nothing is drawn for the sun under a finger. ([window](parts/window.md))
-     With the air out of a table tier 3 is the picture of tier 0, and is not drawn at all, but where northern lights are in sight.
+     With the air out of a table tier 3 is the picture of tier 0, and is not drawn at all. Under northern lights it still is, though it is the same picture, too,
+     now that they come [out of an image](parts/aurora.md#out-of-an-image).
 3. **Phones that are refused, and drivers that others do not trust.** Large for those phones.
    - **Where, why:** `choose_device` in `crates/atlas_gpu/src/lib.rs` asks for Vulkan 1.1. In November 2025 that left out [11% of
      handhelds](https://developer.android.com/about/dashboards). Flutter does not trust Vulkan on Adreno up to 650, PowerVR before CXT, Huawei's own GPUs, and
@@ -124,7 +126,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Remedy:** all tiers right after the start, on **one** other thread: two at once crash some PowerVR drivers ([PPSSPP][ppsspp], `thin3d_vulkan.cpp`). A
      cache file, dropped when device, driver version or cache UUID change. **Measure:** each `vkCreateGraphicsPipelines`, at the first start and the second.
    - **Since:** `--measure` says how many programs were made for each line, how long that took, and the longest ([measure](parts/measure.md)). In motion one
-     program per tier draws all that is on the ground, in sight or not, and one more with northern lights ([gpu](parts/gpu.md)).
+     program per tier draws all that is on the ground, in sight or not, and one more with northern lights ([gpu](parts/gpu.md)). With tables and images it is the
+     same one for all tiers.
 6. **When a phone is held sideways, the system turns every picture.** Medium; nothing if held upright.
    - **Where, why:** `choose_pre_transform` in `surface.rs` takes `IDENTITY`. Android calls it a must to draw it turned already
      ([pre-rotation](https://developer.android.com/games/optimize/vulkan-prerotation)): else games lost 1 to 3 ms per picture on a Pixel 4 XL. It also [answers
@@ -316,6 +319,9 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
 | `globe.frag` with air | 43 | 1, 1 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; without the Moon 39 |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
+| `globe.frag` that fills the image of northern lights | 54 | not tried | the same way, and nothing of a picture |
+| `globe.frag` with northern lights out of an image | 34 | not tried | as with the air out of a table, and where in the picture the pixel is: the image is read last |
+| `globe.vert` that fills the image of northern lights | 6 | not tried | |
 | `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |
 | `globe.vert` with air out of a table | 31 | 1, 1 | 12 numbers that say which ray is where in the table, and 8 more for that of the Moon's light |
 | `air_table.vert` | 21 | 2, 2 | 16 numbers that say which texel is for which ray |
@@ -358,6 +364,7 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 |---|---:|---:|---:|
 | `globe.vert` | 25 | 23 | 2 + 2, 2 + 2 |
 | `globe.vert` with air out of a table | 25 | 43 | 2 + 1, 2 + 1 |
+| `globe.vert` that fills the image of northern lights | 2 | 4 | not tried |
 | `air_table.vert` | 8 | 21 | 2 + 2, 2 + 2 |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |

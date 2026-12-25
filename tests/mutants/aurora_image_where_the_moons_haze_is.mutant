@@ -1,0 +1,8 @@
+# The image is at the place of the second image of the Moon's table.
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test aurora_life e2e_an_image_of_the_aurora_comes_and_goes_with_all_else_in_any_order
+--- find
+const BESIDE: usize = ROOM - 1;
+--- replace
+const BESIDE: usize = ROOM - 2;
+--- end

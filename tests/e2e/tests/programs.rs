@@ -19,6 +19,7 @@ use atlas_math::{DQuat, DVec3};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
 use e2e::land::World;
 use e2e::life::{few_hills, few_names, norway};
+use e2e::northern_lights::{NIGHT, PHONE, Place};
 use e2e::sky::stars_of;
 use e2e::spirv::{Module, op};
 use e2e::{Rng, SUN, gpu_lock};
@@ -45,6 +46,9 @@ const PARTS: [(Features, u32); 12] = [
 const F_STARS: u32 = 17;
 /// The atmosphere has one more: whether it comes out of a table.
 const F_AIR_TABLE: u32 = 21;
+/// And the aurora: whether a pixel reads it out of an image, or a program fills that. 0 where every
+/// pixel works out its own.
+const AURORA_IMAGE: u32 = 22;
 const LINES: Features = Features::RIVERS.with(Features::BORDERS);
 const POINTS_AND_MOON: Features = Features::MOON.with(Features::PLANETS);
 const F_ROADS: u32 = 20;
@@ -157,7 +161,7 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
     let of_vert = [0, 4, 9, 10, 11].map(|n| PARTS[n]);
     let their_parts = [Features::ATMOSPHERE, Features::SUN, Features::MOON, Features::PLANETS, Features::RELIEF];
     assert_eq!(of_vert.map(|part| part.0), their_parts);
-    assert_eq!(whole_vert.settings(), of_vert.map(|part| part.1).into_iter().chain([16, F_STARS, F_AIR_TABLE]).collect());
+    assert_eq!(whole_vert.settings(), of_vert.map(|part| part.1).into_iter().chain([16, F_STARS, F_AIR_TABLE, AURORA_IMAGE]).collect());
     assert!(!whole.settings().contains(&16) && !whole.settings().contains(&F_STARS));
     let mut kinds = BTreeMap::new();
     let (mut tables, mut fillers) = (0, 0);
@@ -216,8 +220,12 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
                 let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
                 // (In every tier a formula says how deep the air is on the way to the sun: one step.)
                 fixed.extend([(OUTPUT_MODE, output.encoding()), (SUN_STEPS, 1), (F_ROADS, 0), (F_AIR_TABLE, u32::from(table))]);
+                // (Through this wide lens no aurora comes out of an image. The test after the next
+                // is about that.)
+                assert_eq!((frame.aurora, frame.packets()[0].key.spec[AURORA_IMAGE as usize]), (None, 0), "{what}");
+                fixed.push((AURORA_IMAGE, 0));
                 let mut fixed_vert: Vec<(u32, u32)> = of_vert.iter().map(|part| (part.1, u32::from(is_on(part)))).collect();
-                fixed_vert.extend([(F_STARS, stars), (F_AIR_TABLE, u32::from(table))]);
+                fixed_vert.extend([(F_STARS, stars), (F_AIR_TABLE, u32::from(table)), (AURORA_IMAGE, 0)]);
                 *kinds.entry(fixed_vert.clone()).or_insert(0) += 1;
                 tables += u32::from(table);
                 for (program, whole, fixed) in [(vert, &whole_vert, &fixed_vert), (frag, &whole, &fixed)] {
@@ -263,7 +271,13 @@ fn e2e_the_driver_gets_roads_only_where_there_are_some() {
         let given = Module::parse(frag).unwrap();
         assert_eq!(given.settings(), [].into(), "{features:?}: settings that are left to the driver");
         let mut fixed: Vec<(u32, u32)> = PARTS.iter().map(|(part, switch)| (*switch, u32::from(features.contains(*part)))).collect();
-        fixed.extend([(OUTPUT_MODE, OutputMode::SdrSrgb.encoding()), (SUN_STEPS, 1), (F_ROADS, roads), (F_AIR_TABLE, 0)]);
+        fixed.extend([
+            (OUTPUT_MODE, OutputMode::SdrSrgb.encoding()),
+            (SUN_STEPS, 1),
+            (F_ROADS, roads),
+            (F_AIR_TABLE, 0),
+            (AURORA_IMAGE, 0),
+        ]);
         let (runs, expected) = (given.reachable(&[]).unwrap(), whole.reachable(&fixed).unwrap());
         assert_eq!(given.blocks(), *runs.blocks(), "{features:?}: code that can never run");
         assert_eq!(runs.blocks(), expected.blocks(), "{features:?}: not the code of the parts that are on");
@@ -279,6 +293,84 @@ fn e2e_the_driver_gets_roads_only_where_there_are_some() {
         // Two colours are mixed in where there are roads. Without them there is nothing of that.
         let (without, with) = (work(features), work(features.with(Features::ROADS)));
         assert!(with > without && with <= without + 9, "{features:?}: {with} with roads, {without} without");
+    }
+}
+
+/// The same with an aurora out of an image, through a phone's narrow pixels. The first such picture
+/// brings the program that fills the image, which has the code for an aurora and not that of any
+/// other part, and its own, which has none of the code for an aurora but for what adds its light.
+/// Both draw what the whole program draws with their settings.
+#[test]
+fn e2e_the_driver_gets_an_aurora_out_of_an_image_and_nothing_else() {
+    let _gpu = gpu_lock();
+    let whole = [&GLOBE_VERT[..], &GLOBE_FRAG].map(|program| Module::parse(program).expect("a shipped program"));
+    let view = Place { height: 400.0e3, colat: 45.0, aside: 0.0, above: 0.02 }.view(SIZE, PHONE);
+    let world = World::with_lines();
+    let on_land = Features::LAND.with(LINES);
+    let filler = atlas_globe::aurora::FILLER;
+    const DARK: Features = NIGHT.without(Features::AURORA);
+    for (output, features) in OUTPUTS.into_iter().zip([Features::NONE, Features::GRATICULE, on_land, on_land.with(Features::RELIEF)]) {
+        let what = format!("{features:?}, {output:?}");
+        let mut frame = Frame::new();
+        let scene = Scene {
+            sky: Sky { kp: 5.0, seconds: 40.0 },
+            land: Some(&world.land),
+            relief: atlas_relief::side(few_hills().levels()),
+            ..Scene::default()
+        };
+        build_frame_with(&mut frame, &view, &scene, &Settings { features: features.with(NIGHT), tier: 0, output }).unwrap();
+        assert!(frame.aurora.is_some(), "{what}");
+        let reader = frame.packets()[0].key;
+        let mut eng = engine(output);
+        let programs = handed_over(|| {
+            eng.render(&frame).unwrap();
+            eng.render(&frame).unwrap();
+        });
+        assert_eq!(programs.len(), 6, "{what}: what fills the table, what fills the image, and what draws the picture");
+        assert!(programs[0][..] == AIR_TABLE_VERT[..] && programs[1][..] == AIR_TABLE_FRAG[..], "{what}: what fills the table");
+        for (pair, key) in programs[2..].chunks(2).zip([filler, reader]) {
+            for (program, whole) in pair.iter().zip(&whole) {
+                let given = Module::parse(program).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert_eq!(given.settings(), [].into(), "{what}: settings that are left to the driver");
+                let runs = given.reachable(&[]).unwrap();
+                assert_eq!(given.blocks(), *runs.blocks(), "{what}: code that can never run");
+                let fixed: Vec<_> = whole.settings().into_iter().map(|setting| (setting, key.spec[setting as usize])).collect();
+                let expected = whole.reachable(&fixed).unwrap();
+                assert_eq!(runs.blocks(), expected.blocks(), "{what}: not the code that these settings ask for");
+                assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
+            }
+        }
+        let images = [&programs[3], &programs[5]].map(|program| of_images(program)).map(|(_, images, looks)| (images, looks));
+        // (There are lines where some are in sight.)
+        let in_sight = PARTS.iter().filter(|part| reader.spec[part.1 as usize] == 1).fold(DARK, |all, part| all.with(part.0));
+        let (others, looks) = images_of(in_sight);
+        assert_eq!(images, [(0, 0), (others + 1, looks + 1)], "{what}: images that nobody has given it");
+
+        // The whole program instead, whose settings the driver works out.
+        let on_land = if features == Features::NONE || features == Features::GRATICULE { 1 } else { 3 };
+        let frag = without_images(&GLOBE_FRAG, on_land, features.contains(Features::RELIEF), true);
+        let vert = without_stars(&GLOBE_VERT);
+        let fills = without_images(&GLOBE_FRAG, 1, false, false);
+        let instead =
+            [(&vert, filler), (&fills, filler), (&vert, reader), (&frag, reader)].map(|(program, key)| with_defaults(program, &key.spec));
+        let given = Arc::new(Mutex::new(0));
+        let count = given.clone();
+        let mut other = engine(output);
+        {
+            let _watching = change_programs(move |_| {
+                let mut count = count.lock().unwrap();
+                *count += 1;
+                // (The first two fill the table.)
+                usize::checked_sub(*count, 3).map(|nth: usize| instead[nth].clone())
+            });
+            other.render(&frame).unwrap();
+        }
+        assert_eq!(*given.lock().unwrap(), 6, "{what}");
+        let (cut, whole) = (numbers(&eng), numbers(&other));
+        let apart: Vec<u32> = cut.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 0).collect();
+        let most = if output == OutputMode::LinearHdr { 8 } else { 1 };
+        assert!(apart.iter().all(|d| *d <= most), "{what}: up to {:?} steps apart", apart.iter().max());
+        assert!(apart.len() <= cut.len() / 200, "{what}: {} of {} numbers differ", apart.len(), cut.len());
     }
 }
 
@@ -326,6 +418,13 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
             let (_, images, looks) = of_images(program);
             assert_eq!((images, looks), images_of(features), "{features:?}, {output:?}");
             tables += 1;
+            // And with the aurora out of an image, which is read once.
+            if features.contains(Features::AURORA) {
+                let key = atlas_globe::aurora::out_of_an_image(key);
+                let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+                let ((_, images, looks), (others, other_looks)) = (of_images(program), images_of(features));
+                assert_eq!((images, looks), (others + 1, other_looks + 1), "{features:?}, {output:?}, with an image of the aurora");
+            }
         }
     }
     assert_eq!(tables, 2304 / 2 * OUTPUTS.len());
@@ -636,8 +735,10 @@ fn e2e_the_driver_gets_the_programs_of_names_as_they_are() {
 }
 
 /// The program without the images it looks at whose binding is `first` or a later one: 1 is the
-/// mask, 2 that of the lines, and 3 leaves both. And without that of the slopes, which is in a set of its own,
-/// but for `relief`, and without the five of the air, unless there is a `table`. What it would find there is anything.
+/// mask, 2 that of the lines, and 3 leaves both. And without that of the slopes, which is in a set
+/// of its own, but for `relief`, and without the five of the air and that of the aurora, unless
+/// there is a `table`. (With one there is a place for all six.) What it would find there is
+/// anything.
 ///
 /// The whole program names those images, and where there is no land no pipeline has a
 /// place for them, nor for the one of the lines where there are none: such a program must
@@ -659,8 +760,12 @@ fn without_images(program: &[u32], first: u32, relief: bool, table: bool) -> Vec
         _ => bindings[image] >= first,
     };
     let images: Vec<u32> = said(SET).filter(is_out).map(|(image, _)| image).collect();
-    let count = 3 - first as usize + usize::from(!relief) + 5 * usize::from(!table);
-    assert_eq!(images.len(), count, "one is the mask, one that of the lines, one of the slopes, and five are of the air");
+    let count = 3 - first as usize + usize::from(!relief) + 6 * usize::from(!table);
+    assert_eq!(
+        images.len(),
+        count,
+        "one is the mask, one that of the lines, one of the slopes, five are of the air, and one of the aurora"
+    );
     let looks: Vec<u32> = all.iter().filter(|i| i[0] as u16 == op::LOAD && images.contains(&i[3])).map(|i| i[2]).collect();
     for i in all {
         match i[0] as u16 {
@@ -759,7 +864,7 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     });
     let images = programs.each_ref().map(|six| six.each_ref().map(|three| three.each_ref().map(|program| of_images(program))));
     let plain = [[(3, 0, 0), (3, 1, 1), (3, 2, 3)], [(3, 1, 5), (3, 2, 6), (3, 3, 8)]];
-    assert_eq!(images, [plain, plain.map(|three| three.map(|(kinds, images, looks)| (kinds, images + 5, looks + 5)))]);
+    assert_eq!(images, [plain, plain.map(|three| three.map(|(kinds, images, looks)| (kinds, images + 6, looks + 6)))]);
     let no_stars = without_stars(&GLOBE_VERT);
     assert_eq!((buffers_of(&GLOBE_VERT), buffers_of(&no_stars)), (1, 0));
     // Each set with one of the first three outputs. The fourth differs from the

@@ -20,7 +20,7 @@ const KEPT: usize = 16;
 /// One of them. Times are nanoseconds, all by one clock, and 0 as long as they are not known.
 #[derive(Clone, Copy, Debug, Default)]
 struct Picture {
-    /// When the input was that it shows, and when the GPU was given it.
+    /// When the input was looked at that it shows, and when the GPU was given it.
     input: u64,
     given: u64,
     /// When the GPU was done with it, and when the display took it, both at the earliest. And when somebody saw that the GPU was.

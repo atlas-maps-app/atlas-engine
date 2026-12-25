@@ -1,0 +1,8 @@
+# Nobody has the program checked that fills the image of the aurora.
+file: xtask/src/main.rs
+killed-by: -p xtask
+--- find
+        _ => nothing_else(way),
+--- replace
+        _ => false,
+--- end

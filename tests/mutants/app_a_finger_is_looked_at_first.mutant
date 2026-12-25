@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_android --test program e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was
 --- find
-            let rest = app.engine.catch_up(input, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
+            let rest = app.engine.catch_up(last, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
 --- replace
-            let (_, _, rest) = (input, ahead, Duration::ZERO);
+            let (_, rest) = (ahead, Duration::ZERO);
 --- end

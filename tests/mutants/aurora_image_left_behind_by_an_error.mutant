@@ -1,0 +1,9 @@
+# If there is no memory for what draws to it the image stays, and nobody knows of it.
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test aurora_life e2e_an_image_of_the_aurora_that_fails_anywhere_leaves_nothing_behind
+--- find
+                unsafe { self.drop_beside(tables) };
+                return Err(e);
+--- replace
+                return Err(e);
+--- end

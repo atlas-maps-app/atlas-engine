@@ -3,9 +3,10 @@ file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_land_goes_along_with_the_window
 --- find
         self.destroy_retired(u64::MAX);
-        if let Some(land) = &mut self.land {
-            land.release(&mut self.gpu);
-        }
+        self.release_what_has_its_size();
 --- replace
         self.destroy_retired(u64::MAX);
+        if let Some(air) = &mut self.air {
+            air.release(&mut self.gpu);
+        }
 --- end

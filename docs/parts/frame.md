@@ -226,7 +226,8 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   vsync that is never below 1 T, so there is never headroom and quality never
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
   working on the frame.
-- **With the air out of a table a tier says how many samples northern lights get, and nothing else.** Where none are in sight the
+- **With the air out of a table a tier says nothing any more**, but how many samples northern lights get where a pixel sees more
+  than 9 km of them: from nearer by they come [out of an image](aurora.md#out-of-an-image). The
   controller goes on choosing, and nothing changes: not the picture, nor what it costs. What it needs is
   another thing to choose ([pace](pace.md#what-a-tier-still-says)).
 - **Without the table every tier change is a visible step in brightness.** In SDR over the day

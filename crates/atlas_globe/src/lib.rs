@@ -2,13 +2,15 @@
 //! casting, with an optional graticule and atmosphere.
 //!
 //! This crate only *describes* the draw (one packet, 80 bytes of push
-//! constants, 112 with the Moon, three vertices, no buffers, no textures; with
-//! planets 128 bytes, and one more such packet for each that can be seen). It
+//! constants, 112 with the Moon, three vertices, no buffers; with
+//! planets 128 bytes, and one more such packet for each that can be seen), and
+//! what fills the images that it may read ([`air`], [`aurora`]). It
 //! never touches the GPU; `atlas_engine` executes the packets.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod air;
+pub mod aurora;
 pub mod look;
 pub mod moon;
 pub mod points;
@@ -30,8 +32,9 @@ pub const PUSH_BYTES: usize = 80;
 pub const MOON_BYTES: usize = 32;
 /// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
 pub const POINTS_BYTES: usize = 128;
-/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 21 in globe.frag, 0, 8, 14 to 18 and 21 in globe.vert).
-pub const SPEC_WORDS: usize = 22;
+/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 22 in globe.frag, 0, 8, 14
+/// to 18, 21 and 22 in globe.vert).
+pub const SPEC_WORDS: usize = 23;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
@@ -136,10 +139,10 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes twenty-two specialization constants");
+        return Err("the globe program takes twenty-three specialization constants");
     }
     let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ ..] = packet.key.spec;
-    let [others @ .., faintest, stars, relief, _, roads, table] = others;
+    let [others @ .., faintest, stars, relief, _, roads, table, image] = others;
     if [atmosphere, graticule, aurora, dither, sun, stars, relief, roads, table].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
     }
@@ -151,6 +154,9 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     }
     if aurora == 1 && !(1..=MAX_AURORA_STEPS).contains(&aurora_steps) {
         return Err("globe aurora sample count out of range");
+    }
+    if !(image == 0 || image == aurora::READS && aurora == 0 && table == 1) {
+        return Err("an aurora out of an image and another one, or without a table of the air");
     }
     if encoding > OutputMode::Hdr10Pq.encoding() {
         return Err("unknown output mode");
@@ -206,8 +212,9 @@ pub struct InWords<'a>(pub &'a PipelineKey);
 impl fmt::Display for InWords<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         /// What can be on or off, and where that is said.
-        const PARTS: [(&str, usize); 12] = [
+        const PARTS: [(&str, usize); 13] = [
             ("aurora", 5),
+            ("aurora out of an image", aurora::IMAGE_WORD),
             ("sun", 8),
             ("land", LAND_WORD),
             ("ice", ICE_WORD),
@@ -258,6 +265,12 @@ pub fn reads_stars(key: &PipelineKey) -> bool {
 /// Whether it reads the table of the air, which only a frame with [`Frame::air`] has filled.
 pub fn reads_air_table(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[AIR_TABLE_WORD] == 1
+}
+
+/// Whether it reads an aurora out of an image, which only a frame with [`Frame::aurora`] has
+/// filled.
+pub fn reads_aurora(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[aurora::IMAGE_WORD] == aurora::READS
 }
 
 /// Which kinds of lines it shows. Only a frame with tiles of them says where there are any.
@@ -392,8 +405,14 @@ pub fn emit_with(
     let table = reads_air_table(&packet.key);
     frame.air = table.then(|| air::pack(view.camera.pos, view.sun_dir));
     let mut push = pack_push(view);
+    frame.aurora = None;
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
+        if let Some(grid) = frame.air.and_then(|air| aurora::Grid::of(air[3], push[11])) {
+            frame.aurora = Some(grid.draw([view.width, view.height], &push));
+            packet.key = aurora::out_of_an_image(packet.key);
+            push[SKY_WORD] = (1.0 / grid.pixels) as f32;
+        }
     }
     packet.set_push_f32(&push);
     if let Some((moon, place)) = moon {

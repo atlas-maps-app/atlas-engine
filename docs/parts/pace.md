@@ -123,8 +123,6 @@ processor is said to need 3 ms for each, which is a guess. How old the input is,
 This counts on Android to hold a program up until the picture before is done (below). If it did not, the first line
 would have 46, 71 and 161 ms, and the others the same as here.
 
-How old a finger's place is already when the program reads it is in none of these numbers ([android](android.md#known-flaws)).
-
 A GPU that says no times gets the first half of this only: the program waits for the one before last. That is no more than
 what Android does anyway.
 
@@ -157,7 +155,7 @@ from something else. *Source*: somebody has published it. *Engine*: as it is in 
 | what | number | from |
 |---|---|---|
 | pixels with ground or air | 371 instructions, and for the air 1,231 / 1,927 / 2,971 / 7,147 at tiers 0 to 3 | reckoned: counted in the GPU's programs, all sides of all branches, by day. A compiler that joins multiplications and additions may need 40 % fewer |
-| pixels with an aurora | 5,500 / 7,470 / 10,430 / 19,300 more | reckoned, likewise: the most that it can be |
+| pixels with an aurora | 5,500 / 7,470 / 10,430 / 19,300 more | reckoned, likewise: the most that it can be. ([Out of an image](aurora.md#out-of-an-image) it is 151 to 1,136 on average at every tier, which the phones here do not know yet) |
 | pixels with neither | 150 | guess |
 | triangles of land, lakes and ice | 1,280 instructions each | reckoned: 1.5 ms for 71,836 of them on the weak phone, where a reviewer expects 1 to 2 |
 | how many there are | 0 to 71,836 by height | engine: the harder places in [land](land.md), and what lies between them |
@@ -247,16 +245,18 @@ the crate together take 3 s of processor time. In the program: nothing.
 
 ## What a tier still says
 
-With the air out of [a table](atmosphere.md#the-table) all four tiers are the same program and the same picture, but for
-northern lights: a tier says how many samples these get. So
+With the air out of [a table](atmosphere.md#the-table) all four tiers are the same program and the same picture. So they
+are with northern lights, since these come [out of an image](aurora.md#out-of-an-image). Only from so far away that a pixel sees
+9 km of them, on a phone from 14,500 km up, a tier still says how many samples they get. So
 
-- by day, and in every night without an oval in sight, the controller has nothing left to choose. It goes on, and it does
+- by day and by night the controller has nothing left to choose. It goes on, and it does
   no harm: a pixel has no other price at another tier, and nobody sees one come or go. But it does no good either. A
   picture that comes late at tier 3 comes as late at tier 0;
 - at rest the picture is the one in motion, so it is not drawn again: the program asks whether another tier is another
   picture before it draws one (`e2e_on_android_a_picture_out_of_a_table_is_shown_once`). Tier 3 no longer means a second at
-  full load every three seconds, but where northern lights are in sight;
-- under northern lights all is as it was.
+  full load every three seconds;
+- under northern lights it is drawn again all the same. The program asks by the parts that are on, and does not know that
+  there is an image. But it costs no more than the one in motion, and these pictures come 15 times a second anyway.
 
 The phones above are reckoned with the march, for that is what a tier is about. With the table a pixel computes 226
 numbers for its air at every tier, instead of 1,231 to 7,147, and reads three texels. What the controller should choose

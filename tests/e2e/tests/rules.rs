@@ -1828,6 +1828,9 @@ const EITHER: &[(u32, u32)] = &[(13, 20)];
 /// many there are to the sun is still asked, for the light on the ground.)
 const INSTEAD: &[(u32, u32, u32)] = &[(21, 0, 2)];
 const OUTPUT_MODE: u32 = 4;
+/// What the program has to do with an image of the aurora. It is no switch: 0 without one, 1 to
+/// read it, 2 to fill it.
+const AURORA_IMAGE: u32 = 22;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
 /// leads to the part's code. (So it can be cut out, and is:
@@ -1841,8 +1844,12 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
         switches,
         "every boolean specialization constant switches a part listed here"
     );
-    let reachable =
-        |fixed: &[(u32, u32)]| -> Reachable { module.reachable(fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}")) };
+    // (All of this is without an image of the aurora. With one there are two more programs, and the
+    // next test is about them.)
+    let reachable = |fixed: &[(u32, u32)]| -> Reachable {
+        let fixed = [fixed, &[(AURORA_IMAGE, 0)]].concat();
+        module.reachable(&fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}"))
+    };
 
     // What disappears with a part, while no other is on but the one it is a part of.
     let own = |part: &Part| -> BTreeSet<_> {
@@ -1970,6 +1977,51 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             }
         }
     }
+}
+
+/// Rule 6 for the image of the aurora: the program that reads it has none of the code that works
+/// out an aurora, and does not ask how many steps that takes. It has the same few blocks more than
+/// one without any aurora, whatever else is on. The one that fills it has nothing of any other
+/// part. And neither is any more than the other two ways when there is no image.
+#[test]
+fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
+    let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let switches: Vec<u32> = PARTS.iter().map(|part| part.switch).collect();
+    let aurora = PARTS.iter().find(|part| part.name == "aurora").expect("a part");
+    let with = |on: &dyn Fn(u32) -> bool, image: u32| {
+        let fixed: Vec<_> = switches.iter().map(|switch| (*switch, u32::from(on(*switch)))).chain([(AURORA_IMAGE, image)]).collect();
+        module.reachable(&fixed).unwrap_or_else(|e| panic!("globe.frag, {fixed:?}: {e}"))
+    };
+    let only = |a: &Reachable, b: &Reachable| -> BTreeSet<_> { a.blocks().difference(b.blocks()).copied().collect() };
+    let (nothing, works) = (with(&|_| false, 0), with(&|switch| switch == aurora.switch, 0));
+    let reads = only(&with(&|_| false, 1), &nothing);
+    // What both ways of getting at an aurora have: they add its light.
+    let adds: BTreeSet<_> = reads.intersection(works.blocks()).copied().collect();
+    assert!(!adds.is_empty() && adds.len() < reads.len(), "{} blocks add its light, and {} read it", adds.len(), reads.len());
+    let steps = aurora.settings;
+    assert!(!steps.is_empty() && steps.iter().all(|setting| works.reads_constant(*setting)));
+    // Whatever else is on.
+    for others in (0..1u32 << switches.len()).step_by(7) {
+        let on = |switch: u32| switch != aurora.switch && switches.iter().zip(0..).any(|(s, n)| *s == switch && others >> n & 1 == 1);
+        let (without, with_one) = (with(&on, 0), with(&on, 1));
+        assert_eq!(only(&with_one, &without), reads, "{others:b}: what reads an aurora depends on another part");
+        assert_eq!(only(&without, &with_one), [].into(), "{others:b}");
+        assert!(!steps.iter().any(|setting| with_one.reads_constant(*setting)), "{others:b}: it asks for samples along a ray");
+    }
+    // What fills it.
+    let fills = with(&|switch| switch == aurora.switch, 2);
+    for part in PARTS.iter().filter(|part| part.switch != aurora.switch) {
+        let is_with = |switch: u32| switch == part.switch || part.within == Some(switch);
+        let without = with(&|switch| part.within == Some(switch), 0);
+        let own = only(&with(&is_with, 0), &without);
+        assert!(!own.is_empty() && own.is_disjoint(fills.blocks()), "{}: what fills an image has some of it", part.name);
+    }
+    assert!(reads.is_disjoint(fills.blocks()), "what fills an image reads one");
+    // It has a few blocks of its own, and of those nobody else has any.
+    let own = only(&fills, &works);
+    assert!(!own.is_empty() && only(&works, &nothing).is_superset(&only(&fills, &nothing).difference(&own).copied().collect()));
+    let everything = with(&|_| true, 0);
+    assert!(own.is_disjoint(everything.blocks()) && own.is_disjoint(with(&|switch| switch != aurora.switch, 1).blocks()));
 }
 
 /// Sines, cosines, tangents and their inverses are as exact as a driver's makers like: Vulkan asks for
@@ -2225,9 +2277,38 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
     ),
 ];
 
+/// The same for the two programs that there are with an image of the aurora
+/// (`docs/parts/aurora.md`, "Out of an image"): what fills it has the code of the aurora and
+/// nothing else, and what reads it has so much more than the same without an aurora.
+const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
+    (Features::AURORA, 2, 631, 2),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 287, 0),
+    (
+        Features::ALL
+            .with(Features::AIR_TABLE)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF)
+            .with(Features::ROADS),
+        1,
+        812,
+        2,
+    ),
+];
+
 /// Instructions and loops of the shipped program that can run with these parts
 /// and this output.
 fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
+    can_run_with(features, 0, output)
+}
+
+/// The same with `image` for what it has to do with an image of the aurora.
+fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, usize) {
     let module = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
     // No tier goes to the sun in steps. (They are in the shader for the test that holds the formula against them.)
     assert!(atlas_globe::ATMOSPHERE_TIERS.iter().all(|tier| tier.sun_steps == 1));
@@ -2248,6 +2329,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (18, on(Features::RELIEF)),
         (20, on(Features::ROADS)),
         (21, on(Features::AIR_TABLE)),
+        (AURORA_IMAGE, image),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2265,6 +2347,16 @@ fn e2e_the_gpu_program_stays_within_its_budget() {
     // A budget far above the truth would let things slip in.
     let tight = actual.iter().zip(&PROGRAM_BUDGET).all(|(a, b)| b.1 <= a.1 + a.1 / 50 && b.2 == a.2);
     assert!(tight, "the program shrank, lower the budget with it: {actual:?}, budget: {PROGRAM_BUDGET:?}");
+}
+
+/// Likewise.
+#[test]
+fn e2e_the_programs_for_an_image_of_the_aurora_stay_within_their_budget() {
+    let actual = IMAGE_BUDGET.map(|(features, image, ..)| {
+        let (instructions, loops) = can_run_with(features, image, OutputMode::LinearHdr);
+        (features, image, instructions, loops)
+    });
+    assert_eq!(actual, IMAGE_BUDGET, "(parts, image, instructions, loops) that can run");
 }
 
 /// What the outputs add to the scene-linear picture, in instructions that do

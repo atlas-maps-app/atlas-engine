@@ -134,8 +134,6 @@ struct App<'a> {
     hands: [Hand; TOUCH_SCREENS],
     /// Whether they have moved the camera since the last look. That may be over by now.
     went: [bool; TOUCH_SCREENS],
-    /// When the last thing was that they did since the last look, in seconds as the system says it. 0: nothing.
-    touched: [f64; TOUCH_SCREENS],
     camera: Camera,
     features: Features,
     /// There while its part is on, as the engine's share of it is.
@@ -252,7 +250,6 @@ impl App<'_> {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
         let finger = Finger { id, x, y, time };
-        self.touched = [time; TOUCH_SCREENS];
         for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
             let before = self.camera;
             match phase {
@@ -660,7 +657,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         controls: FlyControls::default(),
         hands: Default::default(),
         went: Default::default(),
-        touched: Default::default(),
         camera,
         features: starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()),
         earth,
@@ -823,7 +819,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         woken = false;
         let passed = last.elapsed().as_secs_f64();
         last = Instant::now();
-        let touched = core::mem::take(&mut app.touched);
         app.sky += passed;
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
@@ -916,19 +911,10 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             // more than one finished picture waits for the display.
             let took = last.elapsed().saturating_sub(Duration::from_nanos(stats.gpu_wait_ns));
             let ahead = (left > 0.0).then_some(took + IN_TIME);
-            let input = touched.into_iter().fold(last, when);
-            let rest = app.engine.catch_up(input, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
+            let rest = app.engine.catch_up(last, ahead, app.window.refresh()).map_err(|e| e.to_string())?;
             app.window.pause(rest);
         }
     }
-}
-
-/// When a finger did something. The system says so in seconds, by the clock that the program goes by, too. But a time that has not
-/// come yet, or that is longer ago than any picture may take, cannot be right. Then it was when the program looked.
-fn when(looked: Instant, touched: f64) -> Instant {
-    let ago = looked.nanoseconds() as f64 * 1.0e-9 - touched;
-    let is_right = (0.0..PATIENCE.as_secs_f64()).contains(&ago);
-    looked.checked_sub(Duration::from_secs_f64(if is_right { ago } else { 0.0 })).unwrap_or(looked)
 }
 
 /// Whether another picture as in flight may follow this one, though nothing moves: there was none yet, a finger lies on

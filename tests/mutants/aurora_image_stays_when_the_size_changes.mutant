@@ -1,0 +1,8 @@
+# The image of the aurora stays as large as it was for the first picture.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test aurora_life e2e_an_image_of_the_aurora_follows_the_size_of_the_picture
+--- find
+            air.release(&mut self.gpu);
+--- replace
+            let _ = air;
+--- end

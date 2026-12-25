@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_android --test program e2e_on_android_the_log_says_how_late_a_picture_is_seen
 --- find
-app.engine.catch_up(input, ahead, app.window.refresh())
+app.engine.catch_up(last, ahead, app.window.refresh())
 --- replace
 app.engine.catch_up(Instant::now(), ahead, app.window.refresh())
 --- end
