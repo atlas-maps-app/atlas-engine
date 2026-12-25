@@ -1,7 +1,0 @@
-# Tiles go into bytes out of which a frame in flight still copies.
-file: crates/atlas_engine/src/cover.rs
-killed-by: -p e2e --test cover_life e2e_cover_stays_until_the_gpu_is_done_with_it
---- find
-&& self.readers[self.next].is_none()
---- replace
---- end

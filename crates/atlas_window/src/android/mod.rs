@@ -893,7 +893,10 @@ impl Window {
         if self.title != title {
             self.title.clear();
             self.title.push_str(title);
+            #[cfg(not(feature = "debug"))]
             log(format_args!("{title}"));
+            #[cfg(feature = "debug")]
+            write_in_passing(format_args!("{title}"));
         }
     }
 
@@ -916,6 +919,40 @@ impl Window {
     }
 }
 
+#[cfg(feature = "debug")]
+impl Window {
+    /// Puts all that was collected into one text file in Download/Atlas. With [`Share`](crate::debug::Export::Share)
+    /// the phone then asks whom to give it to. Returns the file's name, or why there is none.
+    ///
+    /// `about` comes first in it: what the program says of itself and of the GPU.
+    pub fn export(&self, _: crate::debug::Export, _: &str) -> Result<String, String> {
+        Err("not yet".into())
+    }
+
+    /// How hot the phone says it is, if it does.
+    pub fn heat(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+/// See [`crate::debug::crash`].
+#[cfg(feature = "debug")]
+pub(crate) fn crash() {
+    #[cfg(feature = "stand-in")]
+    stand_in::crashes();
+    // SAFETY: nothing is at address 8 in any process. So nothing is changed, and the system ends the program: that is
+    // what this is for. (In Rust itself such a write means nothing at all. To the processor it does.)
+    #[cfg(all(not(feature = "stand-in"), target_arch = "aarch64"))]
+    unsafe {
+        core::arch::asm!("str wzr, [{at}]", at = in(reg) 8usize);
+    }
+    // SAFETY: as above.
+    #[cfg(all(not(feature = "stand-in"), target_arch = "x86_64"))]
+    unsafe {
+        core::arch::asm!("mov dword ptr [{at}], 0", at = in(reg) 8usize);
+    }
+}
+
 // --- The log.
 
 /// Under this name the program is found in the log: `adb logcat -s atlas`.
@@ -927,6 +964,9 @@ struct Line {
     priority: c_int,
     text: [u8; 1000],
     length: usize,
+    /// It is said again and again, and is no news.
+    #[cfg(feature = "debug")]
+    in_passing: bool,
 }
 
 impl Line {
@@ -935,6 +975,10 @@ impl Line {
             self.text[self.length] = 0;
             // SAFETY: both end: there is always room for a last zero, and none comes before it.
             unsafe { __android_log_write(self.priority, TAG.as_ptr(), self.text.as_ptr() as *const c_char) };
+            #[cfg(feature = "debug")]
+            if !self.in_passing {
+                crate::debug::collect(&self.text[..self.length]);
+            }
         }
         self.length = 0;
     }
@@ -960,7 +1004,22 @@ fn note(what: fmt::Arguments<'_>) {
 }
 
 fn write(priority: c_int, what: fmt::Arguments<'_>) {
-    let mut line = Line { priority, text: [0; 1000], length: 0 };
+    let mut line = Line {
+        priority,
+        text: [0; 1000],
+        length: 0,
+        #[cfg(feature = "debug")]
+        in_passing: false,
+    };
+    let _ = fmt::Write::write_fmt(&mut line, what);
+    line.send();
+}
+
+/// The same of what is said twice a second for as long as something moves. The last lines, for a panel, do without it: they
+/// are for what happens, and the panel shows the same.
+#[cfg(feature = "debug")]
+fn write_in_passing(what: fmt::Arguments<'_>) {
+    let mut line = Line { priority: ANDROID_LOG_INFO, text: [0; 1000], length: 0, in_passing: true };
     let _ = fmt::Write::write_fmt(&mut line, what);
     line.send();
 }

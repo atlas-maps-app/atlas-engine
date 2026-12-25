@@ -1,8 +1,0 @@
-# A tile is asked for before anybody knows whether the one above it says all of it.
-file: crates/atlas_cover/src/choice.rs
-killed-by: -p atlas_cover --test choice in_flight_every_place_holds_what_the_table_says
---- find
-tile.within().is_none_or(|(above, _)| self.told(above).is_some())
---- replace
-tile.within().is_none_or(|_| true)
---- end

@@ -1,8 +1,0 @@
-# A tile that is not there yet is ground of which nobody knows anything.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_what_is_not_there_yet_is_shown_coarser
---- find
-while (here > 64u * entry) {
---- replace
-while (here > 64u * entry + 64u) {
---- end

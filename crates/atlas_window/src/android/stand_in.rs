@@ -305,6 +305,9 @@ struct Things {
     no_memory: bool,
     /// Seconds for which the phone has slept.
     slept: f64,
+    /// How often the program has crashed, or would have on a phone.
+    #[cfg(feature = "debug")]
+    crashes: usize,
 }
 
 struct Android {
@@ -342,6 +345,12 @@ pub fn window_at(address: usize) -> Option<Shape> {
 pub fn slept() -> f64 {
     let android = HERE.lock().unwrap_or_else(PoisonError::into_inner).clone();
     android.filter(|_| is_here()).map_or(0.0, |android| android.things().slept)
+}
+
+/// The program does what would crash it.
+#[cfg(feature = "debug")]
+pub(super) fn crashes() {
+    android().things().crashes += 1;
 }
 
 /// An address that nothing else has or had, and with nothing there.
@@ -1000,6 +1009,12 @@ impl Phone {
     /// What it did wrong.
     pub fn faults(&self) -> Vec<String> {
         self.android.things().faults.clone()
+    }
+
+    /// How often the program would have crashed by now.
+    #[cfg(feature = "debug")]
+    pub fn crashes(&self) -> usize {
+        self.android.things().crashes
     }
 
     /// The keys that the program had no use for, since this was asked last. The system does

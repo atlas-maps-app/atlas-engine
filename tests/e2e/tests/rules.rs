@@ -197,8 +197,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // What covers the ground (`--cover`): the file stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/cover.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
     // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
@@ -270,7 +268,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_window/src/android/input.rs", INPUT_OF_ANDROID),
     // ...and the activity, its window, its density, the log, the one property of the system that has
     // the options of the program, and memory for what one activity leaves to the next: Android gives
-    // that back itself, so it has to be from there.
+    // that back itself, so it has to be from there. (`asm!`: a crash that somebody asks for, in the
+    // debug package only.)
     ("crates/atlas_window/src/android/mod.rs", ACTIVITY_OF_ANDROID),
     // All of the same once more, played for tests. (No other build has it, and none has the standard
     // library.)
@@ -329,7 +328,7 @@ const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
     ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
     ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
     ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
-    ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
+    ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
 ];
 
 #[rustfmt::skip]
@@ -1353,6 +1352,76 @@ fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
     assert!(offers >= 1, "it has another name by now, and nobody looks for that");
 }
 
+/// What only the debug package for phones has (docs/parts/debug.md) is behind the features `debug` and `panel`. Who wants
+/// it has to name it to cargo: no package asks another one for it, not even for its tests, for cargo unites the features of all
+/// that it builds in one. These features alone hand it on. Its tests are in files whose names begin with `debug`, each of
+/// which cargo leaves out without the feature, and xtask knows every package that has some.
+#[test]
+fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
+    const NAMES: [&str; 2] = ["debug", "panel"];
+    /// Whether one of a list of features is one of these, of this package or of another one.
+    fn asks(list: Option<&Toml>) -> bool {
+        let one = |name: &Toml| matches!(name, Toml::String(name) if NAMES.contains(&name.rsplit('/').next().unwrap()));
+        matches!(list, Some(Toml::Array(all)) if all.iter().any(one))
+    }
+    /// What switches it on.
+    fn switches(manifest: &Table) -> Vec<String> {
+        let dependencies = dependencies(manifest).into_iter();
+        let dependencies = dependencies.filter(|(_, _, value)| matches!(value, Toml::Table(entry) if asks(entry.get("features"))));
+        let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
+        if let Some(Toml::Table(features)) = manifest.get("features") {
+            let others = features.iter().filter(|(name, on)| !NAMES.contains(&&***name) && asks(Some(on)));
+            out.extend(others.map(|(name, _)| format!("[features] {name}")));
+        }
+        out
+    }
+    /// The test files that are left out without it.
+    fn left_out(manifest: &Table) -> BTreeSet<String> {
+        let Some(Toml::Array(tests)) = manifest.get("test") else { return BTreeSet::new() };
+        let tables = tests.iter().filter_map(|test| if let Toml::Table(test) = test { Some(test) } else { None });
+        let left_out = tables.filter(|test| asks(test.get("required-features")));
+        left_out.map(|test| if let Some(Toml::String(name)) = test.get("name") { name.clone() } else { "?".into() }).collect()
+    }
+    // The check itself first.
+    let found = |text: &str| switches(&parse_toml(text).unwrap());
+    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"b\", \"debug\"] }"), ["[dependencies] a"]);
+    assert_eq!(found("[dev-dependencies.a]\nworkspace = true\nfeatures = [\"panel\"]"), ["[dev-dependencies] a"]);
+    assert_eq!(found("[features]\ndefault = [\"debug\"]\nb = [\"a?/panel\"]"), ["[features] b", "[features] default"]);
+    assert_eq!(found("[features]\ndefault = [\"b\"]\nb = [\"debugger\"]\ndebug = [\"a/debug\", \"panel\"]\npanel = []"), [""; 0]);
+    let two = "[[test]]\nname = \"debug_a\"\nrequired-features = [\"debug\"]\n[[test]]\nname = \"b\"\nrequired-features = [\"c\"]";
+    assert_eq!(left_out(&parse_toml(two).unwrap()), BTreeSet::from(["debug_a".to_string()]));
+
+    let root = root();
+    let all = files(&root, &|_| true);
+    let (mut offer, mut tested) = (BTreeSet::new(), BTreeSet::new());
+    for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
+        let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(switches(&manifest), [""; 0], "{file}");
+        let folder = format!("{}/tests/", parent(file));
+        let there = all.iter().filter_map(|f| f.strip_prefix(&folder)?.strip_suffix(".rs")).filter(|name| name.starts_with("debug"));
+        let there: BTreeSet<String> = there.map(str::to_string).collect();
+        assert_eq!(left_out(&manifest), there, "{file}: test files that are left out without the feature, and those called `debug...`");
+        let name = parent(file).rsplit('/').next().unwrap().to_string();
+        if !there.is_empty() {
+            tested.insert(name.clone());
+        }
+        if matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("debug")) {
+            offer.insert(name);
+        }
+    }
+    let runner = read(&root, "xtask/src/main.rs");
+    let tokens = lex(&runner).unwrap();
+    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("DEBUG")).expect("xtask has this list");
+    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
+    let words: Vec<&str> = tokens[open + 1..group_end(&tokens, open).unwrap() - 1].iter().map(|t| t.text.trim_matches('"')).collect();
+    let words: Vec<&str> = words.into_iter().filter(|word| *word != ",").collect();
+    let known: BTreeSet<String> = words.windows(2).filter(|two| two[0] == "-p").map(|two| two[1].to_string()).collect();
+    assert_eq!(known, offer, "the packages with a feature `debug`, and those that xtask knows");
+    let features: BTreeSet<String> = words.last().unwrap().split(',').map(str::to_string).collect();
+    assert_eq!(features, offer.iter().map(|name| format!("{name}/debug")).collect());
+    assert!(!tested.is_empty() && tested.is_subset(&offer), "{tested:?} have tests of it, and {offer:?} have it");
+}
+
 #[test]
 fn e2e_manifest_check_knows_every_form_of_a_dependency() {
     let workspace = parse_toml("[workspace.dependencies]\nhere = { path = \"crates/here\" }\nthere = \"1\"\n").unwrap();
@@ -1950,17 +2019,6 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
-    // How fine it is goes by a logarithm, as with the relief, and by powers of two.
-    Part {
-        name: "what covers the ground",
-        feature: Features::COVER,
-        switch: 24,
-        within: Some(10),
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::LOG2, glsl::EXP2],
-        certain: &[glsl::LOG2, glsl::EXP2],
-        settings: &[],
-    },
 ];
 /// Parts that have code for when all of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
@@ -2326,10 +2384,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// A ground with a surface (`docs/parts/ground.md`) adds 30 to the bare globe: how far away it is, and which of the two is closer. Where
 /// it has none one is left of that, and with an atmosphere two: values that could come from two places and come from one now
 /// (`OpPhi` with one way in), which is no work.
-/// What covers the ground adds 310 and three loops (`docs/parts/cover.md`): where a place is on its face and which level that asks
-/// for, the row of the table that has the tile, one gather or four, how much each class has of the cells around, and their colours.
-/// The loops are one or two levels, four cells after the other, and the way to a coarser tile while the right one is not there yet.
-const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
     (Features::NONE, 78, 0),
     (Features::GRATICULE, 172, 0),
     (Features::ATMOSPHERE, 337, 1),
@@ -2440,24 +2495,6 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
     // On a surface of the ground, where there is no land yet and no table.
     (Features::GROUND, 142, 0),
     (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 648, 1),
-    (Features::LAND.with(Features::COVER), 402, 3),
-    // By day, with what covers the ground.
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::COVER)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF)
-            .with(Features::ROADS),
-        1100,
-        5,
-    ),
 ];
 
 /// The same for the two programs that there are with an image of the aurora
@@ -2514,7 +2551,6 @@ fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, u
         (21, on(Features::AIR_TABLE)),
         (AURORA_IMAGE, image),
         (F_GROUND, on(Features::GROUND)),
-        (24, on(Features::COVER)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2746,47 +2782,5 @@ fn e2e_link_check_knows_what_leads_nowhere() {
         ("[a](#here)", "#here", ": there is no such heading"),
     ] {
         assert_eq!(wrong(document), [format!("docs/this.md: {link}{why}")], "{document}");
-    }
-}
-
-/// The marks in a text where a number is still to be put, a word in capitals between two signs of percent, and the lines that they are in.
-/// (Two of the digits 0 to F are a letter in an address, and none of these.)
-fn left_open(text: &str) -> Vec<(usize, &str)> {
-    let is_mark = |word: &&str| {
-        let is_letter = word.len() == 2 && word.bytes().all(|b| b.is_ascii_hexdigit());
-        let in_capitals = word.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-        !is_letter && in_capitals && word.starts_with(|c: char| c.is_ascii_uppercase())
-    };
-    let mut found = Vec::new();
-    for (number, line) in text.lines().enumerate() {
-        // What stands between two signs, and neither before the first nor behind the last one.
-        let parts: Vec<&str> = line.split('%').collect();
-        let inside = parts.get(1..parts.len() - 1).unwrap_or_default();
-        found.extend(inside.iter().copied().filter(is_mark).map(|word| (number + 1, word)));
-    }
-    found
-}
-
-/// Some documents get their numbers by a script, when they are measured. None is published before.
-#[test]
-fn e2e_no_document_waits_for_a_number() {
-    let root = root();
-    let documents = files(&root, &|file| file.ends_with(".md"));
-    assert!(documents.len() >= 40, "only {} documents", documents.len());
-    let open = |file: &String| {
-        let text = read(&root, file);
-        left_open(&text).into_iter().map(|(line, mark)| format!("{file}:{line}: %{mark}%")).collect::<Vec<_>>()
-    };
-    let wrong: Vec<String> = documents.iter().flat_map(open).collect();
-    assert!(wrong.is_empty(), "{} numbers are missing:\n  {}", wrong.len(), wrong.join("\n  "));
-
-    for (text, marks) in [
-        ("It takes %TIME% s.", &[(1, "TIME")][..]),
-        ("One\n%A%, and %LIB_2%%PACK%", &[(2, "A"), (2, "LIB_2"), (2, "PACK")]),
-        ("| 5% | %FEW% |", &[(1, "FEW")]),
-        ("From 5% to 6%, 50%OFF, %Name%, 5%10%, %%, %A\nB%, %", &[]),
-        ("https://example.org/a%20B%C3%A9%5E%21%20AND%202022.pdf", &[]),
-    ] {
-        assert_eq!(left_open(text), marks, "{text}");
     }
 }

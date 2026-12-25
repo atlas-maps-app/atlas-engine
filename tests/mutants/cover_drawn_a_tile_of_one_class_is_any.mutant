@@ -1,8 +1,0 @@
-# A tile of one class has the colour of ground of which nobody knows anything.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_a_tile_of_one_class_needs_no_cells
---- find
-cover.colours[max(entry, COVER_PLAIN) - COVER_PLAIN].xyz
---- replace
-cover.colours[0].xyz
---- end

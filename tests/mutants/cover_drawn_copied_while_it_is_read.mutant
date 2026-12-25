@@ -1,8 +1,0 @@
-# A tile goes into its place while the picture before still reads what was there.
-file: crates/atlas_gpu/src/sheets.rs
-killed-by: -p e2e --test cover_life e2e_nobody_writes_what_a_picture_on_its_way_reads
---- find
-                record([READS, COPIES], &changes[..some.len()]);
---- replace
-                record([VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, COPIES], &changes[..some.len()]);
---- end

@@ -1,8 +1,0 @@
-# A row of the table is full, and nobody notices that a tile has no room in it.
-file: crates/atlas_cover/src/table.rs
-killed-by: -p atlas_cover --lib every_tile_is_found_and_no_other
---- find
-free.map(|entry| *entry = number << 7 | told).is_some()
---- replace
-free.map(|entry| *entry = number << 7 | told).is_none_or(|()| true)
---- end

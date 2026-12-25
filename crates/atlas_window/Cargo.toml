@@ -14,6 +14,9 @@ abi-table = []
 # Puts a stand-in in the place of Android, so that the Android side runs on this machine (see
 # docs/parts/android.md). For tests: nothing that ships enables it.
 stand-in = ["abi-table"]
+# What only the debug package has: the last lines of the log in memory, and a way to hand all of it on
+# (see docs/parts/debug.md). Nothing for everybody enables it, and no other test build does.
+debug = []
 
 [dependencies]
 atlas_sys.workspace = true
@@ -23,6 +26,12 @@ atlas_gpu.workspace = true
 # The tests of this crate run its Android side.
 atlas_window = { path = ".", features = ["stand-in"] }
 atlas_measure.workspace = true
+
+# In a build of its own, for cargo unites the features of all that it builds in one: `cargo test -p atlas_window
+# --features debug --test debug`.
+[[test]]
+name = "debug"
+required-features = ["debug"]
 
 [lints]
 workspace = true

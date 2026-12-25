@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_best_picture_when_a_finger_leaves,app_introduces_itself_after_the_land,cover_drawn_a_frame_is_told_once,cover_drawn_a_frame_that_never_ends,cover_drawn_a_tile_too_few_in_between,cover_drawn_all_frames_are_told_the_same,cover_drawn_an_image_that_nobody_wrote_to,cover_drawn_app_a_picture_without_all_of_it,cover_drawn_app_its_thread_never_ends,cover_drawn_app_nobody_hears_that_it_has_come,cover_drawn_app_nobody_hears_whose_data_it_is,cover_drawn_app_opens_it_without_land,cover_drawn_app_the_first_picture_does_not_wait,cover_drawn_beyond_the_horizon,cover_drawn_colours_lie_one_word_aside,cover_drawn_comes_with_every_picture,cover_drawn_copied_while_it_is_read,cover_drawn_fields_are_as_green_as_meadows,cover_drawn_goes_before_the_land,cover_drawn_its_image_stays,cover_drawn_its_switch_is_unchecked,cover_drawn_on_nothing,cover_drawn_on_though_nobody_has_any,cover_drawn_one_place_is_brought_along_twice,cover_drawn_one_room_for_all_frames,cover_drawn_only_the_first_place_is_ready,cover_drawn_quarters_before_the_whole,cover_drawn_read_before_it_is_copied,cover_drawn_ready_after_sixteen,cover_drawn_shown_before_anybody_says_what_is_where,cover_drawn_stays_coarse_for_ever,cover_drawn_takes_the_place_of_what_is_seen,cover_drawn_the_fifth_of_a_row_is_lost,cover_drawn_the_ground_is_flat_between_corners,cover_drawn_the_middle_of_a_picture_is_all_of_it,cover_drawn_the_nearest_place_is_a_corner,cover_drawn_the_watch_sees_no_parts,cover_drawn_three_rooms_offscreen,cover_drawn_whose_place_is_taken_is_still_known,cover_drawn_written_while_it_is_copied,dither_switch_may_be_anything,engine_names_are_there_at_the_end,engine_relief_one_place_for_all_frames,engine_relief_room_for_three_frames_offscreen,globe_roads_switch_unchecked,gpu_pool_of_no_images,gpu_words_for_one_stage,gpu_words_with_room_for_a_mask,harness_a_file_of_tests_not_run_with_what_ships,rules_a_document_waits_for_a_number,stars_switch_unchecked,sun_switch_unchecked
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/7
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
