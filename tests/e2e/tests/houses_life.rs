@@ -271,6 +271,56 @@ fn e2e_buildings_stand_before_air_out_of_a_table() {
     assert!(same * 20 >= covered * 19, "only {same} of {covered} pixels with buildings are the same with either air");
 }
 
+#[test]
+fn e2e_diag_edges() {
+    let _gpu = gpu_lock();
+    let (size, world, view) = ((160, 120), Simple::with_lines().world, towards((160, 120)));
+    let all = Features::ALL.with(LINES);
+    let sets = [
+        ("all", all),
+        ("no lines", Features::ALL),
+        ("no land", all.without(Features::LAND)),
+        ("no graticule", all.without(Features::GRATICULE)),
+        ("no dither", all.without(Features::DITHER)),
+        ("air alone", Features::GLOBE.with(Features::ATMOSPHERE).with(Features::AIR_TABLE).with(Features::BUILDINGS)),
+    ];
+    for (what, set) in sets {
+        let [mut eng, mut innocent] = [0; 2].map(|_| {
+            let mut eng = engine(size.0, size.1, SDR);
+            eng.set_land(Some(&world.corners)).unwrap();
+            eng
+        });
+        give(&mut eng, Some(there()));
+        let picture = |eng: &mut Engine, built, features| {
+            eng.render(&frame_of(&view, built, features, SDR)).unwrap();
+            decode_rgb8(eng.pixel_layout(), eng.pixels())
+        };
+        let (table, steps) = (set.with(Features::AIR_TABLE), set.without(Features::AIR_TABLE));
+        let stands = picture(&mut eng, Some(there()), table);
+        let bare = picture(&mut innocent, None, table);
+        let again = picture(&mut eng, Some(there()), table);
+        let in_steps = picture(&mut eng, Some(there()), steps);
+        let bare_in_steps = picture(&mut eng, None, steps);
+        let later = picture(&mut eng, Some(there()), table);
+        println!("DIAG {what}: first and second alike {}, first and last {}", stands == again, stands == later);
+        let mut counts = [0; 12];
+        let mut worst = Vec::new();
+        for pixel in 0..stands.len() {
+            if in_steps[pixel] == bare_in_steps[pixel] {
+                continue;
+            }
+            let over = (0..3).map(|c| i32::from(stands[pixel][c].abs_diff(in_steps[pixel][c])) - i32::from(bare[pixel][c].abs_diff(bare_in_steps[pixel][c]))).max().unwrap();
+            counts[over.clamp(0, 11) as usize] += 1;
+            worst.push((over, pixel));
+        }
+        println!("DIAG {what}: covered pixels by steps too many {counts:?}");
+        worst.sort_by(|a, b| b.cmp(a));
+        for (over, pixel) in worst.iter().take(7) {
+            println!("DIAG   {over} at {}, {}: table {:?} steps {:?} bare {:?} bare in steps {:?}", pixel % 160, pixel / 160, stands[*pixel], in_steps[*pixel], bare[*pixel], bare_in_steps[*pixel]);
+        }
+    }
+}
+
 /// Nor do buildings and northern lights [out of an image](../../../docs/parts/aurora.md) know of each other. Nobody sees the
 /// lights through a wall, and beside the walls they are as they are without buildings. A pixel in which a wall ends shows
 /// something between the two.

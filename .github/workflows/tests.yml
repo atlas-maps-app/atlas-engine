@@ -35,4 +35,4 @@ jobs:
           dpkg-query --show mesa-vulkan-drivers
           rustc --version
       - name: Run every test
-        run: cargo test -p e2e --test houses_life -- --nocapture --test-threads 1
+        run: cargo test -p e2e --test houses_life e2e_diag_edges -- --nocapture --test-threads 1
