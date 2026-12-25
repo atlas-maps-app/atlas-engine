@@ -3272,3 +3272,12 @@ crates/atlas_window/tests/debug.rs::<helpers> @ 0a66d6c1c49cd978
 crates/atlas_window/tests/debug_crash.rs::<helpers> @ 7704b8defbee9b3b
 tests/e2e/tests/rules.rs::<helpers> @ 4b747df466d7ad7e
 crates/atlas_window/tests/debug_export.rs::e2e_debug_a_start_says_why_the_last_one_has_ended @ 19f04eb97b15477c
+crates/atlas_app/src/fly/again.rs::goes_on_from_wherever_options_lead @ 37caa5356e5fe394
+crates/atlas_app/src/fly/again.rs::knows_every_part @ ef97c0531014e532
+crates/atlas_camera/tests/touch.rs::e2e_touch_a_key_goes_below_what_is_held @ df57cdb20d671852
+tests/e2e/tests/names_chosen.rs::e2e_a_town_on_high_ground_begins_where_it_does_at_the_sea @ 92545ea42c1cdb03
+tests/e2e/tests/names_chosen.rs::e2e_names_stand_on_high_ground_as_on_low_ground @ d2555d96f674a798
+tests/e2e/tests/names_chosen.rs::<helpers> @ 27536c5f11adcc33
+crates/atlas_camera/tests/touch.rs::e2e_touch_a_slope_behind_the_camera_throws_nobody @ 339c12f0e05e3160
+tests/e2e/tests/ground.rs::e2e_no_stroke_in_the_mountains_throws_the_camera @ deec80e5cbca0b89
+tests/e2e/tests/ground.rs::<helpers> @ 0e78fc39e2d12c2d

@@ -2,7 +2,7 @@
 file: crates/atlas_camera/src/touch.rs
 killed-by: -p atlas_ground --lib a_flight_stays_above_the_ground_that_is_drawn
 --- find
-        self.lift(over, camera, view, [a, b]);
+        self.lift(over, camera, view, [a, b], &start);
 --- replace
-        let _ = (a, b);
+        let _ = (a, b, start);
 --- end

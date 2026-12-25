@@ -92,7 +92,7 @@ them what the globe's program has more, and the one for corners. It was 536,000 
 with [finer ones for a part of the Earth](ground.md) (`--finer`). That takes 18.8 KB and one step more: 17.5 KB of machine code, to choose a
 level for each piece, to make walls where two of them meet, to read such a file, and to say whose heights they are, and
 1.3 KB of constants. It was 552,000 before [the camera stayed above that ground and fingers took hold of it](ground.md#the-camera). That takes 4.7 KB
-of machine code, and there was 1 KB of room, so it is one step more.
+of machine code, and there was 1 KB of room, so it is one step more. That [names stand on it](names.md) takes 0.9 KB of that step.
 
 What its machine code consisted of before that, in bytes:
 

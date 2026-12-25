@@ -361,7 +361,9 @@ impl App<'_> {
         let new = if self.names.is_some() { Ok(None) } else { names::load(self.args).map(Some) };
         let given = new.and_then(|new| {
             self.engine.set_names(new.as_ref().map(|(_, words)| words)).map_err(|e| e.to_string())?;
-            Ok(new.map(|(names, _)| names))
+            let mut names = new.map(|(names, _)| names);
+            Given::carry(self.ground.as_ref(), names.as_mut());
+            Ok(names)
         });
         match given {
             Ok(names) => (self.features, self.names) = (named(self.features, names.as_ref()), names),
@@ -712,10 +714,11 @@ pub fn run(args: &Args) -> Result<(), String> {
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
     let earth = land::give(args, wanted, &mut engine)?;
-    let names = names::give(args, wanted, &mut engine)?;
+    let mut names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let houses = buildings::give(args, wanted, &mut engine)?;
     let ground = ground::give(args, wanted, &mut engine)?;
+    Given::carry(ground.as_ref(), names.as_mut());
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
     let (at_once, given) = if measures { (u32::MAX, Duration::MAX) } else { (SLOPES_AT_ONCE, Duration::ZERO) };

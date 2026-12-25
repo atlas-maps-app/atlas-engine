@@ -507,12 +507,13 @@ fn run(a: &Args) -> Result<(), String> {
     let time = a.time.unwrap_or_else(now);
     let sky = Sky { kp: a.kp, seconds: time };
     let mut earth = land::give(a, a.features, &mut engine)?;
-    let names = names::give(a, a.features, &mut engine)?;
+    let mut names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
     // (The first picture brings all of it along: nobody wants to see how it gets finer.)
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let houses = buildings::give(a, a.features, &mut engine)?;
     let ground = ground::give(a, a.features, &mut engine)?;
+    ground::Given::carry(ground.as_ref(), names.as_mut());
     let mut camera = a.camera();
     camera.lift(&ground::Over { given: ground.as_ref(), size: (width, height) });
     if camera != a.camera() {

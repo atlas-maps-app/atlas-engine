@@ -3,7 +3,8 @@
 //! high the ground is under a place.
 #![forbid(unsafe_code)]
 
-use atlas_camera::Camera;
+use atlas_camera::touch::{Finger, Hand};
+use atlas_camera::{Camera, LOWEST};
 use atlas_engine::vulkan_trace::answers::{Report, change_reports};
 use atlas_engine::{Engine, GpuError, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
@@ -257,6 +258,61 @@ fn e2e_finer_ground_and_its_walls_are_where_64_bits_see_them() {
         sum = [sum[0] + more[0], sum[1] + more[1]];
     }
     assert!(sum[0] > 5_000 && sum[1] > 30_000, "{sum:?} pixels of slopes, and of land");
+}
+
+/// Whoever pulls the mountains about with a finger, from where the program takes people to see Mount Everest and from the middle of mountains that are rougher than
+/// any, goes in no step much farther than over a plain that is as high as what they hold. (The ground behind a camera can be steeper than the way to that. Then it
+/// lifted whoever went back, who had to go farther back for that, where it was higher still, for up to five kilometres.)
+#[test]
+fn e2e_no_stroke_in_the_mountains_throws_the_camera() {
+    struct Around<'a>(&'a Ground, &'a Surface, bool);
+    impl atlas_camera::Ground for Around<'_> {
+        fn seen(&self, camera: &Camera, direction: DVec3) -> f64 {
+            self.0.seen(self.1, &View { camera: *camera, ..from(0.0, 0.0, 1.0, [0.0, 0.0, 60.0], SCREEN) }, direction)
+        }
+        fn under(&self, camera: &Camera) -> Option<f64> {
+            self.2.then(|| self.0.highest(self.1, camera.pos, LOWEST))
+        }
+    }
+    const SCREEN: (u32, u32) = (1080, 2340);
+    const PHONE: (f64, f64) = (411.0, 891.0);
+    let ship = shipped();
+    let (rough, rough_surface, _) = with_a_degree(&rough_degree([87.0, 30.0]));
+    let mut rng = e2e::Rng(77);
+    let (mut steps, mut lifted) = (0, 0);
+    for (ground, surface, [lat, lon, height, heading, pitch]) in
+        [(&ship.ground, &ship.surface, [27.85, 86.8, 6500.0, 34.0, 2.0]), (&rough, &rough_surface, [29.5, 87.5, 0.0, 187.0, -49.0])]
+    {
+        let [over, level] = [true, false].map(|lifts| Around(ground, surface, lifts));
+        let mut camera = from(lat, lon, height, [heading, pitch, 68.7], SCREEN).camera;
+        for stroke in 0..200 {
+            if stroke % 8 == 0 {
+                // Every now and then from the beginning, or from close over the ground somewhere around there.
+                let away = if stroke % 16 == 0 { 0.0 } else { 0.2 };
+                let [lat, lon] = [lat, lon].map(|at| at + away * rng.range(-1.0, 1.0));
+                let turned = if stroke % 16 == 0 { [heading, pitch] } else { [rng.range(0.0, 360.0), rng.range(-70.0, 0.0)] };
+                camera = from(lat, lon, if stroke % 16 == 0 { height } else { 0.0 }, [turned[0], turned[1], 68.7], SCREEN).camera;
+                camera.lift(&over);
+            }
+            let mut hand = Hand::default();
+            let finger = |[x, y]: [f64; 2], time| Finger { id: 1, x, y, time };
+            let (mut at, way) = ([rng.range(40.0, 370.0), rng.range(200.0, 850.0)], rng.range(0.0, 2.0 * PI).sin_cos());
+            let fast = rng.range(2.0, 60.0);
+            hand.down_over(&over, &mut camera, PHONE, finger(at, 0.0));
+            for step in 1..=12 {
+                at = [at[0] + way.0 * fast, at[1] + way.1 * fast];
+                hand.moved(finger(at, f64::from(step) / 60.0));
+                let (before, mut there, mut other) = (camera, camera, hand);
+                other.step_over(&level, &mut there, PHONE, 1.0 / 60.0);
+                hand.step_over(&over, &mut camera, PHONE, 1.0 / 60.0);
+                let [far, wanted] = [camera, there].map(|camera| (camera.pos - before.pos).length());
+                assert!(far < 3.0 * wanted + 10.0, "stroke {stroke}, step {step}: {far} m, and {wanted} m over a plain");
+                (steps, lifted) = (steps + 1, lifted + u32::from(camera.pos != there.pos));
+            }
+        }
+    }
+    println!("{steps} steps, {lifted} of which the ground had a say in");
+    assert!(lifted > 100, "{lifted} of {steps}");
 }
 
 /// The ground that ships, and finer one out of this file for a part of the Earth.

@@ -2,7 +2,7 @@
 file: crates/atlas_names/src/choice.rs
 killed-by: -p e2e --test names_chosen e2e_names_come_and_go_gradually
 --- find
-.min(down / (OVER * seat.high)).min(1.0);
+.min(down / (OVER * (seat.high - f64::from(spot.above)))).min(1.0);
 --- replace
 .min(1.0);
 --- end
