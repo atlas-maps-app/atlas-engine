@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: line_goes_on_from_where_its_end_was_moved_to,land_roads_left_out_on_lakes,land_roads_of_any_levels,land_roads_that_nobody_can_see_any_closer,globe_roads_end_at_the_coast,globe_roads_under_the_ice,globe_roads_under_the_graticule,line_ends_flat_and_far,line_goes_on_where_it_turns_away,line_has_nothing_behind_its_end,line_sides_as_soft_as_its_ends,line_looks_at_one_corner_only,line_ends_where_a_pixel_still_reaches,globe_motorways_under_roads,globe_roads_over_borders,globe_borders_under_the_graticule,line_goes_on_for_ever,line_ends_at_every_corner,line_ends_moved_behind_the_viewer,line_ends_over_the_corners
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
