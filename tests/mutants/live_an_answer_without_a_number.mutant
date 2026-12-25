@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_an_answer_to_something_else_changes_nothing
 --- find
-Ok(index) if index.next().is_none() => Outcome::Failed("there is no number in the answer".to_string(), 0),
+Ok(index) if index.last().is_none() => Outcome::Failed("there is no number in the answer".to_string(), 0),
 
 --- replace
 

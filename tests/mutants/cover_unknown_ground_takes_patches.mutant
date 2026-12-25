@@ -1,0 +1,8 @@
+# Ground at the border of the map stays what it is. Unknown ground is no class that a patch could go to.
+file: assembler/src/cover/merge.rs
+killed-by: -p atlas_assembler --lib cover
+--- find
+if patch_of[other] == STAYS && cells[other] != UNKNOWN {
+--- replace
+if patch_of[other] == STAYS {
+--- end

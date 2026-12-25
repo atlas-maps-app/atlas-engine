@@ -1,0 +1,9 @@
+# A number that is there before its three hours are over is asked for again and again until they are, as one that is late is:
+# three times as often as is said in public.
+file: crates/atlas_gate/src/kp.rs
+killed-by: -p atlas_live --test rounds e2e_a_number_that_is_early_is_asked_for_again_when_its_hours_are_over
+--- find
+Some(if end > moment { running } else { end + INTERVAL })
+--- replace
+Some(if end > moment { moment } else { end + INTERVAL })
+--- end

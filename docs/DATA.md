@@ -101,7 +101,7 @@ of 2026](https://www.wur.nl/en/longread/sea-levels-much-higher-than-assumed-how-
 
 | what | source and release | how fine, how exact | size | licence | reader |
 |---|---|---|---:|---|---|
-| what covers the ground | [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access), `https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E006_Map.tif` | 10 m, 11 classes, 76.7% right | [124.0 GB](https://zenodo.org/records/7254221), 2,651 tiles of 3° | CC BY 4.0 | GeoTIFF of whole numbers |
+| what covers the ground | [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access), `https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E006_Map.tif` | 10 m, 11 classes, 76.7% right | [124.0 GB](https://zenodo.org/records/7254221), 2,651 tiles of 3° | CC BY 4.0 | GeoTIFF of whole numbers: **have**, and [what is made of it](parts/cover.md) |
 | leaf or needle | [Copernicus LC100, 2019](https://zenodo.org/records/3939050), forest type | 100 m | 1,037,889,222 | CC BY 4.0 | GeoTIFF |
 | how high trees are | [CHMv2, means of 10 m](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3_10m_mean/README.md) | 9.55 m; [3.0 m off on average](https://arxiv.org/html/2603.06382) for the fine model | 722 GB | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/) | GeoTIFF, Web Mercator |
 | which trees grow where | [Ecoregions 2017](https://ecoregions.appspot.com/) | [846 regions, 14 biomes](https://developers.google.com/earth-engine/datasets/catalog/RESOLVE_ECOREGIONS_2017) | 149,248,653 | CC BY 4.0 | shapefile: **have** |
@@ -166,7 +166,8 @@ file: 0.091 bits a cell after the coarser level, 37 bytes a km2, as the chances 
 land keep the kind that they have at 10 m, and the map itself is right in [76.7% of all
 places](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf). Smoothing
 saves little, for the bytes are in the borders of large patches. Savanna, inner Australia and the north of
-Canada have files two to three times as large, and nobody has measured one.
+Canada have files two to three times as large, and nobody has measured one. A file with all of that sheet in tiles
+([what covers the ground](parts/cover.md)) has 41.5 bytes a km2 on level 11 where 45.4 had been reckoned for the same cells.
 
 **What gives way, in this order:** (1) outlines beyond OSM: packages by region from the start; (2) land
 cover at 10 m, which has given way already; (3) heights under woods, in longer steps; (4) the last level of

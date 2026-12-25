@@ -30,6 +30,9 @@
 //! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
 //! `atlas_gate::Heights`.
 //!
+//! [`cover()`] makes a file of what covers the ground out of a map with a class in every cell. It is read by
+//! `atlas_gate::Cover`.
+//!
 //! [`buildings()`] makes solids out of what is a building in OpenStreetMap.
 //!
 //! [`stars`] makes of what a list says about stars what eyes see of them. [`write_stars`] makes a file
@@ -38,6 +41,7 @@
 
 pub mod buildings;
 mod cells;
+mod cover;
 mod curve;
 mod edges;
 mod faces;
@@ -68,6 +72,7 @@ use atlas_geo::mosaic::Mosaic;
 use atlas_geo::strokes::{Strokes, seen_from};
 use atlas_geo::{Areas, Lines};
 pub use buildings::buildings;
+pub use cover::{ClassMap, CoverLevel, LEAST, Sheet, cover};
 pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_stars, write_strokes};
 pub use ground::Picture;

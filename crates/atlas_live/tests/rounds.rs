@@ -6,7 +6,7 @@ mod common;
 use atlas_gate::ask::{Ask, Source};
 use atlas_gate::{Kept, kept};
 use atlas_live::{Around, Nothing, Rounds, Told, Wire};
-use common::{CHRISTMAS, DAY, Folder, HOUR, Random, Server, answer, gfz, gfz_late, thirds};
+use common::{CHRISTMAS, DAY, Folder, HOUR, Random, Server, answer, first_thirds, gfz, gfz_early, gfz_late, thirds};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Barrier, Mutex};
@@ -152,6 +152,68 @@ fn e2e_a_year_has_at_most_24_questions_a_day() {
     let all = asked.len() as u32;
     assert_eq!((told.asked, told.answers, told.failed, told.refused, told.offline), (all, all, 0, 0, 0));
     assert_eq!((told.sent, &told.wrong), (u64::from(told.asked) * 151, &None));
+}
+
+/// The first real answer had a number for three hours that were not over. So a server may always have a first number early, and
+/// a better one when the three hours are over; or only sometimes. That makes no difference to how often it is asked:
+/// eight times a day, and less often than one that is late.
+#[test]
+fn e2e_a_number_that_is_early_is_asked_for_again_when_its_hours_are_over() {
+    // How long after the beginning of its interval a server has a number, and how old what is shown may be at most, from the
+    // beginning of its interval on. The next question comes an hour after an interval is over at the latest. Until then
+    // the one before is on show, or, if the server had none for the hours that were running then, the one before that.
+    // (Whoever starts just before a number is there waits for an hour, which can make it 7:15: that is in the test above.)
+    type Early = fn(i64) -> i64;
+    const ON_TIME: i64 = 3 * HOUR + 10 * MINUTE;
+    let kinds: [(&str, Early, i64); 5] = [
+        ("on time", |_| ON_TIME, 7 * HOUR),
+        ("at once", |_| 0, 4 * HOUR),
+        ("after ten minutes", |_| 10 * MINUTE, 4 * HOUR),
+        ("after two hours", |_| 2 * HOUR, 7 * HOUR),
+        ("now and then", |begins| [0, 10 * MINUTE, 40 * MINUTE, 2 * HOUR, ON_TIME][(Random(!begins as u64).below(5)) as usize], 7 * HOUR),
+    ];
+    // How often it is asked in a year.
+    let year = |name: &str, early: Early, oldest: i64| {
+        let (folder, world, mut r) = (Folder::new(), World::at(CHRISTMAS + 20 * MINUTE), Random(5));
+        let mut rounds = world.start(&folder, move |ask, now| Ok(gfz_early(ask, now, early(now.div_euclid(3 * HOUR) * 3 * HOUR))));
+        let (mut seen, mut early) = (0, 0);
+        while world.now() < CHRISTMAS + 366 * DAY {
+            world.chance_is(r.next());
+            let wait = rounds.round(&world).expect("there is always a next time");
+            for _ in 0..3 {
+                let moment = world.now() + r.below(u64::from(wait)) as i64;
+                let kp = rounds.told().kp(moment).expect("a number is there all the time");
+                let age = moment - kp.begins;
+                assert!((0..oldest).contains(&age), "{name}: {age} s old");
+                seen = seen.max(age);
+                // What was said first is on show for an hour at most after there is something better.
+                if kp.thirds == first_thirds(kp.begins) {
+                    early += 1;
+                    assert!(age < 4 * HOUR, "{name}: what was said first is {age} s old");
+                } else {
+                    assert_eq!(kp.thirds, thirds(kp.begins), "{name}");
+                }
+            }
+            world.pass(i64::from(wait));
+        }
+        // (So these limits are not far from what happens.)
+        assert!(seen > oldest - 5 * MINUTE, "{name}: never older than {seen} s");
+        assert_eq!(early > 0, !["on time", "after two hours"].contains(&name), "{name}");
+        let asked = world.asked();
+        assert!(by_day(&asked).values().skip(1).all(|n| *n == 8), "{name}: {:?}", by_day(&asked));
+        assert!(asked[2..].iter().all(|time| (15 * MINUTE..HOUR).contains(&(time % (3 * HOUR)))), "{name}");
+        assert_eq!((rounds.told().failed, rounds.told().refused), (0, 0), "{name}");
+        asked.len()
+    };
+    let asked = kinds.map(|(name, early, oldest)| year(name, early, oldest));
+    assert!(asked.iter().all(|n| *n <= asked[0]), "none is asked more often than the one that is on time: {asked:?}");
+    // One that is late is asked for more often, as it was before.
+    let (folder, world) = (Folder::new(), World::at(CHRISTMAS + 20 * MINUTE));
+    let mut rounds = world.start(&folder, |ask, now| Ok(gfz_late(ask, now, HOUR)));
+    while world.now() < CHRISTMAS + 366 * DAY {
+        world.pass(i64::from(rounds.round(&world).unwrap()));
+    }
+    assert!(world.asked().len() > asked[0], "{} and {asked:?}", world.asked().len());
 }
 
 /// A number that is not there when it could be is asked for once an hour, until it is, or until the day

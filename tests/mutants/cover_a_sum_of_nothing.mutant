@@ -1,0 +1,8 @@
+# What has no block has no sum. A file is written in one way.
+file: crates/atlas_gate/src/cover.rs
+killed-by: -p atlas_gate --test cover
+--- find
+} else if sum != 0 {
+--- replace
+} else if sum == 1 << 31 {
+--- end

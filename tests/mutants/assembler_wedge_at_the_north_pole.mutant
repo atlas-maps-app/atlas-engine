@@ -1,7 +1,7 @@
-# Only the south pole is one place for all longitudes. An area with a side along the north pole
-# has an outline that ends there.
+# Only the south pole is one place for all longitudes. A hole with a side along the north pole has an
+# outline that ends there.
 file: assembler/src/rings.rs
-killed-by: -p atlas_assembler --test mosaic a_wedge_that_ends_in_a_pole_has_one_outline
+killed-by: -p atlas_assembler --test union a_hole_is_a_hole_wherever_the_map_ends
 --- find
     let lon = if p.lat().abs() == POLE {
 --- replace
