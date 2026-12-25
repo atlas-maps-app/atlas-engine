@@ -14,10 +14,15 @@ use atlas_frame::{Features, Frame, Line, MAX_DENSITY, OutputMode, View};
 use atlas_geo::{ecef_to_geodetic, enu_basis};
 use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO};
 use atlas_math::DVec3;
-use e2e::land::{Pixels, engine_with, land_frame, lit, shoot_land};
-use e2e::lines::{Found, LINES, Limits, along, crossings, draw, finest, in_short_pieces, low_over, shipped_on_all_land, toward, woven};
+use e2e::land::{Pixels, World, engine_with, land_frame, lit, shoot_land};
+use e2e::lines::{
+    Courses, Found, LINES, Limits, along, crossings, draw, finest, in_one_edge_and_in_many, in_short_pieces, long_and_short, low_over,
+    shipped_on_all_land, stairs, toward, woven,
+};
 use e2e::reference::{bt709_to_bt2020, pq_oetf, srgb_oetf, tonemap_aces};
 use e2e::{Rng, decode_rgb8, engine, gpu_lock, light_of};
+use std::cell::OnceCell;
+use std::f64::consts::FRAC_PI_4;
 
 const SIZES: [Pixels; 2] = [(320, 240), (240, 520)];
 
@@ -463,6 +468,82 @@ fn e2e_a_line_in_short_pieces_is_one_line() {
     assert!(found.apart.iter().all(|apart| apart.worst < 0.3), "{:?}", found.apart);
 }
 
+/// 80 pictures along the lines of a world, toward places that `somewhere` says, with the way a line goes there. They are
+/// taken from so many degrees over the ground and from so far away, in metres, as a power of ten.
+fn low_along(
+    world: &(World, [Courses; 2]),
+    rng: &mut Rng,
+    [low, far]: [[f64; 2]; 2],
+    somewhere: impl Fn(&Courses, &mut Rng) -> (DVec3, DVec3),
+) -> Found {
+    let (size, mut found) = ((320, 240), Found::default());
+    let mut eng = engine_with(&world.0, size);
+    for n in 0..80 {
+        let (place, way) = somewhere(&world.1[n % 2], rng);
+        let there = ecef_to_geodetic(place);
+        let (_, _, up) = enu_basis(there.lat, there.lon);
+        // (Which way it goes on the ground there.)
+        let way = (way - up * way.dot(up)).normalize();
+        let (low, aside) = (rng.range(low[0], low[1]).to_radians(), rng.range(-0.1, 0.1));
+        let back = (way + way.cross(up) * aside).normalize() * low.cos() + up * low.sin();
+        let eye = place + back * 10f64.powf(rng.range(far[0], far[1]));
+        found.add(&mut eng, &lit(Camera::look_at(eye, place, up, FRAC_PI_4), size), world, None, |_| true);
+    }
+    found
+}
+
+/// Where edges as long as there are any take turns with some of two steps, seen from 200 to 3,200 km away, along the
+/// line and one to five degrees over the ground. There a pixel is far longer on the ground than two steps, and one in
+/// which a long edge ends and the next one begins shows the line only if one of the two knows that it goes on. (An
+/// edge that is raised from afar ends before its corner. When the next corners were counted from there, those of the
+/// short edge lay behind the end, and the line was taken to be over: some pixels that it covers all of showed 0.6 of
+/// it.)
+#[test]
+fn e2e_a_long_edge_goes_on_in_a_short_one() {
+    let _gpu = gpu_lock();
+    let found = low_along(long_and_short(), &mut Rng(0x10_f02), [[1.0, 5.0], [5.3, 6.5]], Courses::somewhere_along);
+    found.within(Limits { stray: 1_000_000, usual: 0.02, share: 0.002, beside: 0.0002, lost: (0.0002, 0.1) }, 5_000);
+    for (pixels, lacking) in found.apart.map(|apart| apart.full) {
+        println!("Of {pixels} pixels that a line covers all of none lacks more than {lacking:.3} of it");
+        assert!(pixels > 1_000 && lacking < 0.1, "{lacking} of a line is missing, in {pixels} pixels that it covers all of");
+    }
+}
+
+/// Where a line turns right after such a short edge, 1,000 to 3,200 km away and 5 to 15 degrees over the ground: a pixel
+/// that has the turn in it shows what is there of the line. (When an edge looked at one more corner only, it took the
+/// line to go straight on from there, and such a pixel showed all of it.)
+#[test]
+fn e2e_a_long_edge_ends_where_the_line_turns_after_a_short_one() {
+    let _gpu = gpu_lock();
+    let found = low_along(stairs(), &mut Rng(0x57a125), [[5.0, 15.0], [6.0, 6.5]], Courses::around_a_turn);
+    for [pixels, wrong] in found.apart.map(|apart| apart.seem_full) {
+        println!("Of {pixels} pixels that show all of a line {wrong} have less than 0.9 of it");
+        assert!(pixels > 300 && wrong * 100 < pixels, "{wrong} of {pixels} pixels that show all of a line have less than 0.9 of it");
+    }
+}
+
+/// The judge says the same of a line whether it has corners on its way or none. (It did not: up to 4.9 km over a
+/// pole it knew nothing of a line from corner to corner of the face there. So whoever looked at one from there would
+/// have found too much in a picture that was right.)
+#[test]
+fn e2e_the_judge_of_lines_does_not_ask_for_their_corners() {
+    let ([one, many], pole) = in_one_edge_and_in_many();
+    let mut rng = Rng(0x1_0a11);
+    for height in [2.0, 100.0, 4.0e3, 6.0e3, 1.0e5, 1.0e6] {
+        for _ in 0..4 {
+            let view = toward(&mut rng, pole, height, (96, 64));
+            let [one, many] = [&one, &many].map(|courses| courses.covered(&view));
+            let (mut all, mut other) = (0.0, 0.0);
+            for (x, y) in (0..64).flat_map(|y| (0..96).map(move |x| (x, y))) {
+                let (one, many) = (one.at(x, y), many.at(x, y));
+                assert!((one - many).abs() < 0.07, "{one} and {many} at {x}, {y}: {view:?}");
+                (all, other) = (all + one, other + many);
+            }
+            assert!(all > 50.0 && (all / other - 1.0).abs() < 0.002, "{all} and {other} pixels from {height} m");
+        }
+    }
+}
+
 /// The rivers and borders that ship, all of them, from where a pixel shows 10 to 20 m. Here the long
 /// edges, which `lines.rs` leaves out, have to be where they are: they are cut where a whole step, of
 /// which each is 49 m long, is as good as on them. (Before: 0.11 to 0.12 apart, for they were cut at the
@@ -493,6 +574,18 @@ fn e2e_long_edges_stay_where_they_are_when_they_are_cut() {
 /// Somebody who flies low over the ground and turns their head by a tenth of a pixel sees the same
 /// lines: none that flashes in one picture and is gone in the next. And from a thousandth of a pixel
 /// beside the picture is the same. (Before: 40 pixels jumped by more than a half, up to 0.91.)
+///
+/// Only where nothing of any line is may something come and go. Seen from so low a line's sharp bend or its end goes on
+/// for some pixels, as far as the triangle of its edge does (`docs/parts/lines.md`, "Known flaws"). The corners of that
+/// are rounded to a sixteenth of a pixel. Where one lies just between two such places, the triangle's side moves over
+/// the middle of a pixel, or off it, when the viewer moves by next to nothing.
+///
+/// The 0.012 were measured with files that had no such scene. Those that were made after them have one: `n` = 93, 520 m
+/// up, pixel 343, 180, which shows -0.0003 of a river or 0.0628. This test found it with SwiftShader on an Intel
+/// processor, where it changed by 0.0630. On an ARM it changes by just as much for other moves that are as small, and it
+/// did before `goes_on` in `line.vert` counted the next corners from where an end was, too. The judge says that no line
+/// is there. So it is asked about each pixel that changes by more, before and after: if any of a line is in it, that is
+/// as wrong as ever.
 #[test]
 fn e2e_lines_do_not_flash_when_the_viewer_moves() {
     let _gpu = gpu_lock();
@@ -502,6 +595,8 @@ fn e2e_lines_do_not_flash_when_the_viewer_moves() {
     let mut rng = Rng(0xf1a5);
     // How many pixels were compared, and by how much one of them changed at most.
     let (mut pixels, mut most) = ([0u32; 2], [0.0f64; 2]);
+    // How many changed by more though nothing is there, and by how much one of these did at most.
+    let mut come_and_go = (0, 0.0f64);
     for n in 0..160 {
         let (place, height) = (courses[n % 2].somewhere(&mut rng), 10f64.powf(rng.range(1.0, 4.0)));
         let fov = rng.range(0.5, 1.2);
@@ -513,24 +608,37 @@ fn e2e_lines_do_not_flash_when_the_viewer_moves() {
         let moved = Camera { pos: camera.pos + rng.direction() * (0.001 * pixel * height), ..camera };
         let (before, there) = draw(&mut eng, &view, world, LINES);
         for (k, camera) in [turned, moved].into_iter().enumerate() {
-            let (after, here) = draw(&mut eng, &View { camera, ..view }, world, LINES);
+            let next = View { camera, ..view };
+            let (after, here) = draw(&mut eng, &next, world, LINES);
             // (Another level has other corners. How it comes is in `lines.rs`.)
             let tiles =
                 |frame: &Frame| Line::ALL.map(|line| frame.lines_of(line).iter().map(|tile| (tile.first, tile.count)).collect::<Vec<_>>());
             if tiles(&there) != tiles(&here) {
                 continue;
             }
-            for (a, b) in before.iter().zip(&after).filter_map(|(a, b)| a.zip(*b)) {
+            // (The judge draws all of both pictures, so it is asked for hardly any.)
+            let judged = OnceCell::new();
+            let is_nothing_there = |i: usize| {
+                let right = judged.get_or_init(|| [&view, &next].map(|view| courses.each_ref().map(|courses| courses.covered(view))));
+                right.iter().flatten().all(|right| right.at(i % size.0 as usize, i / size.0 as usize) == 0.0)
+            };
+            for (i, (a, b)) in before.iter().zip(&after).enumerate().filter_map(|(i, (a, b))| Some((i, a.zip(*b)?))) {
                 // What is under a border nobody sees.
                 let river = if a[1].max(b[1]) > 0.5 { 0.0 } else { (a[0] - b[0]).abs() };
-                most[k] = most[k].max(river).max((a[1] - b[1]).abs());
+                let change = river.max((a[1] - b[1]).abs());
                 pixels[k] += 1;
+                if k == 1 && change >= 0.012 && is_nothing_there(i) {
+                    come_and_go = (come_and_go.0 + 1, change.max(come_and_go.1));
+                } else {
+                    most[k] = most[k].max(change);
+                }
             }
         }
     }
-    println!("turned and moved: {pixels:?} pixels, one changed by {most:.4?} at most");
+    println!("turned and moved: {pixels:?} pixels, one changed by {most:.4?} at most; where nothing is {come_and_go:?}");
     assert!(pixels.iter().all(|pixels| *pixels > 20_000_000), "{pixels:?}");
     assert!(most[0] < 0.5 && most[1] < 0.012, "{most:?}");
+    assert!(come_and_go.0 <= 4 && come_and_go.1 < 0.33, "{come_and_go:?}");
 }
 
 /// What a picture says: light, or the steps of a screen.

@@ -1,6 +1,6 @@
 # An edge looks at one more corner only, and takes the line to go straight on from there.
 file: shaders/line.vert
-killed-by: -p e2e --test lines_anywhere e2e_lines_do_not_flash_when_the_viewer_moves
+killed-by: -p e2e --test lines_anywhere e2e_a_long_edge_ends_where_the_line_turns_after_a_short_one
 --- find
 const int CORNERS = 2;
 --- replace

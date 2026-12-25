@@ -43,7 +43,7 @@ before relying on anything.
   space, and the document says by how much. It is one image of 16.8 MB, which a pixel reads once, or from close
   by four times.
 - **[Rivers and borders](docs/parts/lines.md)** with smooth edges, which grow as you come closer. Held against
-  rays in 3,626 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
+  rays in 3,706 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
 - **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
   and other parts of the Earth. None is in the way of another, and none appears or vanishes at once: that is
   tried in 48,000 pairs of views. Latin letters only so far.
@@ -94,8 +94,8 @@ before relying on anything.
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
-**1579 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3295 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1584 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3302 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

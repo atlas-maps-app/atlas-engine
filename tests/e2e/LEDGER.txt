@@ -2562,3 +2562,14 @@ crates/atlas_android/tests/program.rs::<helpers> @ 64ab2e860cef8cab
 crates/atlas_globe/src/lib.rs::a_program_says_what_it_draws @ 7a14e1498f76c4eb
 tests/e2e/tests/rules.rs::e2e_nobody_else_knows_whom_to_ask @ 45c85aa45ac2acf0
 tests/e2e/tests/rules.rs::<helpers> @ 65cd7aabedfc820d
+crates/atlas_land/src/choice.rs::roads_are_drawn_over_lakes_and_ice @ fdb69d981d8b9743
+crates/atlas_land/src/lib.rs::roads_that_do_not_fit_are_refused @ db3d94ba01954c34
+tests/e2e/tests/lines_anywhere.rs::e2e_a_long_edge_ends_where_the_line_turns_after_a_short_one @ a33556eaf2f2f5e1
+tests/e2e/tests/lines_anywhere.rs::e2e_a_long_edge_goes_on_in_a_short_one @ 358b4e3c32a4d6a2
+tests/e2e/tests/lines_anywhere.rs::e2e_lines_do_not_flash_when_the_viewer_moves @ c08e7b0c56f26490
+tests/e2e/tests/lines_anywhere.rs::e2e_the_judge_of_lines_does_not_ask_for_their_corners @ e193c9da9fecc8eb
+tests/e2e/tests/roads.rs::e2e_roads_begin_on_the_third_level @ 64f617675c31e1c4
+tests/e2e/tests/roads.rs::e2e_what_is_over_what_where_lines_cross @ acac90bf63fc542e
+tests/e2e/src/lines.rs::<helpers> @ d5c890fb5923a71c
+tests/e2e/tests/lines_anywhere.rs::<helpers> @ 785273a1bf7ef6b2
+tests/e2e/tests/roads.rs::<helpers> @ 401c215897d7e5ce

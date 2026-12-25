@@ -6,9 +6,9 @@
 use atlas_frame::{Features, View};
 use atlas_geo::ecef_to_geodetic;
 use atlas_geo::strokes::road_seen_from;
-use atlas_globe::{ALBEDO, BORDER_COLOR, LAND_ALBEDO, MOTORWAY_COLOR, ROAD_COLOR};
+use atlas_globe::{ALBEDO, BORDER_COLOR, ICE_ALBEDO, LAND_ALBEDO, MOTORWAY_COLOR, ROAD_COLOR};
 use e2e::land::{Pixels, engine_with, from, shoot_land};
-use e2e::lines::{Found, LINES, Limits, ROADS, crossing_of_the_grid, draw, grid, toward, woven_roads};
+use e2e::lines::{Found, Grid, LINES, Limits, ROADS, draw, toward, woven_roads};
 use e2e::{Rng, gpu_lock};
 
 const SIZES: [Pixels; 2] = [(320, 240), (240, 520)];
@@ -40,32 +40,49 @@ fn e2e_roads_cover_as_much_as_they_have_to() {
 }
 
 /// Where lines cross a border is over a motorway, that over another road, and that over a river: each in its own
-/// colour, whichever goes across and whichever along. The colour is all that this asks for, and not the light.
+/// colour, whichever goes across and whichever along. So it is on land, in a lake, at sea and on ice, but for the
+/// river, which is under the ice; and where the graticule runs along a road, or along a motorway, it is under that.
+/// The colour is all that this asks for, and not the light.
 #[test]
 fn e2e_what_is_over_what_where_lines_cross() {
     let _gpu = gpu_lock();
-    let world = grid();
     let size = (64, 64);
-    let mut eng = engine_with(&world, size);
-    let colors = [ALBEDO, ROAD_COLOR, MOTORWAY_COLOR, BORDER_COLOR];
-    // A colour's parts, as parts of all of it.
+    // A colour's parts, as parts of all of it, and how far two of them are apart.
     let parts = |rgb: [f64; 3]| rgb.map(|v| v / rgb.iter().sum::<f64>());
-    let mut middle = |x: u32, y: u32, height: f64| {
-        let place = ecef_to_geodetic(crossing_of_the_grid(x, y));
-        // On a screen with eight pixels for one: the narrowest of them has 14 pixels.
-        let straight_down = from(place.lat.to_degrees(), place.lon.to_degrees(), height, [0.0, -90.0, 45.0], size);
-        let view = View { density: 8.0, ..straight_down };
-        let (shot, _) = shoot_land(&mut eng, &view, &world, ALL, 0);
-        parts([0, 1, 2].map(|k| f64::from(shot.rgba[32 * 64 + 32][k])))
-    };
-    for (x, y) in (0..4).flat_map(|x| (0..4).map(move |y| (x, y))) {
-        let (seen, over) = (middle(x, y, 20_000.0), parts(colors[x.max(y) as usize]));
-        let apart = seen.iter().zip(over).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-        assert!(apart < 0.004, "{x} over {y}: {seen:?} and not {over:?}");
+    let apart = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    let ground = ALL.with(Features::LAKES).with(Features::ICE);
+    // What is everywhere, of land, lakes and ice, and what a river looks like there.
+    let everywhere =
+        [([true, false, false], ALBEDO), ([true, true, false], ALBEDO), ([false; 3], ALBEDO), ([true, false, true], ICE_ALBEDO)];
+    for ((is_all, river), in_the_middle) in everywhere.into_iter().flat_map(|all| [1, 2].map(|nth| (all, nth))) {
+        let grid = Grid { in_the_middle };
+        let world = grid.on(is_all);
+        let mut eng = engine_with(&world, size);
+        let mut middle = |x: u32, y: u32, height: f64, features: Features| {
+            let place = ecef_to_geodetic(grid.crossing(x, y));
+            // On a screen with eight pixels for one: the narrowest of them has 14 pixels.
+            let straight_down = from(place.lat.to_degrees(), place.lon.to_degrees(), height, [0.0, -90.0, 45.0], size);
+            let view = View { density: 8.0, ..straight_down };
+            let (shot, _) = shoot_land(&mut eng, &view, &world, features, 0);
+            parts([0, 1, 2].map(|k| f64::from(shot.rgba[32 * 64 + 32][k])))
+        };
+        let colors = [river, ROAD_COLOR, MOTORWAY_COLOR, BORDER_COLOR];
+        for (x, y) in (0..4).flat_map(|x| (0..4).map(move |y| (x, y))) {
+            let over = parts(colors[x.max(y) as usize]);
+            let seen = middle(x, y, 20_000.0, ground.with(Features::GRATICULE));
+            assert!(apart(seen, over) < 0.004, "{x} over {y}, {is_all:?}, {in_the_middle}: {seen:?} and not {over:?}");
+        }
+        // They are not over each other everywhere: from where no road is seen yet there is the ground. And the
+        // graticule is where it was over there.
+        let bare = match is_all {
+            [_, _, true] => ICE_ALBEDO,
+            [true, false, _] => LAND_ALBEDO,
+            _ => ALBEDO,
+        };
+        let [without, with] = [ground, ground.with(Features::GRATICULE)].map(|features| middle(1, 2, 3.0e7, features));
+        assert!(apart(without, parts(bare)) < 0.004, "{is_all:?}: {without:?} and not {bare:?}");
+        assert!(apart(with, without) > 0.01, "{is_all:?}: no graticule in {with:?}");
     }
-    // They are not over each other everywhere: from where no road is seen yet there is land.
-    let (seen, land) = (middle(1, 2, 3.0e7), parts(LAND_ALBEDO));
-    assert!(seen.iter().zip(land).all(|(a, b)| (a - b).abs() < 0.004), "{seen:?} and not {land:?}");
 }
 
 /// The first roads are seen where a pixel shows 19.6 km, on the third level of a map. From there on a motorway
@@ -73,13 +90,14 @@ fn e2e_what_is_over_what_where_lines_cross() {
 #[test]
 fn e2e_roads_begin_on_the_third_level() {
     let _gpu = gpu_lock();
-    let world = grid();
+    let grid = Grid { in_the_middle: 2 };
+    let world = grid.on([true, false, false]);
     let size = (240, 240);
     let mut eng = engine_with(&world, size);
     // How wide they are, where a pixel right under the viewer shows so many metres: a road and a motorway cross
     // there, and no other is less than 25 pixels away. So long is what each has on both sides of the middle.
     let mut wide = |metres: f64| {
-        let place = ecef_to_geodetic(crossing_of_the_grid(1, 2));
+        let place = ecef_to_geodetic(grid.crossing(1, 2));
         let height = metres * 240.0 / (2.0 * 22.5f64.to_radians().tan());
         let view = from(place.lat.to_degrees(), place.lon.to_degrees(), height, [0.0, -90.0, 45.0], size);
         let (drawn, _) = draw(&mut eng, &view, &world, ROADS);

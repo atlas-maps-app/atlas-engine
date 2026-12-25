@@ -1279,6 +1279,26 @@ mod tests {
         }
     }
 
+    /// A road goes over both, on a dam or across the ice. So the same tiles have roads, whatever covers them.
+    #[test]
+    fn roads_are_drawn_over_lakes_and_ice() {
+        let ([roads, _], _) = strokes_with(&mut Random(0x1_dee), 0);
+        let all = Features::LAND.with(Features::LAKES).with(Features::ICE).with(Features::ROADS);
+        let tiles = [(Cover::None, Cover::None), (Cover::None, Cover::All), (Cover::All, Cover::None)].map(|(lakes, ice)| {
+            let land = land_with([Cover::All, lakes, ice], Lines { roads: Some(&roads), ..Lines::default() });
+            let mut random = Random(0x0a_d5);
+            let tiles = (0..200).flat_map(|_| {
+                let mut frame = Frame::new();
+                land.emit_parts(&mut frame, &random.view([1280, 720]), all);
+                frame.lines_of(Line::Roads).iter().map(|tile| tile.push).collect::<Vec<_>>()
+            });
+            tiles.collect::<Vec<_>>()
+        });
+        assert!(tiles[0].len() > 300, "{} tiles with roads", tiles[0].len());
+        assert!(tiles[1] == tiles[0], "{} of {} on ice", tiles[1].len(), tiles[0].len());
+        assert!(tiles[2] == tiles[0], "{} of {} in lakes", tiles[2].len(), tiles[0].len());
+    }
+
     /// The same for one that is dry for a part of the year, on a screen where dashes have tiles of their
     /// own, and where a frame has no room for these and all others.
     #[test]

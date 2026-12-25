@@ -633,6 +633,19 @@ mod tests {
         assert_eq!([why(None, Some(&most)), why(None, Some(&more)), why(Some(&good), Some(&most))], [None, too_many[1], too_many[1]]);
     }
 
+    /// The same for roads. What is wrong with them is no reason to do without the other lines.
+    #[test]
+    fn roads_that_do_not_fit_are_refused() {
+        let land = squares_of(1000, 2, true);
+        let ground = Ground { land: &land, lakes: None, ice: None };
+        let (good, three, blunt) = (lines_of(500, 2, true), lines_of(500, 3, true), lines_of(500, 2, false));
+        let why = |roads| Land::with(ground, Lines { rivers: Some(&good), borders: Some(&good), roads: Some(roads) }).err();
+        let roads = |why| Some(Unfit { part: Features::ROADS, why });
+        assert_eq!(why(&good), None);
+        assert_eq!(why(&three), roads("land and lines that do not have the same levels"));
+        assert_eq!(why(&blunt), roads("lines that nobody can see any closer"));
+    }
+
     /// Lakes with too many corners are left out, and not the ice, though that comes after them.
     #[test]
     fn what_has_the_most_corners_does_not_fit() {

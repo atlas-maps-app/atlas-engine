@@ -37,7 +37,7 @@ be. So they are in the name that a driver gives its device.
 
 **The limit is 386,000 bytes**, for `atlas` in a release build on a Mac with everything there is
 (`xtask ci` checks it). It has 384,624. The file grows in steps of 16 KB, and there is room
-for 680 bytes more of code and constants before the next one. A part that needs more than the limit raises
+for 664 bytes more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
 [stars](stars.md) came, which take 17 KB, and 370,000 before [light and shadow on the ground](relief.md) did.
 These take 23 KB of code, 14 of them to unpack heights and to make slopes of them, and 3 KB of constants.

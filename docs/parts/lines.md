@@ -114,15 +114,22 @@ where it touches the ground. **From afar an edge is as far over the ground at bo
 under it in the middle**, by half of its depth. Between these two ways it goes by how far away it is,
 in lengths of what is seen of it (`afar` in the shader). What is left is a [flaw](#known-flaws).
 
-**Its ends are where the corners are seen.** Over the ground an end is seen farther away than the
-corner under it, as a rule by 0.04 of a pixel for the longest edges there are, and in one of a hundred
-by more than 0.3. That is enough: where a fine tile ends and a coarse one begins, a line that goes away
-from the viewer had a gap. A pixel whose middle was in it belonged to neither edge, and showed 0.58 of
+**Its ends are as far along it as the corners are seen.** Over the ground an end is seen farther away
+than the corner under it, as a rule by 0.04 of a pixel for the longest edges there are, and in one of a
+hundred by more than 0.3. That is enough: where a fine tile ends and a coarse one begins, a line that goes
+away from the viewer had a gap. A pixel whose middle was in it belonged to neither edge, and showed 0.58 of
 a line that covers all of it. So from afar an edge ends where the line across its end, on the ground,
-goes through the corner as it is seen. There the next one begins, however much that is raised.
+goes through the corner as it is seen. There the next one begins, however much that is raised. (A line
+that goes across the view ends beside its corner all the same: that is [a flaw](#known-flaws).)
 (Moved like this an end can come to lie behind the viewer. So what is behind them is cut off after that,
 not before. In the other order somebody with a river 280 m to their side and a lens of 169 degrees saw
 nothing of it: it was cut 28 cm before the plane of their eyes, and that end went 16 cm behind it.)
+The **next corners** are not moved, so they are counted from where the end was before. When they were
+counted from the moved one, those of a short edge after a long one lay behind that, and the line was taken
+to be over. Of 9,023 pixels of rivers around 1,217 such places, seen along the line and one to five degrees
+over the ground, 306 were off by more than 0.2, up to 0.45: half of a line was missing in them. Now three
+are, by 0.23 at most. (Worked out by a program that does what the two shaders do, for edges as long as there
+are any and edges of two steps by turns.)
 
 **Where it touches the ground** is not told from its two ends. 32 bits say to a fifth of a
 millimetre where they are if that is five kilometres away, and for somebody who looks from 10 cm up
@@ -279,9 +286,9 @@ time. None goes to memory any more: by the same compilers a corner takes 30 cycl
 the G610 to say where it is, and 32 and 9 more to say the rest, which is only asked of those that are
 seen. Adreno's had room for all of them before, and there the program has become a seventh to a fifth
 shorter and takes 12 registers instead of 24 or 32 ([the whole table](../PHONES.md#what-compilers-say)).
-(To raise an edge for somebody far away came later: 861 instructions for single numbers instead of
+(To raise an edge for somebody far away came later: 862 instructions for single numbers instead of
 820, and still 50 numbers at a time. That makes it 32 cycles and 33 more on the G52, 8.5 and 9 on the
-G610, and 13 or 16 registers on Adreno's.)
+G610, and 13 or 16 registers on Adreno's. One of the 862 is younger than what these compilers said.)
 What made the difference:
 
 - **An edge is a part of one line.** Where that is nearest to the viewer, which way it goes, and the
@@ -400,8 +407,9 @@ the usual (root mean square) difference over all pixels that a line touches or s
 how much all lines together cover of what they should, first for rivers and then for borders.
 "Before" is what the same pictures were off by when this was drawn as it was at first (see
 [below](#what-the-reviews-found)), in the two rows about lenses that are too wide and lines beside the
-picture, as it was published at first, and in the one about the longest edges, before they were raised
-for somebody far away in a way of their own:
+picture, as it was published at first, in the one about the longest edges, before they were raised
+for somebody far away in a way of their own, and in the one about long and short ones, as long as the
+next corners were counted from an end that had been moved:
 
 | | pictures | off by | | covered | | before | |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -409,6 +417,7 @@ for somebody far away in a way of their own:
 | those that ship, from 300 m to 60 km, as the last level has them, dashes and all | 131 | 0.0165 | 0.0157 | 100.10% | 100.12% | 0.0225 | 0.0191 |
 | from 100 km to 30,000 km, where coarser tiles are drawn, against the last level | 120 | 0.0641 | 0.0754 | 99.56% | 98.11% | 0.0652 | 0.0765 |
 | the longest edges there are on every level, from 100 km to 20,000 km | 120 | 0.0163 | 0.0209 | 100.02% | 100.03% | 0.0289 | 0.0369 |
+| long edges and edges of two steps by turns, along the line and one to five degrees over the ground, from 200 to 3,200 km | 80 | 0.0109 | 0.0141 | 100.03% | 100.04% | 0.0180 | 0.0179 |
 | lines of a map that nobody has drawn, through the assembler, against the map | 160 | 0.0556 | 0.0608 | 99.53% | 99.55% | 0.0571 | 0.0626 |
 | from close by, 1.6 m to 1 km | 200 | 0.0150 | 0.0173 | 99.98% | 99.92% | 0.4000 | 0.3527 |
 | standing on a line, looking along it through a lens of 100 to 170 degrees | 60 | 0.0060 | 0.0071 | 100.00% | 100.00% | 0.1192 | 0.0115 |
@@ -433,12 +442,12 @@ for somebody far away in a way of their own:
 | along lines in pieces of 3 and of 12 steps | 80 | 0.0045 | 0.0061 | 100.01% | 100.01% | 0.0300 | 0.0364 |
 | long edges that ship, where they are cut, from where a pixel shows 10 to 20 m | 173 | 0.0298 | 0.0435 | 100.10% | 100.17% | 0.1051 | 0.1192 |
 
-All rows together are 3,626 pictures. The rows from "from close by" on were measured before an edge
+All rows together are 3,706 pictures. The rows from "from close by" on were measured before an edge
 was raised for somebody far away, and but for that from 2 to 20 cm before the program for corners was
-[written anew](#room-for-64-numbers). Neither changes much in such pictures. The five before them are
+[written anew](#room-for-64-numbers). Neither changes much in such pictures. The six before them are
 measured with the program as it is.
 
-What is off in the third row are lines that are simplified, and shorter for it. The fifth asks
+What is off in the third row are lines that are simplified, and shorter for it. The sixth asks
 the map itself, in latitude and longitude, without the cube, tiles or steps: 220 random lines of
 each kind and 9 more that go where it is difficult. (Natural Earth's own lines were held against
 the tiles that ship by a [reviewer](assembler.md#what-the-reviews-found), in 870,000 places.
@@ -493,12 +502,22 @@ And these, one by one:
   million pixels none changes by more than 0.37. (Before, 40 did by more than a half.) Over the
   dashed lines that ship, from up to 100 km, 9 of 49 million do by more than 0.4, one of them by
   0.67. What is cut off beside the picture does not matter in it: moved by a thousandth of a pixel
-  it is the same to 0.006, and over those dashes but for one pixel to 0.02.
+  it is the same to 0.006, and over those dashes but for one pixel to 0.02. Where nothing of a line
+  is there are [pixels that come and go](#known-flaws). So one that changes by 0.012 or more is shown
+  to the judge, and if any of a line is in it the test fails.
+- **Where a line covers all of a pixel, all of it is seen**, also where a long edge ends and one of two
+  steps begins: in the pictures along such lines none of 10,989 pixels lacks more than 0.024 of it. (0.40
+  when the next corners were counted from an end that had been moved.) **Where all of a line is seen it is
+  there**, also where one turns right after such a short edge: seen from low and 1,000 to 3,200 km away, 7 of
+  3,551 pixels that show all of a river have less than 0.9 of it. (140 of 3,739, if an edge looks at one more
+  corner only.)
 - **They have the light of the ground**: with air over them, under a low sun, over the
   graticule, and on every output, a line's pixels are to 1.2 steps of the screen what the
   colours of the ground and of the line give.
 - Rivers are under the ice and borders over everything, and nothing changes but the ground that
   they cover.
+- **The judge itself** says the same of a line whether it has corners on its way or none, from 2 m to
+  1,000 km over a pole.
 
 In the crate itself: every line that shows is drawn. In 6000 views 47,749 lines were seen in
 tiles, 168,757 left out and 41,902 drawn for nothing. In 6000 more, on ordinary and on finer
@@ -617,6 +636,18 @@ of these). What failed was
   are 160, and the limit held for any others, too. (Later an edge got its place [from the
   steps](#how-it-is-drawn), and lines are as right from down there as from anywhere else.)
 
+And one looked at edges that are raised for somebody far away in a way of their own, and at
+[roads](roads.md). The geometry held in 9.5 million edges, but for the first of these:
+
+| what happened | now |
+|---|---|
+| Where a long edge meets a very short one a pixel that is far longer on the ground showed half of a line that covers all of it. | the next corners are counted from the corner, and a test looks along such lines |
+| No test asked whether roads go over ice, over water and over the graticule. | the one about what is over what does, and three planted bugs say so |
+| Three planted defects of roads got past the tests of `atlas_land`: left out in tiles that are all lake; of other levels than the land; in a tile and in none of its quarters. | noticed |
+| The judge of the tests knew nothing of a line from corner to corner of the face around a pole, for somebody up to 4.9 km over that. No picture of a test had been judged by that. | it does, and has a test of its own |
+| This document said that the ends of an edge are where its corners are seen. That is so for a line that goes away from the viewer. | [two flaws](#known-flaws) |
+| A file of lines does not say what it holds. | [a flaw](roads.md#known-flaws) |
+
 ## Known flaws
 
 - **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU.
@@ -663,6 +694,20 @@ of these). What failed was
   line near shows up to a seventh of one, and everywhere else one of 235,000 or fewer, up to a
   third. That is so for the lines of the tests. Over those that ship it is one of 100,000 there, up
   to a third, and one of 27,000 over dashed ones, which end every few pixels, up to a quarter.
+  Such a pixel may **come and go** when the viewer moves by a thousandth of a pixel. The triangle that is drawn
+  for the edge ends there, and its corners are rounded to a sixteenth of a pixel. Where one of them lies just
+  between two such places the triangle's side moves a little, and the middle of the pixel is in it or not. In
+  2,720 pairs of pictures over rivers and borders of the world, moved by up to 0.006 of a pixel, three pixels did
+  so, by 0.055, 0.063 and 0.102.
+- **Across the view an end is beside its corner.** A raised edge is seen a little beside the line between its
+  corners, and to move an end along it does not change that. Through a lens of 45 degrees an end is up to 0.28 of
+  a pixel from its corner where the band looks at least half a pixel thick, and up to 1.9 on screens with up to 8
+  pixels for one. (It was up to 0.45 on both before edges were raised for somebody far away in a way of their
+  own.) What one sees of that is a small step and no gap, for the edge itself is beside its place by 0.14 at most.
+- **Through a long lens thin lines are farther beside their place than they were**: through one of 5 degrees by up
+  to 0.67 of a pixel where the band looks more than a fifth of a pixel thick, instead of 0.52. Where it looks more
+  than half a pixel thick it is better, 0.19 instead of 0.51. (These numbers and those of the flaw above are the
+  worst of millions of edges, worked out by a program that does what `line.vert` does.)
 - **Closer to the ground than two centimetres** lines get less exact, for 32 bits say to some
   thousandths of a millimetre where the viewer is. Looking along a line they are 0.010 apart from 5 to
   10 mm up, and 0.048 from 1 to 2 mm up, where up to 0.3 of a line is missing in a pixel (40 pictures
