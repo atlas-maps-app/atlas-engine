@@ -12,6 +12,7 @@ use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::panel_gen::{PANEL_FRAG, PANEL_VERT};
 use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
@@ -2368,7 +2369,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 19] = [
+    let programs: [(&str, &[u32], usize); 21] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2388,6 +2389,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("house.frag", &HOUSE_FRAG, 0),
         ("ground.vert", &GROUND_VERT, 0),
         ("ground.frag", &GROUND_FRAG, 0),
+        ("panel.vert", &PANEL_VERT, 0),
+        ("panel.frag", &PANEL_FRAG, 0),
     ];
     // (A .glsl is a part of some of them.)
     let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());

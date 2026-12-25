@@ -339,6 +339,9 @@ const SHADERS: &[Shader] = &[
     // would be another one also where no display ever is.)
     ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
     ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
+    // For the program that helps to find faults only, and for a display that is turned in any way or in none.
+    ("panel.vert", "PANEL_VERT", "crates/atlas_engine/src/panel/shaders_gen.rs", &[&[0, 1, 2, 3]]),
+    ("panel.frag", "PANEL_FRAG", "crates/atlas_engine/src/panel/shaders_gen.rs", &[&[0, 1, 2, 3]]),
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
