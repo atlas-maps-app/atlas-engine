@@ -66,11 +66,14 @@ mod own {
     use super::*;
 
     pub type Mode = u16;
+    /// The same for something that is made.
+    pub type NewMode = u16;
     /// Where it is in `struct stat`.
     pub const MODE_AT: usize = 4;
     pub type Clock = c_uint;
     pub type ThreadKey = core::ffi::c_ulong;
 
+    pub const O_APPEND: c_int = 0x8;
     pub const O_CREAT: c_int = 0x200;
     pub const O_TRUNC: c_int = 0x400;
     pub const O_EXCL: c_int = 0x800;
@@ -114,6 +117,11 @@ mod own {
     use super::*;
 
     pub type Mode = c_uint;
+    /// The same for something that is made.
+    #[cfg(all(target_os = "android", target_pointer_width = "32"))]
+    pub type NewMode = u16;
+    #[cfg(not(all(target_os = "android", target_pointer_width = "32")))]
+    pub type NewMode = c_uint;
     /// Where it is in `struct stat`.
     #[cfg(any(target_arch = "aarch64", target_arch = "arm", target_arch = "x86", target_arch = "riscv64"))]
     pub const MODE_AT: usize = 16;
@@ -128,6 +136,7 @@ mod own {
     pub const O_CREAT: c_int = 0x40;
     pub const O_EXCL: c_int = 0x80;
     pub const O_TRUNC: c_int = 0x200;
+    pub const O_APPEND: c_int = 0x400;
     pub const O_CLOEXEC: c_int = 0x8_0000;
     pub const EWOULDBLOCK: c_int = 11;
     pub const ETIMEDOUT: c_int = 110;
@@ -312,6 +321,7 @@ unsafe extern "C" {
     pub fn fcntl(file: c_int, what: c_int, ...) -> c_int;
     pub fn fsync(file: c_int) -> c_int;
     pub fn flock(file: c_int, how: c_int) -> c_int;
+    pub fn mkdir(path: *const c_char, mode: NewMode) -> c_int;
     pub fn rename(from: *const c_char, to: *const c_char) -> c_int;
     pub fn unlink(path: *const c_char) -> c_int;
 

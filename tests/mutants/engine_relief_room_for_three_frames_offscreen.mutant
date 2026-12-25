@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test relief_life e2e_relief_costs_what_it_says
 --- find
-let places = if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 }
+if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 }
 --- replace
-let places = FRAMES_IN_FLIGHT + 1
+FRAMES_IN_FLIGHT + 1
 --- end

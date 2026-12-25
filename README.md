@@ -43,9 +43,6 @@ before relying on anything.
   upper left, whatever the hour. Slopes are shown steeper than they are, or nothing would be seen of them from
   space, and the document says by how much. It is one image of 16.8 MB, which a pixel reads once, or from close
   by four times.
-- **[What covers the ground](docs/parts/cover.md)**: woods, meadows, fields, towns and rock out of ESA's WorldCover, in
-  cells of 20 m with round borders, in colours that people who see fewer of them can tell apart as well. Only what is
-  in view is read. No map of it comes with this: `--cover FILE` shows one that you have made.
 - **[Rivers and borders](docs/parts/lines.md)** with smooth edges, which grow as you come closer. Held against
   rays in 3,706 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
 - **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
@@ -62,7 +59,8 @@ before relying on anything.
   independent `f64` reference, in four quality tiers. What each gives up is measured.
 - **[Northern and southern lights](docs/parts/aurora.md)** around the magnetic poles, at the published heights,
   in the colours of their spectral lines and as bright as their kilorayleighs, for the geomagnetic activity
-  that you set. Curtains and movement are invented, not a forecast.
+  that you set. Curtains and movement are invented, not a forecast. On a Mac `--live kp` shows them as strong
+  as they are now: then the program asks GFZ Potsdam. [Without that it asks nobody for anything](docs/parts/ask.md).
 - **[The sun](docs/parts/sun.md)**, 46 239 times as bright as a white surface in its light: whoever looks into it
   is blinded. **[The Moon](docs/parts/moon.md)** with its phases, eclipses of the sun, and its light on the
   ground, from 1950 to 2050 within 23 seconds of arc of its place. **[The planets](docs/parts/planets.md)**,
@@ -85,9 +83,9 @@ before relying on anything.
 - **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
-  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 932 layouts and constants,
-  529 field types, 98 function signatures. The release binary has about 601 KB on a Mac (`ci` refuses one over
-  602 KB).
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 930 layouts and constants,
+  529 field types, 98 function signatures. The release binary has about 588 KB on a Mac (`ci` refuses one over
+  589 KB).
 
 **The data**
 
@@ -105,8 +103,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**1902 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3838 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1965 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3924 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

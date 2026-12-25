@@ -1,0 +1,8 @@
+# Switched off with a key, the thread that asks goes on.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_window_nobody_is_asked_while_the_lights_are_off
+--- find
+        if wanted != self.live.is_some() {
+--- replace
+        if wanted && self.live.is_none() {
+--- end

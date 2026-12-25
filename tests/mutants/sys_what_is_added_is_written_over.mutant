@@ -1,0 +1,8 @@
+# What is added to a file comes behind all that is there by then, also what somebody else has added.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files a_file_grows
+--- find
+        let how = c::O_WRONLY | c::O_CREAT | c::O_EXCL | c::O_APPEND;
+--- replace
+        let how = c::O_WRONLY | c::O_CREAT | c::O_EXCL;
+--- end

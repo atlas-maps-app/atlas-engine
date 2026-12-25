@@ -1,0 +1,11 @@
+# A program that has ended stays in the list of the system until whoever has started it asks how. Each export would leave one.
+file: crates/atlas_window/src/android/debug/system_log.rs
+killed-by: -p atlas_window --features debug --test debug_system e2e_debug_nothing_waits_for_the_systems_log
+--- find
+                kill(child, SIGKILL);
+                waitpid(child, &mut status, 0);
+
+--- replace
+                kill(child, SIGKILL);
+
+--- end

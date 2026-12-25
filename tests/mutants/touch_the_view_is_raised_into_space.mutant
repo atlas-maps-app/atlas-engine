@@ -2,7 +2,7 @@
 file: crates/atlas_camera/src/touch.rs
 killed-by: -p atlas_camera --test touch two_fingers_raise_the_view
 --- find
-            to = wanted.min(highest_view(height).max(self.raised));
+            to = wanted.min(highest_view(earth, height).max(self.raised));
 --- replace
-            to = wanted.min(flattest(height).max(self.raised));
+            to = wanted.min(flattest(earth, height).max(self.raised));
 --- end

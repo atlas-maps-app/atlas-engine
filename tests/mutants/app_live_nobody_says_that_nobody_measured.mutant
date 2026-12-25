@@ -1,0 +1,8 @@
+# There is no number, and nobody says that what is drawn is none.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_without_an_answer_they_are_as_strong_as_was_said
+--- find
+            (None, None) => say(format_args!("kp               {:.2}, which nobody has measured", self.given)),
+--- replace
+            (None, None) => {}
+--- end

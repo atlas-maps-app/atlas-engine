@@ -7,11 +7,11 @@
 extern crate alloc;
 
 mod buildings;
-mod cover;
 mod fly;
 mod ground;
 mod kp;
 mod land;
+mod live;
 mod names;
 mod numbers;
 mod relief;
@@ -58,6 +58,9 @@ atlas - globe renderer
                          (a window shows them where it is dark enough)   [3]
   --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
                          fetched yourself (--requests says from where)
+  --live kp              as strong as they are now: ask GFZ Potsdam for it, eight times a
+                         day. Without this nobody is ever asked for anything. So far on a
+                         Mac only
   --no-aurora            turn the aurora part off
   --land FILE            the land of the Earth                [land.mosaic, which
                          comes with the program]
@@ -77,8 +80,6 @@ atlas - globe renderer
   --stars FILE           the stars                           [stars.lights, likewise]
   --heights FILE         the heights of the ground, for light and shadow on it
                                                              [ground.heights, likewise]
-  --cover FILE           what covers the ground: woods, fields, towns, as `xtask cover`
-                         makes it. None comes with the program
   --buildings FILE       buildings, as `xtask buildings` makes them of a map. None come
                          with the program
   --ground               a first try: the ground as a surface with real heights, out of
@@ -111,7 +112,7 @@ atlas - globe renderer
   --script FILE          window: take the input from a file (for tests). It can
                          write files, too (`capture`): play your own only
   --requests             print every request that the program could ever send to
-                         somebody. So far it sends none
+                         somebody, which it does with --live only
   --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
                          system's; inside an app bundle always the bundle's)
 ";
@@ -143,6 +144,8 @@ struct Args {
     kp_file: Option<String>,
     /// Who measured it, and when.
     kp_from: Option<String>,
+    /// Somebody may be asked how strong it is now.
+    live: bool,
     frames: u32,
     measure: bool,
     present: bool,
@@ -170,8 +173,6 @@ struct Args {
     heights: Option<String>,
     /// The file with finer heights of a part of the Earth. None come with the program.
     finer: Option<String>,
-    /// The file with what covers the ground. None comes with the program.
-    cover: Option<String>,
     /// The file with buildings. None come with the program.
     buildings: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
@@ -272,6 +273,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         kp: Sky::default().kp,
         kp_file: None,
         kp_from: None,
+        live: false,
         frames: 1,
         measure: false,
         present: false,
@@ -294,7 +296,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         stars: None,
         heights: None,
         finer: None,
-        cover: None,
         buildings: None,
         program,
         bundled,
@@ -355,6 +356,10 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
             "--aurora" => (a.kp, a.kp_file, a.features) = (real(0.0, 9.0)? as f32, None, a.features.with(Features::AURORA)),
             "--kp" => (a.kp_file, a.features) = (Some(value("--kp")?), a.features.with(Features::AURORA)),
+            "--live" => {
+                live::check(&value("--live")?)?;
+                (a.live, a.features) = (true, a.features.with(Features::AURORA));
+            }
             "--no-aurora" => no_aurora = true,
             "--land" => a.land = Some(value("--land")?),
             "--lakes" => a.lakes = Some(value("--lakes")?),
@@ -368,7 +373,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-names" => a.features = a.features.without(Features::NAMES),
             "--stars" => a.stars = Some(value("--stars")?),
             "--heights" => a.heights = Some(value("--heights")?),
-            "--cover" => (a.cover, a.features) = (Some(value("--cover")?), a.features.with(Features::COVER)),
             "--buildings" => (a.buildings, a.features) = (Some(value("--buildings")?), a.features.with(Features::BUILDINGS)),
             "--ground" => ground = true,
             "--finer" => (a.finer, ground) = (Some(value("--finer")?), true),
@@ -432,14 +436,8 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     Ok(a)
 }
 
-/// Whose work is in a picture, if somebody asks that to be said. (What covers the ground lies on land, and a ground with a surface
-/// has none. So it is never both.)
-fn whose<'a>(ground: Option<&'a ground::Given>, covering: Option<&'a cover::Covering>) -> Option<&'a str> {
-    ground.and_then(|it| it.notice.as_deref()).or_else(|| covering.map(cover::Covering::notice))
-}
-
-/// `notice`: see [`whose`].
-fn save_png(path: &str, engine: &Engine, notice: Option<&str>) -> Result<(), String> {
+/// `notices`: whose work is in the picture, if somebody asks that to be said.
+fn save_png(path: &str, engine: &Engine, notices: [Option<&str>; 2]) -> Result<(), String> {
     let (w, h) = engine.size();
     let px = engine.pixels();
     let unsupported = |what: &str| format!("cannot store {what} as PNG");
@@ -453,7 +451,7 @@ fn save_png(path: &str, engine: &Engine, notice: Option<&str>) -> Result<(), Str
             })
             .collect()
     };
-    let png = match (engine.output(), engine.pixel_layout()) {
+    let mut png = match (engine.output(), engine.pixel_layout()) {
         (OutputMode::SdrSrgb, PixelLayout::Rgba8) => {
             let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
             atlas_png::encode_rgb8(w, h, &rgb)
@@ -469,7 +467,9 @@ fn save_png(path: &str, engine: &Engine, notice: Option<&str>) -> Result<(), Str
         }
         (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
-    let png = if let Some(notice) = notice { atlas_png::with_copyright(png, notice) } else { png };
+    for notice in notices.into_iter().flatten() {
+        png = atlas_png::with_copyright(png, notice);
+    }
     atlas_sys::write_file(&Path::from(path), &png).map_err(|e| e.to_string())
 }
 
@@ -518,11 +518,8 @@ fn run(a: &Args) -> Result<(), String> {
         return Err("the surface has no area".into());
     }
     let time = a.time.unwrap_or_else(now);
-    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
-    let sky = Sky { kp: a.kp, seconds: time };
-    // (As below, the first picture brings all of it along. Without land nobody opens the file.)
-    let covers = a.cover.as_ref().filter(|_| a.features.contains(Features::LAND));
-    let mut covering = cover::give(covers, u32::MAX, &mut engine)?;
+    let mut lights = live::Lights::new(a);
+    let sky = Sky { kp: lights.wait(a.features.contains(Features::AURORA), time, 0.0), seconds: time };
     let mut earth = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
@@ -530,6 +527,12 @@ fn run(a: &Args) -> Result<(), String> {
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let houses = buildings::give(a, a.features, &mut engine)?;
     let ground = ground::give(a, a.features, &mut engine)?;
+    let mut camera = a.camera();
+    camera.lift(&ground::Over { given: ground.as_ref(), size: (width, height) });
+    if camera != a.camera() {
+        say(format_args!("ground: that place is in it, or closer than 2 m. The picture is from 2 m above"));
+    }
+    let view = view_from(camera, (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let features = land::present(a.features, earth.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
     let features = if stars.is_some() { features } else { features.without(Features::STARS) };
@@ -547,7 +550,6 @@ fn run(a: &Args) -> Result<(), String> {
         planets,
         stars,
         relief,
-        cover: covering.is_some(),
         in_motion: false,
     };
     let mut settings = Settings { features, tier: a.tier, output };
@@ -572,9 +574,6 @@ fn run(a: &Args) -> Result<(), String> {
         let scope = AllocScope::begin();
         let t = Instant::now();
         // (Nobody waits for a window here, and what is kept has to show all that there is.)
-        if let Some(covering) = &mut covering {
-            covering.bring(&mut engine, &view, true)?;
-        }
         land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
         let built = t.elapsed().as_nanos() as u64;
         let mut drawn = engine.render(&frame);
@@ -603,7 +602,9 @@ fn run(a: &Args) -> Result<(), String> {
     }
 
     if let Some(path) = &a.out {
-        save_png(path, &engine, whose(ground.as_ref(), covering.as_ref())).map_err(|e| format!("{path}: {e}"))?;
+        let whose = lights.whose();
+        save_png(path, &engine, [ground.as_ref().and_then(|it| it.notice.as_deref()), whose.as_deref()])
+            .map_err(|e| format!("{path}: {e}"))?;
     }
 
     if a.measure {
@@ -627,7 +628,7 @@ fn run(a: &Args) -> Result<(), String> {
         let features = if pieces > 0 { settings.features.without(Features::AIR_TABLE) } else { settings.features };
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, cover {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, roads {}",
             width,
             height,
             settings.tier,
@@ -650,11 +651,13 @@ fn run(a: &Args) -> Result<(), String> {
             if pieces > 0 { "on" } else { "off" },
             on(Features::BUILDINGS),
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
-            on(Features::LAND.with(Features::COVER)),
             on(Features::LAND.with(Features::ROADS)),
         );
-        if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
+        if let Some(from) = a.kp_from.as_ref().filter(|_| !a.live && features.contains(Features::AURORA)) {
             println!("kp               {from}");
+        }
+        if let Some(line) = lights.line() {
+            println!("live kp          {line}");
         }
         println!("frames           {}", a.frames);
         println!("first frame      {} ns, not counted below if there are others", interval_ns[0]);
@@ -772,7 +775,8 @@ pub fn activity(options: &str) {
     }
 }
 
-/// The program for a terminal.
+/// The program for a terminal. (It stands alone. As a part of what starts it, it would not be compiled to be small.)
+#[inline(never)]
 pub fn main() -> ExitCode {
     let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
     let mut args = match given {

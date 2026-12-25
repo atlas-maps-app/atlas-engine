@@ -1,0 +1,8 @@
+# A finger goes through between two walls, where one that is drawn has none.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_touched_has_the_corners_that_are_drawn
+--- find
+                        CELLS => CELLS as f64 + OUT,
+--- replace
+                        CELLS if side % 2 == 1 => CELLS as f64 + OUT,
+--- end

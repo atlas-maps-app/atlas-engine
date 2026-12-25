@@ -1,0 +1,8 @@
+# The lights are as strong as they were three hours before the moment that is shown.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_the_northern_lights_are_as_strong_as_they_are_now
+--- find
+self.told.kp(moment as i64)
+--- replace
+self.told.kp(moment as i64 - 3 * 3600)
+--- end

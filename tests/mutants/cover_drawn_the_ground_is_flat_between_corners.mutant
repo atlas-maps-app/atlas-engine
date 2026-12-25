@@ -1,8 +1,0 @@
-# A tile whose corners are beside the picture is left out, though its middle is in it.
-file: crates/atlas_cover/src/eye.rs
-killed-by: -p atlas_cover --test choice a_picture_gets_every_tile_that_it_reads
---- find
-let above = 0.5 * reach * reach + 0.01 * reach;
---- replace
-let above = 0.0;
---- end

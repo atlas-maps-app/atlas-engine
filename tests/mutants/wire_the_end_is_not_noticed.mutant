@@ -2,7 +2,7 @@
 file: crates/atlas_sys/src/connection.rs
 killed-by: -p e2e --test wire e2e_the_server_gets_the_question_and_nothing_else
 --- find
-happened.over |= last || !failure.is_null();
+happened.over |= last && failure.is_null();
 --- replace
-happened.over |= !failure.is_null();
+happened.over |= last && false;
 --- end

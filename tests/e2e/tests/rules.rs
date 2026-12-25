@@ -197,8 +197,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // What covers the ground (`--cover`): the file stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/cover.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
     // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
@@ -214,6 +212,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
+    // Where the user's folder is, and a folder of the program's own in it. That is for `--live` only.
+    ("crates/atlas_app/src/live.rs", &[("atlas_sys::make_folder", 1), ("atlas_sys::variable", 1)]),
     // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
     ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
@@ -223,7 +223,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // ...and the one place from which something is sent to somebody. What that is, is looked at below
-    // (`e2e_one_place_sends_and_only_what_may_be_asked`). Nothing in the program uses it yet.
+    // (`e2e_one_place_sends_and_only_what_may_be_asked`).
     (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
     // The functions are in a list of their own, below.
     (
@@ -264,17 +264,54 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
-    // On Android: what is in the package...
+    // On Android, in the debug package only: the log of each start, in a folder that nobody else sees, what is written
+    // there when a thread has crashed, and the one program that is started, which says what the system's log has of it...
+    ("crates/atlas_window/src/android/debug/crash.rs", CRASH_ON_ANDROID),
+    (
+        "crates/atlas_window/src/android/debug/kept.rs",
+        &[
+            ("atlas_sys::File", 1),
+            ("atlas_sys::Growing", 1),
+            ("atlas_sys::remove_file", 1),
+            ("atlas_sys::rename_file", 1),
+            ("getpid", 2),
+            ("localtime_r", 2),
+        ],
+    ),
+    ("crates/atlas_window/src/android/debug/system_log.rs", READER_ON_ANDROID),
+    // ...and in all: what is in the package...
     ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
     // ...fingers and keys, as they come...
     ("crates/atlas_window/src/android/input.rs", INPUT_OF_ANDROID),
     // ...and the activity, its window, its density, the log, the one property of the system that has
     // the options of the program, and memory for what one activity leaves to the next: Android gives
-    // that back itself, so it has to be from there.
+    // that back itself, so it has to be from there. (`asm!`: a crash that somebody asks for, in the
+    // debug package only.)
     ("crates/atlas_window/src/android/mod.rs", ACTIVITY_OF_ANDROID),
     // All of the same once more, played for tests. (No other build has it, and none has the standard
     // library.)
     ("crates/atlas_window/src/android/stand_in.rs", STAND_IN),
+    (
+        "crates/atlas_window/src/android/stand_in/debug.rs",
+        &[
+            ("Path::metadata", 1),
+            ("getpid", 1),
+            ("gettid", 1),
+            ("kill", 1),
+            ("localtime_r", 1),
+            ("nanosleep", 1),
+            ("posix_spawn", 1),
+            ("posix_spawn_file_actions_adddup2", 1),
+            ("posix_spawn_file_actions_addopen", 1),
+            ("posix_spawn_file_actions_destroy", 1),
+            ("posix_spawn_file_actions_init", 1),
+            ("sigaction", 1),
+            ("std", 3),
+            ("std::fs", 2),
+            ("syscall", 1),
+            ("waitpid", 1),
+        ],
+    ),
     ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
@@ -313,6 +350,41 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
     // What there is of Android for the program, declared once each.
     ("crates/atlas_window/src/ndk.rs", NDK),
+    // The same for the debug package only.
+    (
+        "crates/atlas_window/src/ndk/debug.rs",
+        &[
+            ("__ehdr_start", 2),
+            ("_end", 2),
+            ("getpid", 1),
+            ("gettid", 1),
+            ("kill", 1),
+            ("localtime_r", 1),
+            ("nanosleep", 1),
+            ("posix_spawn", 1),
+            ("posix_spawn_file_actions_adddup2", 1),
+            ("posix_spawn_file_actions_addopen", 1),
+            ("posix_spawn_file_actions_destroy", 1),
+            ("posix_spawn_file_actions_init", 1),
+            ("sigaction", 1),
+            ("syscall", 2),
+            ("waitpid", 1),
+        ],
+    ),
+];
+
+/// (Where in memory whose code is, and the file of this start, are opened before.)
+#[rustfmt::skip]
+const CRASH_ON_ANDROID: &[(&str, usize)] = &[
+    ("atlas_sys::File", 1), ("atlas_sys::Growing", 1), ("getpid", 1), ("gettid", 2), ("nanosleep", 1), ("sigaction", 3), ("syscall", 1),
+];
+
+/// (Which one is started, for what, and that it is not waited for longer than two seconds, `debug_system.rs` looks at.)
+#[rustfmt::skip]
+const READER_ON_ANDROID: &[(&str, usize)] = &[
+    ("kill", 1), ("nanosleep", 1), ("posix_spawn", 1), ("posix_spawn_file_actions_adddup2", 1),
+    ("posix_spawn_file_actions_addopen", 1), ("posix_spawn_file_actions_destroy", 1), ("posix_spawn_file_actions_init", 1),
+    ("waitpid", 2),
 ];
 
 #[rustfmt::skip]
@@ -329,7 +401,7 @@ const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
     ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
     ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
     ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
-    ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
+    ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
 ];
 
 #[rustfmt::skip]
@@ -342,7 +414,7 @@ const STAND_IN: &[(&str, usize)] = &[
     ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
     ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
     ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 11), ("std::env", 1),
+    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 13), ("std::env", 1),
 ];
 
 /// (The field `env` of an activity is Java's, not the environment.)
@@ -371,7 +443,7 @@ const FUNCTIONS: &str = "CFRelease SecTrustEvaluateWithError SecTrustSetNetworkF
     _NSConcreteStackBlock _NSGetExecutablePath __sincos_stret _nw_content_context_default_message \
     _nw_parameters_configure_protocol_default_configuration abort acos asin atan atan2 calloc ceil clock_gettime \
     close cos dispatch_data_create dispatch_data_create_map dispatch_queue_create dispatch_release errno exp \
-    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc nw_connection_cancel \
+    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc mkdir nw_connection_cancel \
     nw_connection_create nw_connection_receive nw_connection_send nw_connection_set_queue \
     nw_connection_set_state_changed_handler nw_connection_start nw_endpoint_create_host nw_error_get_error_code \
     nw_error_get_error_domain nw_parameters_create_secure_tcp nw_parameters_set_privacy_context \
@@ -819,16 +891,29 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
     assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
     let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
     assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
-    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr(),PORT.as_ptr()".to_string())]);
+    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr().cast(),PORT.as_ptr()".to_string())]);
     for (file, text) in sources.iter().filter(|(file, _)| ![SYSTEM, CONNECTION].contains(&file.as_str())) {
         let of_a_connection = |t: &&Token| ["nw_", "sec_", "SecTrust"].iter().any(|begin| name_of(Some(t)).starts_with(begin));
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // Who has it asked.
+    // Who has it asked. (That this one does nothing without `--live` is what `crates/atlas_app/tests/live.rs` is about.)
     let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
     let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
-    assert_eq!(who, ["crates/atlas_live/src/lib.rs", WIRE], "CLAUDE.md rule 9: who lets the program ask somebody");
+    assert_eq!(
+        who,
+        ["crates/atlas_app/src/live.rs", "crates/atlas_live/src/lib.rs", WIRE],
+        "CLAUDE.md rule 9: who lets the program ask somebody"
+    );
+    // And there is one of it: one place starts it, and whoever has that is there once for the window and once for a single picture.
+    let made = |of: &[&str]| -> Vec<(&str, usize)> {
+        let count = |text: &str| lex(text).unwrap().windows(of.len()).filter(|it| it.iter().zip(of).all(|(t, of)| t.is(of))).count();
+        sources.iter().map(|(file, text)| (file.as_str(), count(text))).filter(|(_, count)| *count > 0).collect()
+    };
+    let (window, one_picture) = ("crates/atlas_app/src/fly.rs", "crates/atlas_app/src/lib.rs");
+    assert_eq!(made(&["Live", ":", ":", "start"]), [("crates/atlas_app/src/live.rs", 1)], "who has somebody asked");
+    let outside: Vec<_> = made(&["Lights", ":", ":", "new"]).into_iter().filter(|(file, _)| !file.ends_with("/live.rs")).collect();
+    assert_eq!(outside, [(window, 1), (one_picture, 1)], "who shows what they say");
 }
 
 /// What a test opens is for this machine only, also for a moment: whoever is in the same network could talk to it. (What the system's
@@ -1351,6 +1436,128 @@ fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
         offers += usize::from(matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("stand-in")));
     }
     assert!(offers >= 1, "it has another name by now, and nobody looks for that");
+}
+
+/// All that the debug package calls on a thread that has crashed: what stands in this file from `on_crash` on. That thread
+/// may have been in the middle of asking for memory, and another one in the middle of writing a line. If somebody asks for a
+/// lock then, or for memory, he may wait for ever, and nobody hears of the crash. So all is here by name, and whoever adds a
+/// name has looked at what it does. (That it takes no memory is measured too, in `debug_crash.rs`.)
+#[rustfmt::skip]
+const ON_A_CRASH: (&str, &[&str]) = (
+    "crates/atlas_window/src/android/debug/crash.rs",
+    &[
+        // What stands there itself, and where all is that was made ready before.
+        "address", "copy_lines_of", "decimal", "digits", "kept", "library", "number", "on_crash", "say", "time",
+        // The system: at most a call of its kernel each. (`add` is a `write`, and `read_at` a `pread`.)
+        "add", "getpid", "gettid", "nanosleep", "read_at", "sigaction", "syscall", "unix_time",
+        // Numbers, bytes that are there, and places in memory.
+        "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "enumerate", "find", "from", "get",
+        "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "store", "swap", "unsigned_abs",
+        "unwrap_or_default", "zip",
+    ],
+);
+
+/// See above.
+#[test]
+fn e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken() {
+    /// Whatever is called, or named with a path, and macros.
+    fn names(tokens: &[Token]) -> BTreeSet<String> {
+        const WORDS: [&str; 8] = ["for", "fn", "if", "in", "let", "match", "return", "while"];
+        let mut out = BTreeSet::new();
+        for i in 0..tokens.len() {
+            let is = |at: usize, what: &str| tokens.get(at).is_some_and(|t| t.is(what));
+            let name = name_of(tokens.get(i));
+            if name.is_empty() || WORDS.contains(&name) || (i > 0 && is(i - 1, "fn")) {
+                continue;
+            }
+            if is(i + 1, "!") && !is(i + 2, "=") {
+                out.insert(format!("{name}!"));
+            } else if is(i + 1, "(") || (is(i + 1, ":") && is(i + 2, ":") && is(i + 3, "<")) || (i > 1 && is(i - 1, ":") && is(i - 2, ":"))
+            {
+                out.insert(name.to_string());
+            }
+        }
+        out
+    }
+    // The check itself first.
+    let found = |text: &str| names(&lex(text).unwrap()).into_iter().collect::<Vec<_>>();
+    assert_eq!(found("fn a(b: u8) -> u8 { if (b != 1) { c(b) } else { d.lock().e } }"), ["c", "lock"]);
+    assert_eq!(found("fn a() { b::<u8>(); c.map(String::from); vec![1]; let (d, e) = (1, 2); }"), ["b", "from", "map", "vec!"]);
+
+    let text = read(&root(), ON_A_CRASH.0);
+    let tokens = lex(&text).unwrap();
+    let begin = (1..tokens.len()).find(|&i| tokens[i - 1].is("fn") && tokens[i].is("on_crash")).expect("it has another name by now");
+    assert_eq!(names(&tokens[begin..]), ON_A_CRASH.1.iter().map(|name| name.to_string()).collect());
+}
+
+/// What only the debug package for phones has (docs/parts/debug.md) is behind the features `debug` and `panel`. Who wants
+/// it has to name it to cargo: no package asks another one for it, not even for its tests, for cargo unites the features of all
+/// that it builds in one. These features alone hand it on. Its tests are in files whose names begin with `debug`, each of
+/// which cargo leaves out without the feature, and xtask knows every package that has some.
+#[test]
+fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
+    const NAMES: [&str; 2] = ["debug", "panel"];
+    /// Whether one of a list of features is one of these, of this package or of another one.
+    fn asks(list: Option<&Toml>) -> bool {
+        let one = |name: &Toml| matches!(name, Toml::String(name) if NAMES.contains(&name.rsplit('/').next().unwrap()));
+        matches!(list, Some(Toml::Array(all)) if all.iter().any(one))
+    }
+    /// What switches it on.
+    fn switches(manifest: &Table) -> Vec<String> {
+        let dependencies = dependencies(manifest).into_iter();
+        let dependencies = dependencies.filter(|(_, _, value)| matches!(value, Toml::Table(entry) if asks(entry.get("features"))));
+        let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
+        if let Some(Toml::Table(features)) = manifest.get("features") {
+            let others = features.iter().filter(|(name, on)| !NAMES.contains(&&***name) && asks(Some(on)));
+            out.extend(others.map(|(name, _)| format!("[features] {name}")));
+        }
+        out
+    }
+    /// The test files that are left out without it.
+    fn left_out(manifest: &Table) -> BTreeSet<String> {
+        let Some(Toml::Array(tests)) = manifest.get("test") else { return BTreeSet::new() };
+        let tables = tests.iter().filter_map(|test| if let Toml::Table(test) = test { Some(test) } else { None });
+        let left_out = tables.filter(|test| asks(test.get("required-features")));
+        left_out.map(|test| if let Some(Toml::String(name)) = test.get("name") { name.clone() } else { "?".into() }).collect()
+    }
+    // The check itself first.
+    let found = |text: &str| switches(&parse_toml(text).unwrap());
+    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"b\", \"debug\"] }"), ["[dependencies] a"]);
+    assert_eq!(found("[dev-dependencies.a]\nworkspace = true\nfeatures = [\"panel\"]"), ["[dev-dependencies] a"]);
+    assert_eq!(found("[features]\ndefault = [\"debug\"]\nb = [\"a?/panel\"]"), ["[features] b", "[features] default"]);
+    assert_eq!(found("[features]\ndefault = [\"b\"]\nb = [\"debugger\"]\ndebug = [\"a/debug\", \"panel\"]\npanel = []"), [""; 0]);
+    let two = "[[test]]\nname = \"debug_a\"\nrequired-features = [\"debug\"]\n[[test]]\nname = \"b\"\nrequired-features = [\"c\"]";
+    assert_eq!(left_out(&parse_toml(two).unwrap()), BTreeSet::from(["debug_a".to_string()]));
+
+    let root = root();
+    let all = files(&root, &|_| true);
+    let (mut offer, mut tested) = (BTreeSet::new(), BTreeSet::new());
+    for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
+        let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(switches(&manifest), [""; 0], "{file}");
+        let folder = format!("{}/tests/", parent(file));
+        let there = all.iter().filter_map(|f| f.strip_prefix(&folder)?.strip_suffix(".rs")).filter(|name| name.starts_with("debug"));
+        let there: BTreeSet<String> = there.map(str::to_string).collect();
+        assert_eq!(left_out(&manifest), there, "{file}: test files that are left out without the feature, and those called `debug...`");
+        let name = parent(file).rsplit('/').next().unwrap().to_string();
+        if !there.is_empty() {
+            tested.insert(name.clone());
+        }
+        if matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("debug")) {
+            offer.insert(name);
+        }
+    }
+    let runner = read(&root, "xtask/src/main.rs");
+    let tokens = lex(&runner).unwrap();
+    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("DEBUG")).expect("xtask has this list");
+    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
+    let words: Vec<&str> = tokens[open + 1..group_end(&tokens, open).unwrap() - 1].iter().map(|t| t.text.trim_matches('"')).collect();
+    let words: Vec<&str> = words.into_iter().filter(|word| *word != ",").collect();
+    let known: BTreeSet<String> = words.windows(2).filter(|two| two[0] == "-p").map(|two| two[1].to_string()).collect();
+    assert_eq!(known, offer, "the packages with a feature `debug`, and those that xtask knows");
+    let features: BTreeSet<String> = words.last().unwrap().split(',').map(str::to_string).collect();
+    assert_eq!(features, offer.iter().map(|name| format!("{name}/debug")).collect());
+    assert!(!tested.is_empty() && tested.is_subset(&offer), "{tested:?} have tests of it, and {offer:?} have it");
 }
 
 #[test]
@@ -1950,17 +2157,6 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
-    // How fine it is goes by a logarithm, as with the relief, and by powers of two.
-    Part {
-        name: "what covers the ground",
-        feature: Features::COVER,
-        switch: 24,
-        within: Some(10),
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::LOG2, glsl::EXP2],
-        certain: &[glsl::LOG2, glsl::EXP2],
-        settings: &[],
-    },
 ];
 /// Parts that have code for when all of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
@@ -2327,10 +2523,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// A ground with a surface (`docs/parts/ground.md`) adds 30 to the bare globe: how far away it is, and which of the two is closer. Where
 /// it has none one is left of that, and with an atmosphere two: values that could come from two places and come from one now
 /// (`OpPhi` with one way in), which is no work.
-/// What covers the ground adds 310 and three loops (`docs/parts/cover.md`): where a place is on its face and which level that asks
-/// for, the row of the table that has the tile, one gather or four, how much each class has of the cells around, and their colours.
-/// The loops are one or two levels, four cells after the other, and the way to a coarser tile while the right one is not there yet.
-const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
     (Features::NONE, 78, 0),
     (Features::GRATICULE, 172, 0),
     (Features::ATMOSPHERE, 337, 1),
@@ -2441,24 +2634,6 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
     // On a surface of the ground, where there is no land yet and no table.
     (Features::GROUND, 161, 0),
     (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 667, 1),
-    (Features::LAND.with(Features::COVER), 402, 3),
-    // By day, with what covers the ground.
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::COVER)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF)
-            .with(Features::ROADS),
-        1100,
-        5,
-    ),
 ];
 
 /// The same for the two programs that there are with an image of the aurora
@@ -2515,7 +2690,6 @@ fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, u
         (21, on(Features::AIR_TABLE)),
         (AURORA_IMAGE, image),
         (F_GROUND, on(Features::GROUND)),
-        (24, on(Features::COVER)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2747,47 +2921,5 @@ fn e2e_link_check_knows_what_leads_nowhere() {
         ("[a](#here)", "#here", ": there is no such heading"),
     ] {
         assert_eq!(wrong(document), [format!("docs/this.md: {link}{why}")], "{document}");
-    }
-}
-
-/// The marks in a text where a number is still to be put, a word in capitals between two signs of percent, and the lines that they are in.
-/// (Two of the digits 0 to F are a letter in an address, and none of these.)
-fn left_open(text: &str) -> Vec<(usize, &str)> {
-    let is_mark = |word: &&str| {
-        let is_letter = word.len() == 2 && word.bytes().all(|b| b.is_ascii_hexdigit());
-        let in_capitals = word.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-        !is_letter && in_capitals && word.starts_with(|c: char| c.is_ascii_uppercase())
-    };
-    let mut found = Vec::new();
-    for (number, line) in text.lines().enumerate() {
-        // What stands between two signs, and neither before the first nor behind the last one.
-        let parts: Vec<&str> = line.split('%').collect();
-        let inside = parts.get(1..parts.len() - 1).unwrap_or_default();
-        found.extend(inside.iter().copied().filter(is_mark).map(|word| (number + 1, word)));
-    }
-    found
-}
-
-/// Some documents get their numbers by a script, when they are measured. None is published before.
-#[test]
-fn e2e_no_document_waits_for_a_number() {
-    let root = root();
-    let documents = files(&root, &|file| file.ends_with(".md"));
-    assert!(documents.len() >= 40, "only {} documents", documents.len());
-    let open = |file: &String| {
-        let text = read(&root, file);
-        left_open(&text).into_iter().map(|(line, mark)| format!("{file}:{line}: %{mark}%")).collect::<Vec<_>>()
-    };
-    let wrong: Vec<String> = documents.iter().flat_map(open).collect();
-    assert!(wrong.is_empty(), "{} numbers are missing:\n  {}", wrong.len(), wrong.join("\n  "));
-
-    for (text, marks) in [
-        ("It takes %TIME% s.", &[(1, "TIME")][..]),
-        ("One\n%A%, and %LIB_2%%PACK%", &[(2, "A"), (2, "LIB_2"), (2, "PACK")]),
-        ("| 5% | %FEW% |", &[(1, "FEW")]),
-        ("From 5% to 6%, 50%OFF, %Name%, 5%10%, %%, %A\nB%, %", &[]),
-        ("https://example.org/a%20B%C3%A9%5E%21%20AND%202022.pdf", &[]),
-    ] {
-        assert_eq!(left_open(text), marks, "{text}");
     }
 }

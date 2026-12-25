@@ -1,0 +1,8 @@
+# A picture in a file does not say whose number is in it.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_the_northern_lights_are_as_strong_as_they_are_now
+--- find
+self.live.as_ref().and(self.kp)
+--- replace
+self.live.as_ref().and(self.kp).filter(|_| false)
+--- end

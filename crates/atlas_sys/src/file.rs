@@ -101,14 +101,21 @@ impl Path {
 
     /// With a 0 at its end, as the system takes it. One in the middle would name another file.
     fn for_the_system(&self) -> Result<Vec<u8>, Error> {
-        if self.0.contains(&0) {
-            return Err(Error::System(c::EINVAL));
-        }
-        let mut path = Vec::with_capacity(self.0.len() + 1);
-        path.extend_from_slice(&self.0);
-        path.push(0);
-        Ok(path)
+        with_an_end(&self.0)
     }
+}
+
+/// A text with a 0 at its end, as the system takes it. There must not be one in it. (This stands alone, or each of the many who
+/// call it would have a copy.)
+#[inline(never)]
+pub(crate) fn with_an_end(text: &[u8]) -> Result<Vec<u8>, Error> {
+    if text.contains(&0) {
+        return Err(Error::System(c::EINVAL));
+    }
+    let mut out = Vec::with_capacity(text.len() + 1);
+    out.extend_from_slice(text);
+    out.push(0);
+    Ok(out)
 }
 
 /// Whether what has this name is an ordinary file. (The name ends with a 0.)
@@ -139,6 +146,7 @@ fn undisturbed(mut ask: impl FnMut() -> isize) -> Result<usize, Error> {
 /// Who may do what with a file that is made, less what the user's `umask` takes away.
 const ALL_MAY_READ_AND_WRITE: c_int = 0o666;
 const ITS_USER_ALONE: c_int = 0o600;
+const ITS_USER_ALONE_LOOKS: c::NewMode = 0o700;
 
 /// Opens what has this name, which ends with a 0. A program that is started meanwhile does not get it.
 fn open(path: &[u8], how: c_int, who: c_int) -> Result<c_int, Error> {
@@ -209,6 +217,24 @@ impl Drop for File {
     }
 }
 
+/// A file that grows. What was added to it stays, however the program ends after that: the system has it then, and gives it to
+/// the disk when it likes. (If the power fails, the last of it may be gone.)
+#[derive(Debug)]
+pub struct Growing(File);
+
+impl Growing {
+    /// Makes it, for its user alone. What has this name already is never opened: it could be a pipe, or a link to somewhere else.
+    pub fn new(path: &Path) -> Result<Self, Error> {
+        let how = c::O_WRONLY | c::O_CREAT | c::O_EXCL | c::O_APPEND;
+        open(&path.for_the_system()?, how, ITS_USER_ALONE).map(|file| Self(File(file)))
+    }
+
+    /// Adds this at its end, wherever that is by now. If it can do so in one piece, nothing that others add gets in between.
+    pub fn add(&self, bytes: &[u8]) -> Result<(), Error> {
+        write_all(self.0.0, bytes)
+    }
+}
+
 /// All that is in a file, if that is no more than `most` bytes. (What the system makes up as one reads has no size,
 /// such as the files in Linux's `/proc`. That is empty here, or an error.)
 pub fn read_file(path: &Path, most: usize) -> Result<Vec<u8>, Error> {
@@ -251,12 +277,38 @@ pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     gone(&beside)?;
     let file = open(&beside, c::O_WRONLY | c::O_CREAT | c::O_EXCL, ITS_USER_ALONE)?;
     let written = closed(file, write_all(file, bytes).and_then(|()| synced(file)));
-    // SAFETY: two texts that end with a 0.
-    let renamed = written.and_then(|()| undisturbed(|| unsafe { c::rename(beside.as_ptr().cast(), to.as_ptr().cast()) } as isize));
+    let renamed = written.and_then(|()| renamed(&beside, &to));
     if renamed.is_err() {
         let _ = gone(&beside); // Why there is none is the first thing that went wrong.
     }
-    renamed.map(|_| ())
+    renamed
+}
+
+/// Gives a file another name. What has that one already is gone then.
+pub fn rename_file(path: &Path, to: &Path) -> Result<(), Error> {
+    renamed(&path.for_the_system()?, &to.for_the_system()?)
+}
+
+/// Takes a file away. That there is none of this name is as good.
+pub fn remove_file(path: &Path) -> Result<(), Error> {
+    gone(&path.for_the_system()?)
+}
+
+/// Both names end with a 0.
+fn renamed(path: &[u8], to: &[u8]) -> Result<(), Error> {
+    // SAFETY: two texts that end with a 0.
+    undisturbed(|| unsafe { c::rename(path.as_ptr().cast(), to.as_ptr().cast()) } as isize).map(|_| ())
+}
+
+/// Makes a folder that only its user may look into, if there is nothing of that name yet. The folder that it is to be in has
+/// to be there.
+pub fn make_folder(path: &Path) -> Result<(), Error> {
+    let name = path.for_the_system()?;
+    // SAFETY: a text that ends with a 0.
+    match undisturbed(|| unsafe { c::mkdir(name.as_ptr().cast(), ITS_USER_ALONE_LOOKS) } as isize) {
+        Ok(_) | Err(Error::System(c::EEXIST)) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Takes a name away, if it is there.

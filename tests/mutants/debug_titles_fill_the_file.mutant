@@ -1,0 +1,8 @@
+# What is said again and again while something moves ends first. Without that it takes the place of what happens later.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_file_says_when_it_is_full
+--- find
+if in_passing { FOR_NEWS } else { 0 }
+--- replace
+if in_passing { 0 } else { 0 }
+--- end

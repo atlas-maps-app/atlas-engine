@@ -7,7 +7,7 @@ const STARTING: [&str; 15] = [
     "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/ground.rs",
-    "crates/atlas_app/tests/cover.rs",
+    "crates/atlas_app/tests/live.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
 --- replace
@@ -15,6 +15,6 @@ const STARTING: [&str; 14] = [
     "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/ground.rs",
-    "crates/atlas_app/tests/cover.rs",
+    "crates/atlas_app/tests/live.rs",
     "crates/atlas_app/tests/moon.rs",
 --- end
