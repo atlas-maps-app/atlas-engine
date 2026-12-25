@@ -1,0 +1,9 @@
+# A thread that crashes while another one writes down its crash waits until that is done. Else Android ends the program in the
+# middle of it.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_two_threads_crash_at_once
+--- find
+    for _ in 0..100 {
+--- replace
+    for _ in 0..0 {
+--- end

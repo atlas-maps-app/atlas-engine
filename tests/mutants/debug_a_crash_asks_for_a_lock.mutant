@@ -1,0 +1,9 @@
+# Another thread may have been in the middle of writing a line. If the handler asks for the lock that this one has, it waits for
+# ever. No test could play that for every lock, so all is known by name that is called there.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p e2e --test rules e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken
+--- find
+    text.time(kept.ahead);
+--- replace
+    text.time(kept.ahead + (crate::debug::newest() * 0) as i64);
+--- end

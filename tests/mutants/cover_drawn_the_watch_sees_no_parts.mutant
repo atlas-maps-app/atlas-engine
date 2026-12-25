@@ -1,8 +1,0 @@
-# Whoever writes what a frame in flight is told is not noticed.
-file: crates/atlas_vk/src/trace/order.rs
-killed-by: -p e2e --test order_stage e2e_nobody_writes_the_part_that_a_frame_in_flight_has
---- find
-placed.any(|(command, ..)| self.is_in_flight(*command))
---- replace
-placed.any(|_| false)
---- end

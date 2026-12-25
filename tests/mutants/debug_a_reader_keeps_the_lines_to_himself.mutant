@@ -1,0 +1,10 @@
+# Who reads the lines may write one meanwhile. Under the lock that would wait for itself, and the program would end.
+file: crates/atlas_window/src/debug.rs
+killed-by: -p atlas_window --features debug --test debug e2e_debug_whoever_reads_the_lines_may_write_some
+--- find
+        drop(last);
+        sink(number, core::str::from_utf8(&copy[..long]).unwrap_or_default());
+--- replace
+        sink(number, core::str::from_utf8(&copy[..long]).unwrap_or_default());
+        drop(last);
+--- end

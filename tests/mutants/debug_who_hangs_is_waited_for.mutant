@@ -1,0 +1,8 @@
+# A reader that never ends would keep a thread for ever, and an export would never come back.
+file: crates/atlas_window/src/android/debug/system_log.rs
+killed-by: -p atlas_window --features debug --test debug_system e2e_debug_nothing_waits_for_the_systems_log
+--- find
+        if begun.elapsed() > AT_MOST {
+--- replace
+        if begun.elapsed() > AT_MOST * 1000 {
+--- end

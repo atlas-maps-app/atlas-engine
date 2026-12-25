@@ -1,8 +1,0 @@
-# Any number is a setting for it.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p atlas_globe --lib
---- find
-roads, table, ground, cover];
---- replace
-roads, table, ground];
---- end
