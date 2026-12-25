@@ -1,0 +1,8 @@
+# Where a program is named, one that tells ice from the rest is said to have rivers.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --lib a_program_says_what_it_draws
+--- find
+            ("ice", ICE_WORD),
+--- replace
+            ("ice", RIVERS_WORD),
+--- end

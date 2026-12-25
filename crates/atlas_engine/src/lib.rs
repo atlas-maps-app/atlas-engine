@@ -51,7 +51,7 @@ use atlas_geo::cube::Tile;
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
-use atlas_gpu::{Gpu, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc};
+use atlas_gpu::{Gpu, HearsOfPrograms, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc, TELLS};
 use atlas_land::{Corners, Land, with_pixels_around};
 use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
@@ -524,6 +524,8 @@ pub struct Engine {
     timeout_ns: u64,
     /// The last wait for the GPU was in vain. (Phones only.)
     in_vain: bool,
+    /// The limit does not hold for images of the display.
+    no_limit_for_images: bool,
     /// When the waits of the present call must be over; `None`: never.
     deadline: Option<Instant>,
     /// `None` while the GPU is not timed: then nothing of it exists.
@@ -567,6 +569,7 @@ impl Engine {
             frame_index: 0,
             timeout_ns: DEFAULT_FRAME_TIMEOUT.as_nanos() as u64,
             in_vain: false,
+            no_limit_for_images: false,
             deadline: None,
             timing: None,
             land: None,
@@ -692,6 +695,15 @@ impl Engine {
     pub fn gpu_stats(&self) -> GpuMemStats {
         self.gpu.stats()
     }
+    /// From now on `who` hears of every program that the driver makes, before it and after, on a phone.
+    /// (Not yet of any that the engine began with, for there are none.)
+    pub fn tell_of_programs(&mut self, who: HearsOfPrograms) {
+        self.gpu.tell_of_programs(who);
+    }
+    /// Of how many programs somebody has heard, and how long it took to make them all.
+    pub fn programs_heard_of(&self) -> (u32, Duration) {
+        self.gpu.programs_heard_of()
+    }
     /// Pipelines currently cached.
     pub fn pipeline_count(&self) -> usize {
         self.pipelines.iter().flatten().count()
@@ -724,6 +736,12 @@ impl Engine {
     /// again before it does anything else.
     pub fn set_frame_timeout(&mut self, timeout: Duration) {
         self.timeout_ns = timeout.as_nanos().min(u64::MAX as u128) as u64;
+    }
+
+    /// From now on an image of a phone's display is waited for as long as it takes, and the limit holds for
+    /// all else. For a system that does so anyway, and complains each time that it is given one.
+    pub fn wait_for_images_without_a_limit(&mut self) {
+        self.no_limit_for_images = true;
     }
 
     #[inline]
@@ -1237,7 +1255,8 @@ impl Engine {
         // are some, see above), and write one colour. Cut in any way they are valid
         // (`xtask shaders` asks `spirv-val`), and `check_packet` accepted the settings
         // (see above).
-        let desc = ScreenPipelineDesc { vert, frag, layout, render_pass, subpass };
+        let words = atlas_globe::InWords(key);
+        let desc = ScreenPipelineDesc { what: if TELLS { &words } else { &"" }, vert, frag, layout, render_pass, subpass };
         let points = atlas_globe::draws_points(key);
         let pipeline = unsafe { if points { self.gpu.create_brightest_pipeline(&desc) } else { self.gpu.create_screen_pipeline(&desc) } }?;
         self.pipelines[slot] = Some(CachedPipeline { key: *key, pipeline, last_used: now });
@@ -1731,7 +1750,11 @@ impl Engine {
 
         let slot = self.slots[slot_index];
         let mut image_index = 0u32;
-        let limit = if on_a_phone { self.patience_in_steps() } else { self.patience() };
+        let limit = match on_a_phone {
+            true if self.no_limit_for_images => u64::MAX,
+            true => self.patience_in_steps(),
+            false => self.patience(),
+        };
         let before = Instant::now();
         // SAFETY: the engine's live swapchain; the semaphore has no pending
         // operation (its last wait finished with the slot's fence).

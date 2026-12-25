@@ -27,7 +27,7 @@ use atlas_globe::MAX_TIER;
 use atlas_math::{DQuat, DVec3};
 use atlas_measure::{AllocScope, FrameStats};
 use atlas_sys::{ExitCode, Instant, Path, eprint, eprintln, print, println};
-use core::fmt::Arguments;
+use core::fmt::{Arguments, Display};
 use core::time::Duration;
 
 const USAGE: &str = "\
@@ -638,8 +638,17 @@ fn harmless(text: &str) -> String {
 /// Says what went wrong. A file's name or a line of a script may be in it.
 fn complain(what: &str, why: &str) {
     let text = harmless(why);
-    if !atlas_window::log(format_args!("{what}: {text}")) {
+    if !atlas_window::log_error(format_args!("{what}: {text}")) {
         eprintln!("{what}: {text}");
+    }
+}
+
+/// Says which program the GPU's driver makes now, and once it is there how long that took. If a driver
+/// never comes back from one, this is the last that there is to read.
+fn tells_of_a_program(what: &dyn Display, took: Option<Duration>) {
+    match took {
+        None => say(format_args!("makes a program: {what}")),
+        Some(took) => say(format_args!("made in {} ms", took.as_millis())),
     }
 }
 

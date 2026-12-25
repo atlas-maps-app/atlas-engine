@@ -16,6 +16,12 @@ pub fn log(_: fmt::Arguments<'_>) -> bool {
     false
 }
 
+/// The same of what went wrong.
+#[inline(always)]
+pub fn log_error(_: fmt::Arguments<'_>) -> bool {
+    false
+}
+
 impl Window {
     /// Has `change` follow what there is to draw into: `None`, let go of it; `Some`, take this.
     /// Returns whether there is anything. Here it never changes.
@@ -34,6 +40,13 @@ impl Window {
     /// Whether this is a device that people hold in their hands, and turn around.
     #[inline(always)]
     pub fn is_handheld(&self) -> bool {
+        false
+    }
+
+    /// Whether the system waits for an image of the display as long as it takes, whatever it was told, and
+    /// complains.
+    #[inline(always)]
+    pub fn waits_without_a_limit(&self) -> bool {
         false
     }
 

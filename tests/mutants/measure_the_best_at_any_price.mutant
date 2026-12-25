@@ -1,0 +1,8 @@
+# Better pictures are measured also where worse ones take longer than half a second: a driver may take the GPU for one that hangs.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_takes_too_long_is_not_measured_better
+--- find
+best[place] = case.tier;
+--- replace
+best[place] = MAX_TIER;
+--- end
