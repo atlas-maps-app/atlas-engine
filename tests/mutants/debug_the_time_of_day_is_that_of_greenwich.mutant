@@ -1,8 +1,0 @@
-# The time in front of each line is what the clocks of this place show, so that people find what they remember.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_start_has_a_file_with_all_that_was_said
---- find
-(unix_time() * 1.0e3) as i64 + self.ahead * 1000
---- replace
-(unix_time() * 1.0e3) as i64
---- end

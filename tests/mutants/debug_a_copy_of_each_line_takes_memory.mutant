@@ -1,8 +1,0 @@
-# A panel reads the lines while people fly, and a steady picture asks for no memory.
-file: crates/atlas_window/src/debug.rs
-killed-by: -p atlas_window --features debug --test debug e2e_debug_lines_take_no_memory
---- find
-    let mut copy = [0; LONGEST];
---- replace
-    let mut copy = alloc::vec![0; LONGEST];
---- end

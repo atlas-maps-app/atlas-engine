@@ -1,8 +1,0 @@
-# Where only something coarser is beside a piece it is taken for flat.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground a_piece_knows_how_high_it_is_beyond_its_borders
---- find
-pieces[one].surface(there) - pieces[one].surface(place(0.0))
---- replace
-pieces[one].surface(there) - pieces[one].surface(there)
---- end

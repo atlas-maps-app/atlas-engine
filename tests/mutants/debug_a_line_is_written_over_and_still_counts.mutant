@@ -1,9 +1,0 @@
-# The oldest lines go when their place in memory is needed. If one stays that is only partly written over, a panel
-# shows the end of a new line in the middle of an old one.
-file: crates/atlas_window/src/debug.rs
-killed-by: -p atlas_window --features debug --test debug e2e_debug_no_line_is_written_over_while_it_is_there
---- find
-.0 + (BYTES as u64) < after
---- replace
-.0 + (BYTES as u64) < begin
---- end

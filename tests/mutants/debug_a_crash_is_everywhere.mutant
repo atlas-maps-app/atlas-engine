@@ -1,9 +1,0 @@
-# Of the list of what is where in memory the log gets the two lines that say whose code it was. If a place counts as in
-# everything that ends behind it, there are many, and none of them says it.
-file: crates/atlas_window/src/android/debug/crash.rs
-killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_is_written_down_before_android_ends_the_program
---- find
-(from..until).contains(place)
---- replace
-(0..until).contains(place)
---- end

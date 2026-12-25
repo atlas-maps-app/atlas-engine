@@ -35,6 +35,7 @@ atlas_houses = { path = "crates/atlas_houses" }
 atlas_ground = { path = "crates/atlas_ground" }
 atlas_names = { path = "crates/atlas_names" }
 atlas_relief = { path = "crates/atlas_relief" }
+atlas_cover = { path = "crates/atlas_cover" }
 atlas_text = { path = "crates/atlas_text" }
 atlas_assembler = { path = "assembler" }
 e2e = { path = "tests/e2e" }
@@ -91,6 +92,10 @@ opt-level = "s"
 [profile.release.package.atlas_geo]
 opt-level = "s"
 
+# Which tiles of what covers the ground a picture reads.
+[profile.release.package.atlas_cover]
+opt-level = "s"
+
 # What reads the ground's files, knows which blocks of them are there, and chooses the tiles for a picture: 5,200
 # bytes less than at level 3, and neither a picture nor a start takes longer (docs/parts/app.md).
 [profile.release.package.atlas_gate]
@@ -101,7 +106,3 @@ opt-level = 2
 
 [profile.release.package.atlas_store]
 opt-level = 2
-
-# The ground with a surface: 6.8 KB less than at level 3, which is a step of the file's size (docs/parts/app.md).
-[profile.release.package.atlas_ground]
-opt-level = "s"

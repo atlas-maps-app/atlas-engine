@@ -64,9 +64,6 @@ pub use stays::{TOUCH_SCREENS, log, log_error};
 #[cfg(target_os = "android")]
 pub use android::{Shipped, TOUCH_SCREENS, Window, log, log_error};
 
-#[cfg(feature = "debug")]
-pub mod debug;
-
 /// Test builds have both.
 #[cfg(feature = "stand-in")]
 mod either;

@@ -369,10 +369,12 @@ mod cube;
 mod depth;
 mod ground;
 mod layer;
+mod sheets;
 mod table;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use depth::DepthImages;
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
+pub use sheets::Sheets;
 pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
@@ -448,6 +450,7 @@ const COLOR_IMAGE: ImageKind = ImageKind {
     aspect: VK_IMAGE_ASPECT_COLOR_BIT,
     mips: 1,
     cube: false,
+    places: 0,
 };
 
 /// What an image is made for.
@@ -460,11 +463,28 @@ struct ImageKind {
     mips: u32,
     /// Six layers, the faces of a cube.
     cube: bool,
+    /// So many layers, each by itself. 0: it is one image.
+    places: u32,
 }
 
 impl ImageKind {
     const fn layers(&self) -> u32 {
-        if self.cube { 6 } else { 1 }
+        if self.cube {
+            6
+        } else if self.places > 0 {
+            self.places
+        } else {
+            1
+        }
+    }
+    const fn view(&self) -> u32 {
+        if self.cube {
+            VK_IMAGE_VIEW_TYPE_CUBE
+        } else if self.places > 0 {
+            VK_IMAGE_VIEW_TYPE_2D_ARRAY
+        } else {
+            VK_IMAGE_VIEW_TYPE_2D
+        }
     }
     const fn flags(&self) -> VkFlags {
         if self.cube { VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT } else { 0 }
@@ -535,8 +555,8 @@ enum Paints {
     /// Its fragment shader writes their colour where nothing is closer, and what is farther away
     /// is hidden from then on. Triangles that go with the clock are not seen.
     Stands,
-    /// The same for the ground, of which not a colour is written but which way it goes.
-    Ground,
+    /// The same, but nothing is shaded, and there is no colour: only how far away it is.
+    Depth,
     /// Nothing is shaded or hidden. It is counted how many triangles are farther away than what is there: up for
     /// one side, down for the other.
     CountsBehind,
@@ -1259,7 +1279,7 @@ impl Gpu {
     /// An image whose size and kind [`check_combination`](Self::check_combination)
     /// has accepted, with a view of all of it.
     fn make_image(&mut self, width: u32, height: u32, kind: &ImageKind, memory: &[u32]) -> Result<Image, GpuError> {
-        let &ImageKind { format, usage, samples, aspect, mips, cube } = kind;
+        let &ImageKind { format, usage, samples, aspect, mips, .. } = kind;
         let ci = VkImageCreateInfo {
             flags: kind.flags(),
             imageType: VK_IMAGE_TYPE_2D,
@@ -1286,7 +1306,7 @@ impl Gpu {
             check("vkBindImageMemory", unsafe { (self.d.vkBindImageMemory)(self.device, out.image, out.memory, 0) })?;
             let vi = VkImageViewCreateInfo {
                 image: out.image,
-                viewType: if cube { VK_IMAGE_VIEW_TYPE_CUBE } else { VK_IMAGE_VIEW_TYPE_2D },
+                viewType: kind.view(),
                 format,
                 subresourceRange: VkImageSubresourceRange {
                     aspectMask: aspect,
@@ -1619,7 +1639,7 @@ impl Gpu {
         // is destroyed once, after its only use.
         unsafe {
             let vert = self.create_shader_module(desc.vert)?;
-            let pipeline = if matches!(paints, Paints::Counts | Paints::CountsBehind) {
+            let pipeline = if matches!(paints, Paints::Counts | Paints::Depth | Paints::CountsBehind) {
                 self.create_pipeline(vert, None, desc, paints)
             } else {
                 self.create_shader_module(desc.frag).and_then(|frag| {
@@ -1660,25 +1680,25 @@ impl Gpu {
         let viewport = VkPipelineViewportStateCreateInfo { viewportCount: 1, scissorCount: 1, ..VkPipelineViewportStateCreateInfo::new() };
         let raster = VkPipelineRasterizationStateCreateInfo {
             polygonMode: VK_POLYGON_MODE_FILL,
-            cullMode: if matches!(paints, Paints::Stands | Paints::Ground) { VK_CULL_MODE_BACK_BIT } else { VK_CULL_MODE_NONE },
+            cullMode: if matches!(paints, Paints::Stands | Paints::Depth) { VK_CULL_MODE_BACK_BIT } else { VK_CULL_MODE_NONE },
             frontFace: VK_FRONT_FACE_COUNTER_CLOCKWISE,
             lineWidth: 1.0,
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Ground | Paints::Pages => (
+            Paints::Color | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Pages => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
             Paints::Counts => (layer::SAMPLES, 0),
-            Paints::CountsBehind => (VK_SAMPLE_COUNT_1_BIT, 0),
+            Paints::Depth | Paints::CountsBehind => (VK_SAMPLE_COUNT_1_BIT, 0),
             Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
             Paints::Most(lines) => (VK_SAMPLE_COUNT_1_BIT, lines.written()),
         };
         let samples = if desc.deep { layer::SAMPLES } else { samples };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
-        let tests = if desc.deep || matches!(paints, Paints::Ground | Paints::CountsBehind) {
+        let tests = if desc.deep || matches!(paints, Paints::Depth | Paints::CountsBehind) {
             Some(depth::state(paints))
         } else {
             layer::stencil_state(paints)
@@ -1702,7 +1722,7 @@ impl Gpu {
             | Paints::Counts
             | Paints::Counted { .. }
             | Paints::Stands
-            | Paints::Ground
+            | Paints::Depth
             | Paints::CountsBehind
             | Paints::Pages => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
@@ -1713,6 +1733,7 @@ impl Gpu {
         let blend = VkPipelineColorBlendStateCreateInfo {
             attachmentCount: match paints {
                 Paints::Pages => PAGES as u32,
+                Paints::Depth | Paints::CountsBehind => 0,
                 _ => 1,
             },
             pAttachments: blend_attachments.as_ptr(),

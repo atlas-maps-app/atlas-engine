@@ -7,7 +7,7 @@
 //! writes down what it accepted (`abi/ndk.txt`). A test compares this file with that.
 //!
 //! Test builds put a stand-in for the system in the place of its functions (`android/stand_in.rs`).
-#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
+#![allow(non_snake_case, non_camel_case_types)]
 
 #[cfg(feature = "abi-table")]
 use alloc::{format, string::String, vec::Vec};
@@ -331,9 +331,6 @@ fn signature(kind: &str, name: &str, args: &[&str], ret: &str) -> String {
     format!("{kind} {name} fn({args}){ret}")
 }
 
-#[cfg(any(feature = "debug", feature = "abi-table"))]
-pub mod debug;
-
 /// Everything that is declared here, a line each: what kind it is, its name, and its type, place
 /// or value. `sig` is a function, `later` one that is looked for at run time, `callback` one that
 /// the system calls.
@@ -343,6 +340,5 @@ pub fn table() -> Vec<String> {
     for part in [android, log, libc, later, callback, layouts, values] {
         part(&mut out);
     }
-    debug::table(&mut out);
     out
 }

@@ -346,14 +346,14 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` that fills the image of northern lights | 54 | 1, 1 | the same way, and nothing of a picture |
 | `globe.frag` with northern lights out of an image | 34 | 1, 1 | as with the air out of a table, and where in the picture the pixel is: the image is read last |
 | `globe.frag` on a surface of the ground | 58 | not tried | with northern lights 56, how far away [the ground](parts/ground.md) is, and that it is a surface |
+| `globe.frag` with what covers the ground | 50 | not tried | on the way through four times four cells: 33 for [the cover](parts/cover.md) alone, and what is kept for the air, the Moon and light and shadow; it was 87 while all cells were kept until the end |
 | `globe.vert` that fills the image of northern lights | 6 | 2, 2 | |
 | `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |
 | `globe.vert` with air out of a table | 31 | 1, 1 | 12 numbers that say which ray is where in the table, and 8 more for that of the Moon's light |
 | `air_table.vert` | 21 | 2, 2 | 16 numbers that say which texel is for which ray |
 | `air_table.frag` | 49 | 1, 1 | at every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning, and what came together so far |
 | `land.vert` | 32 | 2, 2 | at the border to a coarser tile: both ends of that one's edge |
-| `ground.vert` | 20 | not tried | the heights around a corner of [the ground](parts/ground.md), out of which it works out where that is and which way is up there |
-| `ground.frag` | 5 | not tried | which way is up, as two numbers |
+| `ground.vert` | 14 | not tried | where a corner of [the ground](parts/ground.md) is, and nothing else |
 | `cover.vert` | 2 | 2, 2 | |
 | `cover.frag` | 0 | 2, 2 | |
 | `line.vert` | 50 | 1, 1 | both ends of an edge, and the planes that cut it off at the sides of the picture |
@@ -397,7 +397,7 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 | `air_table.vert` | 8 | 21 | 2 + 2, 2 + 2 |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
-| `ground.vert` | 14 | 16 | not tried |
+| `ground.vert` | 14 | 0 | not tried |
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
 | `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |
 | `name.turned.vert` | 16 | 17 | not tried |

@@ -1,9 +1,0 @@
-# There are places for 200 lines. If the oldest one does not go when the 201st comes, a panel shows that one twice, under two
-# numbers.
-file: crates/atlas_window/src/debug.rs
-killed-by: -p atlas_window --features debug --test debug e2e_debug_has_the_last_lines_of_the_log
---- find
-self.next - self.oldest == LINES as u64
---- replace
-self.next - self.oldest > LINES as u64
---- end

@@ -1,8 +1,0 @@
-# What looks away from the viewer to the lower right is told as what looks to the lower left.
-file: shaders/ground.frag
-killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
---- find
-vec2(n.x < 0.0 ? -1.0 : 1.0, n.y < 0.0 ? -1.0 : 1.0);
---- replace
-vec2(n.x < 0.0 || n.y > 0.0 ? -1.0 : 1.0, n.y < 0.0 ? -1.0 : 1.0);
---- end

@@ -1,8 +1,8 @@
 # Heights of the ground (`atlas_geo::heights`, `atlas_gate::Heights`)
 
 How high the ground is everywhere on Earth, on land and under the sea: from a picture that somebody
-else has made to tiles that the engine can ask for. [Light and shadow on the ground](relief.md) are made
-of them, and [mountains](ground.md) for whoever asks for them.
+else has made to tiles that the engine can ask for. So far [light and shadow on the ground](relief.md)
+are made of them, and the ground itself is flat.
 
 | | |
 |---|---|
@@ -185,8 +185,6 @@ cargo run --release -p xtask -- heights --levels 8 --step 2 --to everest.heights
   cell on the whole degree.
 - **The levels** are those from 4 on, the one after the last that ships, up to `--levels`. Each has the tiles that the picture touches, a
   rectangle of them on one face of the cube. A picture on two faces is refused.
-- **A picture with holes is refused**, with the reason and the place, and nothing is written: where it says by its tag that there are no
-  data, where something is no number, and where a height is one that no ground has (-32,767, without any tag).
 - **Beside the picture**, in a tile that it only touches, the ground is the one that ships, on every level: at each place what
   `Grid::ground` says there, and no average of it. So whoever draws both sees the same ground there, to half a step, and between it and
   the picture's is a wall, one cell wide. (Averages of the ground that ships were up to 196 m off it, in the mountains around Everest.)
@@ -573,8 +571,6 @@ ellipsoid can never be taken for these.
 
 ## What drawing them will need
 
-This was written before anything was drawn. [The ground](ground.md) says what became of it.
-
 - **First light and shadow only**, on the map as it is: one image with the slopes of all cells, which the
   globe's program reads for every pixel. What follows is for a surface that is really there.
 - **The level** comes out of `off`, which is known before a tile is read: so many metres, seen from so
@@ -602,6 +598,7 @@ while it turns (a tile has 32,768).
 
 ## Known flaws
 
+- **Only slopes are made of them yet.** What is said above about drawing the ground itself is a plan.
 - Heights are over the geoid, the rest of the engine is over the ellipsoid.
 - **Peaks are cut**, on every level, and by the picture itself. The file knows how much only for a tile
   as a whole, by its bounds.

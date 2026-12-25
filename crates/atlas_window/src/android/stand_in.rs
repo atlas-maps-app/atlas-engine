@@ -13,14 +13,10 @@ use super::*;
 use alloc::{format, vec};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 use std::thread::JoinHandle;
 use std::thread_local;
-
-mod debug;
-pub use debug::{Crash, LIBRARY, Report, crash, maps};
 
 /// From now on the log has what a failure on a program's thread has to say, as
 /// `failed` has it say that on a phone.
@@ -61,28 +57,12 @@ pub struct Model {
     pub no_choreographer: bool,
     /// Nor is there any memory, for whoever asks with `malloc`.
     pub no_memory: bool,
-    /// The folder that the program has for itself. `None`: there is nothing where the system says that it is.
-    pub folder: Option<PathBuf>,
-    /// The file that says what is where in the memory of the program.
-    pub maps: Option<PathBuf>,
-    /// By how many seconds the clocks are ahead of UTC.
-    pub ahead: i64,
 }
 
 impl Default for Model {
     fn default() -> Self {
-        Self {
-            level: 34,
-            dots: 320,
-            refresh_rate: 60.0,
-            options: String::new(),
-            files: Vec::new(),
-            no_choreographer: false,
-            no_memory: false,
-            folder: None,
-            maps: None,
-            ahead: 0,
-        }
+        let (options, files) = (String::new(), Vec::new());
+        Self { level: 34, dots: 320, refresh_rate: 60.0, options, files, no_choreographer: false, no_memory: false }
     }
 }
 
@@ -325,8 +305,6 @@ struct Things {
     no_memory: bool,
     /// Seconds for which the phone has slept.
     slept: f64,
-    /// What only the debug package asks for.
-    debug: debug::Things,
 }
 
 struct Android {
@@ -444,7 +422,6 @@ impl Things {
 /// to be filled in, and the activity, which is real.
 #[allow(non_snake_case)]
 pub mod system {
-    pub use super::debug::system::*;
     use super::*;
 
     /// # Safety
@@ -903,11 +880,8 @@ impl Phone {
     pub fn new(model: &Model) -> Self {
         assert!(!HAS_ONE.replace(true), "this thread has a phone already");
         let only_one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-        let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, folder, maps, ahead } = model.clone();
-        let debug = debug::Things::new(folder, maps, ahead);
-        let things = Things { dots, refresh_rate, options, files, no_choreographer, no_memory, debug, ..Things::default() };
-        #[cfg(feature = "debug")]
-        super::debug::forget();
+        let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory } = model.clone();
+        let things = Things { dots, refresh_rate, options, files, no_choreographer, no_memory, ..Things::default() };
         let things = Mutex::new(things);
         let android = Arc::new(Android { level, things });
         *HERE.lock().unwrap_or_else(PoisonError::into_inner) = Some(android.clone());
@@ -984,22 +958,20 @@ impl Phone {
         let mut things = self.android.things();
         let (assets, dots) = (new_address(), things.dots);
         things.assets.insert(assets, dots);
-        let folder = things.debug.folder.clone().unwrap_or("/data/user/0/program/files".into());
         drop(things);
-        let folder = std::ffi::CString::new(folder.into_os_string().into_encoded_bytes()).expect("a path has no 0 in it");
         let activity = ANativeActivity {
             callbacks: Box::into_raw(Box::new(callbacks)),
             vm: null_mut(),
             env: null_mut(),
             clazz: null_mut(),
-            internalDataPath: folder.into_raw(),
+            internalDataPath: c"/data/user/0/program/files".as_ptr(),
             externalDataPath: core::ptr::null(),
             sdkVersion: self.android.level,
             instance: null_mut(),
             assetManager: assets as *mut AAssetManager,
             obbPath: core::ptr::null(),
         };
-        // (None of the three is ever given back. They are small, and a test does not have many.)
+        // (Neither is ever given back. They are small, and a test does not have many.)
         let address = Box::into_raw(Box::new(activity)) as usize;
         let state = ActivityState { life: Life::default(), last_size: (0, 0), left: Vec::new() };
         self.android.things().activities.insert(address, state);
@@ -1076,8 +1048,6 @@ impl Drop for Phone {
         }
         drop(self.orders.take());
         let ended = self.main.take().is_some_and(|main| main.join().is_ok());
-        #[cfg(feature = "debug")]
-        super::debug::end();
         *HERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
         let mut things = self.android.things();
         for (what, left) in [
