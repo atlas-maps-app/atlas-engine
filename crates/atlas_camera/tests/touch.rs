@@ -916,6 +916,49 @@ fn e2e_touch_what_is_held_stays_while_the_ground_lifts() {
     }
 }
 
+/// A key takes the camera below a mountain that a finger holds. The finger then turns the view, and nobody is thrown past the mountain. And if it lets go
+/// there instead, nothing glides.
+#[test]
+fn e2e_touch_a_key_goes_below_what_is_held() {
+    /// Whoever is in this valley sees nothing but mountains.
+    struct Valley;
+    impl Ground for Valley {
+        fn seen(&self, _: &Camera, _: DVec3) -> f64 {
+            3000.0
+        }
+        fn under(&self, _: &Camera) -> Option<f64> {
+            Some(500.0)
+        }
+    }
+    let start = camera(10.0, 20.0, 3300.0, 0.0, -20.0, 45.0);
+    let place = |k: i32| (100.0 + 10.0 * f64::from(k), 440.0);
+    for goes_on in [true, false] {
+        let (mut camera, mut hand) = (start, Hand::default());
+        hand.down_over(&Valley, &mut camera, UPRIGHT, finger(0, place(0), 0.0));
+        for k in 1..=5 {
+            hand.moved(finger(0, place(k), f64::from(k) * 0.01));
+            hand.step_over(&Valley, &mut camera, UPRIGHT, 0.01);
+        }
+        assert!((camera.pos - start.pos).length() > 20.0, "it holds nothing");
+        camera.pos = camera.pos - camera.pos.normalize() * 500.0;
+        let (below, held) = (camera.pos, ray(&camera, UPRIGHT, place(5)));
+        if !goes_on {
+            hand.up_over(&Valley, &mut camera, UPRIGHT, finger(0, place(5), 0.05));
+            assert!(hand.is_still() && camera.pos == below, "it glides");
+            continue;
+        }
+        // (The first movement goes into taking hold, as when a finger comes.)
+        hand.moved(finger(0, place(5), 0.06));
+        hand.step_over(&Valley, &mut camera, UPRIGHT, 0.01);
+        for k in 6..=20 {
+            hand.moved(finger(0, place(k), f64::from(k + 1) * 0.01));
+            hand.step_over(&Valley, &mut camera, UPRIGHT, 0.01);
+            assert!((camera.pos - below).length() < 1.0e-6, "thrown {} m far", (camera.pos - below).length());
+            assert!(off(seen_towards(&camera, UPRIGHT, held), place(k)) < 0.01, "against the finger");
+        }
+    }
+}
+
 /// Ground that is as high as the ellipsoid changes nothing, to the last bit, for whoever stays 2 m above it.
 #[test]
 fn e2e_touch_flat_ground_is_none() {

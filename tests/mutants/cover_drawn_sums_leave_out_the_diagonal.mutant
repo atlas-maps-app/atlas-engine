@@ -1,0 +1,8 @@
+# The outermost cell, across from the four nearest, is not read, and those at one side of them count twice: borders have steps.
+file: shaders/ground_cover.glsl
+killed-by: -p e2e --test cover e2e_borders_are_where_nine_cells_put_them
+--- find
+vec2(four & 1, four >> 1)
+--- replace
+vec2(four & 1, four == 2 ? 1 : 0)
+--- end

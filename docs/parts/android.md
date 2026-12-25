@@ -420,7 +420,8 @@ levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a p
 10,262,000 since [fingers hold that ground and the camera stays above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. That [names
 stand on it](names.md) takes 1,600 more.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
-library begins at a multiple of that.
+library begins at a multiple of that. They were 640,000 and 10,250,000 before the program could show [what covers the ground](cover.md),
+which takes 44,384 here, and 38,900 on a Mac, though no map of it comes with it either.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there

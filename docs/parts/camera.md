@@ -119,8 +119,8 @@ All of the above takes the Earth for an ellipsoid. Where somebody has ground tha
 - No "orbit a point", "follow a vehicle" or "fly to" modes yet.
 - Where the ground lifts the camera and is steep there, what fingers hold can be some points beside them: 0.2 in half of 243 random steps in which
   it does (of 27,000), and up to 7 in nine tenths of them.
-- A key can take the camera below a mountain that a finger holds. When that finger moves on, the camera can be thrown past the place, and the ground goes
-  against the finger until it is lifted. It takes a finger and a keyboard at once.
+- A key can take the camera below a mountain that a finger holds. The finger then takes hold of what it is on, which turns the view: from below there is
+  nothing to go around.
 - Following the ground is parallel transport: after a closed loop over the
   ground the heading has turned (by the solid angle of the loop), as it does
   for anything carried around a sphere.

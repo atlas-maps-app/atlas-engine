@@ -12,7 +12,8 @@ from the inside. `atlas --help` lists what can be said to it.
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
-  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
+  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)). [What covers the
+  ground](cover.md) does not come with the program: `--cover FILE` names it, and it is read in the same way.
 - **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
   through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
@@ -95,6 +96,23 @@ with [finer ones for a part of the Earth](ground.md) (`--finer`). That takes 18.
 level for each piece, to make walls where two of them meet, to read such a file, and to say whose heights they are, and
 1.3 KB of constants. It was 552,000 before [the camera stayed above that ground and fingers took hold of it](ground.md#the-camera). That takes 4.7 KB
 of machine code, and there was 1 KB of room, so it is one step more. That [names stand on it](names.md) takes 0.9 KB of that step.
+
+It was 589,000 before the program could show [what covers the ground](cover.md). That is 38.9 KB, and since there was room for 2, three
+steps. What its 30,268 bytes of machine code are for, by where in the source each of them began, and what else there is:
+
+| what covers the ground takes | bytes |
+|---|---:|
+| the reader: a thread that reads tiles and keeps the last of them, the option, what is said (`atlas_app`, `atlas_sys`) | 8,300 |
+| the gate: the head of the file, where its tiles are, and each out of its bytes (`atlas_gate`, and the questions and tables in `atlas_geo`) | 8,400 |
+| the drawing: which tiles a picture reads, and the table by which the program finds them (`atlas_cover`) | 4,800 |
+| the drawing: an image with places, the buffer that tiles go through, what each frame is told (`atlas_engine`, `atlas_gpu`) | 4,800 |
+| pieces of Rust and of mathematics that nobody needed before | 4,000 |
+| constants: what [the globe's program](spirv.md#packed) has more | 6,200 |
+| constants: the colours, and the tables of the reader | 1,800 |
+| texts, and how functions use the stack | 600 |
+| together | 38,900 |
+
+With 4.1 KB less it would be two steps. Compiled to be as small as can be, the gate and the choice of tiles would have 2.9 KB less.
 
 It was 569,000 before the program could [ask how strong the northern lights are](ask.md) (`--live kp`). That is there also if
 nobody switches it on, and takes one step: there was room for 12 KB. It is 21,200 bytes of machine code, 2,300 of

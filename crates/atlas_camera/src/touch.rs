@@ -314,7 +314,13 @@ impl Hand {
         match &mut self.grip {
             Grip::Nothing => {}
             Grip::Ground { ground, off } => {
-                *camera = hold(&self.earth, camera, view, *ground, a + *off, stand(&self.earth, camera).1, 0.0);
+                let height = stand(&self.earth, camera).1;
+                if height <= 0.0 {
+                    // A key has taken the camera below what the finger holds, and from below there is nothing to go around. It takes hold anew.
+                    self.take_hold(over, camera, view);
+                } else {
+                    *camera = hold(&self.earth, camera, view, *ground, a + *off, height, 0.0);
+                }
             }
             Grip::Sky(direction) => look(camera, view, *direction, a),
             Grip::Two => {
@@ -385,6 +391,9 @@ impl Hand {
         match self.grip {
             Grip::Ground { ground, off } => {
                 let height = stand(&self.earth, camera).1;
+                if height <= 0.0 {
+                    return None; // a key has taken the camera below it
+                }
                 let next = hold(&self.earth, camera, view, ground, last.place() + off + way, height, 0.0);
                 let q = next.orient.mul(back(camera.orient));
                 let axis = DVec3::new(q.x, q.y, q.z);

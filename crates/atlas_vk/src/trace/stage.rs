@@ -334,6 +334,27 @@ impl Stage {
         unsafe { (self.l.vkUpdateDescriptorSets)(self.device(), 2, writes.as_ptr(), 0, null()) }
     }
 
+    /// Binding 4 of `set` leads to so many bytes of `buffer`, from a place on that is said when the set is bound.
+    pub fn describe_a_part(&self, set: u64, buffer: u64, bytes: u64) {
+        let buffer = VkDescriptorBufferInfo { buffer: VkBuffer(self.number(buffer)), offset: 0, range: bytes };
+        let write = VkWriteDescriptorSet {
+            dstSet: VkDescriptorSet(self.number(set)),
+            dstBinding: 4,
+            descriptorCount: 1,
+            descriptorType: VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+            pBufferInfo: &buffer,
+            ..VkWriteDescriptorSet::new()
+        };
+        unsafe { (self.l.vkUpdateDescriptorSets)(self.device(), 1, &write, 0, null()) }
+    }
+
+    /// Binds such a set, whose part of the buffer is behind so many bytes.
+    pub fn bind_set_at(&self, command: u64, set: u64, bytes: u32) {
+        let (command, set) = (VkCommandBuffer(self.pointer(command)), VkDescriptorSet(self.number(set)));
+        let (point, layout) = (VK_PIPELINE_BIND_POINT_GRAPHICS, VkPipelineLayout::NULL);
+        unsafe { (self.l.vkCmdBindDescriptorSets)(command, point, layout, 0, 1, &set, 1, &bytes) }
+    }
+
     pub fn create_sampler(&self, sampler: u64) -> VkResult {
         NEXT.store(self.number(sampler), Ordering::Relaxed);
         let (info, mut out) = (VkSamplerCreateInfo::new(), VkSampler::NULL);

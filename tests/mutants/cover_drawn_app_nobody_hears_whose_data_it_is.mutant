@@ -1,0 +1,7 @@
+# The source of the data is not named.
+file: crates/atlas_app/src/cover.rs
+killed-by: -p atlas_app --test cover e2e_cover_has_its_option
+--- find
+    crate::say(format_args!("what covers the ground: {}", covering.notice));
+--- replace
+--- end
