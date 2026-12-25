@@ -1,0 +1,8 @@
+# A packet may ask for it without land.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p atlas_globe --lib
+--- find
+    if cover == 1 && !reads_land(&packet.key) {
+--- replace
+    if cover > 1 && !reads_land(&packet.key) {
+--- end

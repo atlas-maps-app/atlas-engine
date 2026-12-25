@@ -1,0 +1,8 @@
+# The words are not where the program reads them.
+file: crates/atlas_cover/src/table.rs
+killed-by: -p atlas_cover --lib the_words_are_where_the_shader_reads_them
+--- find
+const COLOURS: usize = 4 * ROWS;
+--- replace
+const COLOURS: usize = 4 * ROWS - 1;
+--- end

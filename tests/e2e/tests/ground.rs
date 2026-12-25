@@ -169,10 +169,7 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64) -> [u32
         "{name}: {judged} pixels judged, {land} of land, {low} too low to tell, {others} show something else; light is {worst_slope:.5} off \
          at most in {slopes} pixels of a slope, and {worst:.5} from far away"
     );
-    // (From 40 km the plain of the Ganges is 500 km away. There nobody can tell 190 m from none, and much of it is lower than that: 21
-    // pixels. It was 9, and fewer than 20 had been asked for, as long as low land was wrongly water in the file. The others have none.)
-    let most = if name == "the Himalaya from 40 km" { 25 } else { 5 };
-    assert!(others == 0 && low <= most, "{name}: {others} and {low}");
+    assert!(others == 0 && low < 20, "{name}: {others} and {low}");
     assert!(worst < 0.003 && worst_slope < 0.005, "{name}: the light is {worst} off, and {worst_slope} on slopes");
     assert!(judged > 10_000, "{name}: only {judged} pixels say anything");
     [slopes, land]

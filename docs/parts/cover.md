@@ -1,8 +1,8 @@
-# What covers the ground (`atlas_geo::cover`, `atlas_gate::Cover`)
+# What covers the ground (`atlas_geo::cover`, `atlas_gate::Cover`, `atlas_cover`)
 
 Woods, shrubs, meadows, fields, towns, rock, ice, water: which of them is where, in cells of 20 m, for as much of
-the Earth as somebody has the maps for. So far there is the file, its maker and its reader. **Nothing of it is drawn
-yet, and nothing of it ships.**
+the Earth as somebody has the maps for. `atlas --cover FILE` gives the land the colours of them. **No such file ships**:
+whoever has a sheet of the map makes one ([below](#where-it-comes-from)).
 
 | | |
 |---|---|
@@ -13,10 +13,15 @@ yet, and nothing of it ships.**
 | `xtask cover` | makes the file, proves it, and judges it by the map |
 | `atlas_geo::cover` | what a tile has, and which questions it is told by |
 | `atlas_gate::Cover` | lets in the file, tile by tile |
+| `atlas_cover` | which tiles a picture reads, which place each has in the GPU's memory, by what the program finds them, and the colours |
+| `atlas_gpu` (`sheets.rs`), `atlas_engine` (`cover.rs`) | the image with these places, and how tiles get there |
+| `shaders/ground_cover.glsl` | the colour of a pixel, for the globe's program |
+| `atlas_app` (`cover.rs`) | the file, and the thread that reads it |
 
 ```
 cargo run --release -p xtask -- cover --to FILE ESA_WorldCover_10m_2021_v200_N42E006_Map.tif ...  # makes it, and judges it
 cargo run --release -p xtask -- cover --of FILE ESA_WorldCover_10m_2021_v200_N42E006_Map.tif ...  # judges one that is there
+cargo run --release -p atlas_app -- --cover FILE --window                                         # flies over it
 ```
 
 `--levels N` makes another number of levels than 12. As many sheets of the map can be named as there are, in any order: a
@@ -136,7 +141,8 @@ Cover::end(size) -> Range<u64>                                     // what of th
 Cover::new(first, last, size) -> Result<Cover, Refused>
 Cover::whole(file) -> Result<Cover, Refused>                       // if it is in memory
 cover.levels(), cover.notice()                                     // whose data it is
-cover.ground(tile, above) -> Result<Option<Ground>, Refused>       // All(class), or Block: where it is in the file. None: nothing finer
+cover.ground(tile, above) -> Result<Option<Ground>, Refused>       // All(class), or Block: where it is in the file. None: nothing
+                                                                   // finer than `above` is known there
 cover.read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&Cells, Refused>
 CoverWay::new(cover, file).to(tile) -> Result<Covered, Refused>    // All(class), Cells(&Cells) or Coarser(level)
 ```
@@ -151,6 +157,109 @@ levels side by side: right before the four quarters of a tile stand the blocks o
 block than it has gets the next level with it most of the time. For a screen of 5 x 9 tiles of level 11 somewhere on this sheet, from the
 faces on, that is 4.3 rounds of reads one after the other and not 12.0, 6 reads and not 21, and 280 KB and not 104. From level 6 on, with all
 that is coarser there already, it is 3.0 rounds and not 6.0. (By experiment, on 500 screens; reads that lie within 8 KB are one.)
+
+## The picture
+
+The globe's one program gets the colour of the land from here instead of the one that all land has without it. Everything
+else is as it was: light and shadow, the air, rivers and roads, ice and lakes over it, and the sea to the bit.
+
+**Where the land and this file disagree.** Which of them is right nobody knows, but a coast that one draws and the other does not would
+look torn. So the files of land, lakes and ice say where land is, and this one only what covers it:
+
+| land, lakes and ice say | this file says | what is drawn |
+|---|---|---|
+| sea, a lake or ice | anything | that, as without this file: a coast that is finer here is not seen |
+| land | water | water in the colour of the sea: rivers and lakes that the others do not have, and a strip along coarse coasts |
+| land | ice | ice |
+| land | nothing, or there is no tile | the one colour that land has without this file |
+
+**Which tiles.** A cell is one to two pixels wide in the picture (`cover_color` in the shader, and `atlas_cover::Choice` by
+the same rule for whole tiles). The image has 112 places for a tile with cells. If a picture reads more, all of it
+goes a quarter of a level coarser, and so on, until there is room: up to half a level on the screens of phones, and up to
+three quarters in a window of 2880 x 1800. A place is taken from the tile that no picture has read for the longest time,
+and never from one that the last picture read. In a picture that stays the same nothing is chosen, and nothing is asked
+for.
+
+**How the program finds them.** By a table of 128 rows with four entries each. The number of a tile times another one says
+which row, and the number is chosen anew until no row has more than four. So finding one is one multiplication, one read and a
+comparison with four numbers at once. An entry has a place, or says that all of a tile is of one class: then nothing is read
+of the image. What is not there yet is shown out of the coarser tile that is. If there is none, land is as it is without cover.
+
+**Round borders.** `COVER_ROUND` in the shader:
+
+- Where a cell is wider than 2.8 pixels, the nine cells around a place have a say in it, each by a smooth hump three cells
+  wide (a quadratic spline). The class with the most is shown, and where two have as much there is a border, a pixel wide.
+  So borders are bent, and do not have the corners of cells.
+- Where cells are smaller the four nearest do that, for nobody sees a difference, and where a cell is one or two pixels wide
+  the colours are mixed by how much each has.
+- In the last quarter of a level the next one comes in little by little, so in flight nothing jumps.
+
+**From far away** the coarsest level has cells of 40 km, and what is in a pixel is a mixture of what the coarser tiles say.
+
+### Colours
+
+`COLOURS` in `crates/atlas_cover/src/table.rs`, as the part of the light that the ground gives back:
+
+| | red | green | blue |
+|---|---:|---:|---:|
+| unknown: land as it is without cover | 0.130 | 0.170 | 0.070 |
+| trees | 0.040 | 0.073 | 0.022 |
+| shrubs | 0.135 | 0.135 | 0.040 |
+| grass | 0.140 | 0.235 | 0.055 |
+| fields | 0.390 | 0.325 | 0.130 |
+| built | 0.228 | 0.172 | 0.160 |
+| rock and sand | 0.390 | 0.385 | 0.330 |
+| ice | 0.700 | 0.750 | 0.800 |
+| water, as the sea | 0.020 | 0.060 | 0.140 |
+| wet ground | 0.035 | 0.130 | 0.115 |
+| mangroves | 0.018 | 0.047 | 0.045 |
+| moss | 0.235 | 0.270 | 0.155 |
+
+**Where they are from:** chosen here, and taken from no other map. The two that the engine had, land and sea, are the
+beginning. The others were set beside them by eye, on pictures of the sheet N42E006, as light or dark as such ground is
+beside woods, and then moved apart until anybody can tell them from each other. They are colours of a map, and none is a
+measurement: the satellites' own colours would be another file.
+
+**For people who see fewer colours.** Any two classes are at least 10 apart (CIELAB, by day), where 2.3 is what one can just
+see, and any two of the seven that most of the Earth has at least 12. That is so for all colours, and without the cones for
+red, green or blue, after [Machado, Oliveira and Fernandes](https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html).
+`crates/atlas_cover/tests/colours.rs` works it out. The closest pairs: built and wet ground without red (10), trees and
+mangroves, water and mangroves without blue (10), shrubs and grass without green (11).
+
+### Budget, asserted by tests
+
+| | |
+|---|---:|
+| the image, 112 places | 7,455,168 bytes |
+| the buffer that tiles go through in a window: four for each of three frames | 798,768 bytes |
+| what the program is told, once for each of two frames | 4,608 bytes |
+| pieces of the GPU's memory for these | 3 |
+| passes, draws, corners, bytes that are pushed, programs of a picture | none more |
+| memory taken in a steady frame, and in flight | none |
+| what a steady frame copies | nothing |
+| reads of the image for a pixel, on each level | 1, or 4 where borders are round |
+| levels for a pixel | 1, or 2 in the last quarter before the next one |
+| instructions in the program, all sides of all branches | 310 more (land alone has 92) |
+| numbers that the program keeps at a time | [50](../PHONES.md#how-many-numbers-a-program-keeps), 33 without anything else |
+
+Beside that the program has 2.1 MB for the 32 tiles that the thread keeps, and 0.5 MB for eight that are on their way.
+
+**No GPU has been asked yet how long it takes.** SwiftShader, which draws with the processor, takes 1.2 to 1.6 times as long as
+without it: 0.27 to 0.32 s of the processor's time for a picture of 1200 x 800 over Nice from 30 km, where it was 0.20 to 0.23 (six
+pairs of runs, straight down and at a slant, with other work beside them). It works out by itself what a GPU has units for:
+reading four cells of an image at once. So this is worth no more than the comparison, and that not much.
+
+**Off means absent.** Without `--cover` an engine has no image, no buffer and no other kind of descriptor set, and what the driver
+hears of a frame is the same to the last word. The globe's program has the same instructions that do work. What is left behind is what
+[every part leaves](spirv.md#measured): 241 words that declare constants and types, and 9 over land for a jump and a choice with one way left.
+
+### In the program
+
+`--cover FILE`. A thread of its own reads the file, since a block takes half a millisecond to unpack, and keeps the last 32 tiles,
+because a tile is told after the coarser one. A picture of a flight brings four tiles at the most, 266 KB, and a tile is
+asked for when the one above it is there. `--out` waits until all is there, and fails if a part of the file cannot be
+read. A window says so once, and shows what is coarser. Whose data it is, is said when the file is opened, and every picture
+that the program stores has it inside, as a text called "Copyright". Without land the file is not opened at all.
 
 ## What comes out
 
@@ -214,9 +323,21 @@ has 3,983 bytes.
   beyond them. Each patch of a level is on
   the next finer one. A part of the map gives the same tiles as all of it, and so does another order of its sheets. Merging and coarser cells
   against slow ones once more, by themselves. What stands beside what in the file.
+- **Which tiles** (`crates/atlas_cover`): 1,000 views at random, for which the shader's rule was written a second time, ray by ray:
+  no pixel reads a tile that is not listed. In flight every place holds what the table says, nothing that a picture reads
+  loses its place, and nothing takes memory. The table finds each of 115 tiles and no other. The colours.
+- **The picture** (`tests/e2e/tests/cover.rs`): grounds that are made up, so that the class at every pixel is known without
+  tiles or cells. Every pixel has the colour of what is there, on all six faces. Borders on cells of 20 pixels are bent by 0.40
+  cells at the most, where squares would be 0.63. From picture to picture of a flight nothing jumps. From afar it is the
+  mixture, to 0.4%. What is not there yet is coarser. Tiles of one class look as with cells. Sea and ice are as without it, to the bit.
+- **What it costs, and what becomes of it** (`tests/e2e/tests/cover_life.rs`): every call of it fails once, also those of a
+  window, and what is off is not there. No tile is written into bytes that a frame in flight copies, and nobody writes what such a
+  frame is told: the watch over the order of commands sees parts of buffers now (`tests/e2e/tests/order_stage.rs`).
+- **The program** (`crates/atlas_app`): the option, the source that is named, a file that is broken in the middle, a window whose
+  picture gets finer by itself.
 - **The tool** (`xtask/src/cover.rs`): sheets that are written in the test, two beside each other and across the edge
   of a face; sheets that do not fit; a file whose neighbours do not agree, on a side or at a corner.
-- 41 planted defects (`tests/mutants/cover_*`).
+- 89 planted defects (`tests/mutants/cover_*`).
 
 ## Known flaws
 
@@ -227,5 +348,15 @@ has 3,983 bytes.
 - **A hem is believed.** The reader has one tile at a time, and does not compare it with its neighbours. A file with
   wrong hems would show seams, and nothing worse.
 - **Where a tile is unknown nothing is said of its hem**, though something may be known there.
+- **Below about 1 km steps show in borders**: the program knows a place on the ground to 0.4 to 0.8 m (`f32`), and a pixel is as small then.
+- **A tile that comes late pops in.** Only levels fade into each other.
+- **A class that has only the outer ones of nine cells cannot win**, though it may have the most. So a corner of a patch is a little
+  rounder than the spline alone would make it.
+- **A tile that cannot be read is not tried again** until the program starts anew.
+- **There is no key for it in a window**: all 26 letters are taken.
+- **The coast is that of the land.** The file that ships is made for the whole globe, and from 30 km its coast is drawn in long straight
+  lines, while the cells here have every quay. What is water there and ground here is not shown.
+- **In a window nobody sees whose data these are.** It is said where the program was started, and is inside of stored pictures: whoever shows a
+  window to others has to say it themselves.
 - **All is of 2021.** Fields are fields in every month, and there is no snow that comes and goes.
 - What the classes look like to the south of 42 and north of 45 degrees was seen in no map: mangroves only in tests.

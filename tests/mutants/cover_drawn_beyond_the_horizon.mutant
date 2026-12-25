@@ -1,0 +1,8 @@
+# What is behind the horizon has places as well, and there are too few of them.
+file: crates/atlas_cover/src/eye.rs
+killed-by: -p atlas_cover --test choice the_places_are_enough_for_a_phone
+--- find
+        if up < 0.0 {
+--- replace
+        if up < -2.0 {
+--- end

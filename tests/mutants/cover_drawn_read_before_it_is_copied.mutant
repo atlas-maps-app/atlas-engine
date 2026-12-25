@@ -1,0 +1,8 @@
+# Nobody makes the programs wait for the tiles that come with their picture.
+file: crates/atlas_gpu/src/sheets.rs
+killed-by: -p e2e --test cover_life e2e_cover_costs_what_it_says
+--- find
+                record([COPIES, READS], &changes[..some.len()]);
+--- replace
+                record([COPIES, COPIES], &changes[..some.len()]);
+--- end

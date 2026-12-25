@@ -10,7 +10,7 @@
 use super::*;
 use alloc::{vec, vec::Vec};
 use atlas_frame::{LAND_WORDS, TILE_WORDS, TileDraw};
-use atlas_gpu::{Bindings, DepthImages, LineImage, MaskImages};
+use atlas_gpu::{Bindings, DepthImages, LineImage, MaskImages, Sheets};
 use atlas_land::shaders_gen::{COVER_FRAG, LINE_FRAG, LINE_VERT};
 use atlas_land::{Corners, lines, paint};
 
@@ -28,6 +28,8 @@ pub(crate) struct LandLayer {
     /// Behind those that are always there: see [`Corners::slots`].
     slots: Vec<Slot>,
     pub bindings: Bindings,
+    /// With what covers it: behind how many bytes the programs of the next frame find what they are told of that.
+    pub told: Option<u32>,
     /// What the passes were made for. Undefined while there are none.
     format: u32,
     /// For frames without lines, and for those with some: null if there are none.
@@ -144,14 +146,19 @@ impl MaskPass {
 }
 
 impl LandLayer {
-    /// Everything but what depends on the target's size ([`fit`](Self::fit)).
-    pub fn new(gpu: &mut Gpu, corners: &Corners, format: u32, end: PassEnd) -> Result<Self, GpuError> {
+    /// Everything but what depends on the target's size ([`fit`](Self::fit)). `cover` is what covers it, if there is any, and outlives
+    /// the layer.
+    pub fn new(gpu: &mut Gpu, corners: &Corners, format: u32, end: PassEnd, cover: Option<&Sheets>) -> Result<Self, GpuError> {
         let lines = match corners.has_lines() {
             true if corners.has_line(Line::Roads) => LineImage::Four,
             true => LineImage::Two,
             false => LineImage::None,
         };
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, lines)?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, lines, cover.is_some())?;
+        if let Some(sheets) = cover {
+            // SAFETY: both were made by this `Gpu`, and nobody knows of the set yet.
+            unsafe { gpu.bind_sheets(&bindings, sheets) };
+        }
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),
             id: corners.id(),
@@ -161,6 +168,7 @@ impl LandLayer {
             corners: HostBuffer::NULL,
             slots: vec![Slot { count: 0, drawn: 0 }; corners.slots()],
             bindings,
+            told: cover.map(|_| 0),
             format: VK_FORMAT_UNDEFINED,
             passes: [MaskPass::NULL; 2],
             deep: [MaskPass::NULL; 2],
@@ -397,7 +405,8 @@ impl LandLayer {
     /// # Safety
     /// `cmd` is recording.
     pub unsafe fn bind(&self, cmd: VkCommandBuffer) {
-        // SAFETY: per the contract above; the pointer references a live set, for which the layout was made.
+        // SAFETY: per the contract above; the pointers reference a live set, for which the layout was made, and one number if the
+        // set takes one.
         unsafe {
             (self.l.vkCmdBindDescriptorSets)(
                 cmd,
@@ -406,8 +415,8 @@ impl LandLayer {
                 0,
                 1,
                 &self.bindings.set,
-                0,
-                null(),
+                self.told.is_some() as u32,
+                self.told.as_ref().map_or(null(), |told| told),
             )
         };
     }

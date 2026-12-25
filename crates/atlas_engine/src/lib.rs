@@ -40,6 +40,7 @@
 extern crate alloc;
 
 mod air;
+mod cover;
 mod depth;
 mod ground;
 mod houses;
@@ -52,10 +53,12 @@ pub mod surface;
 
 use air::AirLayer;
 use alloc::{string::String, vec::Vec};
+use atlas_cover::Table;
 use atlas_frame::queue::Queue;
 use atlas_frame::{
     DrawPacket, Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View,
 };
+use atlas_geo::cover::Cells;
 use atlas_geo::cube::Tile;
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::points::{Light, Stars};
@@ -76,6 +79,7 @@ use atlas_vk::*;
 use core::ffi::c_void;
 use core::ptr::null;
 use core::time::Duration;
+use cover::CoverLayer;
 use depth::DepthLayer;
 use ground::GroundLayer;
 use houses::HouseLayer;
@@ -91,6 +95,7 @@ pub use atlas_gpu::{DeviceInfo, GpuError, GpuMemStats, SurfaceSource, size_at_mo
 #[cfg(feature = "trace")]
 pub use atlas_vk::trace as vulkan_trace;
 pub use atlas_vk::{Entry, in_bundle};
+pub use cover::CoverSize;
 pub use relief::{MAX_RELIEF_LEVELS, ReliefSize};
 
 /// Distinct pipelines kept alive: as many as one frame can need, one for each packet and two for
@@ -160,6 +165,8 @@ pub struct Scene<'a> {
     pub stars: Option<(&'a Stars, DQuat)>,
     /// Light and shadow on the ground: what [`Engine::relief`] says now. 0: there are none.
     pub relief: u32,
+    /// Land has the colours of what covers it: what [`Engine::cover`] says now.
+    pub cover: bool,
     /// The camera moves, and other places will be in sight soon. Then the GPU's program can draw all that is
     /// on and may be on the ground, whether there is any of it in this picture or not. To make another
     /// one whenever the first ice or the last river comes and goes takes a phone longer than many pictures.
@@ -265,6 +272,7 @@ fn build(
     if features.contains(Features::RELIEF) {
         frame.relief = scene.relief;
     }
+    frame.cover = scene.cover && features.contains(Features::LAND.with(Features::COVER));
     if let Some(houses) = scene.houses.filter(|_| features.contains(Features::BUILDINGS)) {
         let moon = scene.moon.filter(|_| features.contains(Features::MOON)).map(|place| atlas_globe::moon::moonlight(view, place));
         houses.emit(frame, image, moon, features, settings.output);
@@ -629,6 +637,8 @@ pub struct Engine {
     stars: Option<StarLayer>,
     /// `None` while there are no light and shadow on the ground, likewise.
     relief: Option<ReliefLayer>,
+    /// `None` while nobody knows what covers the ground, likewise.
+    cover: Option<CoverLayer>,
     /// `None` until a frame has a table of the air, likewise.
     air: Option<AirLayer>,
     /// The last frame was refused for want of one: [`lacks_table`](Self::lacks_table).
@@ -681,6 +691,7 @@ impl Engine {
             names: None,
             stars: None,
             relief: None,
+            cover: None,
             air: None,
             lacks_table: false,
             houses: None,
@@ -1137,7 +1148,13 @@ impl Engine {
         if self.ground.is_some() {
             return Err(GpuError::InvalidArgument("land on a ground with a surface"));
         }
-        let land = self.land.insert(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
+        let land = self.land.insert(LandLayer::new(
+            &mut self.gpu,
+            corners,
+            self.format,
+            self.target.pass_end(),
+            self.cover.as_ref().map(|cover| &cover.sheets),
+        )?);
         let joined = self.stars.as_mut().map_or(Ok(()), |stars| stars.join(&mut self.gpu, &land.bindings));
         let joined = joined.and_then(|()| self.join_relief());
         // No frame will be drawn any more to images that are stale: the engine may have the size of
@@ -1384,6 +1401,61 @@ impl Engine {
             self.relief = Some(ReliefLayer::new(&mut self.gpu, size, places)?);
             self.join_relief().inspect_err(|_| self.drop_relief())?;
         }
+        Ok(())
+    }
+
+    /// Lets the engine have what covers the ground, or takes it away. Without (as an engine starts) nothing of it exists: no image, no
+    /// buffer, no program. With it the engine has an image with so many places, with nothing in them yet
+    /// ([`give_cover`](Self::give_cover)), of which the globe's program knows what it is told ([`tell_cover`](Self::tell_cover)).
+    ///
+    /// The land leads its programs there, so this is for an engine without land: it comes before
+    /// [`set_land`](Self::set_land). What there was is gone first, and after an error there is none.
+    pub fn set_cover(&mut self, size: Option<CoverSize>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.land.is_some() {
+            return Err(GpuError::InvalidArgument("what covers the land comes before the land, and goes after it"));
+        }
+        if self.cover.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            self.drop_cover();
+        }
+        if let Some(size) = size {
+            let rooms = if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 };
+            self.cover = Some(CoverLayer::new(&mut self.gpu, size, rooms)?);
+        }
+        Ok(())
+    }
+
+    /// Destroys what covers the ground. No frame in flight uses any of it, and there is no land.
+    fn drop_cover(&mut self) {
+        if let Some(mut cover) = self.cover.take() {
+            cover.destroy(&mut self.gpu);
+        }
+    }
+
+    /// Whether a frame that is built and rendered now can show what covers the ground ([`Scene::cover`]): somebody has told what is
+    /// where.
+    pub fn cover(&self) -> bool {
+        self.cover.as_ref().is_some_and(CoverLayer::is_told)
+    }
+
+    /// Whether the next frame can bring one more tile along ([`give_cover`](Self::give_cover)). If not, ask again after it.
+    pub fn takes_cover(&self) -> bool {
+        self.cover.as_ref().is_some_and(CoverLayer::has_room)
+    }
+
+    /// Gives the engine the cells of a tile for one of the places. It keeps a copy, and the next frame brings it into the image, in
+    /// place of what is there. Frames in flight still see that.
+    pub fn give_cover(&mut self, place: u32, cells: &Cells) -> Result<(), GpuError> {
+        self.cover.as_mut().ok_or(GpuError::InvalidArgument("cells for an engine without cover"))?.take(place, cells)
+    }
+
+    /// What the globe's program is told about the places, from the next frame on.
+    pub fn tell_cover(&mut self, table: &Table) -> Result<(), GpuError> {
+        self.cover.as_mut().ok_or(GpuError::InvalidArgument("a table for an engine without cover"))?.tell(table);
         Ok(())
     }
 
@@ -1672,6 +1744,9 @@ impl Engine {
             if atlas_globe::reads_stars(&packet.key) {
                 self.stars.as_ref().ok_or(GpuError::FrameMismatch)?.check(packet)?;
             }
+            if atlas_globe::reads_cover(&packet.key) != frame.cover {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about what covers the ground"));
+            }
             if !atlas_globe::has_relief_of(&packet.key, frame.relief) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about light and shadow on the ground"));
             }
@@ -1689,6 +1764,9 @@ impl Engine {
             }
         }
         if frame.relief > 0 && frame.relief != self.relief() {
+            return Err(GpuError::FrameMismatch);
+        }
+        if frame.cover && !(frame.draws_ground() && self.cover()) {
             return Err(GpuError::FrameMismatch);
         }
         if frame.draws_ground() {
@@ -1814,6 +1892,9 @@ impl Engine {
         if let Some(relief) = &mut self.relief {
             relief.over(&mut self.gpu, index);
         }
+        if let Some(cover) = &mut self.cover {
+            cover.over(index);
+        }
         if self.readback_state == Readback::Pending(index) {
             self.readback_state = Readback::Ready;
         }
@@ -1922,6 +2003,9 @@ impl Engine {
         self.slots[index].pending = true;
         if let Some(relief) = &mut self.relief {
             relief.sent(index);
+        }
+        if let Some(cover) = &mut self.cover {
+            cover.sent(index);
         }
         if let Some(air) = self.air.as_mut().filter(|_| frame.air.is_some()) {
             air.is_filled(&air::numbers(frame));
@@ -2283,6 +2367,7 @@ impl Engine {
         if frame.deep {
             self.make_deep_images(frame)?;
         }
+        self.prepare_cover(0)?;
 
         let d = self.gpu.fns();
         let cmd = self.slots[0].cmd;
@@ -2356,6 +2441,7 @@ impl Engine {
         if frame.deep {
             self.make_deep_images(frame)?;
         }
+        self.prepare_cover(slot_index)?;
         if capture {
             // An earlier capture that timed out may still be writing the buffer.
             if let Readback::Pending(busy) = self.readback_state {
@@ -2539,6 +2625,16 @@ impl Engine {
         Ok(())
     }
 
+    /// Makes what covers the ground ready for a frame in this slot, whose last one is over.
+    fn prepare_cover(&mut self, slot: usize) -> Result<(), GpuError> {
+        let Some(cover) = &mut self.cover else { return Ok(()) };
+        let told = cover.prepare(&mut self.gpu, slot)?;
+        if let Some(land) = &mut self.land {
+            land.told = Some(told);
+        }
+        Ok(())
+    }
+
     /// Records what the frame brings into images, before its pass: on a GPU that draws in tiles a
     /// copy in the middle of one would break it up.
     ///
@@ -2549,6 +2645,10 @@ impl Engine {
         if let Some(relief) = &self.relief {
             // SAFETY: per the contract above; the layer was made by this `Gpu`.
             unsafe { relief.record(&self.gpu, cmd, stats) };
+        }
+        if let Some(cover) = &self.cover {
+            // SAFETY: likewise, and the frame was prepared.
+            unsafe { cover.record(&self.gpu, cmd, stats) };
         }
     }
 
@@ -2879,6 +2979,7 @@ impl Drop for Engine {
         self.drop_depth();
         self.drop_land();
         self.drop_ground();
+        self.drop_cover();
         self.drop_names();
         self.drop_stars();
         self.drop_air();
