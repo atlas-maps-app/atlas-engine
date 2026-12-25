@@ -398,10 +398,10 @@ than that.) What is in it:
 |---|---|
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
-| `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 631,984 |
-| gaps, the directory, the signature | 12,937 |
-| all of it (budget: 10,230,000, of which the library 636,000) | 10,224,564 |
+| `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
+| `lib/arm64-v8a/libatlas_android.so` | 631,616 |
+| gaps, the directory, the signature | 22,705 |
+| all of it (budget: 10,250,000, of which the library 636,000) | 10,240,948 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -412,6 +412,8 @@ all of it was over its 10,100,000. So both budgets became larger, 520,000 and 10
 [buildings](houses.md): what reads and draws them takes 70,616 here, and 63,100 on a Mac, though none come with it. And they
 were 616,000 and 10,210,000 once [the ground had a surface](ground.md) if somebody asks for it: 27,440 here, and 18,600 on a Mac. Its finer
 levels for a part of the Earth take 20,320 more, and 18,800 on a Mac.
+All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
+library begins at a multiple of that.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there

@@ -281,7 +281,7 @@ fn walk<'a>(
     of_level: &impl Fn(u8) -> &'a Heights,
     mut each: impl FnMut(Tile, usize, &[crate::pack::Number], &Grid),
 ) -> Result<(), String> {
-    let mut teller = Teller::that_keeps_shores();
+    let mut teller = Teller::default();
     let mut grids = vec![Grid::flat(); steps.len()];
     let mut waiting: Vec<Tile> = place.tiles(place.first).collect();
     waiting.reverse();

@@ -404,8 +404,8 @@ impl Heights {
     }
 
     /// How far a height of this level can be off what it was made of, in metres. That is half a step
-    /// of the level. (In a file about a part of the Earth land is never told as water, nor water as land. For that a height
-    /// that is closer to 0 than this may be off by twice as much.)
+    /// of the level. (Land is never told as water, nor water as land. For that a height that is closer to 0 than this may be off by
+    /// twice as much.)
     pub fn error(&self, level: u8) -> Result<f64, Refused> {
         let step = self.steps.get(usize::from(level.wrapping_sub(self.first_level()))).ok_or(MISSING)?;
         Ok(0.5 * f64::from(*step) / f64::from(METRE))
