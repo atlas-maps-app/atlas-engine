@@ -1,0 +1,9 @@
+# The phone is full, and nothing can be written into the file that says how a start goes. It stays
+# empty, and every second time there is a page though nothing has gone wrong.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_goes_well_on_a_phone_that_is_full
+--- find
+            let _ = remove_file(&kept.folder.join(FILE));
+--- replace
+            let _ = kept;
+--- end

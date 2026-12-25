@@ -1,0 +1,9 @@
+# Somebody installs a package with finer ground over one without. The flight goes on where it was,
+# and without the ground that the new one was made for.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_flight_goes_on_over_the_ground_of_this_package
+--- find
+if (there.parts ^ args.features.0) & Features::GROUND.0 != 0 {
+--- replace
+if there.parts & args.features.0 == 1 << 31 {
+--- end

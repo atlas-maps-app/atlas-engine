@@ -1,5 +1,5 @@
-//! A debug package with finer ground in it (docs/parts/debug.md): it starts like every other, and has that ground as soon as there is
-//! a surface. The whole program, on the phone that is played in `program.rs`, too.
+//! A debug package with finer ground in it shows that by itself (docs/parts/debug.md): the whole program, on the phone that is
+//! played in `program.rs`, too.
 
 use atlas_android::ANativeActivity_onCreate;
 use atlas_engine::vulkan_trace::android as vulkan;
@@ -23,13 +23,14 @@ struct Start {
     left: Vec<u8>,
 }
 
-/// Starts it with these options, with this file of finer ground in its package, and with what another one has left, and ends it as
-/// Android does. If it ends by itself before there is a picture: why.
-fn start(options: &str, finer: Option<&[u8]>, left: &[u8]) -> Result<Start, String> {
+/// Starts it with these options and with what another one has left, and ends it as Android does.
+fn start(options: &str, has_finer: bool, left: &[u8]) -> Start {
     let file = |name, bytes| Packed { name, bytes, breaks_after: None };
     let whole = std::fs::read(e2e::source::root().join("assets/ground.heights")).expect("it is there");
     let mut files = vec![file("ground.heights", whole.into())];
-    files.extend(finer.map(|bytes| file("finer", bytes.into())));
+    if has_finer {
+        files.push(file("finer", e2e::ground::rough_degree([86.0, 28.0]).into()));
+    }
     let options = format!("--tier 0 --no-relief --no-aurora {options}");
     let phone = Phone::new(&Model { options, files, ..Model::default() });
     // SAFETY: it is the function of that name.
@@ -38,12 +39,8 @@ fn start(options: &str, finer: Option<&[u8]>, left: &[u8]) -> Result<Start, Stri
     let window = activity.life().window.expect("a window");
     let mut looks = 0;
     while vulkan::shown(window).is_none() {
-        if activity.life().finishing {
-            let why = phone.errors().iter().find_map(|line| line.strip_prefix("error: ").map(str::to_string));
-            return Err(why.unwrap_or_else(|| panic!("nobody knows why it has ended: {:#?}", phone.log())));
-        }
         looks += 1;
-        assert!(looks < LOOKS, "there is no picture: {:#?}", phone.log());
+        assert!(looks < LOOKS && !activity.life().finishing, "there is no picture: {:#?}", phone.log());
         std::thread::sleep(Duration::from_millis(1));
     }
     let left = activity.make_way();
@@ -53,7 +50,7 @@ fn start(options: &str, finer: Option<&[u8]>, left: &[u8]) -> Result<Start, Stri
     let (goes_on, wants_land) = (says("goes on where it was"), says("no land: "));
     // (Not the line with the options, and not what the engine says of the programs that it makes.)
     let of_the_ground = |line: &String| line.contains("ground") && !["options", "makes a program"].iter().any(|other| line.contains(other));
-    Ok(Start { ground: log.into_iter().filter(of_the_ground).collect(), goes_on, wants_land, left })
+    Start { ground: log.into_iter().filter(of_the_ground).collect(), goes_on, wants_land, left }
 }
 
 /// The driver for as long as a test runs, with windows of the phone that is played.
@@ -68,70 +65,38 @@ fn a_driver() -> impl Drop {
     gpu
 }
 
-/// Finer ground for one degree.
-fn finer() -> Vec<u8> {
-    e2e::ground::rough_degree([86.0, 28.0])
+/// What it says if it shows by itself what was put into the package, and what whoever has made that wants to have said.
+fn shows() -> [String; 2] {
+    let by_itself = "this package has finer ground in it, so it starts as with --finer finer (--no-ground: without)";
+    [by_itself.into(), format!("ground: {}", e2e::ground::NOTICE)]
 }
 
-/// What the log says of it: that it is there, and once the surface has it, what whoever has made it wants to have said.
-fn told(is_there: bool, has_surface: bool) -> Vec<String> {
-    let there =
-        "this package has finer ground in it for a part of the Earth: it is there once the surface is on (DO, Everest, or --ground)";
-    let seen = format!("ground: {}", e2e::ground::NOTICE);
-    [(is_there, there.to_string()), (is_there && has_surface, seen)].into_iter().filter_map(|(is_so, line)| is_so.then_some(line)).collect()
-}
-
-/// Whoever has a surface has what was put into the package on it, and need not know what it is called. Another file goes before it,
-/// if somebody names one.
+/// What was put into the package is shown without a word from anybody, and the log says so in one line. If it is not there, or if
+/// an option says anything about the ground, all is as that says.
 #[test]
 fn e2e_debug_a_package_with_finer_ground_shows_it() {
     let _gpu = a_driver();
-    let finer = finer();
-    let says = |options, finer| start(options, finer, &[]).map(|start| start.ground);
-    assert_eq!(says("--ground", Some(&finer)), Ok(told(true, true)));
-    assert_eq!(says("--ground", None), Ok(told(false, true)));
-    assert_eq!(says("--finer finer", Some(&finer)), Ok(told(true, true)));
-    let another = says("--finer another", Some(&finer));
-    assert!(another.as_ref().is_err_and(|why| why.starts_with("another: ")), "{another:?}");
-}
-
-/// What people see first is the whole Earth, as in every other package: with land, for no surface is there unless somebody asks for
-/// one. Nothing lies on that yet, and from far away it would be a blue ball.
-#[test]
-fn e2e_debug_a_package_with_finer_ground_starts_like_every_other() {
-    let _gpu = a_driver();
-    for finer in [Some(finer()), None] {
-        let start = start("", finer.as_deref(), &[]).expect("a picture");
-        assert_eq!((start.wants_land, start.ground), (true, told(finer.is_some(), false)));
-    }
-}
-
-/// If the file is damaged whoever wants to see it is told so. Nobody else has to do without the Earth because of it.
-#[test]
-fn e2e_debug_finer_ground_that_is_damaged_is_said() {
-    let _gpu = a_driver();
-    let finer = finer();
-    let half = &finer[..finer.len() / 2];
-    assert!(start("", Some(half), &[]).is_ok_and(|start| start.wants_land));
-    let why = start("--ground", Some(half), &[]).map(|start| start.ground);
-    assert!(why.as_ref().is_err_and(|why| why.starts_with("finer: ")), "{why:?}");
+    let says = |options, has_finer| start(options, has_finer, &[]).ground;
+    assert_eq!(says("", true), shows());
+    assert_eq!(says("", false), [""; 0]);
+    assert_eq!(says("--ground", true), [""; 0]);
+    assert_eq!(says("--finer finer", true), shows()[1..]);
+    assert_eq!(says("--no-ground", true), [""; 0]);
 }
 
 /// Android ends the program when it needs the memory, and people come back to where they were. If another package was installed over
-/// this one meanwhile the flight goes on all the same, and over the ground of the new one.
+/// this one meanwhile the flight goes on all the same, and over the ground of the new one: for that it was made.
 #[test]
 fn e2e_debug_a_flight_goes_on_over_the_ground_of_this_package() {
     let _gpu = a_driver();
-    let finer = finer();
-    for (options, has_surface) in [("", false), ("--ground", true)] {
-        for before in [true, false] {
-            let first = start(options, before.then_some(&finer), &[]).expect("a picture");
-            assert!(!first.goes_on && first.wants_land != has_surface);
-            for now in [true, false] {
-                let next = start(options, now.then_some(&finer), &first.left).expect("a picture");
-                assert!(next.goes_on && next.wants_land != has_surface, "{options} {before} {now}");
-                assert_eq!(next.ground, told(now, has_surface), "{options} {before} {now}");
-            }
+    for before in [true, false] {
+        let first = start("", before, &[]);
+        assert!(!first.goes_on && first.wants_land != before);
+        for now in [true, false] {
+            let next = start("", now, &first.left);
+            assert!(next.goes_on, "{before} {now}");
+            assert_eq!(next.wants_land, !now, "{before} {now}");
+            assert_eq!(next.ground, if now { shows().to_vec() } else { vec![] }, "{before} {now}");
         }
     }
 }

@@ -714,6 +714,8 @@ pub fn run(args: &Args) -> Result<(), String> {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
     };
+    #[cfg(feature = "debug")]
+    let how_the_last_failed = atlas_window::debug::last_start_failed();
     let mut window = Window::open(&WindowConfig {
         title: "Atlas",
         width: args.width,
@@ -722,6 +724,12 @@ pub fn run(args: &Args) -> Result<(), String> {
         take_focus: script.is_none(),
     })
     .map_err(|e| e.to_string())?;
+    #[cfg(feature = "debug")]
+    if let Some(how) = &how_the_last_failed {
+        if panel::failed::shows(&mut window, how)? {
+            return Ok(());
+        }
+    }
     let mut engine = engine_for(&mut window, args)?;
     if window.is_handheld() {
         // Whatever goes wrong from here on, its log says on what.

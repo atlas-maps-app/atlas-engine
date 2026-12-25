@@ -1,0 +1,9 @@
+# The sign of a failure cannot be taken away. If it counts all the same there is a page at each start,
+# for ever.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_what_stays_there_for_ever_is_no_failure
+--- find
+    is_gone && long == Ok(0) && kept().is_none_or(|kept| kept.start.lock().file.is_none())
+--- replace
+    (!is_gone || long == Ok(0)) && kept().is_none_or(|kept| kept.start.lock().file.is_none())
+--- end

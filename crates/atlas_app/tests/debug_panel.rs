@@ -5,16 +5,17 @@
 //! Only with the feature: `cargo test -p atlas_app --features debug,e2e/debug --test debug_panel`.
 #![forbid(unsafe_code)]
 
+use atlas_app::panel::failed::{self, Does};
 use atlas_app::panel::numbers::{A_SECOND, AT_LEAST, Numbers, OVER_AFTER, PICTURES, Sum, why};
 use atlas_app::panel::paper::{self, Buttons, Line, MADE_FOR, MOST, Paper, Place, rows_of};
 use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What};
 use atlas_camera::Camera;
-use atlas_frame::panel::{Color, MAX_CELLS, glyph};
+use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
 use atlas_frame::{Features, Frame};
 use atlas_geo::Geodetic;
 use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_sys::Instant;
-use atlas_window::debug;
+use atlas_window::{Phase, debug};
 use e2e::panel::is_ink;
 use std::time::Duration;
 
@@ -467,6 +468,112 @@ fn a_sentence_is_there_as_a_whole() {
         }
     }
     assert_eq!(sentences.len(), 9, "{sentences:#?}");
+}
+
+/// The page after a failed start has the picture to itself: in the middle of it, off its corners, with buttons that a finger can hit
+/// without looking twice, and with every word that it has to say, however long the last words of that start were.
+#[test]
+fn a_page_after_a_failed_start_fits_everywhere() {
+    let how = "It has crashed: signal 11 (SIGSEGV), code 1, address 0x0000000000000008, in thread atlas. Before that it has said: \
+               makes a program: what draws the names, for a pass with land, for a display that is turned by a quarter, with samples and \
+               without depth, and that is all that was there when it ended at last";
+    let phones = [
+        ((1080, 2340), 2.625),
+        ((2340, 1080), 2.625),
+        ((720, 1280), 2.0),
+        ((1280, 720), 2.0),
+        ((904, 2316), 2.625),
+        ((1080, 1080), 2.625),
+        ((1600, 2560), 2.0),
+        ((360, 640), 1.0),
+        ((1080, 2400), 4.0),
+    ];
+    for ((width, height), density) in phones {
+        let mut page = failed::Page::new(how);
+        for log in [failed::Log::Waits, failed::Log::Wanted, failed::Log::Saved, failed::Log::Refused] {
+            page.log = log;
+            page.said = Line::of(format_args!("Saved: Atlas 2026-12-25 13.28.22.txt in Download/Atlas"));
+            page.write((width, height), density);
+            let place = page.place.expect("a place");
+            let what = format!("{width} x {height} at {density}, {log:?}, {place:?}");
+            let end = [place.at[0] + place.columns * CELL[0] * place.scale, place.at[1] + place.rows * CELL[1] * place.scale];
+            let corner = 24.0 * density;
+            assert!(place.at.iter().all(|at| f64::from(*at) >= corner.floor()), "{what}");
+            assert!(f64::from(width - end[0]) >= corner.floor() && f64::from(height - end[1]) >= corner.floor(), "{what}");
+            assert!((width - end[0]).abs_diff(place.at[0]) <= 1 && (height - end[1]).abs_diff(place.at[1]) <= 1, "{what}");
+
+            // What a hand paints is what the page says: the rows of memory are longer than those of the picture, the last one is not, and
+            // nobody writes where there is no picture.
+            let (row, wide) = (width as usize + 5, width as usize);
+            let mut pixels = vec![7; row * (height as usize - 1) + wide];
+            page.paint((width, height), row, &mut pixels);
+            assert!(
+                pixels.chunks(row).all(|row| row[..wide].iter().all(|p| p >> 24 == 255) && row[wide..].iter().all(|p| *p == 7)),
+                "{what}"
+            );
+            let picture: Vec<[u8; 3]> =
+                pixels.chunks(row).flat_map(|row| &row[..wide]).map(|p| [*p as u8, (p >> 8) as u8, (p >> 16) as u8]).collect();
+            let grid = Grid { at: place.at, columns: place.columns, rows: place.rows, scale: place.scale, ..Grid::NONE };
+            let seen = e2e::panel::read(&picture, width, &grid);
+            let words = seen.iter().map(|row| row.trim()).collect::<Vec<_>>().join(" ");
+            let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+            let (says, buttons): (&[&str], &[(&str, Does)]) = match log {
+                failed::Log::Waits => {
+                    (&[how, "only those you send it to will see it."], &[("SAVE AND SHARE THE LOG", Does::Share), ("NOT NOW", Does::Leave)])
+                }
+                failed::Log::Wanted => (&["Getting the log ready ..."], &[]),
+                _ => (
+                    &["Saved: Atlas 2026-12-25 13.28.22.txt in Download/Atlas", "The next start will be an ordinary one."],
+                    &[("CLOSE", Does::Leave)],
+                ),
+            };
+            for says in says {
+                assert!(words.contains(says), "{what}: {says:?} is not in {seen:#?}");
+            }
+            assert_eq!(page.buttons.count, buttons.len(), "{what}");
+            for (label, does) in buttons {
+                let button = page.buttons.all.iter().flatten().find(|button| button.does == *does).expect("it is there");
+                let points = |cells: [u32; 2], cell: u32| f64::from((cells[1] - cells[0]) * cell * place.scale) / density;
+                assert!(points(button.rows, CELL[1]) >= 48.0 && points(button.columns, CELL[0]) >= 48.0, "{what}: {label}");
+                assert!(button.rows[1] <= place.rows && button.columns[1] <= place.columns, "{what}: {label}");
+                let there = (button.rows[0]..button.rows[1]).any(|row| {
+                    let row: String = seen[row as usize].chars().skip(button.columns[0] as usize).collect();
+                    row.contains(label)
+                });
+                assert!(there, "{what}: {label} is not on it: {seen:#?}");
+            }
+        }
+    }
+}
+
+/// A button does something if a finger goes down and up on it, and no other finger has a say in that. While it is down the button looks
+/// different.
+#[test]
+fn a_page_after_a_failed_start_has_buttons() {
+    let mut page = failed::Page::new("The last that it has said: has a window of 1080 x 2340");
+    page.write((1080, 2340), 2.625);
+    let middle = |page: &failed::Page<'_>, does: Does| {
+        let (place, button) = (page.place.unwrap(), *page.buttons.all.iter().flatten().find(|button| button.does == does).unwrap());
+        let along = |at: u32, cells: [u32; 2], cell: u32| f64::from(at) + f64::from((cells[0] + cells[1]) * cell * place.scale) / 2.0;
+        (along(place.at[0], button.columns, CELL[0]), along(place.at[1], button.rows, CELL[1]))
+    };
+    let (share, leave) = (middle(&page, Does::Share), middle(&page, Does::Leave));
+    let before = page.cells;
+    assert_eq!(page.finger(1, Phase::Down, share), (None, true));
+    page.write((1080, 2340), 2.625);
+    assert_ne!(page.cells, before, "nobody sees that a finger is on it");
+    assert_eq!(page.finger(2, Phase::Down, leave), (None, false));
+    assert_eq!(page.finger(2, Phase::Up, leave), (None, false), "another finger");
+    assert_eq!(page.finger(1, Phase::Moved, leave), (None, false));
+    assert_eq!(page.finger(1, Phase::Up, leave), (None, true), "it has left the button");
+    page.write((1080, 2340), 2.625);
+    assert_eq!(page.cells, before);
+    for (at, does) in [(share, Some(Does::Share)), (leave, Some(Does::Leave)), ((1.0, 1.0), None)] {
+        page.finger(1, Phase::Down, at);
+        assert_eq!(page.finger(1, Phase::Up, at).0, does);
+    }
+    page.finger(1, Phase::Down, leave);
+    assert_eq!(page.finger(1, Phase::Cancelled, leave).0, None, "the system has taken it");
 }
 
 /// Taps on the map that slip a little tell nothing, however many there are, also not of each other.

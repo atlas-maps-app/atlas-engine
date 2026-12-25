@@ -1,8 +1,0 @@
-# Without the panel and the log it is the package for everybody.
-file: .github/workflows/debug-package.yml
-killed-by: -p e2e --test rules e2e_a_debug_package_is_a_file_of_its_run_and_nothing_else
---- find
-apk --debug --out files
---- replace
-apk --out files
---- end

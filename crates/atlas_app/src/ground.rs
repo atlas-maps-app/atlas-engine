@@ -45,10 +45,7 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     let mut maker = Maker::new(level);
     add(&mut maker, &path, &file, &whole, level..=level)?;
     let mut notice = None;
-    let finer = &args.finer;
-    #[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
-    let finer = &finer.clone().or_else(of_the_package);
-    if let Some(named) = finer {
+    if let Some(named) = &args.finer {
         let path = Path::from(named);
         let (file, finer) = open(&path)?;
         // (Only a part of the Earth has a notice.)
@@ -111,24 +108,22 @@ fn add(maker: &mut Maker, path: &Path, file: &[u8], heights: &Heights, levels: R
     Ok(())
 }
 
-/// The finer ground for a part of the Earth that a debug package may have in it (`xtask apk --debug --finer FILE`), for people who
-/// have no cable at hand. Whoever has a surface sees it, by `--ground` or by the panel, unless `--finer` names another one.
-///
-/// It switches no surface on by itself. Nothing lies on one yet, and from 2,000 km up there is only sea to be seen: that would be
-/// the first thing that people see.
+/// The options of the debug package. One that was made with finer ground for a part of the Earth in it (`xtask apk --debug --finer
+/// FILE`) shows that without being told, for it is for people who have no cable at hand: if no option says anything about the ground
+/// it is as if `--finer` had named this file. (`--no-ground`, which nothing else knows, says that there is to be none.)
 #[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
-fn of_the_package() -> Option<String> {
+pub fn or_that_of_the_package(options: &str) -> String {
     /// What `xtask` calls it there.
     const FILE: &str = "finer";
-    atlas_window::Shipped::open(&Path::from(FILE)).is_some().then(|| FILE.into())
-}
-
-/// Says that there is some, and how to get to see it.
-#[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
-pub fn tell_of_the_package() {
-    if of_the_package().is_some() {
-        crate::say(format_args!(
-            "this package has finer ground in it for a part of the Earth: it is there once the surface is on (DO, Everest, or --ground)"
-        ));
+    const NONE: &str = "--no-ground";
+    /// (From the fourth on: files with something on the ground, which do not go with one that has a surface.)
+    const SAY_SOMETHING: [&str; 11] =
+        [NONE, "--ground", "--finer", "--land", "--lakes", "--ice", "--rivers", "--borders", "--roads", "--world", "--buildings"];
+    let given = || options.split_whitespace();
+    let mut options: Vec<&str> = given().filter(|option| *option != NONE).collect();
+    if !given().any(|option| SAY_SOMETHING.contains(&option)) && atlas_window::Shipped::open(&Path::from(FILE)).is_some() {
+        crate::say(format_args!("this package has finer ground in it, so it starts as with --finer {FILE} ({NONE}: without)"));
+        options.extend(["--finer", FILE]);
     }
+    options.join(" ")
 }

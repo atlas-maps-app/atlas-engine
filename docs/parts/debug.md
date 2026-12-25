@@ -1,8 +1,9 @@
 # The debug package (`atlas_window::debug`)
 
 Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)).
-The debug package does it with a finger: another program beside the one for everybody, with [a panel](panel.md) over the
-picture, a log that is kept, and a way to hand it on. **No phone has run any of this yet.**
+The debug package is to do it with a finger: another program beside the one for everybody, with a panel over the
+picture, a log that is kept, and a way to hand it on. **The panel is not in it yet, so nobody can hand anything on so
+far, and no phone has run any of this.**
 
 ## How to get one
 
@@ -51,19 +52,19 @@ of the same files. So what it measures is what the other one would. What is not 
   something is in it that is in no commit, with `-changed` behind it. All three have to be the same.
 - **Android's report of a crash has the names of our functions**, for they stay in the library. That is what takes most
   of what it is larger.
-- **Finer ground is there for whoever has a surface**, and needs no cable: if there is a file for that in the package,
-  the ground [with a surface](ground.md) has it, whether that was switched on in the panel or by
-  [`--ground`](android.md#what-else-is-asked-of-the-system). `--finer` can still name another one. The log says at each
-  start that it is there. Nothing switches the surface on by itself: such a package starts like every other, with land,
-  lines and names. (Nothing lies on a surface yet, and from 2,000 km up one sees only sea on it.)
+- **Finer ground is seen without a word**, for it is for people who have no cable at hand: if there is a file for that
+  in the package and [no option](android.md#what-else-is-asked-of-the-system) says anything of the ground, it is as if
+  `--finer` had named it, and the log says so in one line. `--no-ground`, which only this package knows, leaves it out.
+  A flight that [goes on where it was](android.md#where-it-was) gets the ground of the package that is there now,
+  whichever has left it.
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 652,792 | 1,007,288 |
-| of that: the log and the panel | | 105,710 |
-| of that: the names of its functions | | 248,786 |
-| all of it | 10,261,428 | 10,613,684 |
-| budget for the library and for all of it | 656,000 and 10,262,000 | 1,100,000 and 10,710,000 |
+| the library | 636,152 | 884,784 |
+| of that: what this page is about | | 36,640 |
+| of that: the names of its functions | | 211,992 |
+| all of it | 10,245,044 | 10,494,900 |
+| budget for the library and for all of it | 640,000 and 10,250,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
 library there have to be some words that only the log has, and in the one for everybody there may be none of them.
@@ -85,8 +86,9 @@ Cargo unites the features of all that it builds in one call. So no package asks 
 `tests/debug*.rs`, which cargo leaves out without the feature. `xtask tests` and `xtask ci` build and run them in a
 second call, and clippy looks at both programs, here and for Android.
 
-The library for everybody has none of it. It had as many bytes with the log and with handing it on as before, 636,152 at that
-time, and `xtask apk` refuses a package for everybody in whose library there is a word of the log, of the panel or of Java.
+The library for everybody has as many bytes as it had before any of this, 636,152. In [the package](#the-package) that
+has all of it [handing on](#handing-it-on) is not among them yet: what nobody calls is not linked, and the panel is to
+call it.
 
 ```sh
 cargo test -p atlas_window --features debug --test 'debug*'
@@ -217,6 +219,43 @@ swept it away or Android needed the memory (which some phones [can only
 say](https://developer.android.com/reference/android/app/ApplicationExitInfo#REASON_LOW_MEMORY) as signal 9). A reason
 that is newer than this list stays a number.
 
+## After a start that has not gone well
+
+A driver that fails before there is anything to see does that each time, and nobody ever gets to a panel. So every start
+makes an empty file, `starting`, and writes into it once it is clear that it goes well:
+
+- when its first picture has been there for ten seconds, for a driver may also fail with the second one, or when more
+  comes into the picture a moment later;
+- when somebody has left the program, if there was a picture;
+- when it ends because it was told to, or because it had nothing more to do.
+
+A program that has ended itself because something was wrong does not count as good, whether there was a picture before
+that or not: Android says of that one, too, that it cannot be seen any more. If the next start finds the file empty the
+last one has not gone well, and `debug::last_start_failed` says how it has ended: whether it has crashed, and what it
+has said last. (If the last one is still on its way out nothing was wrong with it: Android may begin a new activity
+before the old one is gone.)
+
+That is for a page that asks whether somebody wants to hand on the log. It may not need anything that the start before
+it has used, for that may be what fails:
+
+- **It is painted by hand** (`Window::paint`). Android has [functions for
+  that](https://developer.android.com/ndk/reference/group/a-native-window), which give the memory of a picture and show
+  it, and neither Vulkan nor the engine is asked for anything. That happens if something on the page is new or the
+  system wants a picture, and not again and again.
+- **Nothing is asked before it is there**, neither how hot the phone is nor anything of Java. Then the system is asked
+  for its log, for there may be more in it than in ours.
+- **It comes once.** The empty file is taken away before anything else happens, and a start with a page makes none. So
+  the next one is like any other, whatever has become of the page, also if that has crashed itself.
+- **The program ends with it.** A window that was painted by hand is the processor's for as long as it is there, and
+  Vulkan [cannot have it](https://registry.khronos.org/vulkan/specs/latest/man/html/VkResult.html) any more.
+- **If a phone cannot do that**, the log says why, and the program does what it always does. That may fail just because
+  of this: Android [gives the window to the
+  processor](https://android.googlesource.com/platform/frameworks/native/+/android10-release/libs/gui/Surface.cpp)
+  before it looks for the memory. So this start makes no file either. Else the next one would try the page again, and
+  nobody would ever see the globe.
+- **If nobody shows a page** the start is like any other as soon as the window goes to Vulkan: only then does it ask how
+  hot the phone is, and how the last one has ended.
+
 ## How hot the phone is
 
 A phone that is hot runs more slowly, and then a slow picture is no fault of the program. From Android 11 on it says so
@@ -293,12 +332,16 @@ once by giving nothing: every time there is either a whole file, or none and a s
 ## Known flaws
 
 - **What the stand-in cannot say:** that Android calls the handler as its sources say, that `/proc/self/maps` can be
-  read then, how long a phone takes for a line, and whether its Java does what its documentation says. No phone has run
-  this.
+  read then, how long a phone takes for a line, whether its Java does what its documentation says, and how a window
+  looks that was painted by hand. No phone has run this.
 - **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, in which time
   zone, and which places of the map it has shown. Its first lines say so.
 - **An export takes as long as it takes**, and the picture stands still meanwhile: up to two seconds for the system's
-  log alone, if that hangs.
+  log alone, if that hangs. After something has gone wrong it may be four, for the first question has to be answered
+  before the second one.
+- **Whoever leaves before there is a picture gets the page the next time**, and so does whoever sweeps the program away
+  in the first ten seconds. Nobody can tell that from a start that hangs, so the page may not say that the program has
+  crashed if nobody knows.
 - **If the system ends the program without a signal that can be caught**, because it needs the memory or because
   somebody has swept it away, the file just ends.
 - **Nothing is written of what happens before the first line**: if Android cannot load the library, only its own log

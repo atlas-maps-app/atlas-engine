@@ -1,0 +1,9 @@
+# Somebody starts the program, looks at the globe, and lets the phone lie there until its battery is
+# empty. The next start says that this one has failed.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_goes_well_after_a_while
+--- find
+                let rest = debug::sleeps(self.shared.activity, rest);
+--- replace
+                let rest = debug::sleeps(self.shared.activity, rest).max(rest);
+--- end

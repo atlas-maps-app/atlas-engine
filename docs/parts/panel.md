@@ -103,6 +103,18 @@ of the first vertex where the words of a draw begin, and of the first three that
 An engine has nothing of it, no buffer and no program, until `Engine::set_panel(true)`. A frame with a panel is refused
 before that, and so is a panel that does not fit: more than 2,048 characters, a character that does not exist.
 
+## After a start that has failed
+
+Whatever has ended a start before there was anything to see may do so again, and nobody can open a panel then. If the debug package
+finds that the last start did not go well ([debug.md](debug.md)), the next one asks nothing of the GPU. It paints one page by hand, with
+the letters, the colours and the buttons of the panel: how the last one ended, as far as that is known, SAVE AND SHARE THE LOG, and NOT
+NOW. After the first of them the page says what the file is called, or why there is none, and has CLOSE. The program ends with the page,
+and the next start is one like any other. (`crates/atlas_app/src/fly/panel/failed.rs`)
+
+- It is painted only if something on it has changed or the system wants a picture. Then every pixel of the window is worked out anew.
+- It does not say that the program has crashed unless that is known: somebody may have left before there was a picture.
+- A phone that has no memory for such a picture goes on as ever.
+
 ## Budget
 
 | | |
@@ -140,6 +152,8 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   where the words are: every button in all four turns with one to four pixels to a point, every switch against its key, fingers
   that begin on one side and go to the other, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
   is drawn at rest.
+- The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
+  while it is there. A crash later on brings none.
 - No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory.
 
 ## Known flaws

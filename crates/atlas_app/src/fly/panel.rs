@@ -8,6 +8,7 @@
 //! It is written anew twice a second at the most, and drawn with the pictures that come anyway. At rest there is a
 //! picture for it only if one of its characters has changed. What it says of pictures is therefore about those of a movement.
 
+pub mod failed;
 pub mod numbers;
 pub mod paper;
 

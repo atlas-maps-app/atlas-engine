@@ -22,7 +22,7 @@ use std::thread_local;
 
 mod debug;
 mod java;
-pub use debug::{Crash, LIBRARY, Reader, Report, crash, maps};
+pub use debug::{Crash, LIBRARY, Painted, Reader, Report, crash, long_enough, maps};
 pub use java::{Exit, Intent, Refusal, SharedFile};
 
 /// From now on the log has what a failure on a program's thread has to say, as
@@ -76,6 +76,8 @@ pub struct Model {
     pub exits: Vec<Exit>,
     /// Where the files are on this machine that a program puts where others see them.
     pub shared: Option<PathBuf>,
+    /// How long it takes from its first picture on until a start has gone well, if that is not to be as long as on a real phone.
+    pub long_enough: Option<Duration>,
 }
 
 impl Default for Model {
@@ -94,6 +96,7 @@ impl Default for Model {
             reader: Reader::default(),
             exits: Vec::new(),
             shared: None,
+            long_enough: None,
         }
     }
 }
@@ -289,6 +292,8 @@ struct WindowState {
     references: i32,
     /// Until the call that takes it away has returned.
     given: bool,
+    /// For who paints by hand.
+    canvas: debug::Canvas,
 }
 
 struct QueueState {
@@ -364,11 +369,13 @@ thread_local! {
 }
 
 /// The window at this address, for as long as anybody may draw into it: until the call that takes
-/// it away has returned. (For whoever plays Vulkan, and has no more than the address.)
+/// it away has returned, and if it is as it was given, for nobody has painted into it by hand. (For whoever
+/// plays Vulkan, and has no more than the address.)
 pub fn window_at(address: usize) -> Option<Shape> {
     let android = HERE.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
     let things = android.things();
-    things.windows.get(&address).filter(|window| window.given).map(|window| window.shape)
+    let window = things.windows.get(&address).filter(|window| window.given && window.canvas.is_untouched());
+    window.map(|window| window.shape)
 }
 
 /// How many seconds the time of day is ahead of what this machine says, because the phone has slept
@@ -918,9 +925,10 @@ impl Phone {
     pub fn new(model: &Model) -> Self {
         assert!(!HAS_ONE.replace(true), "this thread has a phone already");
         let only_one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-        let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, folder, maps, ahead, reader, exits, shared } =
-            model.clone();
+        let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, .. } = model.clone();
+        let Model { folder, maps, ahead, reader, exits, shared, long_enough, .. } = model.clone();
         let mut debug = debug::Things::new(folder, maps, ahead, reader);
+        debug.long_enough = long_enough;
         (debug.java.exits, debug.java.shared) = (exits, shared);
         let things = Things { dots, refresh_rate, options, files, no_choreographer, no_memory, debug, ..Things::default() };
         #[cfg(feature = "debug")]
@@ -1301,7 +1309,7 @@ impl Android {
     fn new_window(&self, address: usize, shape: Shape) -> *mut ANativeWindow {
         let mut things = self.things();
         let window = new_address();
-        things.windows.insert(window, WindowState { shape, references: 1, given: true });
+        things.windows.insert(window, WindowState { shape, references: 1, given: true, canvas: debug::Canvas::default() });
         drop(things);
         self.life(address, |life| life.window = Some(window));
         window as *mut ANativeWindow

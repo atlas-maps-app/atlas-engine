@@ -1,0 +1,8 @@
+# On a display with more than 1080 pixels across the page is laid out for the pixels of the display, and not for those of its picture.
+file: crates/atlas_app/src/fly/panel/failed.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_page_is_as_large
+--- find
+if is_painted && window.density() != density {
+--- replace
+if is_painted && window.density() < 0.0 {
+--- end

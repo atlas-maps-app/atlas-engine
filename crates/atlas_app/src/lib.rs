@@ -745,7 +745,7 @@ pub fn activity(options: &str) {
     /// (On a desk that is for pictures without a window.)
     const MEASURE: &str = "--measure";
     #[cfg(feature = "debug")]
-    ground::tell_of_the_package();
+    let options = &*ground::or_that_of_the_package(options);
     let measure = options.split_whitespace().any(|option| option == MEASURE);
     let given = USUAL.split(' ').chain(options.split_whitespace().filter(|option| *option != MEASURE)).map(String::from);
     let ran = parse_args(given, false).and_then(|args| {

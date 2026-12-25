@@ -72,6 +72,8 @@ struct Person<'a> {
     activity: Activity<'a>,
     display: Display,
     is_open: bool,
+    /// Where a page is that has all of the display to itself, painted by hand.
+    by_hand: Option<Where>,
     fingers: Fingers,
 }
 
@@ -89,11 +91,17 @@ impl<'a> Person<'a> {
         // SAFETY: it is the function of that name.
         let activity = unsafe { phone.launch_again(left, ANativeActivity_onCreate) };
         activity.open(display.shape);
-        Self { phone, activity, display, is_open: false, fingers: Fingers::default() }
+        Self { phone, activity, display, is_open: false, by_hand: None, fingers: Fingers::default() }
     }
 
     /// What people see: width and height, and red, green and blue of each pixel.
     fn picture(&self) -> Option<(u32, Vec<[u8; 3]>)> {
+        if self.by_hand.is_some() {
+            let seen = self.phone.painted()?;
+            let color = |p: &u32| [*p as u8, (*p >> 8) as u8, (*p >> 16) as u8];
+            return (seen.size.0 == self.display.shape.width as usize)
+                .then(|| (seen.size.0 as u32, seen.pixels.iter().map(color).collect()));
+        }
         let seen = self.activity.life().window.and_then(vulkan::shown)?;
         assert!(!seen.was_turned && !seen.was_stretched);
         (seen.width == self.display.shape.width as u32)
@@ -101,7 +109,7 @@ impl<'a> Person<'a> {
     }
 
     fn grid(&self) -> Panel {
-        grid(if self.is_open { self.display.open } else { self.display.closed })
+        grid(self.by_hand.unwrap_or(if self.is_open { self.display.open } else { self.display.closed }))
     }
 
     /// What the panel says, row by row.
@@ -144,7 +152,7 @@ impl<'a> Person<'a> {
     /// Whether the button under this place looks as if a finger were on it: in the uppermost line of dots of its text, where no letter
     /// has any ink.
     fn is_pressed(&self, (x, y): (f32, f32)) -> bool {
-        let there = y - 7.5 * self.display.open.3 as f32;
+        let there = y - 7.5 * self.grid().scale as f32;
         let pressed = atlas_engine::panel::SRGB[Color::Pressed as usize];
         let color = self.color_at((x, there));
         (0..3).all(|c| color[c].abs_diff((pressed >> (16 - 8 * c) & 255) as u8) <= 1)
@@ -427,13 +435,24 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
     assert_eq!((sign(&person, "surface"), sign(&person, "land"), map(&person) == surface), ('●', '–', true), "nobody can have both");
     person.taps("●surface ");
     person.waits("the land", |person| (sign(person, "surface"), sign(person, "land")) == ('○', '●'));
-    person.waits("the same land as before", |person| map(person) == before);
+    // (Names come down a thousandth of a pixel beside where they were: `Names::stand_on` does not know their first place any more.)
+    let others = |person: &Person<'_>| {
+        let far = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap();
+        map(person).iter().zip(&before).map(far).fold((0, 0), |(count, most), far| (count + u32::from(far > 0), far.max(most)))
+    };
+    person.waits("the same land as before", |person| others(person).1 <= 1);
     // None of these come with the program.
     for (name, says) in [("roads", "roads: this package has no "), ("houses", "the buildings stay as they are: ")] {
         person.taps(&format!("{name} "));
         person.waits(&format!("why there is no {name}"), |person| sign(person, name) == '–' && person.finds(says).is_some());
     }
     person.ends();
+}
+
+/// Whether two cameras are the same but for so much of it: a finger was in other places on its way when a picture was drawn.
+fn is_like(one: &str, other: &str, but_for: f64) -> bool {
+    let [one, other] = [one, other].map(|camera| camera.split(' ').map(|n| n.parse::<f64>().unwrap()).collect::<Vec<_>>());
+    one.len() == 7 && other.len() == 7 && one.iter().zip(&other).all(|(a, b)| (a - b).abs() <= but_for * b.abs().max(1.0))
 }
 
 /// What fingers do on the panel is no harm to the camera, and what they do on the map is no button, wherever they go. Each of two does
@@ -485,6 +504,47 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
         assert_ne!(moved, begins, "a finger on the map moves nothing");
         person.taps("home");
         assert_eq!(person.camera(4), begins);
+
+        // From one button to the one beside it, and there it goes up: that is neither of them.
+        person.page("DO");
+        let (one, other) = (person.waits_for("globe"), person.waits_for("Europe"));
+        assert_eq!(one.1, other.1, "they are not beside each other");
+        let (one, other) = (person.middle(one, "globe"), person.middle(other, "Europe"));
+        person.down(0, one);
+        person.moves(0, other);
+        person.up(0);
+        assert_eq!(person.camera(5), begins, "a finger presses what it did not go down on");
+
+        // From the map onto a button at the edge of the panel, and there it goes up: the globe has followed it to there, as it does where
+        // no panel is. (That is the middle of the picture, so it never leaves the globe. Beyond its edge each picture on the way counts.)
+        let Shape { width, height, .. } = display.shape;
+        let end = if width > height { (0.49 * width as f32, map.1) } else { (map.0, 0.51 * height as f32) };
+        let ends_there = |person: &mut Person<'_>| {
+            person.down(0, map);
+            for step in 1..=20 {
+                let share = step as f32 / 20.0;
+                person.moves(0, (map.0 + share * (end.0 - map.0), map.1 + share * (end.1 - map.1)));
+            }
+            person.fingers.after(1.0);
+            person.up(0);
+            person.rests();
+        };
+        ends_there(&mut person);
+        assert!(person.said("mark 6: ").is_none() && person.finds("MARK THIS").is_some(), "a finger of the map presses a button");
+        let over_it = person.camera(6);
+        person.taps("home");
+        assert_eq!(person.camera(7), begins);
+        person.taps("×");
+        person.is_open = false;
+        person.waits("it is closed", |person| person.finds("debug").or(person.finds("/s")).is_some());
+        ends_there(&mut person);
+        person.opens();
+        let without = person.camera(8);
+        assert!(is_like(&over_it, &without, 1.0e-4), "{over_it} over the panel, and {without} without it");
+        assert!(!is_like(&over_it, &begins, 1.0e-2), "the globe has not moved: {over_it}");
+        person.taps("home");
+        assert_eq!(person.camera(9), begins);
+
         // The same while another finger lies on the panel, which then leaves: that one presses what it is on.
         person.page("DO");
         let place = person.waits_for("MARK THIS");
@@ -492,15 +552,12 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
         person.down(0, place);
         stroke(&mut person, 1);
         person.rests();
-        assert!(person.said("mark 5: ").is_none());
+        assert!(person.said("mark 10: ").is_none());
         person.up(0);
-        person.waits("the button that it lay on", |person| person.said("mark 5: ").is_some());
-        // (On its way there it was in other places when a picture was drawn: so it comes to that but for the last digits.)
-        let line = person.said("mark 5: ").unwrap();
-        let [now, then] = [line.split_once(", camera ").unwrap().1, &moved]
-            .map(|camera| camera.split(' ').map(|number| number.parse::<f64>().unwrap()).collect::<Vec<_>>());
-        let is_like = |(a, b): (&f64, &f64)| (a - b).abs() <= 1.0e-9 * b.abs().max(1.0);
-        assert!(now.len() == 7 && now.iter().zip(&then).all(is_like), "another finger on the panel is in its way: {line}, and not {moved}");
+        person.waits("the button that it lay on", |person| person.said("mark 10: ").is_some());
+        let line = person.said("mark 10: ").unwrap();
+        let now = line.split_once(", camera ").unwrap().1;
+        assert!(is_like(now, &moved, 1.0e-9), "another finger on the panel is in its way: {line}, and not {moved}");
         person.ends();
     }
 }
@@ -621,6 +678,9 @@ fn e2e_on_android_the_log_is_saved_and_shared() {
     // Why not, if it cannot be, as far as there is room for that.
     std::fs::remove_dir_all(&shared).expect("it is gone");
     person.taps("save the log");
+    // (While it is at it the panel says "Saving the log ...".)
+    let is_over = |person: &Person<'_>| person.finds(" ...").filter(|_| person.finds("Saving").is_none());
+    person.waits("why not", |person| is_over(person).is_some());
     let (column, row) = person.waits_for(" ...");
     assert_eq!((column, row), (40, 4), "{:#?}", person.reads());
     assert!(person.finds("Saved: ").is_none());
@@ -960,6 +1020,192 @@ fn e2e_on_android_names_go_up_and_down_with_the_surface() {
     assert!(is_like(&others[0], &low), "names hang in the air where the surface was there from the start");
     assert!(is_like(&others[1], &high), "names stay down under a surface that a finger has switched on");
     assert!(is_like(&others[2], &low), "names hang in the air once a finger has switched it off");
+}
+
+/// Whoever is low over the smooth globe where a mountain is would be inside of it once the surface is there. They are above it.
+#[test]
+fn e2e_on_android_nobody_is_inside_of_a_mountain() {
+    let _gpu = on_android();
+    let options = "--time 1.75e9 --exposure 1 --tier 0 --lat 27.99 --lon 86.93 --alt 2000 --no-relief".into();
+    let phone = Phone::new(&Model { options, dots: 160, files: shipped(), ..Model::default() });
+    let mut person = Person::new(&phone, DISPLAYS[0]);
+    person.opens();
+    let height = |person: &mut Person<'_>, nth: usize| {
+        person.camera(nth);
+        let again = person.said(&format!("mark {nth} again:")).expect("a mark");
+        again.split_once("--alt ").expect("a height").1.split(' ').next().unwrap().parse::<f64>().expect("a number")
+    };
+    assert!((height(&mut person, 1) - 2000.0).abs() < 1.0);
+    person.page("PARTS");
+    person.taps("○surface ");
+    person.waits_for("●surface ");
+    person.rests();
+    let above = height(&mut person, 2);
+    assert!(above > 5000.0, "{above} m");
+    person.ends();
+}
+
+/// The folders of a phone, with what a start has left there that was cut off before there was anything to see: an empty file that says so,
+/// and the last lines of its log.
+fn after_a_failed_start(name: &str, log: &str) -> (std::path::PathBuf, [std::path::PathBuf; 2]) {
+    let folder = std::env::temp_dir().join(format!("atlas-panel-{name}-{}", std::process::id()));
+    let folders = ["own", "shared"].map(|name| folder.join(name));
+    folders.iter().for_each(|folder| std::fs::create_dir_all(folder).expect("a folder"));
+    std::fs::write(folders[0].join("starting"), "").expect("a file");
+    std::fs::write(folders[0].join("log.0"), log).expect("a file");
+    (folder, folders)
+}
+
+/// Whatever has ended a start before there was anything to see may do so again. So the next one asks nothing of the GPU: a page that is
+/// painted by hand says how the last one has ended, and saves the log if somebody wants that. Then it ends, and the one after it is
+/// like any other.
+#[test]
+fn e2e_on_android_after_a_failed_start_there_is_a_page() {
+    let _gpu = on_android();
+    // Where it is, worked out by hand.
+    let displays = [(DISPLAYS[0], ([24, 144], 39, 32, 1)), (DISPLAYS[1], ([144, 28], 64, 19, 1))];
+    for (nth, saves) in [true, false].into_iter().enumerate() {
+        let (folder, [own, shared]) = after_a_failed_start(&format!("page-{nth}"), "14:05:59.071 makes a program: land\n");
+        let (display, place) = displays[nth];
+        let phone = Phone::new(&Model { options: PLAIN.into(), dots: 160, folder: Some(own), shared: Some(shared), ..Model::default() });
+        let before = counts();
+        let mut person = Person::new(&phone, display);
+        person.by_hand = Some(place);
+        person.waits_for("NOT NOW");
+        // (It takes more than one row upright.)
+        person.waits("how the last one ended", |person| {
+            let words = person.reads().join(" ");
+            words.split_whitespace().collect::<Vec<_>>().join(" ").contains("The last that it has said: makes a program: land")
+        });
+        // When the phone is turned it is painted for the new window.
+        let (display, place) = displays[1 - nth];
+        person.activity.reshape(display.shape);
+        (person.display, person.by_hand) = (display, Some(place));
+        let button = if saves { "SAVE AND SHARE THE LOG" } else { "NOT NOW" };
+        let at = person.waits_for(button);
+        let at = person.middle(at, button);
+        person.down(0, at);
+        person.waits("it looks pressed", |person| person.is_pressed(at));
+        person.up(0);
+        if saves {
+            person.waits_for("Saved: ");
+            let file = phone.shared_files().pop().expect("a file");
+            let text = std::fs::read_to_string(&file.path).expect("a text");
+            assert!(
+                !file.pending && text.contains("This start has drawn nothing. The last that it has said: makes a program: land"),
+                "{text}"
+            );
+            assert_eq!(phone.started().len(), 1, "nobody was asked whom to give it to");
+            person.waits_for("The next start will be an");
+            person.taps("CLOSE");
+        }
+        person.waits("it ends", |person| person.activity.life().finishing);
+        assert_eq!(phone.shared_files().len(), usize::from(saves));
+        assert!(since(&before).is_empty(), "the driver was asked for something");
+        person.ends();
+        // And now as ever.
+        let mut person = Person::new(&phone, display);
+        person.opens();
+        person.ends();
+        drop(phone);
+        std::fs::remove_dir_all(&folder).expect("nothing is left");
+    }
+}
+
+/// The page says why the log cannot be saved, and ends all the same. And where a phone has no memory for a picture that is painted by
+/// hand, the program comes as ever.
+#[test]
+fn e2e_on_android_a_page_that_can_do_nothing_is_in_nobodys_way() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    for has_a_page in [true, false] {
+        let (folder, [own, shared]) = after_a_failed_start("nothing", "14:05:59.071 has a window of 360 x 800\n");
+        std::fs::remove_dir_all(&shared).expect("it is gone");
+        let phone = Phone::new(&Model { options: PLAIN.into(), dots: 160, folder: Some(own), shared: Some(shared), ..Model::default() });
+        phone.has_no_canvas(usize::from(!has_a_page));
+        let mut person = Person::new(&phone, display);
+        if has_a_page {
+            person.by_hand = Some(([24, 144], 39, 32, 1));
+            person.taps("SAVE AND SHARE THE LOG");
+            person.waits_for("CLOSE");
+            assert!(person.finds("Saved").is_none() && phone.started().is_empty(), "{:#?}", person.reads());
+            // (And nobody has to tap on that: Android may end it at any time.)
+        } else {
+            person.opens();
+        }
+        person.ends();
+        drop(phone);
+        std::fs::remove_dir_all(&folder).expect("nothing is left");
+    }
+}
+
+/// A display with more than 1080 pixels across enlarges its pictures, and how many of their pixels are a point is known only with the
+/// window. The page is as large as anywhere, and a finger finds its buttons.
+#[test]
+fn e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels() {
+    let _gpu = on_android();
+    let (folder, [own, shared]) = after_a_failed_start("large", "14:05:59.071 has a window of 1440 x 3120\n");
+    let phone = Phone::new(&Model { options: PLAIN.into(), dots: 560, folder: Some(own), shared: Some(shared), ..Model::default() });
+    // (Of 1080 x 2340, with 2.625 pixels to a point. The display has 1440 for 1080 of them.)
+    let mut person = Person::new(&phone, on((1440, 3120, 0), 1, DISPLAYS[0].closed, DISPLAYS[0].open));
+    let place = ([72, 402], 39, 32, 3);
+    let page = || phone.painted().filter(|page| page.size == (1080, 2340));
+    let color = |p: &u32| [*p as u8, (*p >> 8) as u8, (*p >> 16) as u8];
+    let reads = || page().map_or(vec![], |page| read(&page.pixels.iter().map(color).collect::<Vec<_>>(), 1080, &grid(place)));
+    let row = || reads().iter().position(|row| row.contains("NOT NOW"));
+    person.waits("the page", |_| row().is_some());
+    let row = row().unwrap() as f32;
+    let at = [72.0 + 39.0 * 8.0 * 3.0 / 2.0, 402.0 + (row + 0.5) * 16.0 * 3.0].map(|at| at * 1440.0 / 1080.0);
+    person.down(0, (at[0], at[1]));
+    person.up(0);
+    person.waits("it ends", |person| person.activity.life().finishing);
+    person.ends();
+    drop(phone);
+    std::fs::remove_dir_all(&folder).expect("nothing is left");
+}
+
+/// A crash is told by the page of the next start only if there was nothing to see for long enough before it.
+#[test]
+fn e2e_on_android_a_crash_later_on_brings_no_page() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    for (long_enough, has_a_page) in [(Duration::MAX, true), (Duration::ZERO, false)] {
+        let (folder, [own, shared]) = after_a_failed_start("later", "");
+        std::fs::remove_file(own.join("starting")).expect("it was there");
+        let model = |own: &std::path::Path, long_enough| {
+            let (folder, shared) = (Some(own.to_path_buf()), Some(shared.clone()));
+            Model { options: PLAIN.into(), dots: 160, folder, shared, long_enough: Some(long_enough), ..Model::default() }
+        };
+        let phone = Phone::new(&model(&own, long_enough));
+        let mut person = Person::new(&phone, display);
+        person.opens();
+        person.page("DO");
+        person.brings("crash on purpose");
+        person.taps("crash on purpose");
+        person.taps("CRASH NOW");
+        person.waits("it crashes", |_| phone.crashes() == 1);
+        // What is there if all of it is gone at this moment.
+        let left = folder.join("left");
+        std::fs::create_dir_all(&left).expect("a folder");
+        for file in std::fs::read_dir(&own).expect("a folder").map(|file| file.expect("a file")).filter(|file| file.path().is_file()) {
+            std::fs::copy(file.path(), left.join(file.file_name())).expect("a file");
+        }
+        person.ends();
+        drop(phone);
+        let phone = Phone::new(&model(&left, Duration::ZERO));
+        let mut person = Person::new(&phone, display);
+        if has_a_page {
+            person.by_hand = Some(([24, 144], 39, 32, 1));
+            person.waits_for("It has crashed: signal ");
+            person.taps("NOT NOW");
+            person.waits("it ends", |person| person.activity.life().finishing);
+        } else {
+            person.opens();
+        }
+        person.ends();
+        drop(phone);
+        std::fs::remove_dir_all(&folder).expect("nothing is left");
+    }
 }
 
 /// While the program measures itself nothing of the panel is there, neither with `--measure` nor when somebody has tapped on it. Then

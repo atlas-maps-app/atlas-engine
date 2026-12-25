@@ -591,8 +591,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
     /// What follows `SMALL` in a library that says of itself what the debug package's does, from the commit `0123abcd`.
     const WITH_A_LOG: &str = r#"
 __attribute__((used)) static const char *volatile words[] = {
-    "sigaction", "posix_spawn", "/system/bin/logcat", "The program has crashed", "getHistoricalProcessExitReasons",
-    "MARK THIS MOMENT IN THE LOG", "0123abcd"};
+    "sigaction", "posix_spawn", "/system/bin/logcat", "The program has crashed", "getHistoricalProcessExitReasons", "0123abcd"};
 "#;
 
     /// The debug package is another program for Android, with the same files in it, so both can be there at once. It says from which commit

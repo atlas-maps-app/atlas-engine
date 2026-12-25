@@ -26,8 +26,15 @@ pub fn start(window: &Window, args: &Args) -> (Flight, Camera) {
     let mut begins = Flight { pos: camera.pos, orient: camera.orient, moved: 0.0, exposure, parts: args.features.0, tier };
     if let Some(kept) = window.kept() {
         match flight(&kept, PARTS, MAX_TIER + 1) {
-            Ok(there) => {
+            #[cfg_attr(not(feature = "debug"), allow(unused_mut))]
+            Ok(mut there) => {
                 say(format_args!("goes on where it was"));
+                // (It may be another package now, with other ground in it: `crate::ground::or_that_of_the_package`.)
+                #[cfg(feature = "debug")]
+                if (there.parts ^ args.features.0) & Features::GROUND.0 != 0 {
+                    let of_it = Features::GROUND.0 | Features::LAND.0;
+                    there.parts = there.parts & !of_it | args.features.0 & of_it;
+                }
                 (camera.pos, camera.orient, begins) = (there.pos, there.orient, there);
             }
             Err(why) => complain("begins at its start", &why.to_string()),

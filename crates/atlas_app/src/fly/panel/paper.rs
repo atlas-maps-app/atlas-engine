@@ -12,6 +12,8 @@ const OFF_THE_CORNER: f64 = 24.0;
 /// So many characters across, and so many rows, are enough: a page with more of them is moved with a finger. If fewer fit, letters
 /// are smaller, down to half of what the display would have them.
 pub const MADE_FOR: [u32; 2] = [36, 18];
+/// A page that is alone and is not moved has room for this many characters in all, if letters may be smaller for that.
+const ALONE: u32 = 1000;
 /// With fewer than so many across there is none: what is on its buttons would not fit.
 const LEAST_ACROSS: u32 = 33;
 /// And never more than this.
@@ -42,6 +44,21 @@ impl Place {
     pub fn open(size: (u32, u32), density: f64) -> Option<Self> {
         let left = if size.0 > size.1 { Self::half(size, density, true) } else { None };
         left.or_else(|| Self::half(size, density, false))
+    }
+
+    /// Of a page that has all of the picture to itself: in the middle of it, and off its corners. Its letters are as large as there is
+    /// room for all of it.
+    pub fn alone((width, height): (u32, u32), density: f64) -> Self {
+        let corner = whole(Float::ceil(OFF_THE_CORNER * density));
+        let room = [width, height].map(|side| side.saturating_sub(2 * corner));
+        let count = |scale: u32| [0, 1].map(|side| (room[side] / (CELL[side] * scale)).clamp(1, MOST[side]));
+        let is_enough = |scale: &u32| count(*scale)[0] >= MADE_FOR[0] && count(*scale).iter().product::<u32>() >= ALONE;
+        let wanted = whole(density + 0.5).max(1);
+        let least = wanted.div_ceil(2);
+        let scale = (least..=wanted).rev().find(is_enough).unwrap_or(least);
+        let [columns, rows] = count(scale);
+        let at = [width.saturating_sub(columns * CELL[0] * scale) / 2, height.saturating_sub(rows * CELL[1] * scale) / 2];
+        Self { at, columns, rows, scale, free: [0; 3], button: Self::button(density, scale) }
     }
 
     fn half((width, height): (u32, u32), density: f64, lies: bool) -> Option<Self> {
