@@ -31,7 +31,6 @@ packed! {
     AIR_TABLE_VERT = atlas_globe::shaders_gen::AIR_TABLE_VERT;
     AIR_TABLE_FRAG = atlas_globe::shaders_gen::AIR_TABLE_FRAG;
     GROUND_VERT = atlas_ground::shaders_gen::GROUND_VERT;
-    GROUND_FRAG = atlas_ground::shaders_gen::GROUND_FRAG;
     HOUSE_VERT = atlas_houses::shaders_gen::HOUSE_VERT;
     HOUSE_FRAG = atlas_houses::shaders_gen::HOUSE_FRAG;
 }

@@ -8,7 +8,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
+use atlas_ground::shaders_gen::GROUND_VERT;
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
@@ -197,6 +197,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
+    // What covers the ground (`--cover`): the file stays open, and a thread reads what comes into view and hands it to the gate.
+    ("crates/atlas_app/src/cover.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
     // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
@@ -1948,6 +1950,17 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
+    // How fine it is goes by a logarithm, as with the relief, and by powers of two.
+    Part {
+        name: "what covers the ground",
+        feature: Features::COVER,
+        switch: 24,
+        within: Some(10),
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2, glsl::EXP2],
+        certain: &[glsl::LOG2, glsl::EXP2],
+        settings: &[],
+    },
 ];
 /// Parts that have code for when all of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
@@ -2174,7 +2187,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 19] = [
+    let programs: [(&str, &[u32], usize); 18] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2193,7 +2206,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("house.vert", &HOUSE_VERT, 0),
         ("house.frag", &HOUSE_FRAG, 0),
         ("ground.vert", &GROUND_VERT, 0),
-        ("ground.frag", &GROUND_FRAG, 0),
     ];
     // (A .glsl is a part of some of them.)
     let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
@@ -2314,7 +2326,10 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// A ground with a surface (`docs/parts/ground.md`) adds 30 to the bare globe: how far away it is, and which of the two is closer. Where
 /// it has none one is left of that, and with an atmosphere two: values that could come from two places and come from one now
 /// (`OpPhi` with one way in), which is no work.
-const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
+/// What covers the ground adds 310 and three loops (`docs/parts/cover.md`): where a place is on its face and which level that asks
+/// for, the row of the table that has the tile, one gather or four, how much each class has of the cells around, and their colours.
+/// The loops are one or two levels, four cells after the other, and the way to a coarser tile while the right one is not there yet.
+const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
     (Features::NONE, 78, 0),
     (Features::GRATICULE, 172, 0),
     (Features::ATMOSPHERE, 337, 1),
@@ -2423,8 +2438,26 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
         2,
     ),
     // On a surface of the ground, where there is no land yet and no table.
-    (Features::GROUND, 161, 0),
-    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 667, 1),
+    (Features::GROUND, 142, 0),
+    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 648, 1),
+    (Features::LAND.with(Features::COVER), 402, 3),
+    // By day, with what covers the ground.
+    (
+        Features::ALL
+            .with(Features::AIR_TABLE)
+            .with(Features::SUN)
+            .with(Features::MOON)
+            .with(Features::PLANETS)
+            .with(Features::LAND)
+            .with(Features::COVER)
+            .with(Features::ICE)
+            .with(Features::RIVERS)
+            .with(Features::BORDERS)
+            .with(Features::RELIEF)
+            .with(Features::ROADS),
+        1100,
+        5,
+    ),
 ];
 
 /// The same for the two programs that there are with an image of the aurora
@@ -2481,6 +2514,7 @@ fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, u
         (21, on(Features::AIR_TABLE)),
         (AURORA_IMAGE, image),
         (F_GROUND, on(Features::GROUND)),
+        (24, on(Features::COVER)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2712,5 +2746,47 @@ fn e2e_link_check_knows_what_leads_nowhere() {
         ("[a](#here)", "#here", ": there is no such heading"),
     ] {
         assert_eq!(wrong(document), [format!("docs/this.md: {link}{why}")], "{document}");
+    }
+}
+
+/// The marks in a text where a number is still to be put, a word in capitals between two signs of percent, and the lines that they are in.
+/// (Two of the digits 0 to F are a letter in an address, and none of these.)
+fn left_open(text: &str) -> Vec<(usize, &str)> {
+    let is_mark = |word: &&str| {
+        let is_letter = word.len() == 2 && word.bytes().all(|b| b.is_ascii_hexdigit());
+        let in_capitals = word.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+        !is_letter && in_capitals && word.starts_with(|c: char| c.is_ascii_uppercase())
+    };
+    let mut found = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        // What stands between two signs, and neither before the first nor behind the last one.
+        let parts: Vec<&str> = line.split('%').collect();
+        let inside = parts.get(1..parts.len() - 1).unwrap_or_default();
+        found.extend(inside.iter().copied().filter(is_mark).map(|word| (number + 1, word)));
+    }
+    found
+}
+
+/// Some documents get their numbers by a script, when they are measured. None is published before.
+#[test]
+fn e2e_no_document_waits_for_a_number() {
+    let root = root();
+    let documents = files(&root, &|file| file.ends_with(".md"));
+    assert!(documents.len() >= 40, "only {} documents", documents.len());
+    let open = |file: &String| {
+        let text = read(&root, file);
+        left_open(&text).into_iter().map(|(line, mark)| format!("{file}:{line}: %{mark}%")).collect::<Vec<_>>()
+    };
+    let wrong: Vec<String> = documents.iter().flat_map(open).collect();
+    assert!(wrong.is_empty(), "{} numbers are missing:\n  {}", wrong.len(), wrong.join("\n  "));
+
+    for (text, marks) in [
+        ("It takes %TIME% s.", &[(1, "TIME")][..]),
+        ("One\n%A%, and %LIB_2%%PACK%", &[(2, "A"), (2, "LIB_2"), (2, "PACK")]),
+        ("| 5% | %FEW% |", &[(1, "FEW")]),
+        ("From 5% to 6%, 50%OFF, %Name%, 5%10%, %%, %A\nB%, %", &[]),
+        ("https://example.org/a%20B%C3%A9%5E%21%20AND%202022.pdf", &[]),
+    ] {
+        assert_eq!(left_open(text), marks, "{text}");
     }
 }

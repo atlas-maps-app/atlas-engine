@@ -1,0 +1,8 @@
+# With more than sixteen tiles in the first picture the image is made ready to read before the last ones are copied.
+file: crates/atlas_gpu/src/sheets.rs
+killed-by: -p e2e --test cover_life e2e_cover_costs_what_it_says
+--- find
+(n + 1) * AT_ONCE >= cells.len()
+--- replace
+n == 0
+--- end

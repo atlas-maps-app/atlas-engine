@@ -1,8 +1,0 @@
-# Beyond the border of a piece it is as high as at the border, though there is something beside it.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground a_piece_knows_how_high_it_is_beyond_its_borders
---- find
-*beyond = pieces[same].side(side ^ 1, 1, n);
---- replace
-*beyond = pieces[same].side(side ^ 1, 0, n);
---- end

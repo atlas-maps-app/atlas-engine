@@ -17,7 +17,7 @@ use core::ops::RangeInclusive;
 /// ships. One more would be four times as much, for all of the globe at once.)
 const LEVEL: u8 = 3;
 /// More tiles of finer ground than this are refused before any is read. A tile of flat ground is some 50 bytes of a file, and here it becomes
-/// 16 pieces with 39 KB. So many are 161 MB, and no GPU has to take more than 128 MB at once. (A degree with cells of 30 m has some 600.)
+/// 16 pieces with 35 KB. So many are 143 MB, and no GPU has to take more than 128 MB at once. (A degree with cells of 30 m has some 600.)
 const MOST: usize = 4096;
 
 /// What frames need of it, and what has to be said to whoever sees something of it.

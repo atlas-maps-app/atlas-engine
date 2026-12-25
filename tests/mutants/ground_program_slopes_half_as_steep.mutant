@@ -1,8 +1,0 @@
-# From the corner on the left to the one on the right are two cells.
-file: shaders/ground.vert
-killed-by: -p e2e --test ground e2e_finer_ground_and_its_walls_are_where_64_bits_see_them
---- find
-float two_cells = 2.0 * pc.cell
---- replace
-float two_cells = 4.0 * pc.cell
---- end

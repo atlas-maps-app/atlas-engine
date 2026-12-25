@@ -8,12 +8,14 @@ killed-by: -p atlas_android --test program e2e_on_android_the_log_names_every_pr
     }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
+    let covering = cover::give(args.cover.as_ref(), cover::IN_FLIGHT, &mut engine)?;
     let earth = land::give(args, wanted, &mut engine)?;
 --- replace
         engine.tell_of_programs(crate::tells_of_a_program);
     }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
+    let covering = cover::give(args.cover.as_ref(), cover::IN_FLIGHT, &mut engine)?;
     let earth = land::give(args, wanted, &mut engine)?;
     if window.is_handheld() {
         introduce(args, &window, &engine);

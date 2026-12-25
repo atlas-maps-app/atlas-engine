@@ -9,6 +9,7 @@
 //! pixel it is at, and its lines. All of this happens inside one pass, so that a GPU
 //! that draws in tiles can keep it on the chip.
 
+use super::sheets::SHEETS;
 use super::*;
 
 /// Vulkan promises four for every image of a mask.
@@ -71,7 +72,8 @@ impl MaskImages {
 /// How the programs of a pass with a mask get at their data: descriptor set 0
 /// with a buffer of numbers for vertex shaders (binding 0) and, for fragment
 /// shaders, the mask (binding 1, input attachment 0) and lines if there are any
-/// (binding 2, input attachment 1), and push constants for both. Or, for programs that
+/// (binding 2, input attachment 1), sheets if there are any (bindings 3 and 4, see [`Sheets`]), and push constants
+/// for both. Or, for programs that
 /// need no mask, only a buffer, which both of their stages read, and push constants.
 #[derive(Clone, Copy, Debug)]
 pub struct Bindings {
@@ -115,7 +117,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
     let (front, back) = match paints {
         Paints::Color | Paints::Most(_) | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Pages => return None,
         // (They have depth, and `depth::state` says what becomes of it.)
-        Paints::Ground | Paints::CountsBehind => return None,
+        Paints::Depth | Paints::CountsBehind => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -423,37 +425,46 @@ impl Gpu {
         unsafe { self.make_framebuffer(pass, views, width, height) }
     }
 
-    /// Room for one buffer and one mask, if wished with `lines`, and a pipeline layout with
+    /// Room for one buffer and one mask, if wished with `lines` and with `sheets`, and a pipeline layout with
     /// them and a block of `push_bytes` bytes of push constants for both stages.
-    pub fn create_bindings(&mut self, push_bytes: u32, lines: LineImage) -> Result<Bindings, GpuError> {
-        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT, 1 + lines.is_there() as u32)
+    pub fn create_bindings(&mut self, push_bytes: u32, lines: LineImage, sheets: bool) -> Result<Bindings, GpuError> {
+        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT, 1 + lines.is_there() as u32, sheets)
     }
 
     /// Room for one buffer that the programs of both stages read, and a pipeline layout with it and
     /// a block of `push_bytes` bytes of push constants for both.
     pub fn create_word_bindings(&mut self, push_bytes: u32) -> Result<Bindings, GpuError> {
-        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0)
+        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, false)
     }
 
-    /// Room for a buffer that programs of these stages read, and for so many images, two at most.
-    fn make_bindings(&mut self, push_bytes: u32, readers: u32, images: u32) -> Result<Bindings, GpuError> {
+    /// Room for a buffer that programs of these stages read, for so many images, two at most, and for `sheets` if wished.
+    fn make_bindings(&mut self, push_bytes: u32, readers: u32, images: u32, sheets: bool) -> Result<Bindings, GpuError> {
         const IMAGE: (u32, u32) = (VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT);
-        let kinds = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, readers), IMAGE, IMAGE];
+        let sheet = SHEETS.map(|kind| (kind, VK_SHADER_STAGE_FRAGMENT_BIT));
+        let kinds = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, readers), IMAGE, IMAGE, sheet[0], sheet[1]];
         let stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         self.check_push_range(stages, push_bytes)?;
         let l = self.layer_fns()?;
-        let bindings = [0, 1, 2].map(|k| VkDescriptorSetLayoutBinding {
+        let mut bindings = [0, 1, 2, 3, 4].map(|k| VkDescriptorSetLayoutBinding {
             binding: k as u32,
             descriptorType: kinds[k].0,
             descriptorCount: 1,
             stageFlags: kinds[k].1,
             pImmutableSamplers: null(),
         });
-        let sizes = [(kinds[0].0, 1), (IMAGE.0, images)].map(|(kind, n)| VkDescriptorPoolSize { r#type: kind, descriptorCount: n });
+        // The sheets keep their numbers, also where no image is before them.
+        let count = 1 + images as usize;
+        bindings.copy_within(3.., count);
+        let count = count + if sheets { SHEETS.len() } else { 0 };
+        let mut sizes = [(kinds[0].0, 1), (IMAGE.0, images), (SHEETS[0], 1), (SHEETS[1], 1)]
+            .map(|(kind, n)| VkDescriptorPoolSize { r#type: kind, descriptorCount: n });
+        let of_images = if images == 0 { 1 } else { 2 };
+        sizes.copy_within(2.., of_images);
+        let kinds_there = of_images + if sheets { SHEETS.len() } else { 0 };
         let mut out = Bindings::NULL;
         let made: Result<(), GpuError> = (|| {
             let ci = VkDescriptorSetLayoutCreateInfo {
-                bindingCount: 1 + images,
+                bindingCount: count as u32,
                 pBindings: bindings.as_ptr(),
                 ..VkDescriptorSetLayoutCreateInfo::new()
             };
@@ -465,7 +476,7 @@ impl Gpu {
             self.stats.live_objects += 1;
             let ci = VkDescriptorPoolCreateInfo {
                 maxSets: 1,
-                poolSizeCount: if images == 0 { 1 } else { 2 },
+                poolSizeCount: kinds_there as u32,
                 pPoolSizes: sizes.as_ptr(),
                 ..VkDescriptorPoolCreateInfo::new()
             };
@@ -515,17 +526,16 @@ impl Gpu {
     /// lines, if the images have some.
     pub unsafe fn bind(&self, bindings: &Bindings, words: &HostBuffer, images: &MaskImages) {
         // SAFETY: per the contract above.
-        unsafe { self.bind_images(bindings, words, [images.mask.view, images.lines.view], [VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; 2]) };
+        unsafe { self.bind_images(bindings, words, [images.mask.view, images.lines.view], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) };
     }
 
     /// # Safety
     /// As for [`bind`](Self::bind), with images that are in `layout` when they are read. The first one that is null, and what
     /// comes after it, is not there.
-    pub(super) unsafe fn bind_images(&self, bindings: &Bindings, words: &HostBuffer, images: [VkImageView; 2], layouts: [u32; 2]) {
+    pub(super) unsafe fn bind_images(&self, bindings: &Bindings, words: &HostBuffer, images: [VkImageView; 2], layout: u32) {
         let Some(l) = &self.l else { return };
         let buffer = VkDescriptorBufferInfo { buffer: words.buffer, offset: 0, range: VK_WHOLE_SIZE };
-        let [first, second] =
-            [0, 1].map(|i| VkDescriptorImageInfo { sampler: VkSampler::NULL, imageView: images[i], imageLayout: layouts[i] });
+        let [first, second] = images.map(|view| VkDescriptorImageInfo { sampler: VkSampler::NULL, imageView: view, imageLayout: layout });
         let write = VkWriteDescriptorSet { dstSet: bindings.set, descriptorCount: 1, ..VkWriteDescriptorSet::new() };
         let writes = [
             VkWriteDescriptorSet { descriptorType: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, pBufferInfo: &buffer, ..write },

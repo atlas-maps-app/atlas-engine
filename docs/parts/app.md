@@ -12,7 +12,8 @@ from the inside. `atlas --help` lists what can be said to it.
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
-  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
+  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)). [What covers the
+  ground](cover.md) does not come with the program: `--cover FILE` names it, and it is read in the same way.
 - **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
   through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
@@ -38,9 +39,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 552,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 551,792. The file grows in steps of 16 KB, and there is room
-for 4 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 602,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 601,440. The file grows in steps of 16 KB, and there is room
+for 11 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -93,6 +94,23 @@ with [finer ones for a part of the Earth](ground.md) (`--finer`). That takes 18.
 level for each piece, to make walls where two of them meet, to read such a file, and to say whose heights they are, and
 1.3 KB of constants.
 
+It was 552,000 before the program could show [what covers the ground](cover.md). That is 38.9 KB, and since there was room for 2, three
+steps. What its 30,268 bytes of machine code are for, by where in the source each of them began, and what else there is:
+
+| what covers the ground takes | bytes |
+|---|---:|
+| the reader: a thread that reads tiles and keeps the last of them, the option, what is said (`atlas_app`, `atlas_sys`) | 8,300 |
+| the gate: the head of the file, where its tiles are, and each out of its bytes (`atlas_gate`, and the questions and tables in `atlas_geo`) | 8,400 |
+| the drawing: which tiles a picture reads, and the table by which the program finds them (`atlas_cover`) | 4,800 |
+| the drawing: an image with places, the buffer that tiles go through, what each frame is told (`atlas_engine`, `atlas_gpu`) | 4,800 |
+| pieces of Rust and of mathematics that nobody needed before | 4,000 |
+| constants: what [the globe's program](spirv.md#packed) has more | 6,200 |
+| constants: the colours, and the tables of the reader | 1,800 |
+| texts, and how functions use the stack | 600 |
+| together | 38,900 |
+
+With 4.1 KB less it would be two steps. Compiled to be as small as can be, the gate and the choice of tiles would have 2.9 KB less.
+
 What its machine code consisted of before that, in bytes:
 
 | | |
@@ -126,9 +144,6 @@ of texts, 6 KB of tables that say how functions use the stack, and 9 KB of data 
   blocks takes 142 and 140 ms. A start takes 570 to 770 ms of the processor's time, half of 4 to 8 runs each: at level 2
   it is 10 to 25 ms less in three cases (the globe and Norway, out of five files and out of one), and 30 ms more in one.
   (In turns, on an Apple M1 Pro that had other work. When it has none the blocks take 40 ms.)
-- **The ground with a surface is compiled to be small as well** (`opt-level = "s"` for `atlas_ground`): 6,800 bytes less, which is one
-  step of the file. To choose the pieces of a picture takes as long as before, and a start with a degree of 30 m 1.2 to 1.4 s of the
-  processor's time either way.
 - **Numbers are read by the program itself.** Rust's own way has tables of 13 KB, for numbers with
   more than 15 digits.
 - **The tables of checksums are made when they are needed first**, which takes 2 µs. (They were 8 KB

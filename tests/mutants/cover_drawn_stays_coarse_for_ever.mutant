@@ -1,0 +1,8 @@
+# A picture that needed too many places once leaves all others coarser.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test choice in_flight_every_place_holds_what_the_table_says
+--- find
+while fits && self.coarser > 0.0 {
+--- replace
+while fits && self.coarser > 1000.0 {
+--- end
