@@ -1,8 +1,0 @@
-# Lines that nobody can see any closer, though the land has more levels, are drawn all the same.
-file: crates/atlas_land/src/pieces.rs
-killed-by: -p atlas_land --test blocks e2e_a_block_that_cannot_be_drawn_is_left_out
---- find
-else if strokes.of(i).len() > 0 && piece.tile.level + 1 < strokes.levels() {
---- replace
-else if strokes.of(i).len() > 0 && piece.tile.level > strokes.levels() {
---- end

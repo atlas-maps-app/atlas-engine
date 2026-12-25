@@ -11,8 +11,8 @@ use std::{env, fmt};
 
 /// Budgets, in bytes. Whoever needs more writes it down here. (All of it was 7,100,000 until the stars came. Light and
 /// shadow on the ground take 2,882,630 for how high the ground is, and 31,328 of the library, which was 400,000. It was
-/// 430,000 until it could show the Earth out of one file.)
-pub const LARGEST_LIBRARY: usize = 480_000;
+/// 430,000 before there were buildings, though a phone has none yet: `docs/parts/app.md` says what they take.)
+pub const LARGEST_LIBRARY: usize = 510_000;
 pub const LARGEST_PACKAGE: usize = 10_100_000;
 
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree

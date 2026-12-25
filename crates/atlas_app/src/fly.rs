@@ -19,20 +19,22 @@
 mod again;
 mod measure;
 
-use crate::land::{self, Asked, Earth};
+use crate::land::{self, Asked};
 use crate::relief::{self, Relief};
-use crate::{Args, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
-use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings};
+use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings, build_frame_turned};
 use atlas_frame::adaptive::{Adaptive, Target};
 use atlas_frame::{Features, Frame, Sky};
 use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
+use atlas_houses::Houses;
+use atlas_land::Land;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
 use atlas_sys::{Float, Instant, Path, println};
@@ -55,6 +57,7 @@ pub const KEYS: &str = "\
   K I V B Y         lakes, ice, rivers, borders, roads on or off
   P                 names of countries, seas and towns on or off
   J                 light and shadow on the ground on or off
+  Y                 buildings on or off, if --buildings says where some are
   home              back to the start
   escape            quit
 ";
@@ -104,8 +107,6 @@ struct Scene {
     /// Seconds, which move the aurora.
     sky: f64,
     exposure: f32,
-    /// See [`App::news`].
-    news: u64,
     /// How many tiles of light and shadow on the ground it is out of. 0: of all, or there are none.
     slopes: u32,
     /// It is drawn as one of many, each of another place. That is all but the same picture.
@@ -133,15 +134,15 @@ struct App<'a> {
     camera: Camera,
     features: Features,
     /// There while its part is on, as the engine's share of it is.
-    earth: Option<Earth>,
-    /// Changes when more of the land is there than the last picture shows.
-    news: u64,
+    land: Option<Land>,
     /// Likewise.
     names: Option<Names>,
     /// Likewise.
     stars: Option<Stars>,
     /// There until the engine has all of it.
     relief: Option<Relief>,
+    /// There while its part is on.
+    houses: Option<Houses>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun, the Moon and all else in the sky, and how far keys have moved
@@ -167,8 +168,6 @@ struct App<'a> {
     /// Keys and drags that have arrived, for scripts to wait for.
     input_seen: u64,
     frame: Frame,
-    /// When the program did, for its log to say how long people waited for the first picture.
-    began: Instant,
     /// Frames shown so far.
     drawn: u64,
 }
@@ -190,6 +189,11 @@ fn starry(features: Features, stars: Option<&Stars>) -> Features {
 /// Light and shadow likewise.
 fn shaded(features: Features, relief: Option<&Relief>) -> Features {
     if relief.is_some() { features.with(Features::RELIEF) } else { features.without(Features::RELIEF) }
+}
+
+/// And the buildings.
+fn built(features: Features, houses: Option<&Houses>) -> Features {
+    if houses.is_some() { features.with(Features::BUILDINGS) } else { features.without(Features::BUILDINGS) }
 }
 
 fn motion_for(key: Key) -> Option<Motion> {
@@ -279,6 +283,7 @@ impl App<'_> {
             Key::Y => self.toggle_ground(Features::ROADS),
             Key::P => self.toggle_names(),
             Key::J => self.toggle_relief(),
+            Key::Z => self.toggle_houses(),
             Key::X => match self.fixed_exposure.take() {
                 // The eyes go on from what is on show.
                 Some(fixed) => self.eyes = Eyes::used_to(fixed),
@@ -297,6 +302,11 @@ impl App<'_> {
             let switched = before.0 ^ self.features.0;
             self.wanted = Features(self.wanted.0 & !switched | self.features.0 & switched);
         }
+        if before != self.features {
+            if let Err(why) = self.get_ready_for_houses() {
+                crate::complain("the first building in sight may come late", &why);
+            }
+        }
     }
 
     /// The land, or what is on it. Off, nothing of it is left in anybody's memory; on, its
@@ -313,9 +323,9 @@ impl App<'_> {
             if self.drop_land().is_err() {
                 return; // the GPU does not come to an end: all stays as it is, and so do the keys
             }
-            let Some((earth, corners)) = new else { break };
+            let Some((land, corners)) = new else { break };
             let Err(why) = self.engine.set_land(Some(&corners)) else {
-                self.earth = Some(earth);
+                self.land = Some(land);
                 break;
             };
             let new_on_it = land::name(part).filter(|_| wanted.contains(part));
@@ -325,7 +335,7 @@ impl App<'_> {
             }
             wanted = wanted.without(part); // as it was, for which there was room
         }
-        self.features = land::present(wanted, self.earth.as_ref());
+        self.features = land::present(wanted, self.land.as_ref());
     }
 
     /// The names, likewise: off, nothing of them is left, and on, their files are read again.
@@ -380,9 +390,37 @@ impl App<'_> {
         Ok(())
     }
 
+    /// The buildings, likewise.
+    fn toggle_houses(&mut self) {
+        let new = match self.houses {
+            Some(_) => buildings::take_away(&mut self.engine).map(|()| None),
+            None => buildings::load(self.args, &mut self.engine).map(Some),
+        };
+        match new {
+            Ok(new) => (self.features, self.houses) = (built(self.features, new.as_ref()), new),
+            Err(why) => crate::complain("the buildings stay as they are", &why),
+        }
+    }
+
+    /// Has the programs made that a picture with buildings needs, in flight and at rest. That takes a moment, but not one
+    /// in which somebody flies towards the first of them.
+    fn get_ready_for_houses(&mut self) -> Result<(), String> {
+        let Some(houses) = &self.houses else { return Ok(()) };
+        let at = atlas_geo::ecef_to_geodetic(houses.somewhere());
+        let above = atlas_geo::Geodetic { height: at.height + 500.0, ..at };
+        let camera = Camera::from_geodetic(above, 0.0, -core::f64::consts::FRAC_PI_2, 0.0, self.camera.fov_y);
+        // (A phone begins lower. But none has buildings yet.)
+        for (tier, in_motion) in [(self.args.tier.min(MAX_TIER), true), (MAX_TIER, false)] {
+            let scene = Scene { camera, ..self.scene(tier, Seen { adapting: false, aurora: false }, in_motion) };
+            self.build(&scene)?;
+            self.engine.prepare(&self.frame).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     fn drop_land(&mut self) -> Result<(), String> {
         self.engine.set_land(None).map_err(|e| e.to_string())?;
-        self.earth = None;
+        self.land = None;
         self.features = self.features.without(Features::LAND);
         Ok(())
     }
@@ -393,19 +431,6 @@ impl App<'_> {
             self.handle(self.events[i]);
         }
         self.events.clear();
-        if let Some(Earth::World(world)) = &mut self.earth {
-            self.news = world.look();
-        }
-    }
-
-    /// Whether more of the land is on its way.
-    fn is_waiting(&self) -> bool {
-        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting())
-    }
-
-    /// How long nobody has to look whether more of the land has come.
-    fn nap(&self) -> Duration {
-        if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX }
     }
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
@@ -506,22 +531,21 @@ impl App<'_> {
             time: self.time,
             sky: self.sky,
             exposure: self.exposure(),
-            news: self.news,
             slopes: self.relief.as_ref().map_or(0, Relief::given),
             in_motion,
         }
     }
 
-    /// `is_all`: not before all of the land is there that is in the picture.
-    fn draw(&mut self, scene: &Scene, is_all: bool) -> Result<FrameStats, String> {
-        let begin = Instant::now();
+    /// Makes the frame that shows it.
+    fn build(&mut self, scene: &Scene) -> Result<(), String> {
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
         let shown = atlas_engine::Scene {
             sky: Sky { kp: self.args.kp, seconds: scene.sky },
-            land: None, // it is in `earth`
+            land: self.land.as_ref(),
             names: self.names.as_ref(),
+            houses: self.houses.as_ref(),
             moon: moon_at(scene.features, scene.time),
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
@@ -530,10 +554,15 @@ impl App<'_> {
             // sight here would hold up the next stroke, and save the GPU 0.2 % of its work.)
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
-        let ready = land::build(self.earth.as_mut(), &mut self.engine, &mut self.frame, &view, shown, &settings, is_all)?;
+        // (If the display is turned, so is what is drawn. All else goes by what people see.)
+        build_frame_turned(&mut self.frame, &view, self.engine.turn(), &shown, &settings).map_err(|_| "frame full".to_string())
+    }
+
+    fn draw(&mut self, scene: &Scene) -> Result<FrameStats, String> {
+        let begin = Instant::now();
+        self.build(scene)?;
         let built = begin.elapsed().as_nanos() as u64;
-        // (What a phone's GPU is late for may be corners that have just come.)
-        let mut stats = match ready.and_then(|()| self.engine.render(&self.frame)) {
+        let mut stats = match self.engine.render(&self.frame) {
             Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
                 // The window goes, and has not said so yet, or it was taken for something else for
                 // a moment. Either way there will be another surface, but not for ever.
@@ -548,7 +577,13 @@ impl App<'_> {
                 crate::complain("a picture is late", &why.to_string());
                 return Ok(FrameStats::default());
             }
-            Err(GpuError::NoTarget) if self.earth.is_some() => {
+            Err(GpuError::NoDepth) => {
+                crate::complain("no buildings", "the GPU could not make what it needs for them in a window of this size");
+                buildings::take_away(&mut self.engine)?;
+                (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
+                return Ok(FrameStats::default()); // as below
+            }
+            Err(GpuError::NoTarget) if self.land.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
@@ -556,13 +591,6 @@ impl App<'_> {
             result => result.map_err(|e| e.to_string())?,
         };
         stats.cpu_build_ns = built;
-        if self.drawn == 0 && stats.presents > 0 && self.window.is_handheld() {
-            let (after, (programs, took)) = (self.began.elapsed().as_millis(), self.engine.programs_heard_of());
-            say(format_args!(
-                "the first picture is on its way after {after} ms, and {programs} programs took {} of them",
-                took.as_millis()
-            ));
-        }
         self.drawn += stats.presents as u64;
         Ok(stats)
     }
@@ -594,7 +622,6 @@ fn angle_along(args: &Args, (width, height): (u32, u32)) -> f64 {
 }
 
 pub fn run(args: &Args) -> Result<(), String> {
-    let began = Instant::now();
     let script = match &args.script {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
@@ -608,16 +635,12 @@ pub fn run(args: &Args) -> Result<(), String> {
     })
     .map_err(|e| e.to_string())?;
     let mut engine = engine_for(&mut window, args)?;
-    if window.is_handheld() {
-        // Whatever goes wrong from here on, its log says on what.
-        introduce(args, &window, &engine);
-        engine.tell_of_programs(crate::tells_of_a_program);
-    }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
-    let earth = land::give(args, wanted, &mut engine)?;
+    let land = land::give(args, wanted, &mut engine)?;
     let names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
+    let houses = buildings::give(args, wanted, &mut engine)?;
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
     let (at_once, given) = if measures { (u32::MAX, Duration::MAX) } else { (SLOPES_AT_ONCE, Duration::ZERO) };
@@ -626,9 +649,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     let time = sky + moved;
     if window.is_handheld() {
         engine.set_frame_timeout(PATIENCE);
-        if window.waits_without_a_limit() {
-            engine.wait_for_images_without_a_limit();
-        }
         camera.fov_y = angle_along(args, engine.size());
     }
     // Nobody waits in the dark for their eyes when the window opens by night.
@@ -642,12 +662,12 @@ pub fn run(args: &Args) -> Result<(), String> {
         hands: Default::default(),
         went: Default::default(),
         camera,
-        features: starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()),
-        earth,
-        news: 0,
+        features: built(starry(named(land::present(wanted, land.as_ref()), names.as_ref()), stars.as_ref()), houses.as_ref()),
+        land,
         names,
         stars,
         relief,
+        houses,
         fixed_tier,
         time,
         moved,
@@ -661,14 +681,16 @@ pub fn run(args: &Args) -> Result<(), String> {
         events: Vec::with_capacity(64),
         input_seen: 0,
         frame: Frame::new(),
-        began,
         drawn: 0,
     };
     app.features = shaded(app.features, app.relief.as_ref());
+    app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,
         None => {
-            if !app.window.is_handheld() {
+            if app.window.is_handheld() {
+                introduce(&app);
+            } else {
                 say(format_args!("Atlas on {}\n\n{KEYS}", harmless(app.engine.device().name())));
             }
             if measures {
@@ -715,14 +737,13 @@ fn engine_for(window: &mut Window, args: &Args) -> Result<Engine, String> {
 }
 
 /// Says what this runs on, for whoever reads the log of a phone that nobody here has seen.
-fn introduce(args: &Args, window: &Window, engine: &Engine) {
-    let device = engine.device();
+fn introduce(app: &App) {
+    let (engine, device) = (&app.engine, app.engine.device());
     let [major, minor, patch] = [device.api_version >> 22 & 0x7f, device.api_version >> 12 & 0x3ff, device.api_version & 0xfff];
     let (vendor, driver) = (device.vendor, device.driver_version);
     say(format_args!("Atlas on {}, Vulkan {major}.{minor}.{patch}, driver {driver:#x} of {vendor:#x}", harmless(device.name())));
     let ((width, height), made) = (engine.size(), engine.swapchain());
-    let density = args.density.unwrap_or(window.density() as f32);
-    say(format_args!("{width} x {height} at {density} pixels to a point, {:.0} Hz, {made:?}", window.refresh_rate()));
+    say(format_args!("{width} x {height} at {} pixels to a point, {:.0} Hz, {made:?}", app.density(), app.window.refresh_rate()));
     say(format_args!("the GPU's clock has {} bits and ticks every {} ns", device.timestamp_bits, device.timestamp_period));
 }
 
@@ -833,11 +854,10 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         let pace = usize::from(seen.aurora && !flying);
         // The first picture is one as in flight, for it is there sooner. So is what is on show when a
         // movement ends, until it is clear that no other follows. A finger that lies on the screen may
-        // begin one at any time, and when it leaves it may be back at once. And where some of the land has
-        // just come more of it may follow.
+        // begin one at any time, and when it leaves it may be back at once.
         let held = core::mem::replace(&mut holds, app.hands.iter().any(Hand::holds));
         let lies = held || holds;
-        if moving || goes_on(shown.as_ref(), lies, app.news) {
+        if moving || shown.is_none_or(|old| old.in_motion && lies) {
             moved = Instant::now();
         }
         let left = MOMENT - moved.elapsed().as_secs_f64();
@@ -851,7 +871,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         }
         if !worth_drawing(shown.as_ref(), &scene, visible) {
             if let (Until::AtRestAfter(key), false) = (until, better_follows) {
-                if arrived.is_some_and(|input| app.input_seen >= input) && !app.is_waiting() {
+                if arrived.is_some_and(|input| app.input_seen >= input) {
                     return Ok(ran);
                 }
                 if arrived.is_none() {
@@ -867,11 +887,11 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                 _ if better_follows => left,
                 _ => 1.0,
             };
-            let nap = nap_until(visible, nap, app.nap());
+            let nap = Duration::from_secs_f64(nap);
             woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
         }
-        let stats = app.draw(&scene, false)?;
+        let stats = app.draw(&scene)?;
         if stats.presents == 0 {
             continue; // the surface changed; the next round adapts
         }
@@ -889,20 +909,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         }
         title.show(app, tier, stats.gpu_ns, moving);
     }
-}
-
-/// Whether another picture as in flight may follow this one, though nothing moves: there was none yet, a finger lies on
-/// the screen or did just now, or more of the land has come. (The best one stays, whatever comes: it would look worse
-/// for a moment.)
-fn goes_on(shown: Option<&Scene>, held: bool, news: u64) -> bool {
-    shown.is_none_or(|old| old.in_motion && (held || old.news != news))
-}
-
-/// How long to sleep where there is nothing to draw, if nothing happens before: so many seconds, or until somebody has to
-/// look whether more of the ground has come. That is of no use while nobody can see it.
-fn nap_until(visible: bool, seconds: f64, ground: Duration) -> Duration {
-    let nap = Duration::from_secs_f64(seconds);
-    if visible { nap.min(ground) } else { nap }
 }
 
 /// What a frame tells the quality controller: the tier it measured and the
@@ -970,7 +976,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 40] = [
+const SCRIPT_KEYS: [(&str, Key); 41] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -995,6 +1001,7 @@ const SCRIPT_KEYS: [(&str, Key); 40] = [
     ("y", Key::Y),
     ("p", Key::P),
     ("j", Key::J),
+    ("z", Key::Z),
     ("x", Key::X),
     ("-", Key::Minus),
     ("=", Key::Equal),
@@ -1110,10 +1117,6 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
             Step::Memory => {
                 let there = app.engine.gpu_stats();
                 println!("memory: {} bytes in {} allocations, {} objects", there.live_bytes, there.live_allocations, there.live_objects);
-                if let Some(Earth::World(world)) = &app.earth {
-                    let blocks = world.blocks().counts();
-                    println!("blocks: {} there, {} on their way, {} news", blocks.there, blocks.on_their_way, app.news);
-                }
             }
             Step::Clock(leap) => app.leapt += leap,
             Step::Live(until, pause) => {
@@ -1147,8 +1150,7 @@ fn present(app: &mut App, tier: u8, dt: f64) -> Result<(), String> {
         app.follow_window()?;
         app.feed(Duration::MAX)?; // the same pictures on every machine
         let scene = app.scene(tier, seen, false);
-        // (Nor does it matter how long a disk takes.)
-        if app.draw(&scene, true)?.presents == 1 {
+        if app.draw(&scene)?.presents == 1 {
             return Ok(());
         }
     }
@@ -1173,33 +1175,9 @@ mod tests {
             time: 1.7e9,
             sky: 0.0,
             exposure: 1.0,
-            news: 0,
             slopes: 0,
             in_motion: false,
         }
-    }
-
-    /// Nobody waits for something in a window that nobody can see, however soon it comes.
-    #[test]
-    fn a_window_sleeps_until_something_can_be_seen() {
-        let ms = Duration::from_millis;
-        for nap in [0.004, 0.25, 1.0] {
-            assert_eq!([ms(0), ms(2), Duration::MAX].map(|ground| nap_until(false, nap, ground)), [Duration::from_secs_f64(nap); 3]);
-        }
-        assert_eq!([ms(2), ms(250), Duration::MAX].map(|ground| nap_until(true, 1.0, ground)), [ms(2), ms(250), ms(1000)]);
-    }
-
-    /// The best picture takes long, so it waits until no more land follows. But once it is on show there is no worse one
-    /// for each block that comes: with a disk that fails that would go on for ever.
-    #[test]
-    fn the_best_picture_waits_for_the_land_and_stays() {
-        let best = Scene { news: 7, ..scene() };
-        let in_flight = Scene { in_motion: true, ..best };
-        assert!(goes_on(None, false, 0), "nothing is on show yet");
-        assert_eq!([7, 8].map(|news| goes_on(Some(&in_flight), false, news)), [false, true]);
-        assert_eq!([7, 8].map(|news| goes_on(Some(&in_flight), true, news)), [true, true]);
-        assert_eq!([7, 8].map(|news| goes_on(Some(&best), false, news)), [false, false]);
-        assert!(worth_drawing(Some(&best), &Scene { news: 8, ..best }, true), "what has come is shown, as good as before");
     }
 
     #[test]

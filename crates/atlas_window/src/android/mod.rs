@@ -118,8 +118,6 @@ impl Given {
 struct Shared {
     activity: *mut ANativeActivity,
     files: *mut AAssetManager,
-    /// The API level of this Android.
-    level: i32,
     /// Pixels along a point, of which there are 160 to an inch. An activity has one density for as
     /// long as it is there: for another one Android makes it anew (`xtask/src/apk.rs` sees to that),
     /// and whoever has its files would go on telling the old one.
@@ -242,9 +240,6 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
     }
     #[cfg(feature = "stand-in")]
     stand_in::tell_of_panics();
-    let [maker, model, version, chip] =
-        [c"ro.product.manufacturer", c"ro.product.model", c"ro.build.version.release", c"ro.board.platform"].map(property);
-    note(format_args!("on a {maker} {model} ({chip}) with Android {version}"));
     note(format_args!("starts on API level {android}, {density} pixels to a point, options \"{options}\""));
     let state = State {
         window: None,
@@ -261,7 +256,7 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
         leaving: false,
         over: false,
     };
-    let shared = Arc::new(Shared { activity, files, level: android, density, options, state: atlas_sys::Shared::new(state) });
+    let shared = Arc::new(Shared { activity, files, density, options, state: atlas_sys::Shared::new(state) });
     let of_the_program = shared.clone();
     let run = move || {
         let ended = Ended(of_the_program);
@@ -754,13 +749,6 @@ impl Window {
         true
     }
 
-    /// Whether the system waits for an image of the display as long as it takes, whatever it was told, and
-    /// says so in the log each time: Android 10 does ([its
-    /// source](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android10-release/vulkan/libvulkan/swapchain.cpp)).
-    pub fn waits_without_a_limit(&self) -> bool {
-        self.shared.level == 29
-    }
-
     /// Whether the system waits for a picture, or has a new window that has never had one.
     pub fn wants_picture(&mut self) -> bool {
         let state = self.shared.state.lock();
@@ -879,8 +867,6 @@ const TAG: &CStr = c"atlas";
 
 /// Text on its way to the log, a line at a time. A line that is too long goes on in the next.
 struct Line {
-    /// How much it matters. (Some phones leave out what matters little.)
-    priority: c_int,
     text: [u8; 1000],
     length: usize,
 }
@@ -890,7 +876,7 @@ impl Line {
         if self.length > 0 {
             self.text[self.length] = 0;
             // SAFETY: both end: there is always room for a last zero, and none comes before it.
-            unsafe { __android_log_write(self.priority, TAG.as_ptr(), self.text.as_ptr() as *const c_char) };
+            unsafe { __android_log_write(ANDROID_LOG_INFO, TAG.as_ptr(), self.text.as_ptr() as *const c_char) };
         }
         self.length = 0;
     }
@@ -912,11 +898,7 @@ impl fmt::Write for Line {
 
 /// Writes lines to the log.
 fn note(what: fmt::Arguments<'_>) {
-    write(ANDROID_LOG_INFO, what);
-}
-
-fn write(priority: c_int, what: fmt::Arguments<'_>) {
-    let mut line = Line { priority, text: [0; 1000], length: 0 };
+    let mut line = Line { text: [0; 1000], length: 0 };
     let _ = fmt::Write::write_fmt(&mut line, what);
     line.send();
 }
@@ -936,22 +918,15 @@ pub fn failed(what: &core::panic::PanicInfo<'_>) -> ! {
 
 /// What a program that fails has to say goes to the log, before it is gone.
 fn say_why(what: &dyn fmt::Display) {
-    write(ANDROID_LOG_ERROR, format_args!("{what}"));
+    note(format_args!("{what}"));
 }
 
 /// Writes lines to the system's log, where programs have no other place to write to. Returns
 /// whether it did: on the thread of an activity's program.
 pub fn log(what: fmt::Arguments<'_>) -> bool {
-    is_here() && {
+    let is_here = is_here();
+    if is_here {
         note(what);
-        true
     }
-}
-
-/// The same of what went wrong: as an error, which is there when only errors are looked for.
-pub fn log_error(what: fmt::Arguments<'_>) -> bool {
-    is_here() && {
-        write(ANDROID_LOG_ERROR, what);
-        true
-    }
+    is_here
 }

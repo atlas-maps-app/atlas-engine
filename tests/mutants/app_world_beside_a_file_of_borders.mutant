@@ -1,8 +1,0 @@
-# A file of borders is named beside one with everything, and one of the two is passed over in silence.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test world e2e_a_world_that_cannot_be_used_is_an_error
---- find
-&a.rivers, &a.borders, &a.roads].iter().any(
---- replace
-&a.rivers, &a.roads].iter().any(
---- end

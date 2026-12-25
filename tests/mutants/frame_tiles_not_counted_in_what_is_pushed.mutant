@@ -2,7 +2,7 @@
 file: crates/atlas_frame/src/lib.rs
 killed-by: -p atlas_frame --lib tiles_of_land
 --- find
-sum::<u32>() + (land + names) as u32
+sum::<u32>() + (land + names + houses) as u32
 --- replace
-sum::<u32>() + (land.min(100) + names) as u32
+sum::<u32>() + (land.min(100) + names + houses) as u32
 --- end

@@ -1,8 +1,0 @@
-# Whoever names a file that is damaged where the first picture needs it sees something coarse, and no error.
-file: crates/atlas_app/src/world.rs
-killed-by: -p atlas_app --test world e2e_a_world_that_cannot_be_used_is_an_error
---- find
-let is_asked_for = asked == Asked::ToStart;
---- replace
-let is_asked_for = asked == Asked::ByKey;
---- end

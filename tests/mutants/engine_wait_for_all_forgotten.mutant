@@ -1,9 +1,0 @@
-# How long it took until no picture was in flight is in no numbers.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test blocks e2e_nobody_writes_where_a_picture_in_flight_reads
---- find
-        (0..FRAMES_IN_FLIGHT).try_for_each(|index| self.wait_slot(index, &mut blocked_ns))?;
-        self.blocked_before += blocked_ns;
---- replace
-        (0..FRAMES_IN_FLIGHT).try_for_each(|index| self.wait_slot(index, &mut blocked_ns))?;
---- end

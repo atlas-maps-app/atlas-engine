@@ -326,6 +326,11 @@ const SHADERS: &[Shader] = &[
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
+    ("wall.vert", "WALL_VERT", "tests/e2e/src/probe_gen.rs", &[]),
+    ("wall.frag", "WALL_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
+    // With air or without, for flat faces and for curved ones; it gets the settings of house.frag, too.
+    ("house.vert", "HOUSE_VERT", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0], &[0], &[1], &[0.1f32.to_bits()]]),
+    ("house.frag", "HOUSE_FRAG", "crates/atlas_houses/src/shaders_gen.rs", &[&[0, 1], &[0, 1], &[0, 1, 2], &[0, 1], &[255, 1023]]),
 ];
 
 /// Every way to take one value from each list.
@@ -855,6 +860,7 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
 const STARTING: [&str; 12] = [
+    "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
@@ -865,14 +871,14 @@ const STARTING: [&str; 12] = [
     "crates/atlas_app/tests/requests.rs",
     "crates/atlas_app/tests/stars.rs",
     "crates/atlas_app/tests/window.rs",
-    "crates/atlas_app/tests/world.rs",
     "tests/ends/tests/ends.rs",
 ];
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 12] = [
+const ANSWERED: [&str; 13] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
+    "e2e_no_memory_for_the_buildings_is_said",
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
     "e2e_no_memory_for_the_relief_is_said",

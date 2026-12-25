@@ -113,16 +113,14 @@ land has some: [one program for a whole flight](gpu.md#one-program-for-a-whole-f
 | corners | 8,702,364 bytes for the file that `xtask` makes, beside 3.6 MB for rivers and borders |
 | the image for lines | 4 bytes for each pixel instead of 2: 3.7 MB at 1280 x 720 instead of 1.8, and 10.4 MB at 1080 x 2400 instead of 5.2. In memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | none more than with rivers or borders |
-| the lists, for the CPU | they have room for 2,094 KB, 1,132 without roads |
+| the tree, for the CPU | in lists that have room for 1,319 KB, 1,014 without roads |
 
 The globe's program does 8 instructions more for a pixel with roads in the picture, and 6 if
 borders are in it as well. If the land has roads the two programs that draw lines do more for
 rivers and borders, too: 831 instructions instead of 819 for a corner, and 165 instead of 151 for a
-pixel. (An instruction is counted once here, whether it works on one number or on four. By single
-numbers, as [lines.md](lines.md#room-for-64-numbers) counts them where registers are the matter, it is
-877 instead of 861 for a corner.) How many numbers they keep at a time is the same (50 and 38). By
-[compilers for phones](../PHONES.md#what-compilers-say) that is up to 1.5% more for a corner, 2 to 9%
-for a pixel of a line, and up to 3% for one of the globe that has everything on it.
+pixel. How many numbers they keep at a time is the same (50 and 38). By [compilers for
+phones](../PHONES.md#what-compilers-say) that is up to 1.5% more for a corner, 2 to 9% for a pixel of
+a line, and up to 3% for one of the globe that has everything on it.
 
 ## What it costs
 
@@ -180,8 +178,6 @@ longer, with roads and without:
 
 ## Known flaws
 
-- **There are none in [the Earth out of one file](store.md)** yet (`--world`): they are drawn with the land that is in
-  memory as a whole.
 - **They are plain bands.** A road with a darker edge, as printed maps have it, is a step of its
   own, and so are ferries.
 - **Not all countries have the same share of their roads in the map.** Where two of them meet one has

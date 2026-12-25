@@ -10,9 +10,9 @@ the names of countries, seas and towns, a graticule, the air and the light in it
 the Moon, the planets and the stars, in SDR, HDR10 or scene-linear float, and says what each frame costs. On
 a Mac you can fly around in it, in a window.
 
-**It is the foundation, and the first layers of a map.** There are no roads yet and no 3D world, and it has
-not run on a real GPU: every picture and number here comes from a driver that draws on the processor. What
-comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**It is the foundation, and the first layers of a map.** There are no roads yet, of a 3D world only the first
+buildings, and it has not run on a real GPU: every picture and number here comes from a driver that draws on
+the processor. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 [![tests](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/tests.yml)
 
@@ -47,6 +47,10 @@ before relying on anything.
 - **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
   and other parts of the Earth. None is in the way of another, and none appears or vanishes at once: that is
   tried in 48,000 pairs of views. Latin letters only so far.
+- **[Buildings](docs/parts/houses.md)** out of [OpenStreetMap](docs/parts/buildings.md), with 16 shapes of roofs,
+  up to 5 km from the viewer, in the light of the sun, the Moon and the sky. Each hides what is behind it, and
+  the Earth hides what is behind the horizon. No shadows yet, and no ground but the ellipsoid. No map of them
+  comes with this: `--buildings FILE` shows one that you have made. A building of Monaco takes 23 bytes in it.
 
 **In the air and in the sky**
 
@@ -76,9 +80,9 @@ before relying on anything.
 - **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
-  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 907 layouts and constants,
-  518 field types, 95 function signatures. The release binary has about 436 KB on a Mac (`ci` refuses one over
-  437 KB).
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 909 layouts and constants,
+  518 field types, 97 function signatures. The release binary has about 451 KB on a Mac (`ci` refuses one over
+  452 KB).
 
 **The data**
 
@@ -90,15 +94,11 @@ before relying on anything.
   [Open Sans](https://github.com/googlefonts/opensans), the stars of
   [Sky Map](https://github.com/sky-map-team/stardroid) and NOAA's
   [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model).
-- **[The Earth in one file](docs/parts/store.md)**: the five maps of the ground, 6.2 MB, as one of 2.3 MB that is read,
-  checked and unpacked in blocks of 16 KB. `atlas --world` has only those in memory that are in view. (What ships are
-  the five so far.)
-- **Not drawn yet**: [buildings out of OpenStreetMap](docs/parts/buildings.md) with 16 shapes of roofs. (No map
-  of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
-  ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
+- **Not drawn yet**: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The ground
+  itself is still flat.
 
-**1579 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3293 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1628 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3371 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -151,7 +151,7 @@ in the system. On a Mac the intended one is KosmicKrisp, which has drawn nothing
 | run them several files at a time: `cargo run -p xtask -- tests` | the same | less |
 | see whether a change is ready: `cargo run -p xtask -- ci` | also rustfmt, clippy and [tools for Android](docs/TESTING.md#what-ci-needs) | half an hour |
 | see whether the tests notice bugs: `cargo run -p xtask -- mutants` | a driver | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
-| see it on [a phone](docs/FIRST_START.md) | the tools for Android, and a cable | nobody has done it yet |
+| see it on [a phone](docs/parts/android.md#the-first-run-on-a-phone) | the tools for Android, and a cable | nobody has done it yet |
 
 (The shell of a Mac takes a remark after a `#`, as some documents have behind their commands, for a part of the
 command, until it is told `setopt interactive_comments`.)

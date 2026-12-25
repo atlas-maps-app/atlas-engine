@@ -125,7 +125,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      all and writes a warning each time. **Remedy:** always the same one, and on Android 10 none.
    - **No pacing:** pictures queue up, as [Android](https://developer.android.com/games/sdk/frame-pacing) describes. **Remedy:** `VK_GOOGLE_display_timing`, or
      the system's Choreographer. **Measure:** a trace of the system (Perfetto), from touch to display.
-   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 is given none, so it has nothing to warn of.
+   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 warns all the same.
 10. **The display sets the pace, and nothing knows about heat.** Medium.
     - **Where, why:** `target` and `GPU_SHARE` in `fly.rs` aim for 85% of the display's interval, 7 ms at 120 Hz. Still northern lights may keep the GPU busy
       for 57 of every 67 ms ([window.md](parts/window.md#known-flaws)), which on a phone is full load.
@@ -278,6 +278,8 @@ of them are, each from where it is made to where it is needed for the last time 
 | `name.frag` | 10 | 2, 2 | |
 | `name.turned.vert` | 17 | not tried | `name.vert` for a display that is turned, on Android |
 | `name.turned.frag` | 10 | not tried | `name.frag` for the same |
+| `house.vert` | 14 | not tried | |
+| `house.frag` | 9 | not tried | |
 
 **The limit is 20.** A program that keeps more is named in the test with its number, and the test fails when that number changes, whether it goes up or down.
 Up to there every program that was tried has two threads. This line does not follow from anything. It was found by trying, with Mesa's compiler, 270 programs:
@@ -310,6 +312,7 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
 | `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |
 | `name.turned.vert` | 16 | 17 | not tried |
+| `house.vert` | 5 | 20 | not tried |
 
 When the Moon's glare and light and shadow on the ground had met in `globe.vert`, its second half kept 32 and had one thread on a G52, and it runs for each corner
 of up to 5,945 stars. The first had 28, and two. Now the program works out last what it hands on, and keeps three numbers of a direction where it kept nine of the
@@ -325,10 +328,14 @@ reads from its image is one so far.
 These GPUs draw in small tiles that stay on the chip. What leaves it costs bandwidth and power. That is 4 bytes per pixel for the picture (0.62 GB/s at 1080 x
 2400 and 60 a second), and where parts are not merged 6 more: 1 for the mask and 2 for lines, each out and in (0.93 GB/s, some 90 mW (r) by [Khronos'][khronos]
 "MSAA"). The four samples and the stencil never leave it. A part takes 8 bytes of a pixel at most, within the 128 bits for colour of older Mali ([Arm][arm],
-"Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). No picture would show it, but this would break it:
+"Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). Only where something stands in the picture the last part takes all of
+these 16, and 16 of depth; what that means for each GPU is reckoned in [depth](parts/depth.md#in-the-tiles-of-a-phones-gpu). No picture would show it, but this
+would break it:
 
 - a dependency between parts without `BY_REGION`, or with a stage outside of the framebuffer's: Mesa's driver for Adreno then leaves the chip's memory unused;
-- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list);
+- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list).
+  Pictures in which something stands have such a second one, the picture itself, in another part than the mask ([depth](parts/depth.md)). Whether Mali's fault
+  is about parts or about passes a phone has to say;
 - `RGBA16F` for the picture: 8 bytes, compressed on Mali from G710 on only; a swapchain of mutable format, not compressed on Adreno and older Mali;
 - `robustBufferAccess`, which slows every read of a buffer ([Arm][arm], "Robust buffer access").
 
@@ -362,7 +369,8 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 - **Limits:** the engine asks for no more than [every device must have](https://docs.vulkan.org/spec/latest/chapters/limits.html): 128 bytes of push constants,
   2 of 4 input attachments, 1 of 4 storage buffers, 4 samples. The [Android profile of 2021][profile], which 95.5% of devices with Vulkan fulfil, has the same
   numbers. Memory at 1080 x 2400 (r): 16 MB of data, 31 to 42 MB of swapchain, 8 MB for the mask's images, or 29 MB where no memory is lazily allocated.
-- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`, no depth.
+- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`,
+  and depth only while something stands in the picture ([depth](parts/depth.md)).
 - **Side by side:** corners never wait for pixels, so the next picture's run beside this one's pixels ([Arm][arm], "Vulkan pipeline synchronization").
 - **Land** is counted without a fragment program, from places alone, as Mali likes it ([Arm][arm], "Attribute layout"), in a fan for each small square.
 - **The rest:** `FIFO`, a swapchain used for colour only, one copy into memory that CPU and GPU share, push constants for what changes, specialization

@@ -1,0 +1,8 @@
+# What the ground around gives back does not reach a wall.
+file: crates/atlas_houses/src/light.rs
+killed-by: -p e2e --test street e2e_a_building_stands_in_the_light_of_sun_and_sky
+--- find
+let ground = |i: usize| 0.5 * GROUND[i] * on_the_ground[i] * sine.max(0.0);
+--- replace
+let ground = |i: usize| 0.0 * GROUND[i] * on_the_ground[i] * sine.max(0.0);
+--- end

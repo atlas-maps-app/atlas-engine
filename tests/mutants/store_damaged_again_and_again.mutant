@@ -2,7 +2,7 @@
 file: crates/atlas_store/src/lib.rs
 killed-by: -p atlas_store --test flights e2e_an_order_is_for_one_block_and_read_once
 --- find
-(if order.state == State::Refused { LOST } else { NONE }, 0)
+self.links[held.link].slot = LOST;
 --- replace
-(NONE, 0)
+self.links[held.link].slot = NONE;
 --- end

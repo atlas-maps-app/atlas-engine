@@ -1,0 +1,8 @@
+# Roofs have the colour of walls.
+file: shaders/house.vert
+killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
+--- find
+bool is_roof = ROUND || looks.z > 0.05;
+--- replace
+bool is_roof = ROUND && looks.z > 0.05;
+--- end

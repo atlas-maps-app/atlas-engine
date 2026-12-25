@@ -1,8 +1,0 @@
-# What was copied once is in the numbers of all pictures from then on.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test blocks e2e_land_out_of_one_file_is_the_same_picture
---- find
-stats.upload_bytes += core::mem::take(&mut self.uploaded);
---- replace
-stats.upload_bytes += self.uploaded;
---- end

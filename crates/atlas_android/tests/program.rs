@@ -19,8 +19,8 @@ use atlas_globe::look::{NIGHT_EXPOSURE, exposure_for, light_in_view_with};
 use atlas_land::Land;
 use atlas_names::Names;
 use atlas_vk::{
-    VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_OUT_OF_HOST_MEMORY,
-    VK_ERROR_SURFACE_LOST_KHR, VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
+    VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_SURFACE_LOST_KHR,
+    VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
 };
 use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packed, Phone, Shape, code_from_key, window_at};
 use atlas_window::{Key, ndk};
@@ -204,13 +204,6 @@ impl Picture {
         Self { stretched: true, ..self }
     }
 
-    /// How many pixels are others there, and not only rounded otherwise.
-    fn others_than(&self, other: &Self) -> usize {
-        assert_eq!(self.size, other.size);
-        let differs = |(a, b): &(&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) > 1);
-        self.pixels.iter().zip(&other.pixels).filter(differs).count()
-    }
-
     /// The largest difference of a pixel to what people see, in steps of 255.
     fn steps_from(&self, activity: &Activity<'_>) -> u8 {
         let steps = |(a, b): (&[u8; 3], &[u8; 3])| (0..3).map(|c| a[c].abs_diff(b[c])).max();
@@ -275,7 +268,8 @@ impl Beside {
         let (mut frame, planets, stars) = (Frame::new(), planets(time), features.contains(Features::STARS).then(shipped_stars));
         let (moon, stars) = (Some(moon_ecef(time)), stars.map(|stars| (stars, to_ecef(time))));
         let relief = self.engine.relief();
-        let scene = Scene { sky, land: self.land, names: self.names, moon, planets: &planets, stars, relief, in_motion: false };
+        let scene =
+            Scene { sky, land: self.land, names: self.names, houses: None, moon, planets: &planets, stars, relief, in_motion: false };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -755,74 +749,6 @@ fn e2e_on_android_the_land_comes_out_of_the_package() {
     }
 }
 
-/// The land and what is on it may also be one file (`--world`), of which elsewhere no more than what is in view is in
-/// memory. The system hands out a file of the package from its beginning to its end, so here all of it is, and one that
-/// is too large for that is refused. What people see is the same as with five files, from the first picture with land on,
-/// also if the GPU is late for the corners.
-#[test]
-fn e2e_on_android_the_land_may_be_one_file() {
-    let _gpu = on_android();
-    let on_the_ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
-    let ground = on_the_ground.into_iter().fold(Features::ALL, Features::with);
-    let pack = |bytes: Vec<u8>| vec![Packed { name: "w", bytes: bytes.into(), breaks_after: None }];
-    let files = pack(World::with_lines().in_one_file(16 << 10));
-    // The Alps. (Android has no room for more options.)
-    let with_five = "--time 1.75e9 --exposure 1 --tier 1 --no-dither --lat 46 --alt 8e5";
-    let options = format!("{with_five} --world w");
-    let mut beside = Beside::with(ground);
-    let mut picture = |shape: Shape, parts: Features| {
-        let view = seen_from(start(46.0, 10.0, 8.0e5, shape), shape, TIME);
-        beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), 1)
-    };
-    // (On its side a picture is drawn turned. Which triangle has a sample that is right on its edge is not the same then: so
-    // there and in a picture that nobody turned some pixels at coasts and borders are others, whatever the files are.)
-    let on_its_side = UPRIGHT.turned();
-    let stage = Stage::with(with_five, shipped().into_iter().take(5).collect());
-    let activity = stage.launch();
-    activity.open(on_its_side);
-    within("the land out of five files", || activity.life().window.and_then(vulkan::shown).is_some());
-    stage.rests();
-    let on_its_side_with_five = Picture::of(&activity);
-    let others = on_its_side_with_five.others_than(&picture(on_its_side, ground));
-    assert!(others < 72, "{others} pixels are others than in a picture that was not turned");
-    stage.end(&activity);
-    drop(stage);
-
-    let stage = Stage::with(&options, files.clone());
-    let activity = stage.launch();
-    activity.open(on_its_side);
-    stage.shows(&activity, &on_its_side_with_five);
-    activity.reshape(UPRIGHT);
-    let [bare, whole] = [Features::ALL, ground].map(|parts| picture(UPRIGHT, parts));
-    stage.shows(&activity, &whole);
-    assert_eq!(stage.said("no land") + stage.said("coarse"), 0, "{:#?}", stage.phone.log());
-    stage.end(&activity);
-    drop(stage);
-
-    // Somebody switches it on later, and three times the GPU does not say in time that it is done with what it had.
-    let stage = Stage::with(&format!("{options} --no-land"), files);
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    stage.shows(&activity, &bare);
-    stage.rests();
-    let one = vulkan::ration(1);
-    let late = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 3, result: VK_TIMEOUT, done: false }]);
-    activity.input(Input::Key { code: code_from_key(Key::C), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false });
-    within("a picture with land", || activity.life().finishing || !bare.differs_from(&activity).is_empty());
-    assert_eq!(whole.differs_from(&activity), "", "the first one\n{:#?}", stage.phone.log());
-    assert_eq!((late.given(), stage.said("a picture is late")), (3, 3), "{:#?}", stage.phone.log());
-    drop((late, one));
-    stage.end(&activity);
-    drop(stage);
-
-    let stage = Stage::with("--world w", pack(vec![0; 64 << 20]));
-    let activity = stage.launch();
-    activity.open(UPRIGHT);
-    within("it wants to end", || activity.life().finishing);
-    assert_eq!(stage.said("error: w: too large: a file of the package is in memory as a whole"), 1, "{:#?}", stage.phone.log());
-    activity.end();
-}
-
 /// So do names, which stand upright on a phone that lies on its side. Without their letters there are
 /// none, and the log says why.
 #[test]
@@ -1266,93 +1192,6 @@ fn e2e_on_android_the_log_has_every_request_if_somebody_asks() {
     assert_eq!(calls(&before, "vkCreateInstance"), 0, "nothing is drawn");
     activity.end();
     assert_eq!(stage.phone.faults(), [""; 0]);
-}
-
-/// A driver may take long for a program, or crash over one. So the log says first which phone this is, then what its
-/// GPU is, and then of every program what it is, before the driver has it: whatever happens there, the last line
-/// says over what. And in the end how long people waited for the first picture, and for how much of that these
-/// programs were made.
-#[test]
-fn e2e_on_android_the_log_names_every_program_before_it_is_made() {
-    const MADE: &str = "vkCreateGraphicsPipelines";
-    let _gpu = on_android();
-    let stage = Stage::with(STILL, shipped());
-    let activity = stage.launch();
-    let before = counts();
-    activity.open(UPRIGHT);
-    within("the first picture", || stage.said("the first picture is on its way") > 0);
-    stage.rests();
-    let (log, made) = (stage.phone.log(), calls(&before, MADE) as usize);
-    assert!(log[0].starts_with("on a Nobody Stand-in (paper) with Android 14"), "{log:#?}");
-    let place = |what: &str| log.iter().position(|line| line.starts_with(what)).unwrap_or_else(|| panic!("no \"{what}\": {log:#?}"));
-    let announced: Vec<usize> = (0..log.len()).filter(|n| log[*n].starts_with("makes a program: ")).collect();
-    assert!(place("Atlas on ") < announced[0], "{log:#?}");
-    assert_eq!(announced.len(), made, "{log:#?}");
-    // (Nobody else speaks in between: it is one thread that has them made and writes this.)
-    let of_the_program = |n: usize| log[n + 1..].iter().find(|line| line.starts_with("made in ") && line.ends_with(" ms"));
-    assert!(announced.iter().all(|n| of_the_program(*n).is_some()), "{log:#?}");
-    assert_eq!(stage.said("made in "), made);
-    for what in [
-        "what counts areas",
-        "what paints areas",
-        "what draws lines",
-        "what draws names",
-        "the globe, quality 2 of 4, sun, land, ice, rivers, borders, Moon, planets, stars, relief, grid",
-    ] {
-        assert!(place(&format!("makes a program: {what}")) < log.len());
-    }
-    let first = &log[place("the first picture is on its way after ")];
-    let numbers: Vec<usize> = first.split(' ').filter_map(|word| word.parse().ok()).collect();
-    let until_then = announced.iter().filter(|n| **n < place("the first picture")).count();
-    assert!(numbers[1] == until_then && numbers[0] >= numbers[2], "{until_then} programs: {first}");
-    assert_eq!(stage.phone.errors(), [""; 0]);
-    stage.end(&activity);
-}
-
-/// If the driver does not make one, the line above what went wrong says which. That is an error, for whoever
-/// looks for nothing else, and what the program says of itself is not.
-#[test]
-fn e2e_on_android_what_went_wrong_is_an_error_in_the_log() {
-    let _gpu = on_android();
-    let stage = Stage::with(STILL, shipped());
-    let activity = stage.launch();
-    // (Of the land the first one counts, the second one paints.)
-    let refuses = Answer { command: "vkCreateGraphicsPipelines", after: 1, times: 1, result: VK_ERROR_OUT_OF_HOST_MEMORY, done: false };
-    let answers = answer(&[refuses]);
-    activity.open(UPRIGHT);
-    within("a picture without land", || stage.said("the first picture is on its way") > 0);
-    assert_eq!(answers.given(), 1);
-    drop(answers);
-    let (log, errors) = (stage.phone.log(), stage.phone.errors());
-    let [error] = &errors[..] else { panic!("{errors:#?}") };
-    assert!(error.starts_with("no land: ") && error.contains("vkCreateGraphicsPipelines"), "{error}");
-    let before = log.iter().position(|line| line == error).and_then(|n| log.get(n - 1));
-    assert_eq!(before.map(String::as_str), Some("makes a program: what paints areas"), "{log:#?}");
-    activity.end();
-    assert_eq!(stage.phone.faults(), [""; 0]);
-}
-
-/// Android 10 waits for an image of the display as long as it takes, whatever it was told, and writes a line to the
-/// log each time that it was told anything else. So there it is not, and from the next Android on it is.
-#[test]
-fn e2e_on_android_10_has_no_reason_to_complain() {
-    let _gpu = on_android();
-    for (level, limited) in [(29, false), (30, true)] {
-        let stage = Stage { phone: Phone::new(&Model { options: STILL.into(), level, ..Model::default() }) };
-        let journal = journal::record();
-        let activity = stage.launch();
-        activity.open(UPRIGHT);
-        within("the first picture", || stage.said("the first picture is on its way") > 0);
-        stage.rests();
-        let lines = journal.take();
-        drop(journal);
-        let asks = lines.iter().filter_map(|line| line.strip_prefix("vkAcquireNextImageKHR("));
-        // (The device, the swapchain, and then the nanoseconds.)
-        let limits: Vec<u64> = asks.filter_map(|line| line.split(", ").nth(2)?.parse().ok()).collect();
-        assert!(!limits.is_empty(), "{lines:#?}");
-        assert!(limits.iter().all(|limit| if limited { *limit <= 2_000_000_000 } else { *limit == u64::MAX }), "level {level}: {limits:?}");
-        stage.end(&activity);
-    }
 }
 
 /// Without any options: the light, the time and the quality are those of the moment. The log says
@@ -2140,57 +1979,6 @@ fn e2e_on_android_what_cannot_be_measured_is_left_out() {
         assert!(gpu.is_nan() && most.is_nan() && build + record <= every + 0.015, "{what}");
     }
     assert_eq!(stage.said("pictures always wait for this display"), 1);
-    stage.end(&activity);
-}
-
-/// A display that has no image to spare for ever, or a GPU that hangs: each picture is given up after two seconds. Then
-/// nothing can be measured, and nobody should have to wait for it. The program ends by itself, and says why.
-#[test]
-fn e2e_on_android_measuring_ends_if_no_picture_comes() {
-    let _gpu = on_android();
-    let stage = Stage::new("--measure");
-    let activity = stage.launch();
-    let busy = vulkan::busy();
-    activity.open(UPRIGHT);
-    within("it ends by itself", || activity.life().finishing);
-    drop(busy);
-    let log = stage.phone.log();
-    assert!(table(&log).is_empty() && stage.said("a picture is late") > 1, "{log:#?}");
-    assert_eq!(stage.phone.errors().last().map(String::as_str), Some("error: no picture of globe in 10 seconds"), "{log:#?}");
-    activity.end();
-    assert_eq!(stage.phone.faults(), [""; 0]);
-}
-
-/// Where pictures take longer than half a second better ones are not drawn at all: a driver may take the GPU for
-/// one that hangs, and that would be the end of the measuring. The log says so, and what one part costs is
-/// measured with the best ones that are left.
-#[test]
-fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
-    let _gpu = on_android();
-    let stage = Stage::new("--measure --frames 2 --no-aurora --no-dither");
-    let activity = stage.launch();
-    // All of the first line, and what does not count of the second. The two pictures that do take long.
-    let images = vulkan::ration(5 + 3);
-    let before = counts();
-    activity.open(UPRIGHT);
-    for shown in [8, 9] {
-        within("the next picture", || calls(&before, "vkQueuePresentKHR") == shown && vulkan::somebody_waits());
-        std::thread::sleep(Duration::from_millis(700));
-        images.more(1);
-    }
-    within("they were enough", || calls(&before, "vkQueuePresentKHR") == 10);
-    drop(images);
-    within("it ends by itself", || activity.life().finishing);
-    let rows = table(&stage.phone.log());
-    let mut expected: Vec<(String, u8)> = vec![("globe".into(), 0), ("globe".into(), 1)];
-    expected.extend(["Europe", "Finland", "aurora"].iter().flat_map(|place| (0..4).map(move |tier| ((*place).into(), tier))));
-    expected.extend([("Finland no air".into(), 3), ("globe again".into(), 1)]);
-    let twice: Vec<_> = expected.iter().chain(&expected).cloned().collect();
-    assert_eq!(rows.iter().map(|row| (row.what.clone(), row.tier)).collect::<Vec<_>>(), twice, "{:#?}", stage.phone.log());
-    for tier in [3, 4] {
-        let line = format!("left out: globe in tier {tier}, for in tier 2 a picture takes more than 0.5 s");
-        assert_eq!(stage.said(&line), 2, "\"{line}\" is not in {:#?}", stage.phone.log());
-    }
     stage.end(&activity);
 }
 

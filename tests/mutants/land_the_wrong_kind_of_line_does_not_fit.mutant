@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/lib.rs
 killed-by: -p atlas_land --lib lines_that_do_not_fit_are_refused
 --- find
-_ => Unfit { part: feature_of(kind), why },
+            let unfit = |why| Unfit { part: line.feature(), why };
 --- replace
-_ => Unfit { part: feature_of(if kind == KINDS - 1 { LAYERS } else { kind }), why },
+            let unfit = |why| Unfit { part: if line == Line::Borders { Features::RIVERS } else { line.feature() }, why };
 --- end

@@ -47,7 +47,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The nine programs have 113,348 bytes. In the application they take 37,688 (`pack.rs`). A word
+The eleven programs have 123,348 bytes. In the application they take 41,055 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -59,9 +59,9 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
   fits into two or three of them.
 
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
-made. What comes out is what `xtask` made, word for word: tests look at each of the nine on its
+made. What comes out is what `xtask` made, word for word: tests look at each of the eleven on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
-`…_of_names_as_they_are`, and the one below for the globe's). On Android there are two more, for
+`…_of_names_as_they_are`, `…_of_buildings_without_what_is_off`, and the one below for the globe's). On Android there are two more, for
 names on a display that is turned: 13,388 bytes, packed 4,223
 (`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes that are no packed program are
 an error, as everything is here that cannot happen.

@@ -1,8 +1,0 @@
-# A tile may have all corners that a slot has room for, whoever put them there.
-file: crates/atlas_engine/src/land.rs
-killed-by: -p e2e --test blocks e2e_corners_that_do_not_fit_are_refused
---- find
-there = (self.count + slot * Corners::SLOT_WORDS as u32, it.count);
---- replace
-there = (self.count + slot * Corners::SLOT_WORDS as u32, Corners::SLOT_WORDS as u32);
---- end

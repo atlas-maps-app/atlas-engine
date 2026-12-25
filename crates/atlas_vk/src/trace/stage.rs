@@ -113,6 +113,8 @@ impl Stage {
                 vkUpdateDescriptorSets: update_descriptor_sets,
                 vkCmdBindDescriptorSets: cmd_bind_descriptor_sets,
                 vkCmdNextSubpass: cmd_next_subpass,
+                vkCmdBindIndexBuffer: cmd_bind_index_buffer,
+                vkCmdDrawIndexed: cmd_draw_indexed,
                 vkDestroyDescriptorPool: destroy,
                 ..l
             };
@@ -357,20 +359,9 @@ impl Stage {
     }
 
     pub fn bind_set(&self, command: u64, set: u64) {
-        self.bind_sets(command, 0, &[set]);
-    }
-
-    /// The first of them gets this number.
-    pub fn bind_sets(&self, command: u64, first: u32, sets: &[u64]) {
-        let command = VkCommandBuffer(self.pointer(command));
-        let sets: Vec<_> = sets.iter().map(|set| VkDescriptorSet(self.number(*set))).collect();
+        let (command, set) = (VkCommandBuffer(self.pointer(command)), VkDescriptorSet(self.number(set)));
         let (point, layout) = (VK_PIPELINE_BIND_POINT_GRAPHICS, VkPipelineLayout::NULL);
-        unsafe { (self.l.vkCmdBindDescriptorSets)(command, point, layout, first, sets.len() as u32, sets.as_ptr(), 0, null()) }
-    }
-
-    /// No call: the CPU writes so many words to a buffer, behind `from` others, and says so.
-    pub fn write(&self, buffer: u64, from: usize, count: usize) {
-        super::order::written(VkBuffer(self.number(buffer)), from, count);
+        unsafe { (self.l.vkCmdBindDescriptorSets)(command, point, layout, 0, 1, &set, 0, null()) }
     }
 
     pub fn begin(&self, command: u64, flags: VkFlags) -> VkResult {
@@ -407,12 +398,17 @@ impl Stage {
     }
 
     pub fn draw(&self, command: u64) {
-        self.draw_from(command, 0, 3);
+        unsafe { (self.d.vkCmdDraw)(VkCommandBuffer(self.pointer(command)), 3, 1, 0, 0) }
     }
 
-    /// So many vertices, behind `first` others.
-    pub fn draw_from(&self, command: u64, first: u32, vertices: u32) {
-        unsafe { (self.d.vkCmdDraw)(VkCommandBuffer(self.pointer(command)), vertices, 1, first, 0) }
+    /// `buffer` has numbers of corners.
+    pub fn bind_numbers(&self, command: u64, buffer: u64) {
+        let (command, buffer) = (VkCommandBuffer(self.pointer(command)), VkBuffer(self.number(buffer)));
+        unsafe { (self.l.vkCmdBindIndexBuffer)(command, buffer, 0, VK_INDEX_TYPE_UINT16) }
+    }
+
+    pub fn draw_numbered(&self, command: u64) {
+        unsafe { (self.l.vkCmdDrawIndexed)(VkCommandBuffer(self.pointer(command)), 3, 1, 0, 0, 0) }
     }
 
     pub fn copy(&self, command: u64, image: u64, buffer: u64) {
@@ -647,6 +643,8 @@ unsafe extern "system" fn cmd_begin_render_pass(_: VkCommandBuffer, _: *const Vk
 unsafe extern "system" fn cmd_bind_pipeline(_: VkCommandBuffer, _: u32, _: VkPipeline) {}
 unsafe extern "system" fn cmd_draw(_: VkCommandBuffer, _: u32, _: u32, _: u32, _: u32) {}
 unsafe extern "system" fn cmd_next_subpass(_: VkCommandBuffer, _: u32) {}
+unsafe extern "system" fn cmd_bind_index_buffer(_: VkCommandBuffer, _: VkBuffer, _: VkDeviceSize, _: u32) {}
+unsafe extern "system" fn cmd_draw_indexed(_: VkCommandBuffer, _: u32, _: u32, _: u32, _: i32, _: u32) {}
 unsafe extern "system" fn cmd_copy_image_to_buffer(
     _: VkCommandBuffer,
     _: VkImage,

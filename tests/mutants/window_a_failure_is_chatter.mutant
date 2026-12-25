@@ -1,8 +1,0 @@
-# Why a program failed has the priority of all else in Android's log.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --test android e2e_activity_ends_when_the_program_does
---- find
-    write(ANDROID_LOG_ERROR, format_args!("{what}"));
---- replace
-    write(ANDROID_LOG_INFO, format_args!("{what}"));
---- end

@@ -1,0 +1,8 @@
+# A tile gets more corners than 16 bits can count.
+file: crates/atlas_houses/src/lib.rs
+killed-by: -p atlas_houses a_tile_with_too_many_corners_comes_in_pieces
+--- find
++ vertices > MAX_CORNERS ||
+--- replace
++ vertices > 2 * MAX_CORNERS ||
+--- end

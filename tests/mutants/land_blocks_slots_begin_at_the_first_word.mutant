@@ -1,8 +1,0 @@
-# The slots are looked for from the first word on, where the corners are that are always there.
-file: crates/atlas_land/src/choice.rs
-killed-by: -p atlas_land --test blocks e2e_what_is_there_is_drawn_as_if_all_were_there
---- find
-map_or(0, |found| self.lists.from + found.slot
---- replace
-map_or(0, |found| found.slot
---- end

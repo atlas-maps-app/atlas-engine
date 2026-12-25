@@ -1,0 +1,8 @@
+# Each corner of a curved roof says how much sun or Moon there is, so their light goes on to the next corner.
+file: shaders/house.vert
+killed-by: -p e2e --test street e2e_a_village_looks_as_it_does_to_an_eye
+--- find
+        v_round = vec4(other * albedo, turned);
+--- replace
+        v_round = vec4(other * albedo, max(turned, 0.0));
+--- end

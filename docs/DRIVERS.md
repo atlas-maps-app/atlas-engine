@@ -149,6 +149,15 @@ Two more things the pictures have shown, and tests of the picture look for them:
 - **`mix(x, y, 1)` where it has to be y.** SwiftShader works out x + 1 * (y - x), which leaves a rest of an x that is much
   larger: a star shone through the Moon.
 
+And two things that drivers do where a pixel has four samples ([depth](parts/depth.md)). No program can
+avoid them, and the tests have to know:
+
+- **Mesa's driver for the CPU runs a program for every sample**, not once for the pixel, if it reads what an earlier
+  part of the pass has left, and tells it where that sample is. Vulkan asks for neither.
+- **SwiftShader takes the depth of a sample from the wrong place**: as far to the left of the pixel's middle as the
+  sample is to its right, and the other way round. It shows only where two things go through each other. No other
+  driver has been seen to do that. A test asks once, and fails if one that is not SwiftShader does it.
+
 ## HDR on a display
 
 Reachable from a Vulkan surface (the engine's format choice is in

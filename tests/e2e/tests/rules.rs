@@ -8,9 +8,10 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT};
+use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
 use std::collections::{BTreeMap, BTreeSet};
@@ -191,8 +192,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
-    // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
@@ -231,8 +230,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
     ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/android.rs", &[("std", 3)]),
-    // What a test has the driver say, how long it has it think, and both in a program that it starts (`ATLAS_ANSWERS`).
-    ("crates/atlas_vk/src/trace/answers.rs", &[("std", 3), ("std::env", 1)]),
+    // What a test has the driver say in a program that it starts (`ATLAS_ANSWERS`).
+    ("crates/atlas_vk/src/trace/answers.rs", &[("std", 2), ("std::env", 1)]),
     ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
@@ -863,22 +862,20 @@ fn e2e_no_two_tests_have_cargo_run_the_same_program() {
 }
 
 /// Two test files that run at the same time must not write the same file. Each has folders or pictures of its own in
-/// the build output, and so have the tests beside the code of a part. What it puts where every program of the machine may
-/// put something has the number of its process in its name.
+/// the build output. What it puts where every program of the machine may put something has the number of its process in
+/// its name.
 #[test]
 fn e2e_no_two_test_files_write_to_the_same_place() {
     let root = root();
     let mut places: BTreeMap<(&str, String), String> = BTreeMap::new();
     let mut numbered = 0;
-    let is_test = |file: &str| file.starts_with("tests/") || file.contains("/tests/");
-    for file in files(&root, &|f| f.ends_with(".rs") && (is_test(f) || f.contains("/src/"))) {
+    for file in files(&root, &|f| f.ends_with(".rs") && (f.starts_with("tests/") || f.contains("/tests/"))) {
         let text = read(&root, &file);
         let tokens = lex(&text).unwrap();
         for i in 1..tokens.len().saturating_sub(2) {
             let kind = match tokens[i].text {
                 _ if !tokens[i + 1].is("(") || tokens[i - 1].is("fn") => continue,
                 "artefacts" => "a folder",
-                _ if !is_test(&file) => continue,
                 "save" => "a picture",
                 "temp_dir" => "a folder for everybody",
                 _ => continue,
@@ -1933,7 +1930,7 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 11] = [
+    let programs: [(&str, &[u32], usize); 15] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("land.vert", &LAND_VERT, 0),
@@ -1945,6 +1942,10 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("name.frag", &NAME_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
+        ("wall.vert", &WALL_VERT, 0),
+        ("wall.frag", &WALL_FRAG, 0),
+        ("house.vert", &HOUSE_VERT, 0),
+        ("house.frag", &HOUSE_FRAG, 0),
     ];
     let sources = std::fs::read_dir(root().join("shaders")).unwrap().count();
     assert_eq!(programs.len(), sources, "a program is missing here");

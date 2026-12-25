@@ -1,0 +1,8 @@
+# A house gets no light from the sky, but only what the ground gives back.
+file: crates/atlas_houses/src/light.rs
+killed-by: -p e2e --test street e2e_a_building_stands_in_the_light_of_sun_and_sky
+--- find
+all: of(&|i| beside[i] + ground(i)),
+--- replace
+all: of(&|i| ground(i)),
+--- end

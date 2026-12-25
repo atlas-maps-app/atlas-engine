@@ -18,7 +18,6 @@ use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
-use core::fmt;
 use moon::{Moon, pack_moonlight};
 
 /// Shader identity used in [`PipelineKey::shader`].
@@ -190,37 +189,6 @@ const RELIEF_HALF_WORD: usize = 19;
 /// And the switch for roads.
 const ROADS_WORD: usize = 20;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
-
-/// What a program draws, for people: whoever sends the log of a phone on which nothing works can say then what
-/// its driver was given last.
-pub struct InWords<'a>(pub &'a PipelineKey);
-
-impl fmt::Display for InWords<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        /// What can be on or off, and where that is said.
-        const PARTS: [(&str, usize); 12] = [
-            ("aurora", 5),
-            ("sun", 8),
-            ("land", LAND_WORD),
-            ("ice", ICE_WORD),
-            ("rivers", RIVERS_WORD),
-            ("borders", BORDERS_WORD),
-            ("roads", ROADS_WORD),
-            ("Moon", MOON_WORD),
-            ("planets", POINTS_WORD),
-            ("stars", STARS_WORD),
-            ("relief", RELIEF_WORD),
-            ("grid", 1),
-        ];
-        let spec = &self.0.spec;
-        f.write_str("the globe, ")?;
-        match ATMOSPHERE_TIERS.iter().position(|tier| [u32::from(tier.view_steps), u32::from(tier.sun_steps)] == spec[2..4]) {
-            Some(tier) => write!(f, "quality {} of {}", tier + 1, ATMOSPHERE_TIERS.len())?,
-            None => f.write_str("no air")?,
-        }
-        PARTS.into_iter().filter(|(_, word)| spec[*word] == 1).try_for_each(|(part, _)| write!(f, ", {part}"))
-    }
-}
 
 /// Whether this program reads what there is on the ground in a pixel, which only a
 /// frame with tiles of it says.
@@ -437,41 +405,6 @@ mod tests {
         assert_eq!(&d.spec[..5], &[1, 1, 40, 1, 1]);
         // Out-of-range tiers clamp.
         assert_eq!(pipeline_key(Features::ALL, 200, OutputMode::SdrSrgb), d);
-    }
-
-    /// Each part has its word as long as it is drawn, and the quality is the one that people see in the log.
-    #[test]
-    fn a_program_says_what_it_draws() {
-        let parts = [
-            (Features::AURORA, "aurora"),
-            (Features::SUN, "sun"),
-            (Features::LAND, "land"),
-            (Features::ICE, "ice"),
-            (Features::RIVERS, "rivers"),
-            (Features::BORDERS, "borders"),
-            (Features::ROADS, "roads"),
-            (Features::MOON, "Moon"),
-            (Features::PLANETS, "planets"),
-            (Features::STARS, "stars"),
-            (Features::GRATICULE, "grid"),
-        ];
-        let all = parts.iter().fold(Features::ALL, |features, (part, _)| features.with(*part));
-        let said = |features, tier| InWords(&pipeline_key(features, tier, OutputMode::SdrSrgb)).to_string();
-        for (part, word) in parts {
-            let (with, without) = (said(all, 1), said(all.without(part), 1));
-            assert!(with.split(", ").any(|w| w == word), "no {word}: {with}");
-            assert_eq!(without, with.replace(&format!(", {word}"), ""));
-        }
-        // No part is without one, but for the pattern that hides the steps between colours, which nobody would look for.
-        let all = Features(u32::MAX).without(Features::DITHER);
-        for part in (0..32).map(|n| Features(1 << n)).filter(|part| *part != Features::DITHER) {
-            let key = |features| pipeline_key(features, 1, OutputMode::SdrSrgb);
-            let (with, without) = (key(all), key(all.without(part)));
-            assert_eq!(with == without, InWords(&with).to_string() == InWords(&without).to_string(), "part {part:?}");
-        }
-        assert_eq!(said(Features::ATMOSPHERE, 0), "the globe, quality 1 of 4");
-        assert_eq!(said(Features::ATMOSPHERE, 3), "the globe, quality 4 of 4");
-        assert_eq!(said(Features::GRATICULE, 3), "the globe, no air, grid");
     }
 
     #[test]

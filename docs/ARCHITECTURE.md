@@ -14,6 +14,7 @@ atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_relief    how steep the ground is, as an image          (no unsafe)
 atlas_buildings from outlines and heights to meshes           (no unsafe)
+atlas_houses    buildings that stand there, and their light   (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
 atlas_measure   counting allocator, FrameStats, Budget
 atlas_vk        raw Vulkan ABI + run-time loader
@@ -36,20 +37,21 @@ tests/mutants   deliberate defects the tests must notice
 xtask           dev tasks (shaders, ABI probe, mutants, ci)   (no unsafe)
 ```
 
-Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, later
-terrain, buildings, ...) never see Vulkan: they turn a `View` into what a `Frame` holds, and say
-what their programs can execute. The engine executes it. It knows the four parts by name, and they
+Dependencies point downwards only. Parts (`atlas_globe`, `atlas_land`, `atlas_names`, `atlas_houses`,
+later terrain, ...) never see Vulkan: they turn a `View` into what a `Frame` holds, and say
+what their programs can execute. The engine executes it. It knows the five parts by name, and they
 have little in common. The globe is one draw whose program depends on the settings, and the same
 draw again, but smaller, for each planet, and once more, with three corners for each star, for all
 stars. The land is many draws with up to five programs that never change, before the globe, in parts
 of the pass of its own. Names are many draws with one program, after the globe, over what it has
 drawn. Relief draws nothing by itself: it is an image that the globe's program reads, and that the
-first frames fill. Lakes and ice came as more tiles of the same kind (`Layer`), rivers and borders as
-tiles of another kind (`Line`) that are chosen with them, and roads as more of those. A table of parts
-was meant to replace the names when the second one arrived, and then when a third one did. With four
-of them there is still nothing that such a table would say more shortly than the engine does with one
-file for each of the three that came later (`land.rs`, `names.rs`, `relief.rs`), and one for the
-memory of the stars (`stars.rs`).
+first frames fill. Houses are many draws with two programs, before the globe, which is behind them. Lakes
+and ice came as more tiles of the same kind (`Layer`), rivers and borders as tiles of another kind
+(`Line`) that are chosen with them, and roads as more of those. A table of parts was meant to replace
+the names when the second one arrived, and then when a third one did. With five of them there is still
+nothing that such a table would say more shortly than the engine does with one file for each of the
+four that came later (`land.rs`, `names.rs`, `relief.rs`, `houses.rs`), one for the memory of the
+stars (`stars.rs`), and one for what a picture takes in which something stands (`depth.rs`).
 
 "No unsafe" is not a remark: those crates carry `#![forbid(unsafe_code)]`, and
 `e2e_unsafe_is_fenced` fails when a crate outside the list of seven does not. The program has one file
@@ -65,25 +67,28 @@ what that library did silently). Tests, the assembler and `xtask` have it.
 ```
 Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ──► Engine::render ──► display
                        parts emit        ≤5 x 128 tiles,         check packets;       or
-                       packets, tiles,   ≤128 names}             pipelines from a     pixels
-                       names             fixed arrays,           bounded cache;
-                                         no heap, no GPU         record; submit
+                       packets, tiles,   ≤128 names,             pipelines from a     pixels
+                       names, houses     ≤128 tiles of houses}   bounded cache;
+                                         fixed arrays,           record; submit
+                                         no heap, no GPU
 ```
 
 1. **Build** (`atlas_engine::build_frame_with`): every enabled part adds what it
    draws to a `Frame`. A packet is a pipeline key (shader id + the shader's
    settings), up to 128 bytes of push constants and a vertex count. A tile of land, lakes,
    ice or lines says which corners it has and, in 20 bytes, where it is. A name says which letters
-   it has and, in 32 bytes, where it is, how large, and how clear. No
+   it has and, in 32 bytes, where it is, how large, and how clear. A tile of houses says which mesh it
+   is and, in 68 bytes, where it is. No
    allocation, no Vulkan calls. What the frame will cost is known before
    anything is submitted. The frame records the size and output it was built
    for.
 2. **Execute** (`Engine::render`): check every packet and the target (nothing of a refused frame is
    recorded), resolve keys to pipelines (the program cut to the parts that are on and compiled on
    first use, LRU-bounded), record one render pass (in two parts if there is land in the picture, in
-   three with lines), submit. Until light and shadow on the ground are all there, some tiles of them are
-   copied into their image before that pass. Offscreen it then waits and reads the picture back; on a
-   surface two frames are in flight (`docs/parts/present.md`).
+   three with lines; the last one has a depth buffer and four samples for a pixel if something stands
+   there, `docs/parts/depth.md`), submit. Until light and shadow on the ground are all there, some tiles
+   of them are copied into their image before that pass. Offscreen it then waits and reads the picture
+   back; on a surface two frames are in flight (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,
    heap allocations, GPU memory, presents, timings. The engine counts these
    itself; the tests count the Vulkan commands once more on their way into
@@ -105,8 +110,8 @@ The Earth is 6.4e6 m; `f32` resolves 0.5 m there. So:
 - The land counts places in whole steps from the one under the viewer. Integers are
   exact, small ones stay so in `f32`, and a place has the same numbers whatever tile it
   is taken from, so that nothing opens between two (`docs/parts/land.md`).
-- Future mesh parts (terrain, buildings) will use relative-to-centre
-  coordinates per tile for the same reason.
+- Houses count steps of 3 cm from the middle of their tile, in 16 bits. What the viewer is away from
+  there is taken off in `f64` (`docs/parts/houses.md`). The ground will do the same.
 
 ## Parts that are off are absent
 
@@ -126,7 +131,8 @@ Four levels, all in use:
 4. **Objects**: a part that needs memory and objects of its own on the GPU has them only
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
-   same with `Engine::set_names(None)`, `Engine::set_stars(None)` and `Engine::set_relief(None)`.
+   same with `Engine::set_names(None)`, `Engine::set_stars(None)`, `Engine::set_relief(None)`,
+   `Engine::set_houses(None)` and `Engine::set_depth(false)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
@@ -243,13 +249,13 @@ cuts them into tiles and simplifies them for each level of detail → a file of 
 and `atlas_names` draw it (`docs/parts/land.md`, `docs/parts/lines.md`, `docs/parts/names.md`).
 These files are read whole. One that has all layers of areas and lines, and of which only what is in
 view has to be read, exists as well, and so does what says for every picture which of its blocks to
-read and which to forget (`atlas_store`). `atlas_land` and the engine draw what is there of it, and
-`atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground go
-the same way, but tile by tile, for the file may be larger than memory (`docs/parts/heights.md`).
-`atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`).
-Buildings go it as well, out of OpenStreetMap, into a file with outlines
-and heights. `atlas_buildings` makes meshes of them when a tile is loaded, and what draws these is
-not there yet (`docs/parts/buildings.md`).
+read and which to forget (`atlas_store`). The program uses neither yet (`docs/parts/store.md`). The
+heights of the ground go the same way, but tile by tile, for the file may be larger than memory
+(`docs/parts/heights.md`). `atlas_relief` makes slopes of them, which the engine keeps in an image
+(`docs/parts/relief.md`). Buildings go it as well, out of OpenStreetMap, into a file with outlines
+and heights. `atlas_buildings` makes meshes of them when a tile is loaded (`docs/parts/buildings.md`),
+and `atlas_houses` draws them, those of one file and all of them at once so far
+(`docs/parts/houses.md`).
 
 Which files of the program reach outside at all, for what and how often, is a list in
 `tests/e2e/tests/rules.rs`. One more use of a file, a socket, a system function, a system library or

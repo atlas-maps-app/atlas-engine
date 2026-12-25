@@ -3,7 +3,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test in_motion e2e_in_motion_one_program
 --- find
-if scene.in_motion && frame.land.id != 0 {
+if scene.in_motion && (in_sight
 --- replace
-if !scene.in_motion && frame.land.id != 0 {
+if !scene.in_motion && (in_sight
 --- end
