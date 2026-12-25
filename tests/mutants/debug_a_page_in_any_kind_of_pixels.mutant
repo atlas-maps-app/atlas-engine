@@ -1,0 +1,8 @@
+# The window gives pixels of 16 bits, though others were asked for. Twice as much is written as there is room for.
+file: crates/atlas_window/src/android/debug/paint.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_what_the_window_has_room_for
+--- find
+    let is_right = format == WINDOW_FORMAT_RGBA_8888 && width > 0
+--- replace
+    let is_right = format != 0 && width > 0
+--- end

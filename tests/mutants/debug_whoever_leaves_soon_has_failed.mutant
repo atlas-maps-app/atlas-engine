@@ -1,0 +1,9 @@
+# Whoever looks at the globe for five seconds and then at something else reads the next time that the
+# program has failed.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_ends_in_good_order_has_not_failed
+--- find
+    debug::left(activity);
+--- replace
+    let _ = debug::left;
+--- end

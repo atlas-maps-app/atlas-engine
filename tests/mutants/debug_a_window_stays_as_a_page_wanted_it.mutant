@@ -1,0 +1,8 @@
+# The page could not be painted, and Vulkan gets the window with what the page had asked for.
+file: crates/atlas_window/src/android/debug/paint.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_without_a_page_a_start_is_like_any_other
+--- find
+        unsafe { ANativeWindow_setBuffersGeometry(window, 0, 0, 0) };
+--- replace
+        unsafe { ANativeWindow_setBuffersGeometry(window, 0, 0, WINDOW_FORMAT_RGBA_8888) };
+--- end

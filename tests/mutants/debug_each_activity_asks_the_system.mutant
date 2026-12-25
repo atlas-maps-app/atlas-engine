@@ -1,12 +1,9 @@
-# Another activity of the same process is no start: it would ask again, and people would wait for it once more.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_system e2e_debug_after_a_crash_the_system_is_asked_for_its_log
+# Another activity of the same process is no start: what Android remembers of the last one would be asked for again, while people
+# wait for it, and the log would say it once more.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_comes_before_everything_else
 --- find
-        return false;
-    }
-
+    !core::mem::replace(&mut start.has_looked, true)
 --- replace
-        return true;
-    }
-
+    !core::mem::replace(&mut start.has_looked, false)
 --- end

@@ -1,0 +1,9 @@
+# The next activity asks for the system's log once more, though nothing has gone wrong since. If the
+# page's own question is not answered yet, both answers go into one file.
+file: crates/atlas_window/src/android/debug/system_log.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_comes_before_everything_else
+--- find
+    if core::mem::replace(&mut asked.has_begun, true) {
+--- replace
+    if core::mem::replace(&mut asked.has_begun, false) {
+--- end

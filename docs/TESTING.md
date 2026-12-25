@@ -270,8 +270,9 @@ A run may do nothing to the repository and is told no secrets. It takes nothing 
 Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There is one more workflow,
-which tests nothing: it publishes [releases](RELEASES.md), and has rules of its own.)
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There are two more workflows.
+They test nothing and have rules of their own: one publishes [releases](RELEASES.md), and the other makes
+[Atlas Debug](parts/debug.md), a package for phones that stays with its run.)
 
 ## The validation layer
 
@@ -288,10 +289,11 @@ SDK is the folder with the SDK's `lib` and `share` in it (on a Mac the one calle
 test file that draws, but the one that compares times, through the SDK's loader and
 the layer, its check for missing synchronisation switched on, and fails if a test
 fails or if the layer says anything that is not in a short list with a reason
-(`EXPECTED` in `xtask/src/validate.rs`). In that list are thirteen tests that tell the
+(`EXPECTED` in `xtask/src/validate.rs`). What only the debug package for phones has is looked at,
+too: its tests are built in a call of their own, as in `ci`. In that list are fourteen tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
 them runs by itself, and its messages have to come. (A test of `xtask` finds whoever does the first
-and is not on the list.) So has the one message that the two files
+and is not on the list.) So has the one message that the three files
 bring whose tests play Android: it has the formats of phones, which the driver's surface has
 not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
 test starts the program and keeps what that prints. And it says of every engine that it is

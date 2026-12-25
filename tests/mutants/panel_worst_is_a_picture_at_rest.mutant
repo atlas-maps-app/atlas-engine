@@ -1,0 +1,8 @@
+# The first pictures of a movement tell what the GPU took for those before it, which were better and took longer.
+file: crates/atlas_app/src/fly/panel/numbers.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_sum_is_of_the_last_second
+--- find
+.filter(|_| was_moving)
+--- replace
+
+--- end

@@ -1,0 +1,11 @@
+# The program asks Java for something on Android's main thread, which Java itself has sent. Android ends a program that says that
+# this one has nothing more to do with Java.
+file: crates/atlas_window/src/android/debug/java.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_a_start_says_why_the_last_one_has_ended
+--- find
+            PopLocalFrame.get(self.jni)(self.jni, null_mut());
+            if self.ours {
+--- replace
+            PopLocalFrame.get(self.jni)(self.jni, null_mut());
+            if true {
+--- end

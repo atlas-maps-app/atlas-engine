@@ -10,8 +10,8 @@ publish.workspace = true
 [features]
 # Counts every Vulkan command (see atlas_vk/src/trace.rs). Tests only.
 trace = ["atlas_gpu/trace"]
-# The debug package's panel, drawn over the picture (see docs/parts/debug.md). Nothing for everybody enables it.
-panel = []
+# Draws a grid of characters over a picture (docs/parts/panel.md). Nothing for everybody switches it on.
+panel = ["atlas_frame/panel"]
 
 [dependencies]
 atlas_sys.workspace = true

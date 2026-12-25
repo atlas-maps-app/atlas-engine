@@ -1,0 +1,8 @@
+# A package that was made on another machine could not take the place of this one, and its logs would go with it.
+file: xtask/src/apk.rs
+killed-by: -p xtask the_debug_package_is_another_program_out_of_the_same_files
+--- find
+        Kind::Debug(_) => ("--strip-debug", root.join(debug::KEY)),
+--- replace
+        Kind::Debug(_) => ("--strip-debug", key(work)?),
+--- end

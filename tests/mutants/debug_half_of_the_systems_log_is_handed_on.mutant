@@ -1,0 +1,9 @@
+# Whoever taps as soon as there is a button gets what the system had said of its log by then, and not
+# the rest: the functions that the driver was in.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_comes_before_everything_else
+--- find
+    system_log::wait();
+--- replace
+    let _ = system_log::wait;
+--- end

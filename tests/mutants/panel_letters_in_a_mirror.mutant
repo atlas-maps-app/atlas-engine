@@ -1,0 +1,8 @@
+# All letters are seen in a mirror: b is d, and few would miss it in an o.
+file: crates/atlas_engine/src/panel/font.rs
+killed-by: -p e2e --features debug --test debug_panel e2e_the_letters_are_those
+--- find
+.as_bytes()[9 * of_eight + x]
+--- replace
+.as_bytes()[9 * of_eight + (7 - x)]
+--- end

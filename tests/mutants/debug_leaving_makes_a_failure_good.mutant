@@ -1,0 +1,10 @@
+# The GPU is lost after some pictures, and the program says so and ends. Then Android says that nobody
+# sees it any more, as it always does, and that counts as if somebody had left it.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_what_a_start_has_ended_with_is_known_to_the_next_one
+--- find
+        if let Some(file) = start.file.take() {
+            let _ = file.add(last_words(&kept.folder, 0).as_bytes());
+        }
+--- replace
+--- end

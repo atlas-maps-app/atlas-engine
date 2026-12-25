@@ -1,0 +1,8 @@
+# A tap on a part that is not there does nothing and says nothing.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_switch_does
+--- find
+        (None, why) => app.panel.regrets(format_args!("{why}")),
+--- replace
+        _ => (),
+--- end

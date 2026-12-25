@@ -1,0 +1,9 @@
+# A finger switches the surface on, and the names lie under it.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_names_go_up
+--- find
+            Given::carry(app.ground.as_ref(), app.names.as_mut());
+
+--- replace
+
+--- end

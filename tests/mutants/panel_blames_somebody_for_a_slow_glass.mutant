@@ -1,0 +1,8 @@
+# A display shows more pictures than the glass feels movements, and that is said to lag.
+file: crates/atlas_app/src/fly/panel/numbers.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel who_waits_for_the_finger
+--- find
+sum.waited * 2 > sum.pictures
+--- replace
+sum.waited > sum.pictures
+--- end

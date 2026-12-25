@@ -36,13 +36,13 @@ impl Folder {
         fs::read_to_string(self.0.join(format!("log.{start}"))).expect("a file of text")
     }
 
-    /// The names of the files in there, and how many bytes each has.
+    /// The names of the files in there, and how many bytes each has. (Not of the one that says how a start goes: `debug_start.rs`.)
     fn files(&self) -> Vec<(String, u64)> {
         let files = fs::read_dir(&self.0).expect("the folder").map(|file| {
             let file = file.expect("a file");
             (file.file_name().into_string().expect("a name"), file.metadata().expect("its size").len())
         });
-        let mut files: Vec<_> = files.collect();
+        let mut files: Vec<_> = files.filter(|(name, _)| name != "starting").collect();
         files.sort();
         files
     }

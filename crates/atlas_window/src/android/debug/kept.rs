@@ -3,6 +3,8 @@
 
 use super::super::*;
 use super::crash::{CRASHED, Crash};
+use super::starts::{self, Start};
+use super::system_log::Asked;
 use crate::debug::COMMIT;
 use crate::ndk::debug::{Calendar, getpid, localtime_r};
 use atlas_sys::{File, Growing, Path, remove_file, rename_file, unix_time};
@@ -26,8 +28,8 @@ pub(super) struct Kept {
     pub crash: Crash,
     /// Where all of it is.
     pub folder: Path,
-    /// Who asks the system what it has of the last crash, if somebody does.
-    pub asking: atlas_sys::Shared<Option<Thread>>,
+    pub asked: atlas_sys::Shared<Asked>,
+    pub start: atlas_sys::Shared<Start>,
 }
 
 struct State {
@@ -79,40 +81,52 @@ pub(super) fn at(moment: i64) -> String {
     alloc::format!("{year}-{month:02}-{day:02} {:02}:{:02}:{:02}", time.tm_hour, time.tm_min, time.tm_sec)
 }
 
-/// Begins to keep the log: all that is said from now on. The first activity of a process begins it, for which this is true, and
-/// the others go on with it.
+/// Begins to keep the log: all that is said from now on. The first activity of a process begins it, and the others go on with it.
+/// Whether the program is to [look around](super::look_around) now.
 ///
 /// # Safety
 /// `activity` is there, as the system has made it.
 pub(crate) unsafe fn begin(activity: *mut ANativeActivity) -> bool {
-    if kept().is_some() {
-        return false;
-    }
     // SAFETY: per the contract above. It is a text that ends, or null.
     let folder = unsafe {
         let folder = (*activity).internalDataPath;
         if folder.is_null() { c"" } else { CStr::from_ptr(folder) }
     };
     let folder = Path::from(folder.to_bytes());
+    // (First of all: whatever goes wrong from here on, it does not go wrong the next time because of this.)
+    let failed = starts::has_failed(&folder);
+    // (Android keeps a process for a while after its activity has ended. Then the last start is in the same file.)
+    let is_first = kept().is_none();
+    if is_first {
+        begin_a_file(&folder);
+    }
+    // (What was cut off has left no words. Then the end of its log has to do.)
+    let words = |left: String| if left.is_empty() { starts::last_words(&folder, usize::from(is_first)) } else { left };
+    starts::begin(activity, failed.map(words))
+}
+
+/// A process begins, and with it a file.
+fn begin_a_file(folder: &Path) {
     // Each is the one before the next now, and the oldest goes. (Most of them are not there at first.)
-    let _ = remove_file(&file_of(&folder, STARTS - 1));
+    let _ = remove_file(&file_of(folder, STARTS - 1));
     for start in (1..STARTS).rev() {
-        let _ = rename_file(&file_of(&folder, start - 1), &file_of(&folder, start));
+        let _ = rename_file(&file_of(folder, start - 1), &file_of(folder, start));
     }
     let mut all = ONE as u64;
     for start in 1..STARTS {
-        let file = file_of(&folder, start);
+        let file = file_of(folder, start);
         all += File::open(&file).and_then(|file| file.size()).unwrap_or(0);
         if all > ALL {
             let _ = remove_file(&file);
         }
     }
     let now = calendar(unix_time() as i64);
-    match Growing::new(&file_of(&folder, 0)) {
+    match Growing::new(&file_of(folder, 0)) {
         Ok(file) => {
             let state = atlas_sys::Shared::new(State { long: 0, ended: [false; 2] });
-            let (crash, asking) = (Crash::new(), atlas_sys::Shared::new(None));
-            let new = Kept { file, ahead: now.tm_gmtoff as i64, state, crash, folder, asking };
+            let (asked, start) = (atlas_sys::Shared::new(Asked::default()), atlas_sys::Shared::new(Start::default()));
+            let (ahead, crash) = (now.tm_gmtoff as i64, Crash::new());
+            let new = Kept { file, ahead, state, crash, folder: folder.clone(), asked, start };
             KEPT.store(Box::into_raw(Box::new(new)), Ordering::Release);
             Crash::watch();
         }
@@ -128,7 +142,6 @@ pub(crate) unsafe fn begin(activity: *mut ANativeActivity) -> bool {
         ahead / 60,
         ahead % 60
     ));
-    true
 }
 
 /// A line as it is in the file.
@@ -182,6 +195,9 @@ impl Kept {
 /// again. Asks for no memory.
 pub(crate) fn keep(line: &[u8], wrong: bool, in_passing: bool) {
     let Some(kept) = kept() else { return };
+    if wrong {
+        kept.start.lock().was_wrong = true;
+    }
     let mut state = kept.state.lock();
     let kind = usize::from(!in_passing);
     if state.ended[kind] {
@@ -202,9 +218,7 @@ pub(crate) fn keep(line: &[u8], wrong: bool, in_passing: bool) {
 /// The process of the phone that is played ends, and all of its threads have.
 #[cfg(feature = "stand-in")]
 pub(crate) fn end() {
-    if let Some(thread) = kept().and_then(|kept| kept.asking.lock().take()) {
-        thread.wait();
-    }
+    super::system_log::wait();
     let kept = KEPT.swap(null_mut(), Ordering::AcqRel);
     if !kept.is_null() {
         // SAFETY: `begin` has made it from a box, and nobody is left who could have it.
@@ -212,8 +226,10 @@ pub(crate) fn end() {
     }
 }
 
-/// The same after a test has failed: some threads may still be there. It stays where it is, but nobody finds it any more.
+/// The process of another phone begins. After a test that has failed some threads of the last one may still be there: what they
+/// have stays where it is, but nobody finds it any more.
 #[cfg(feature = "stand-in")]
 pub(crate) fn forget() {
     KEPT.store(null_mut(), Ordering::Release);
+    super::heat::forget();
 }

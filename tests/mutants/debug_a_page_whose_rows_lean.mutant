@@ -1,0 +1,9 @@
+# The memory of a picture has more pixels in a row than there are to see. Whoever does not know that
+# paints each row a little further to the side.
+file: crates/atlas_window/src/android/debug/paint.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_painted_by_hand
+--- find
+painter((width as u32, height as u32), stride as usize, pixels);
+--- replace
+painter((width as u32, height as u32), width as usize, pixels);
+--- end
