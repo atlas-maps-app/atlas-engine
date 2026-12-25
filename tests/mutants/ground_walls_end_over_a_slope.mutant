@@ -1,0 +1,8 @@
+# The foot of a wall hangs in the air where the ground beside it falls, which is of the same level.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib walls_beside_a_cliff_of_their_own_level
+--- find
+pieces[i].deepen(falls + 1.0);
+--- replace
+pieces[i].deepen(0.0 * falls + 1.0);
+--- end
