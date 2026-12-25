@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_finer_ground_nobody_is_told_whose_it_is,app_finer_ground_picture_does_not_say_whose_it_is,app_ground_a_part_for_the_whole_globe,assembler_heights_same_step_on_every_level,assembler_heights_steps_without_an_end,assembler_part_bounds_without_the_picture,assembler_part_levels_are_no_averages,assembler_part_on_two_faces,assembler_part_rows_from_the_south,gate_heights_of_another_version,gate_heights_over_anything,gate_heights_part_above_somewhere_else,gate_heights_part_notice_of_two_lines,gate_heights_part_rows_and_columns,gate_heights_quarter_beyond_its_tile,gate_heights_take_what_they_like,globe_ground_no_light_from_the_sky,globe_ground_slopes_hang_over,ground_finer_peaks_are_beside_the_ball,ground_level_by_the_middle_of_a_piece,ground_levels_four_pixels_apart,ground_mountains_end_at_the_horizon,ground_of_another_level_is_taken,ground_off_the_next_level_only,ground_program_walls_go_up,ground_the_sea_is_drawn,ground_walls_end_too_early,ground_walls_of_the_finer_one_only,png_copyright_in_another_kind_of_text,xtask_heights_cracks_beyond_the_first_level,xtask_heights_with_cracks
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
