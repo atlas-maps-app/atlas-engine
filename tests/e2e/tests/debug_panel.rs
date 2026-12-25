@@ -4,12 +4,17 @@
 //! Only with the feature: `cargo test -p e2e --features debug --test debug_panel`.
 #![forbid(unsafe_code)]
 
+use atlas_camera::Camera;
 use atlas_engine::panel::{FONT, SRGB, stored};
 use atlas_engine::surface::Turn;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_reports, change_surface_capabilities};
-use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, FRAMES_IN_FLIGHT, GpuError, SurfaceSource};
+use atlas_engine::vulkan_trace::order;
+use atlas_engine::{DEFAULT_FRAME_TIMEOUT, Engine, FRAMES_IN_FLIGHT, GpuError, Scene, Settings, SurfaceSource, build_frame_with};
 use atlas_frame::panel::{COLORS, Color, GLYPHS, Look, MAX_CELLS, PANEL_WORDS, Panel, glyph};
 use atlas_frame::{Features, Frame, OutputMode, View};
+use atlas_gate::Heights;
+use atlas_geo::{Geodetic, enu_basis, geodetic_to_ecef};
+use atlas_ground::{Ground, Maker, Surface};
 use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_vk::*;
 use e2e::failing::{FAILURE, command, fail_each_call};
@@ -192,6 +197,13 @@ fn e2e_the_letters_are_those_that_they_should_be() {
         assert_eq!(row.iter().any(|ink| *ink), (1..47).contains(&y), "row {y}");
     }
     assert_eq!(FONT.len(), 4 * GLYPHS);
+    // Everybody else here goes by this sheet: two letters that had changed their places in it would be read as they should be.
+    // Whoever changes one has looked at a picture with all of them, and writes the new number (FNV-1a).
+    let sum = FONT
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .fold(0xcbf2_9ce4_8422_2325, |sum: u64, byte| (sum ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3));
+    assert_eq!(sum, 0xa06c_c819_7465_c849, "{sum:#x}: there are other letters now");
 }
 
 /// Every pixel is what has to be there, in all outputs, those of ten bits and of light without a curve too, where white is as
@@ -223,6 +235,81 @@ fn e2e_a_panel_has_the_same_colours_on_every_output() {
             assert!((shown - right).abs() < 0.004, "{output:?}: {shown} instead of {right}");
         }
     }
+}
+
+/// Displays with many pixels have more of them to a dot than two, and pictures may be smaller than a panel, or end in the middle of it.
+#[test]
+fn e2e_a_panel_with_larger_dots_is_as_right() {
+    let _gpu = gpu_lock();
+    let mut rng = Rng(0x7061_6e69);
+    let mut eng = engine(16, 16, SDR);
+    give(&mut eng);
+    eng.set_panel(true).unwrap();
+    for (nth, size) in [(1, 1), (17, 33), (291, 277), (900, 60)].into_iter().enumerate() {
+        eng.resize(size.0, size.1).unwrap();
+        for (step, scale) in [3, 4, 5, 64].into_iter().enumerate() {
+            let (what, features, deep) = PASSES[(nth + step) % PASSES.len()];
+            let mut frame = frame_of(size, Turn::None, (features, deep), SDR);
+            eng.render(&frame).unwrap();
+            let below = numbers(&eng).0;
+            let anywhere = [rng.next_u64() as u32 % size.0, rng.next_u64() as u32 % size.1];
+            for at in [[0, 0], anywhere, [size.0, 0], [1 << 20, 1 << 20]] {
+                frame.panel = mixed(&mut rng, at, scale);
+                eng.render(&frame).unwrap();
+                judge(&format!("{what}, {size:?}, {scale} pixels to a dot, at {at:?}"), &eng, &below, &frame);
+            }
+        }
+    }
+}
+
+/// The ground with a surface has a pass of its own, and another one while it counts what is behind it. The panel is in both, with a
+/// program that was made for each.
+#[test]
+fn e2e_a_panel_is_over_the_ground_as_well() {
+    let _gpu = gpu_lock();
+    let size = (400, 370);
+    let (ground, surface) = a_ground();
+    let view = View { density: 1.0, exposure: 1.0, sun_illuminance: 20.0, ..the_himalaya(size) };
+    let scene = Scene { ground: Some(&ground), ..Scene::default() };
+    let features = Features::ALL.without(Features::DITHER).with(Features::GROUND);
+    let mut frame = Frame::new();
+    build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 1, output: SDR }).unwrap();
+    assert!(!frame.pieces().is_empty());
+    let mut rng = Rng(0x7061_6e6a);
+    let mut eng = engine(size.0, size.1, SDR);
+    eng.set_panel(true).unwrap();
+    eng.set_ground(Some(&surface)).unwrap();
+    for (nth, counts) in [false, true, false].into_iter().enumerate() {
+        eng.count_behind_ground(counts).unwrap();
+        frame.panel = Panel::NONE;
+        eng.render(&frame).unwrap();
+        let below = numbers(&eng).0;
+        frame.panel = mixed(&mut rng, [3 + nth as u32, 5], 2);
+        // (No picture shows on every GPU that a program is that of the other pass.)
+        assert_eq!(eng.render(&frame).unwrap().pipelines_created, 1, "{nth}");
+        let changed = judge(&format!("counts: {counts}"), &eng, &below, &frame);
+        assert!(changed > 60_000, "{changed}");
+        assert_eq!(eng.render(&frame).unwrap().pipelines_created, 0, "{nth}");
+    }
+}
+
+/// The heights that come with the program, and the Himalaya from the plain in the south.
+fn a_ground() -> (Ground, Surface) {
+    let file = std::fs::read(e2e::source::root().join("assets/ground.heights")).unwrap();
+    let heights = Heights::new(&file, file.len() as u64, 1 << 20).unwrap();
+    let (mut way, mut maker) = (heights.way(&file), Maker::new(3));
+    for tile in heights.tiles(3) {
+        maker.add(tile, way.to(tile).unwrap());
+    }
+    maker.finish().unwrap()
+}
+
+fn the_himalaya((width, height): (u32, u32)) -> View {
+    let at = Geodetic::from_degrees(26.6, 86.6, 3100.0);
+    let (eye, (east, north, up)) = (geodetic_to_ecef(at), enu_basis(at.lat, at.lon));
+    let ahead = (north + east * 0.09).normalize();
+    let camera = Camera::look_at(eye, eye + ahead, up, 40f64.to_radians());
+    View { camera, width, height, sun_dir: (ahead * 0.98 + up * 0.2).normalize(), ..norway(0, (width, height)) }
 }
 
 /// What was asked for can be read in the picture, by somebody who knows the letters and where to look: by day over ice, and
@@ -455,7 +542,10 @@ fn e2e_pictures_on_their_way_keep_their_panels() {
             let text = format!("picture {step}");
             frame.panel = lines(&[&text], [8, 8 + step], 1);
             assert!(eng.capture_next_frame());
+            order::take_words_written();
             assert_eq!(eng.render(&frame).unwrap().presents, 1);
+            // (The letters come with the first one, and none but its own words are written ever: the others may be read just now.)
+            assert_eq!(order::take_words_written(), COLORS + text.len(), "of {pictures}");
             let picture = e2e::decode_rgb8(eng.pixel_layout(), eng.pixels());
             assert_eq!(read(&picture, size.0, &frame.panel), [text], "of {pictures}");
         }

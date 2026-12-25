@@ -83,7 +83,7 @@ struct Taken {
 /// What all names of a picture are seen from, in unit space.
 struct Seat {
     eye: DVec3,
-    /// How high that is above the ground right below.
+    /// How high that is above the ellipsoid right below. (Above the ground of a name it is as much less as that is higher.)
     high: f64,
     /// From there something is seen as large as on level 0.
     far: f64,
@@ -119,8 +119,9 @@ impl Names {
         let zoom = height / (2.0 * (0.5 * cam.fov_y).tan());
         let later = 4.0 * (width.max(height) / PICTURE).log2();
         let seat = Seat { eye, high: eye.length() - 1.0, far: FARTHEST * zoom / WGS84_A, later };
-        // The rank that is seen where the viewer is closest to the ground.
-        let last = 4.0 * (seat.far / seat.high).log2();
+        // The rank that is seen where the viewer is closest to the ground. (Beside a mountain a name can be as close as anything: half a metre.)
+        let closest = if self.highest > 0.0 { (seat.high - self.highest).max(1e-7) } else { seat.high };
+        let last = 4.0 * (seat.far / closest).log2();
         if !last.is_finite() || width == 0.0 {
             return false;
         }
@@ -206,6 +207,6 @@ fn seen(spot: &Spot, seat: &Seat) -> Option<(DVec3, f64)> {
     let rank = 4.0 * (seat.far / distance).log2() + 2.0 * (down / distance).log2();
     let [more, rest] = [rank - f64::from(spot.rank), f64::from(spot.fills) + seat.later - rank];
     // (By the ranks alone a name would be there at once that comes over the horizon.)
-    let own = (more.min(rest) / RISE).min(down / (OVER * seat.high)).min(1.0);
+    let own = (more.min(rest) / RISE).min(down / (OVER * (seat.high - f64::from(spot.above)))).min(1.0);
     (own > 0.0).then_some((way, own))
 }

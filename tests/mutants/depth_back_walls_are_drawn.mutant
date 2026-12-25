@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/lib.rs
 killed-by: -p atlas_gpu --test depth e2e_a_wall_is_seen_from_one_side
 --- find
-cullMode: if matches!(paints, Paints::Stands | Paints::Depth) { VK_CULL_MODE_BACK_BIT }
+cullMode: if matches!(paints, Paints::Stands | Paints::Ground) { VK_CULL_MODE_BACK_BIT }
 --- replace
-cullMode: if matches!(paints, Paints::Stands | Paints::Depth) { VK_CULL_MODE_NONE }
+cullMode: if matches!(paints, Paints::Stands | Paints::Ground) { VK_CULL_MODE_NONE }
 --- end

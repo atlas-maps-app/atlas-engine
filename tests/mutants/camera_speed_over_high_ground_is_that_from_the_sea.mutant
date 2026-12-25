@@ -1,0 +1,8 @@
+# Close over high plains keys take somebody away as fast as from 5 km up.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly over_ground_the_height_counts_from_there
+--- find
+from.height - ground.under(self).unwrap_or(0.0)
+--- replace
+from.height - 0.0 * ground.under(self).unwrap_or(0.0)
+--- end

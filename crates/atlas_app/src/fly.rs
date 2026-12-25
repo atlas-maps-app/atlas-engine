@@ -21,7 +21,7 @@ mod measure;
 #[cfg(feature = "debug")]
 pub mod panel;
 
-use crate::ground::{self, Given};
+use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
 use crate::relief::{self, Relief};
 use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
@@ -278,12 +278,13 @@ impl App<'_> {
         }
         let finger = Finger { id, x, y, time };
         self.touched = [time; TOUCH_SCREENS];
+        let over = Over { given: self.ground.as_ref(), size: self.engine.size() };
         for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
             let before = self.camera;
             match phase {
-                Phase::Down => hand.down(&mut self.camera, picture, finger),
+                Phase::Down => hand.down_over(&over, &mut self.camera, picture, finger),
                 Phase::Moved => hand.moved(finger),
-                Phase::Up => hand.up(&mut self.camera, picture, finger),
+                Phase::Up => hand.up_over(&over, &mut self.camera, picture, finger),
                 Phase::Cancelled => hand.release(),
             }
             *went |= self.camera != before;
@@ -373,7 +374,9 @@ impl App<'_> {
         let new = if self.names.is_some() { Ok(None) } else { names::load(self.args).map(Some) };
         let given = new.and_then(|new| {
             self.engine.set_names(new.as_ref().map(|(_, words)| words)).map_err(|e| e.to_string())?;
-            Ok(new.map(|(names, _)| names))
+            let mut names = new.map(|(names, _)| names);
+            Given::carry(self.ground.as_ref(), names.as_mut());
+            Ok(names)
         });
         match given {
             Ok(names) => (self.features, self.names) = (named(self.features, names.as_ref()), names),
@@ -487,18 +490,21 @@ impl App<'_> {
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
     fn advance(&mut self, dt: f64) -> bool {
+        let picture = self.size_in_points();
+        let over = Over { given: self.ground.as_ref(), size: self.engine.size() };
         let mut moving = !self.controls.is_still();
         if moving {
-            self.controls.step(&mut self.camera, &CONFIG, dt);
+            self.controls.step_over(&over, &mut self.camera, &CONFIG, dt);
         }
         if TOUCH_SCREENS != 0 {
-            let picture = self.size_in_points();
             for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
                 // (A stroke that came and went while a picture was being drawn is no rest.)
                 moving |= core::mem::take(went) || !hand.is_still();
-                hand.step(&mut self.camera, picture, dt);
+                hand.step_over(&over, &mut self.camera, picture, dt);
             }
         }
+        // (The options and a key can put it anywhere, too.)
+        self.camera.lift(&over);
         let flow = self.time_keys[1] as i32 - self.time_keys[0] as i32;
         let moved = flow as f64 * TIME_LAPSE * dt;
         self.time += moved;
@@ -729,10 +735,11 @@ pub fn run(args: &Args) -> Result<(), String> {
     if window.is_handheld() {
         engine.set_panel(true).map_err(|e| e.to_string())?;
     }
-    let names = names::give(args, wanted, &mut engine)?;
+    let mut names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let houses = buildings::give(args, wanted, &mut engine)?;
     let ground = ground::give(args, wanted, &mut engine)?;
+    Given::carry(ground.as_ref(), names.as_mut());
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
     let (at_once, given) = if measures { (u32::MAX, Duration::MAX) } else { (SLOPES_AT_ONCE, Duration::ZERO) };

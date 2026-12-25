@@ -115,7 +115,7 @@ pub(super) fn stencil_state(paints: Paints) -> Option<VkPipelineDepthStencilStat
     let (front, back) = match paints {
         Paints::Color | Paints::Most(_) | Paints::Brightest | Paints::Over | Paints::Stands | Paints::Pages => return None,
         // (They have depth, and `depth::state` says what becomes of it.)
-        Paints::Depth | Paints::CountsBehind => return None,
+        Paints::Ground | Paints::CountsBehind => return None,
         Paints::Counts => (counts(VK_STENCIL_OP_INCREMENT_AND_WRAP), counts(VK_STENCIL_OP_DECREMENT_AND_WRAP)),
         Paints::Counted { again: false } => (more(VK_STENCIL_OP_KEEP, 0), more(VK_STENCIL_OP_KEEP, 0)),
         Paints::Counted { again: true } => (more(VK_STENCIL_OP_REPLACE, 0xff), more(VK_STENCIL_OP_REPLACE, 0xff)),
@@ -515,16 +515,17 @@ impl Gpu {
     /// lines, if the images have some.
     pub unsafe fn bind(&self, bindings: &Bindings, words: &HostBuffer, images: &MaskImages) {
         // SAFETY: per the contract above.
-        unsafe { self.bind_images(bindings, words, [images.mask.view, images.lines.view], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) };
+        unsafe { self.bind_images(bindings, words, [images.mask.view, images.lines.view], [VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; 2]) };
     }
 
     /// # Safety
     /// As for [`bind`](Self::bind), with images that are in `layout` when they are read. The first one that is null, and what
     /// comes after it, is not there.
-    pub(super) unsafe fn bind_images(&self, bindings: &Bindings, words: &HostBuffer, images: [VkImageView; 2], layout: u32) {
+    pub(super) unsafe fn bind_images(&self, bindings: &Bindings, words: &HostBuffer, images: [VkImageView; 2], layouts: [u32; 2]) {
         let Some(l) = &self.l else { return };
         let buffer = VkDescriptorBufferInfo { buffer: words.buffer, offset: 0, range: VK_WHOLE_SIZE };
-        let [first, second] = images.map(|view| VkDescriptorImageInfo { sampler: VkSampler::NULL, imageView: view, imageLayout: layout });
+        let [first, second] =
+            [0, 1].map(|i| VkDescriptorImageInfo { sampler: VkSampler::NULL, imageView: images[i], imageLayout: layouts[i] });
         let write = VkWriteDescriptorSet { dstSet: bindings.set, descriptorCount: 1, ..VkWriteDescriptorSet::new() };
         let writes = [
             VkWriteDescriptorSet { descriptorType: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, pBufferInfo: &buffer, ..write },

@@ -352,7 +352,8 @@ of them are, each from where it is made to where it is needed for the last time 
 | `air_table.vert` | 21 | 2, 2 | 16 numbers that say which texel is for which ray |
 | `air_table.frag` | 49 | 1, 1 | at every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning, and what came together so far |
 | `land.vert` | 32 | 2, 2 | at the border to a coarser tile: both ends of that one's edge |
-| `ground.vert` | 14 | not tried | where a corner of [the ground](parts/ground.md) is, and nothing else |
+| `ground.vert` | 20 | not tried | the heights around a corner of [the ground](parts/ground.md), out of which it works out where that is and which way is up there |
+| `ground.frag` | 5 | not tried | which way is up, as two numbers |
 | `cover.vert` | 2 | 2, 2 | |
 | `cover.frag` | 0 | 2, 2 | |
 | `line.vert` | 50 | 1, 1 | both ends of an edge, and the planes that cut it off at the sides of the picture |
@@ -396,7 +397,7 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 | `air_table.vert` | 8 | 21 | 2 + 2, 2 + 2 |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
-| `ground.vert` | 14 | 0 | not tried |
+| `ground.vert` | 14 | 16 | not tried |
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
 | `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |
 | `name.turned.vert` | 16 | 17 | not tried |

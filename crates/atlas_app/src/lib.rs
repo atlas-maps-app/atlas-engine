@@ -508,15 +508,21 @@ fn run(a: &Args) -> Result<(), String> {
         return Err("the surface has no area".into());
     }
     let time = a.time.unwrap_or_else(now);
-    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let sky = Sky { kp: a.kp, seconds: time };
     let mut earth = land::give(a, a.features, &mut engine)?;
-    let names = names::give(a, a.features, &mut engine)?;
+    let mut names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
     // (The first picture brings all of it along: nobody wants to see how it gets finer.)
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let houses = buildings::give(a, a.features, &mut engine)?;
     let ground = ground::give(a, a.features, &mut engine)?;
+    ground::Given::carry(ground.as_ref(), names.as_mut());
+    let mut camera = a.camera();
+    camera.lift(&ground::Over { given: ground.as_ref(), size: (width, height) });
+    if camera != a.camera() {
+        say(format_args!("ground: that place is in it, or closer than 2 m. The picture is from 2 m above"));
+    }
+    let view = view_from(camera, (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let features = land::present(a.features, earth.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
     let features = if stars.is_some() { features } else { features.without(Features::STARS) };
@@ -738,6 +744,8 @@ pub fn activity(options: &str) {
     const USUAL: &str = "--window --fov 35 --alt 17000000";
     /// (On a desk that is for pictures without a window.)
     const MEASURE: &str = "--measure";
+    #[cfg(feature = "debug")]
+    ground::tell_of_the_package();
     let measure = options.split_whitespace().any(|option| option == MEASURE);
     let given = USUAL.split(' ').chain(options.split_whitespace().filter(|option| *option != MEASURE)).map(String::from);
     let ran = parse_args(given, false).and_then(|args| {

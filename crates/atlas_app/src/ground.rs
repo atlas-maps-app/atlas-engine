@@ -2,14 +2,17 @@
 //! leads through the gate (`atlas_gate`), and all of it is read once. That is one level of detail for the whole globe, and finer
 //! ones for a part of it out of a file that somebody names (`--finer`): none comes with the program.
 
-use crate::Args;
 use crate::land::{LARGEST, bytes, named_file, wrong};
+use crate::{Args, view_from};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use atlas_camera::{Camera, LOWEST};
 use atlas_engine::Engine;
 use atlas_frame::Features;
 use atlas_gate::Heights;
-use atlas_ground::{Ground, Maker};
+use atlas_ground::{Ground, Maker, Surface};
+use atlas_math::DVec3;
+use atlas_names::Names;
 use atlas_sys::Path;
 use core::ops::RangeInclusive;
 
@@ -17,12 +20,14 @@ use core::ops::RangeInclusive;
 /// ships. One more would be four times as much, for all of the globe at once.)
 const LEVEL: u8 = 3;
 /// More tiles of finer ground than this are refused before any is read. A tile of flat ground is some 50 bytes of a file, and here it becomes
-/// 16 pieces with 35 KB. So many are 143 MB, and no GPU has to take more than 128 MB at once. (A degree with cells of 30 m has some 600.)
+/// 16 pieces with 39 KB. So many are 161 MB, and no GPU has to take more than 128 MB at once. (A degree with cells of 30 m has some 600.)
 const MOST: usize = 4096;
 
 /// What frames need of it, and what has to be said to whoever sees something of it.
 pub struct Given {
     pub ground: Ground,
+    /// The heights once more, as the GPU has them: the camera has to stay above them, and fingers take hold of them.
+    surface: Surface,
     pub notice: Option<String>,
 }
 
@@ -40,7 +45,10 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     let mut maker = Maker::new(level);
     add(&mut maker, &path, &file, &whole, level..=level)?;
     let mut notice = None;
-    if let Some(named) = &args.finer {
+    let finer = &args.finer;
+    #[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+    let finer = &finer.clone().or_else(of_the_package);
+    if let Some(named) = finer {
         let path = Path::from(named);
         let (file, finer) = open(&path)?;
         // (Only a part of the Earth has a notice.)
@@ -56,7 +64,35 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     }
     let (ground, surface) = maker.finish().ok_or("--ground: nothing is above the sea in that file")?;
     engine.set_ground(Some(&surface)).map_err(|e| e.to_string())?;
-    Ok(Some(Given { ground, notice }))
+    Ok(Some(Given { ground, surface, notice }))
+}
+
+impl Given {
+    /// Names that stand on the ground, as they do on the ellipsoid without it.
+    pub fn carry(given: Option<&Self>, names: Option<&mut Names>) {
+        if let (Some(given), Some(names)) = (given, names) {
+            names.stand_on(|place| given.ground.highest(&given.surface, place, 0.0));
+        }
+    }
+}
+
+/// The ground as a camera has it that makes pictures of this size.
+pub struct Over<'a> {
+    pub given: Option<&'a Given>,
+    pub size: (u32, u32),
+}
+
+impl atlas_camera::Ground for Over<'_> {
+    fn seen(&self, camera: &Camera, direction: DVec3) -> f64 {
+        let Some(given) = self.given else { return 0.0 };
+        given.ground.seen(&given.surface, &view_from(*camera, self.size, 1.0, 0.0, 1.0), direction)
+    }
+
+    /// As far beside the camera as it has to be over the ground: so nothing is closer to it than that, and a picture that begins 10 cm before it
+    /// has no hole, not even at the steepest wall.
+    fn under(&self, camera: &Camera) -> Option<f64> {
+        self.given.map(|given| given.ground.highest(&given.surface, camera.pos, LOWEST))
+    }
 }
 
 /// A file of heights, and what is where in it.
@@ -73,4 +109,26 @@ fn add(maker: &mut Maker, path: &Path, file: &[u8], heights: &Heights, levels: R
         maker.add(tile, way.to(tile).map_err(|refused| wrong(path, &refused))?);
     }
     Ok(())
+}
+
+/// The finer ground for a part of the Earth that a debug package may have in it (`xtask apk --debug --finer FILE`), for people who
+/// have no cable at hand. Whoever has a surface sees it, by `--ground` or by the panel, unless `--finer` names another one.
+///
+/// It switches no surface on by itself. Nothing lies on one yet, and from 2,000 km up there is only sea to be seen: that would be
+/// the first thing that people see.
+#[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+fn of_the_package() -> Option<String> {
+    /// What `xtask` calls it there.
+    const FILE: &str = "finer";
+    atlas_window::Shipped::open(&Path::from(FILE)).is_some().then(|| FILE.into())
+}
+
+/// Says that there is some, and how to get to see it.
+#[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+pub fn tell_of_the_package() {
+    if of_the_package().is_some() {
+        crate::say(format_args!(
+            "this package has finer ground in it for a part of the Earth: it is there once the surface is on (DO, Everest, or --ground)"
+        ));
+    }
 }

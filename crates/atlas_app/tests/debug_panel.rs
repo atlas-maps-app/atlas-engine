@@ -424,6 +424,51 @@ fn a_finger_that_rolls_off_takes_nothing_away() {
     assert_eq!((sum.pictures, sum.gpu, numbers.newest().count(), numbers.tier), (8, Some([5000; 2]), 38, 1));
 }
 
+/// Whatever it says of a movement is there as a whole on all phones that are usual now, and nothing lies over it.
+#[test]
+fn a_sentence_is_there_as_a_whole() {
+    let phones =
+        [((1080, 2340), 2.625), ((1920, 1080), 2.625), ((720, 1280), 2.0), ((1280, 720), 2.0), ((904, 2316), 2.625), ((2316, 904), 2.625)];
+    let mut sentences = std::collections::BTreeSet::new();
+    // GPU and CPU of all but one, those of that one, how long after each other, fixed quality, tier, programs.
+    for (gpu, cpu, worst_gpu, worst_cpu, every, fixed, tier, programs) in [
+        (5, 1, 5, 1, 17, false, 1, 0),
+        (20, 1, 20, 1, 34, false, 1, 0),
+        (20, 1, 20, 1, 34, true, 1, 0),
+        (20, 1, 20, 1, 34, false, 0, 0),
+        (5, 12, 5, 12, 34, false, 1, 0),
+        (5, 1, 40, 1, 34, false, 1, 0),
+        (5, 1, 5, 40, 34, false, 1, 0),
+        (5, 1, 5, 1, 34, false, 1, 0),
+        (5, 1, 5, 1, 34, false, 1, 3),
+        (1240, 1, 1240, 1, 1240, true, 3, 0),
+    ] {
+        for (size, density) in phones {
+            let place = Place::open(size, density).expect("there is room");
+            let mut panel = Panel::new();
+            (panel.is_open, panel.page) = (true, Page::Now);
+            let mut at = Instant::now();
+            for nth in 0..40 {
+                at = after(at, Duration::from_millis(every));
+                let (gpu, cpu) = if nth == 30 { (worst_gpu, worst_cpu) } else { (gpu, cpu) };
+                let stats = FrameStats { pipelines_created: if nth == 30 { programs } else { 0 }, ..stats(gpu, cpu) };
+                panel.numbers.picture(&stats, tier, None, at, AT_60);
+            }
+            panel.numbers.rests(after(at, A_SECOND));
+            let facts = Facts { fixed_tier: fixed.then_some(tier), ..facts() };
+            let sentence = why(&panel.numbers.sum(), AT_60, tier, fixed).1;
+            sentences.insert(sentence);
+            for (page, wanted) in [(Page::Now, sentence), (Page::Now, "at rest"), (Page::Do, "Looks wrong? Mark it at once.")] {
+                panel.page = page;
+                panel.write(place, &facts);
+                let rows = text(&panel, place);
+                assert!(rows.iter().any(|row| row.contains(wanted)), "{size:?} at {density}: {wanted:?} is not in {rows:#?}");
+            }
+        }
+    }
+    assert_eq!(sentences.len(), 9, "{sentences:#?}");
+}
+
 /// Taps on the map that slip a little tell nothing, however many there are, also not of each other.
 #[test]
 fn taps_tell_nothing() {
@@ -432,12 +477,12 @@ fn taps_tell_nothing() {
     let says = |numbers: &Numbers| why(&numbers.sum(), AT_60, 1, false).1;
     for tap in 1..=3 {
         at = pictures(&mut numbers, at, &[(17, 5, 2)]);
-        assert_eq!((says(&numbers), numbers.newest().count()), ("Too short a movement to say anything", 1), "{tap}");
+        assert_eq!((says(&numbers), numbers.newest().count()), ("Too short a movement to tell", 1), "{tap}");
         at = rest(&mut numbers, at);
-        assert_eq!(says(&numbers), "Too short a movement to say anything", "{tap}");
+        assert_eq!(says(&numbers), "Too short a movement to tell", "{tap}");
     }
     at = pictures(&mut numbers, at, &[(17, 5, 2); 2]);
-    assert_eq!(says(&numbers), "Too short a movement to say anything", "a longer one begins");
+    assert_eq!(says(&numbers), "Too short a movement to tell", "a longer one begins");
     at = pictures(&mut numbers, at, &[(17, 5, 2); 58]);
     assert_eq!(says(&numbers), "As fast as the display");
     at = rest(&mut numbers, at);
@@ -478,7 +523,7 @@ fn it_says_something_however_slow_it_is() {
     pictures(&mut numbers, Instant::now(), &[(2000, 1900, 3); 9]);
     let sum = numbers.sum();
     assert_eq!((sum.pictures, sum.rate, sum.gpu), (AT_LEAST, 0.5, Some([1_900_000; 2])));
-    assert_eq!(why(&sum, AT_60, 0, false).1, "Slow: the GPU, even at the least quality");
+    assert_eq!(why(&sum, AT_60, 0, false).1, "Slow: the GPU, at least quality");
 }
 
 /// More pictures than are remembered, on a display that shows 144 in a second.
@@ -498,20 +543,20 @@ fn it_says_what_holds_it_up() {
         pictures(&mut numbers, Instant::now(), every);
         why(&Sum { programs, ..numbers.sum() }, AT_60, tier, fixed).1
     };
-    assert_eq!(says(&[(17, 5, 2); 2], 1, false, 0), "Too short a movement to say anything");
-    assert_eq!(says(&[], 1, false, 0), "Nothing has moved yet: drag the map");
+    assert_eq!(says(&[(17, 5, 2); 2], 1, false, 0), "Too short a movement to tell");
+    assert_eq!(says(&[], 1, false, 0), "Nothing moved yet: drag the map");
     assert_eq!(says(&[(17, 5, 2); 60], 1, false, 0), "As fast as the display");
     // One late one in a second is no news, and neither is a program that nobody waited for.
     let mut one = [(17, 5, 2); 58];
     one[30].0 = 34;
     assert_eq!(says(&one, 1, false, 1), "As fast as the display");
-    assert_eq!(says(&[(33, 30, 2); 30], 2, false, 0), "Slow: the GPU has too much to do");
-    assert_eq!(says(&[(33, 30, 2); 30], 2, true, 0), "Slow: the GPU, and quality is fixed");
-    assert_eq!(says(&[(33, 30, 2); 30], 0, false, 0), "Slow: the GPU, even at the least quality");
-    assert_eq!(says(&[(33, 30, 2); 30], 0, false, 3), "Slow: programs were made for the GPU");
-    assert_eq!(says(&[(33, 9, 20); 30], 1, false, 0), "Slow: the program itself, not the GPU");
-    assert_eq!(says(&[(33, 9, 2); 30], 1, false, 0), "Slow, and neither the GPU nor the program");
+    assert_eq!(says(&[(33, 30, 2); 30], 2, false, 0), "Slow: too much for the GPU");
+    assert_eq!(says(&[(33, 30, 2); 30], 2, true, 0), "Slow: the GPU, at fixed quality");
+    assert_eq!(says(&[(33, 30, 2); 30], 0, false, 0), "Slow: the GPU, at least quality");
+    assert_eq!(says(&[(33, 30, 2); 30], 0, false, 3), "Slow: the driver made programs");
+    assert_eq!(says(&[(33, 9, 20); 30], 1, false, 0), "Slow: the program, not the GPU");
+    assert_eq!(says(&[(33, 9, 2); 30], 1, false, 0), "Slow: neither GPU nor program");
     let some = |gpu, cpu| [[(17, 9, 2); 3], [(40, gpu, cpu); 3], [(17, 9, 2); 3]].concat();
-    assert_eq!(says(&some(30, 2), 1, false, 0), "Uneven: the GPU, for single pictures");
-    assert_eq!(says(&some(9, 30), 1, false, 0), "Uneven: the program, for single pictures");
+    assert_eq!(says(&some(30, 2), 1, false, 0), "Uneven: the GPU, at times");
+    assert_eq!(says(&some(9, 30), 1, false, 0), "Uneven: the program, at times");
 }

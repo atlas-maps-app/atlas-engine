@@ -38,9 +38,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 552,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 551,728. The file grows in steps of 16 KB, and there is room
-for 2 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 569,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 568,320. The file grows in steps of 16 KB, and there is room
+for 12 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -91,7 +91,8 @@ code, for pieces out of tiles, which of them are in the picture, a pass of its o
 them what the globe's program has more, and the one for corners. It was 536,000 before that ground had levels of detail and a file
 with [finer ones for a part of the Earth](ground.md) (`--finer`). That takes 18.8 KB and one step more: 17.5 KB of machine code, to choose a
 level for each piece, to make walls where two of them meet, to read such a file, and to say whose heights they are, and
-1.3 KB of constants.
+1.3 KB of constants. It was 552,000 before [the camera stayed above that ground and fingers took hold of it](ground.md#the-camera). That takes 4.7 KB
+of machine code, and there was 1 KB of room, so it is one step more. That [names stand on it](names.md) takes 0.9 KB of that step.
 
 What its machine code consisted of before that, in bytes:
 
@@ -126,6 +127,9 @@ of texts, 6 KB of tables that say how functions use the stack, and 9 KB of data 
   blocks takes 142 and 140 ms. A start takes 570 to 770 ms of the processor's time, half of 4 to 8 runs each: at level 2
   it is 10 to 25 ms less in three cases (the globe and Norway, out of five files and out of one), and 30 ms more in one.
   (In turns, on an Apple M1 Pro that had other work. When it has none the blocks take 40 ms.)
+- **The ground with a surface is compiled to be small as well** (`opt-level = "s"` for `atlas_ground`): 6,800 bytes less, which is one
+  step of the file. To choose the pieces of a picture takes as long as before, and a start with a degree of 30 m 1.2 to 1.4 s of the
+  processor's time either way.
 - **Numbers are read by the program itself.** Rust's own way has tables of 13 KB, for numbers with
   more than 15 digits.
 - **The tables of checksums are made when they are needed first**, which takes 2 µs. (They were 8 KB

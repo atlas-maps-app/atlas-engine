@@ -1,0 +1,8 @@
+# Close over high plains names are as faint as at the horizon.
+file: crates/atlas_names/src/choice.rs
+killed-by: -p e2e --test names_chosen e2e_names_stand_on_high_ground_as_on_low_ground
+--- find
+(down / (OVER * (seat.high - f64::from(spot.above))))
+--- replace
+(down / (OVER * (seat.high - 0.0 * f64::from(spot.above))))
+--- end

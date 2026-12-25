@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground --lib no_gap_is_between_two_levels
 --- find
-[Some(i), find(pieces, (above, beside.face, beside.y, beside.x))]
+                    pieces[other].deepen(walls + falls);
 --- replace
-[Some(i), find(pieces, (above, beside.face, beside.y, beside.x)).filter(|_| false)]
+                    let _ = falls;
 --- end

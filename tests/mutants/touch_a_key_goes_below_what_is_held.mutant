@@ -1,0 +1,10 @@
+# Whoever goes below a mountain that a finger holds is thrown past it.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch e2e_touch_a_key_goes_below_what_is_held
+--- find
+                if height <= 0.0 {
+                    // A key
+--- replace
+                if height <= -1.0e9 {
+                    // A key
+--- end

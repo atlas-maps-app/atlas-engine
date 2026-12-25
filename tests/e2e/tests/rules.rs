@@ -8,7 +8,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_ground::shaders_gen::GROUND_VERT;
+use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
@@ -201,6 +201,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
     // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
+    // Whether there is finer ground in the package, which only the debug one looks for.
+    ("crates/atlas_app/src/ground.rs", &[("a file of the package", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
     // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
@@ -1723,6 +1725,11 @@ const IN_EVERY_WORKFLOW: [(&str, &str); 5] = [
 /// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
 /// is written the plain way is understood.
 fn workflow_says(text: &str) -> Result<BTreeSet<(String, String)>, String> {
+    // YAML also ends a line at characters at which Rust does not. So behind a `#` there could be one that a run obeys, and nobody
+    // would see it here.
+    if let Some(c) = text.chars().find(|c| !matches!(c, ' '..='~' | '\n')) {
+        return Err(format!("a character that is not a plain one: {}", c.escape_unicode()));
+    }
     let mut says = BTreeSet::new();
     // The keys under which a line is, with how far in each stands. And whether they end with a `run: |`,
     // under which every line is a command.
@@ -1775,14 +1782,84 @@ fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    // (What makes a release is held to other things, below. It stands here between the others.)
+    // (What makes programs for others is held to other things, below.)
     let mut all = WORKFLOWS.map(|(file, _)| file).to_vec();
-    all.insert(2, RELEASE.0);
+    all.extend([DEBUG_PACKAGE.0, RELEASE.0]);
+    all.sort_unstable();
     assert_eq!(files(&theirs, &|_| true), all, "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
         let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
+}
+
+/// Atlas Debug (docs/parts/debug.md), the package for phones with a panel and a log, with all that its workflow says. It leaves
+/// one file with its run, for whoever is signed in to GitHub.
+const DEBUG_PACKAGE: (&str, &[(&str, &str)]) = (
+    "workflows/debug-package.yml",
+    &[
+        // Somebody of the project begins it by hand, and it asks them for nothing.
+        ("on workflow_dispatch", ""),
+        ("permissions", "{}"),
+        ("jobs phone runs-on", "ubuntu-24.04"),
+        ("jobs phone timeout-minutes", "30"),
+        ("jobs phone steps run", "git init -q ."),
+        ("jobs phone steps run", FETCH),
+        ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs phone steps run", "rustc --version"),
+        ("jobs phone steps run", "rustup target add aarch64-linux-android"),
+        // (Without `--debug` it would be the package that `release` makes, under a name that says otherwise.)
+        ("jobs phone steps run", "cargo run -q -p xtask -- apk --debug --out files"),
+        ("jobs phone steps id", "kept"),
+        ("jobs phone steps uses", KEEP),
+        // One file as it is: a phone cannot install what is in an archive. The step refuses if there are two.
+        ("jobs phone steps with path", "files/atlas-debug-*.apk"),
+        ("jobs phone steps with archive", "false"),
+        ("jobs phone steps with if-no-files-found", "error"),
+        ("jobs phone steps with retention-days", "90"),
+        ("jobs phone steps env KEPT", "${{ steps.kept.outputs.artifact-url }}"),
+        ("jobs phone steps run", "cd files"),
+        ("jobs phone steps run", "package=\"$(ls atlas-debug-*.apk)\""),
+        // What the page of the run says.
+        ("jobs phone steps run", "{"),
+        ("jobs phone steps run", "echo \"### [$package]($KEPT)\""),
+        ("jobs phone steps run", r#"echo "SHA-256 \`$(sha256sum "$package" | cut -d ' ' -f 1)\`, made of \`$GITHUB_SHA\`.""#),
+        ("jobs phone steps run", "echo"),
+        (
+            "jobs phone steps run",
+            "echo \"For phones with Android 10 or newer and a 64-bit ARM processor. For 90 days, for whoever is signed in to GitHub.\"",
+        ),
+        (
+            "jobs phone steps run",
+            r#"echo "Open the file on the phone, allow your browser to install it, and start \"Atlas Debug\". It stands beside Atlas and changes nothing there. Take the permission back from the browser afterwards.""#,
+        ),
+        (
+            "jobs phone steps run",
+            "echo \"Its key is public on purpose, so anybody can sign a package that looks like this one. Take it only from a page of atlas-maps-app/atlas-engine, or compare that number.\"",
+        ),
+        (
+            "jobs phone steps run",
+            "echo \"[What it does and what is in its log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/parts/debug.md)\"",
+        ),
+        ("jobs phone steps run", "} >> \"$GITHUB_STEP_SUMMARY\""),
+    ],
+);
+
+/// What it makes is a file of its run, which whoever is signed in to GitHub can fetch for some time. It is no release, and nothing there
+/// may write.
+#[test]
+fn e2e_a_debug_package_is_a_file_of_its_run_and_nothing_else() {
+    let (file, all) = DEBUG_PACKAGE;
+    let text = read(&root().join(".github"), file);
+    let problems = workflow_problems(&text, all);
+    assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
+    // (The list above is as good as whoever changes it. This does not depend on it.)
+    let says: Vec<_> = text.lines().filter(|line| !line.trim_start().starts_with('#')).collect();
+    for word in ["write", "secrets", "token", "gh ", "curl", "wget", "inputs", "push", "schedule"] {
+        assert_eq!(says.iter().find(|line| line.contains(word)), None, "{file}: {word}");
+    }
+    let foreign: Vec<_> = says.iter().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
+    assert_eq!(foreign, [KEEP], "{file}");
 }
 
 /// The one workflow that others see something of (docs/RELEASES.md), with all that it says. Four jobs. The first asks
@@ -1982,6 +2059,12 @@ fn e2e_workflow_check_knows_what_is_foreign() {
     let found = [format!("{more}jobs linux strategy matrix include permissions: {{}}"), format!("{less}permissions: {{}}")];
     assert_eq!(workflow_problems(&moved, &all), found);
     assert_eq!(workflow_problems(&FINE.replace("jobs:", "jobs"), &all), ["no key: jobs"]);
+    // And nothing hides in a comment.
+    for end in ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\t'] {
+        let hides = FINE.replace("# Why.", &format!("# Why.{end}permissions: write-all"));
+        assert_ne!(hides, FINE);
+        assert_eq!(workflow_problems(&hides, &all), [format!("a character that is not a plain one: {}", end.escape_unicode())]);
+    }
 }
 
 // ---------------------------------------------------------------- rule 6 --
@@ -2417,7 +2500,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 20] = [
+    let programs: [(&str, &[u32], usize); 21] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2436,6 +2519,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("house.vert", &HOUSE_VERT, 0),
         ("house.frag", &HOUSE_FRAG, 0),
         ("ground.vert", &GROUND_VERT, 0),
+        ("ground.frag", &GROUND_FRAG, 0),
         ("panel.vert", &PANEL_VERT, 0),
         ("panel.frag", &PANEL_FRAG, 0),
     ];
@@ -2667,8 +2751,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
         2,
     ),
     // On a surface of the ground, where there is no land yet and no table.
-    (Features::GROUND, 142, 0),
-    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 648, 1),
+    (Features::GROUND, 161, 0),
+    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 667, 1),
 ];
 
 /// The same for the two programs that there are with an image of the aurora

@@ -3,7 +3,7 @@
 Six-degree-of-freedom free-fly camera: ECEF `f64` position, unit-quaternion
 attitude, rotations applied in the camera's own frame (no gimbal lock, every
 attitude reachable). Speed scales with altitude so motion feels the same from
-orbit to street level; an optional floor keeps it above the ellipsoid. Below
+orbit to street level; an optional floor keeps it above the ellipsoid, and [ground](#over-ground) above that. Below
 the surface, with the floor off, the speed is that of the same height above.
 
 One step first turns the camera, by yaw, then pitch, then roll, each about the
@@ -87,6 +87,30 @@ own: 4,000 drags from ten metres to 25,000 km everywhere on the Earth keep the
 ground within a thousandth of a point under the finger, the height to nine
 digits, and the horizon.
 
+## Over ground
+
+All of the above takes the Earth for an ellipsoid. Where somebody has ground that is higher (`Ground`, a trait with two questions;
+[the application's](ground.md#the-camera) is the only one), `fly_over`, `step_over`, `down_over` and `up_over` take it along:
+
+- When fingers take hold they ask **once** how high the ground is that is drawn where they touch. Until they let go, and while the Earth glides on after
+  that, the hand works on an ellipsoid with both axes longer by so much (`Ellipsoid::raised`), and every height counts from there. So what a finger touches
+  stays under it, and two fingers that part to twice as far halve the height over that ground, down to 2 m. (On the ellipsoid itself, 800 m over the summit
+  of Mount Everest, the ground moved 119 points under a finger that moved 10, and two fingers took the camera 3 km under it.) An ellipsoid with longer axes is
+  one centimetre lower at 45 degrees than ground that is 8,848 m high everywhere, which nobody can see.
+- What is higher than the camera, or seen at less than eight degrees, cannot be held. A finger there turns the view, as on the sky, and has it
+  under itself that way.
+- **Nobody is in the ground**, nor less than 2 m over it (`Camera::lift`). Whoever would be is lifted straight up, after every step of keys, fingers and glides.
+  A glide goes on over a mountain, and stays as high as that has made it. What fingers hold stays under them meanwhile: from the new height the camera
+  goes to where that is so, and is lifted there once more if it has to be, until nothing changes any more. That does not come to rest where the ground
+  behind the camera is steeper than the way to what is held: farther back it is only higher, and one step went for up to five kilometres. So whoever has
+  not come to rest after 24 times, or would be a quarter farther from what is held than without the ground, goes no farther back at all, only as high as
+  two fingers ask for, and the view turns (`e2e_touch_a_slope_behind_the_camera_throws_nobody`, `e2e_no_stroke_in_the_mountains_throws_the_camera`). Two
+  fingers that raise the view raise it less then (`e2e_touch_what_is_held_stays_while_the_ground_lifts`).
+- The speed of keys and the greatest speed of a glide go by the height over the ground.
+
+`fly`, `step`, `down` and `up` are the same without any ground (`Flat`), and to the last bit what they were before there was any
+(`e2e_touch_flat_ground_is_none`, and all tests from before, which know nothing of it).
+
 ## Known flaws
 
 - No gamepad mapping.
@@ -96,7 +120,10 @@ digits, and the horizon.
 - Fingers are where they were when the system said so. Nothing is foretold, so
   the ground trails a fast finger by what the display takes to show a frame.
 - No "orbit a point", "follow a vehicle" or "fly to" modes yet.
-- The floor is the ellipsoid, not terrain.
+- Where the ground right behind the camera is steeper than the way to what a finger holds, that cannot be pushed away: the camera would have to climb for
+  kilometres within one picture. It goes no farther back, and the view turns.
+- A key can take the camera below a mountain that a finger holds. The finger then takes hold of what it is on, which turns the view: from below there is
+  nothing to go around.
 - Following the ground is parallel transport: after a closed loop over the
   ground the heading has turned (by the solid angle of the loop), as it does
   for anything carried around a sphere.

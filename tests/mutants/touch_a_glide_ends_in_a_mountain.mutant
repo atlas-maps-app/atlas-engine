@@ -1,0 +1,9 @@
+# Nobody lifts whoever glides into a mountain.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch e2e_touch_a_mountain_lifts_and_does_not_stop
+--- find
+        camera.lift(over);
+        if *speed * GLIDE < REST {
+--- replace
+        if *speed * GLIDE < REST {
+--- end

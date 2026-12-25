@@ -1,0 +1,8 @@
+# Whoever was lifted is lifted again, by the last bit, for ever.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly over_ground_the_height_counts_from_there
+--- find
+        if at.height < least - 1.0e-6 {
+--- replace
+        if at.height < least + 1.0e-3 {
+--- end

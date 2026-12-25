@@ -336,16 +336,27 @@ unsafe fn name(text: *const c_char) -> String {
 }
 
 unsafe extern "C" fn attach(vm: *mut JavaVM, jni: *mut *mut JNIEnv, options: *mut c_void) -> i32 {
+    // SAFETY: per the contract of the real one these are there, or nothing.
+    let options = unsafe { options.cast::<JavaVMAttachArgs>().as_ref() };
+    let options = options.filter(|options| options.version == JNI_VERSION_1_6 && options.group.is_null() && !options.name.is_null());
+    // SAFETY: as above: it ends.
+    let called = options.map(|options| unsafe { name(options.name) });
     let android = android();
     let mut things = android.things();
     let java = &mut things.debug.java;
     if java.refused().is_some() {
         return -1;
     }
-    if java.vm != vm as usize || !options.is_null() {
+    if java.vm != vm as usize {
         things.fault("AttachCurrentThread: that is no Java".into());
         return -1;
     }
+    // (Whatever it is called here, it is called that from now on.)
+    if called.as_deref() != Some("atlas") {
+        things.fault(format!("AttachCurrentThread: this thread was called atlas, and now it is {called:?}"));
+        return -1;
+    }
+    let java = &mut things.debug.java;
     let mine = java.threads.entry(thread::current().id()).or_insert_with(Asking::new);
     // SAFETY: per the contract of the real one there is room for it.
     unsafe { jni.write(mine.jni as *mut JNIEnv) };

@@ -14,7 +14,8 @@ pub mod paper;
 pub use super::measure::PLACES;
 use super::measure::{self, MOUNTAINS};
 use super::{App, Scene, looks_the_same, toggle};
-use crate::{complain, ground, harmless, now, say};
+use crate::ground::{self, Given};
+use crate::{complain, harmless, now, say};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
@@ -344,10 +345,12 @@ fn act(app: &mut App, what: What) {
         What::Measure => {
             panel.says(format_args!("It flies by itself now, for some minutes."));
             panel.wants = Some((Long::Measure, app.drawn));
+            panel.changes += 1; // for it waits for a picture, though all of that may be out of sight
         }
         What::Export(how) => {
             panel.says(format_args!("{}", if how == Export::Save { "Saving the log ..." } else { "Getting the log ready ..." }));
             panel.wants = Some((Long::Export(how), app.drawn));
+            panel.changes += 1;
         }
         What::Go(place) => {
             let Some(place) = PLACES.get(place) else { return };
@@ -411,14 +414,21 @@ fn surface(app: &mut App, is_on: bool) -> Result<(), String> {
     let part = Features::GROUND;
     let done = if is_on {
         let given = app.drop_land().and_then(|()| ground::give(app.args, part, &mut app.engine));
-        given.map(|given| app.ground = given)
+        given.map(|given| {
+            app.ground = given;
+            Given::carry(app.ground.as_ref(), app.names.as_mut());
+        })
     } else {
         app.wanted = app.wanted.without(part);
         if app.args.features.contains(part) {
             // It was there from the start, for which the land was left out. Nobody has said that they want none.
             app.wanted = app.wanted.with(Features::LAND);
         }
-        app.engine.set_ground(None).map_err(|e| e.to_string()).map(|()| app.ground = None)
+        app.engine.set_ground(None).map_err(|e| e.to_string()).map(|()| {
+            app.ground = None;
+            // (Down on the smooth globe again.)
+            app.names.iter_mut().for_each(|names| names.stand_on(|_| 0.0));
+        })
     };
     app.features = with(app.features, part, app.ground.is_some());
     app.panel.refused = with(app.panel.refused, part, done.is_err());
@@ -486,6 +496,7 @@ fn state(app: &App) -> String {
     let (sum, size, hertz) = (numbers.sum(), app.engine.size(), app.window.refresh_rate());
     let mut text = format!("nothing has moved yet, {hertz:.0} pictures a second would be in time");
     if let Some(ago) = numbers.last_moved() {
+        let hertz = 1.0 / numbers.interval;
         text = format!("{:.1} pictures a second of {hertz:.0}, {} late, {:.1} s ago", sum.rate, sum.late, ago.as_secs_f64());
         if let Some([usual, worst]) = sum.gpu {
             let _ = write!(text, ", GPU {:.2} ms, at worst {:.2}", ms(usual), ms(worst));
@@ -814,15 +825,21 @@ const GRAPH: u32 = 3;
 const IN_TIME: u32 = 2;
 
 fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts) {
-    let (color, sentence) = why(sum, facts.interval, numbers.tier, facts.fixed_tier.is_some());
+    // (What it was then: a display that nobody touches may have become slower.)
+    let interval = if sum.pictures > 0 { numbers.interval } else { facts.interval };
+    let (color, sentence) = why(sum, interval, numbers.tier, facts.fixed_tier.is_some());
     // As large as can be read from afar: how many there are, and what one takes the GPU.
     let mut line = Line::of(format_args!("at rest"));
     if sum.tells {
         if numbers.are_over() {
             paper.text(paper.across().saturating_sub(8), 0, plain(Color::Dim), "at rest");
         }
+        let between = if paper.across() < 44 { " " } else { "  " };
         line = match sum.gpu {
-            Some([usual, _]) => Line::of(format_args!("{:.*}/s  {:.1} ms", digits(sum.rate), sum.rate, ms(usual))),
+            Some([usual, _]) => {
+                let digits_of_time = usize::from(ms(usual) < 99.95);
+                Line::of(format_args!("{:.*}/s{between}{:.*} ms", digits(sum.rate), sum.rate, digits_of_time, ms(usual)))
+            }
             None => Line::of(format_args!("{:.*}/s", digits(sum.rate), sum.rate)),
         };
     }
@@ -830,7 +847,7 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts) 
     paper.text(LEFT, 2, plain(color), sentence);
     // What the GPU took for the last pictures, the newest on the right.
     let across = paper.across();
-    let most = facts.interval * 1.0e6 * f64::from(GRAPH) / f64::from(IN_TIME);
+    let most = interval * 1.0e6 * f64::from(GRAPH) / f64::from(IN_TIME);
     let ground =
         |row: u32| if row < GRAPH - IN_TIME { plain(Color::Late) } else { Letters { ground: Color::Button, ..plain(Color::Title) } };
     for (row, column) in (0..GRAPH).flat_map(|row| (0..across).map(move |column| (row, column))) {
@@ -846,7 +863,7 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts) 
             paper.put(across - back, TOP + row, Letters { ink, ..ground(row) }.of(which));
         }
     }
-    let time = facts.interval * 1.0e3;
+    let time = interval * 1.0e3;
     let what = if across < 44 { "" } else { "GPU per picture; " };
     let caption = Line::of(format_args!("{what}{time:.1} ms are in time; "));
     let end = paper.text(LEFT, TOP + GRAPH, plain(Color::Dim), caption.text());
@@ -932,7 +949,7 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts, ref
                     Line::of(format_args!("{:.*}/s   GPU {:.1} ms, at worst {:.1}", digits(sum.rate), sum.rate, ms(usual), ms(worst)));
                 paper.text(LEFT, 0, plain(Color::Ink), line.text())
             }
-            None => paper.text(LEFT, 0, plain(Color::Ink), "Fly, and see here what a part costs."),
+            None => paper.text(LEFT, 0, plain(Color::Ink), "Fly, and see what a part costs."),
         };
         if at > 1 {
             paper.text(LEFT, 1, plain(Color::Dim), "● on   ○ off   – not there");
@@ -981,7 +998,7 @@ fn what_to_do(paper: &mut Pages<'_>, said: &(Color, Line), may_crash: bool) {
     let half = across / 2;
     let mut at = above(paper, 6 * high);
     if !result(paper, at, said) {
-        paper.text(LEFT, 0, plain(Color::Ink), "Something looks wrong? Mark it at once.");
+        paper.text(LEFT, 0, plain(Color::Ink), "Looks wrong? Mark it at once.");
         if at > 1 {
             paper.text(LEFT, 1, plain(Color::Dim), "The log has all numbers then.");
         }

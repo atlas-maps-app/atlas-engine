@@ -1,0 +1,14 @@
+public-key-proves-nothing.p12 is the key that the debug package for phones is signed with ("Atlas Debug",
+docs/parts/debug.md). It is no secret, and it is here on purpose. Its password is atlas-atlas.
+
+A phone takes a package in the place of another one only if both are signed with the same key. With a key
+that everybody has, a newer debug package takes the place of an older one and keeps its logs, on whichever
+machine each of them was made.
+
+So the key says nothing about who has made a package: anybody can sign anything with it. Whoever wants to
+know what they install compares its SHA-256 with the one that the run that has made it shows, or makes it:
+
+    cargo run -p xtask -- apk --debug
+
+Nothing else is signed with it. The package for everybody is refused by xtask if it is, for then anybody's
+could take its place.

@@ -1,0 +1,8 @@
+# The file is damaged. The surface is as smooth as without it, and nobody says why.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_finer_ground_that_is_damaged_is_said
+--- find
+    atlas_window::Shipped::open(&Path::from(FILE)).is_some().then(|| FILE.into())
+--- replace
+    open(&Path::from(FILE)).is_ok().then(|| FILE.into())
+--- end

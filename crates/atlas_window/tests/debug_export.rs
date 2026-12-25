@@ -364,32 +364,35 @@ fn e2e_debug_an_export_without_a_folder_has_the_last_lines() {
 #[test]
 fn e2e_debug_a_start_says_why_the_last_one_has_ended() {
     let reasons = [
-        (0, false, "Android does not know why"),
-        (1, false, "it has ended itself"),
-        (2, true, "a signal has ended it"),
-        (3, false, "Android needed the memory"),
-        (4, true, "it has crashed in Java"),
-        (5, true, "it has crashed"),
-        (6, true, "it did not answer any more"),
-        (7, true, "it could not begin"),
-        (8, false, "a permission was changed"),
-        (9, false, "it took too much of something"),
-        (10, false, "somebody has ended it, or it was installed anew"),
-        (11, false, "whoever used the phone has gone"),
-        (12, false, "something that it needs has ended"),
-        (13, false, "Android has ended it for another reason"),
-        (14, false, "it was asked for something while it was frozen"),
-        (15, false, "its package was changed"),
-        (16, false, "its package was replaced by another one"),
-        (17, false, "for a reason that is new"),
+        (0, 0, false, "Android does not know why"),
+        (1, 9, false, "it has ended itself"),
+        (2, 11, true, "a signal has ended it"),
+        // (That is how a phone says that it needed the memory if it cannot say so. The program has made no mistake then, and what
+        // the system's log had of a crash before that stays: it is what somebody still looks for.)
+        (2, 9, false, "a signal has ended it"),
+        (3, 9, false, "Android needed the memory"),
+        (4, 0, true, "it has crashed in Java"),
+        (5, 9, true, "it has crashed"),
+        (6, 0, true, "it did not answer any more"),
+        (7, 0, true, "it could not begin"),
+        (8, 0, false, "a permission was changed"),
+        (9, 0, false, "it took too much of something"),
+        (10, 0, false, "somebody has ended it, or it was installed anew"),
+        (11, 0, false, "whoever used the phone has gone"),
+        (12, 0, false, "something that it needs has ended"),
+        (13, 0, false, "Android has ended it for another reason"),
+        (14, 0, false, "it was asked for something while it was frozen"),
+        (15, 0, false, "its package was changed"),
+        (16, 0, false, "its package was replaced by another one"),
+        (17, 0, false, "for a reason that is new"),
     ];
     for (level, remembers) in [(29, false), (30, true)] {
-        for (reason, is_bad, words) in reasons {
-            let folders = Folders::new(&format!("why-{level}-{reason}"));
+        for (reason, status, is_bad, words) in reasons {
+            let folders = Folders::new(&format!("why-{level}-{reason}-{status}"));
             // Only the last one is looked at.
-            let phone = Phone::new(&Model { level, exits: vec![exit(reason, 9, None), exit(5, 9, None)], ..folders.model() });
+            let phone = Phone::new(&Model { level, exits: vec![exit(reason, status, None), exit(5, 9, None)], ..folders.model() });
             run(&phone, |_| ());
-            let why = format!("the last time, process 4711 ended on 2025-12-25 14:05:59: {words} (reason {reason}, status 9)");
+            let why = format!("the last time, process 4711 ended on 2025-12-25 14:05:59: {words} (reason {reason}, status {status})");
             assert_eq!(phone.log().iter().filter(|line| **line == why).count(), usize::from(remembers), "{why}: {:#?}", phone.log());
             assert_eq!(phone.asked_for_its_log(), usize::from(is_bad && remembers), "{words}");
             assert_eq!(phone.asked() > 0, remembers, "Android {level} has nothing of that kind");

@@ -37,7 +37,8 @@ on, or home, leaves it there, and a program that is started again goes on in the
 mountains have the ground's surface lent as well, if it is off: so one tap is enough to see them.
 
 **The surface** has no key. Its switch reads the file as `--ground` does. An engine has a land or a surface, so the land goes for
-it and is – then, and comes back behind it. A program that is started again begins with the land.
+it and is – then, and comes back behind it. A program that is started again begins with the land. Names go up onto the surface and
+come down again with it, and whoever would be inside of a mountain is lifted, as after a start with `--ground`.
 
 ### Why it lags
 
@@ -47,11 +48,11 @@ The first of these that is so, from what the pictures of the last second took. "
 |---|---|
 | As fast as the display | at least 93 of a hundred pictures that the display could show, and no more than one in twenty late |
 | As fast as the finger | most pictures had to wait for the finger to move, and no more than one in twenty was late: some displays show more pictures in a second than the glass feels movements |
-| Slow: programs were made for the GPU | the driver made some in this second |
-| Slow: the GPU has too much to do | usually more than 85 % of the time for a picture (another wording if quality is fixed, or the least) |
-| Slow: the program itself, not the GPU | the CPU usually takes more than half of that time |
-| Uneven: the GPU, or the program, for single pictures | the worst one takes more than the time for a picture |
-| Slow, and neither the GPU nor the program | what is left: the system, the display, heat |
+| Slow: the driver made programs | the driver made some in this second |
+| Slow: too much for the GPU | usually more than 85 % of the time for a picture (another wording if quality is fixed, or the least) |
+| Slow: the program, not the GPU | the CPU usually takes more than half of that time |
+| Uneven: the GPU (or the program), at times | the worst one takes more than the time for a picture |
+| Slow: neither GPU nor program | what is left: the system, the display, heat |
 
 **A movement** is over when nothing has moved for 0.3 seconds. A finger that lies still for less goes on with the same one, and
 the time in which it lay there counts for nobody. One of two pictures, or of less than 0.1 seconds, tells nothing: then what is
@@ -126,12 +127,13 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 ```
 
 - Every dot of every character in every colour, over all that a picture can have, in six kinds of passes and all four
-  turns, compared with a second way to work it out (`e2e::panel::over`), and on all four outputs.
+  turns, and in the two that the ground's surface has, with one pixel to a dot and up to 64, compared with a second way to work it out (`e2e::panel::over`), and on all four outputs.
 - Where the picture shines through, what is right is right but for the roundings that there are: two of half a step, and four in a
   pass with four samples to a pixel, for a driver may give each sample its own colour and round it by itself (Mesa does). Ink
   has one.
 - What was asked for is read out of the picture as text again (`e2e::panel::read`), by whoever knows the letters and where to
-  look. Some letters are drawn once more by hand in the test, so that a font in a mirror is noticed.
+  look. Some letters are drawn once more by hand in the test, so that a font in a mirror is noticed, and there is a sum of all of
+  them, for two that have changed places.
 - A frame without a panel is told to the driver word for word as by an engine that has never heard of one.
 - Each call that it consists of fails once, and nothing is left behind.
 - On a phone that is played (`crates/atlas_android/tests/debug_panel.rs`) somebody reads the panel out of the picture and taps
@@ -142,6 +144,10 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 
 ## Known flaws
 
+- Names that have stood on the surface come down a little beside where they were when it is switched off (`Names::stand_on` does not
+  know their first place any more): 7 m at La Paz, 30 m under Everest, each time.
+- What a finger does on it is seen with a picture of the best quality if the map is at rest: on a phone that takes 0.4 seconds for
+  one that is how much later a button looks pressed, and the log moves twice a second.
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
 - No phone has drawn it yet.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

@@ -515,7 +515,7 @@ fn e2e_on_android_the_panel_rests_with_the_picture() {
     let mut person = Person::new(&phone, display);
     person.waits_for("debug");
     person.opens();
-    person.waits_for("Nothing has moved yet");
+    person.waits_for("Nothing moved yet");
     for (what, says) in [
         ("picture   ", "360 × 800, 60 a second"),
         ("quality ", "1 of 4, fixed"),
@@ -584,11 +584,11 @@ fn e2e_on_android_northern_lights_are_not_slow() {
     person.taps("aurora");
     person.waits_for("There: aurora");
     person.taps("NOW");
-    person.waits_for("Nothing has moved yet");
+    person.waits_for("Nothing moved yet");
     let before = counts();
     person.waits("lights that move", |_| since(&before).iter().any(|(name, count)| *name == "vkQueuePresentKHR" && *count > 5));
     std::thread::sleep(Duration::from_secs(1));
-    person.waits_for("Nothing has moved yet");
+    person.waits_for("Nothing moved yet");
     person.ends();
 }
 
@@ -628,6 +628,36 @@ fn e2e_on_android_the_log_is_saved_and_shared() {
     std::fs::remove_dir_all(&folder).expect("nothing is left");
 }
 
+/// A tap that is over before the program has looked, on a page that is moved so far that nobody sees what is said of it: nothing on the
+/// panel looks different then. The log is saved all the same.
+#[test]
+fn e2e_on_android_a_quick_tap_is_enough() {
+    let _gpu = on_android();
+    let display = DISPLAYS[6];
+    let folder = std::env::temp_dir().join(format!("atlas-panel-tap-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let phone = Phone::new(&Model {
+        options: PLAIN.into(),
+        dots: 160 * display.density,
+        folder: Some(folder.clone()),
+        shared: Some(folder.clone()),
+        ..Model::default()
+    });
+    let mut person = Person::new(&phone, display);
+    person.opens();
+    person.page("DO");
+    person.brings("measure it");
+    person.rests();
+    assert!(person.finds("Mark it at once").is_none(), "what is said is in sight: {:#?}", person.reads());
+    let at = person.waits_for("save the log");
+    let (x, y) = person.middle(at, "save the log");
+    let tap = vec![person.fingers.after(0.05).down(0, x, y), person.fingers.after(0.05).up(0)];
+    person.activity.inputs(tap);
+    person.waits("a file", |_| phone.shared_files().len() == 1);
+    person.ends();
+    std::fs::remove_dir_all(&folder).expect("nothing is left");
+}
+
 /// Android ends the program while it is at something that takes long. It ends, for nobody can do anything with the phone until it
 /// has, and the next one goes on where people were.
 #[test]
@@ -636,9 +666,11 @@ fn e2e_on_android_whatever_takes_long_ends_with_the_program() {
     let display = DISPLAYS[0];
     let folder = std::env::temp_dir().join(format!("atlas-panel-ends-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");
+    // (Whoever is started with other options begins anew.)
+    let options = "--time 1.75e9 --exposure 1 --tier 0 --no-dither --no-atmosphere --frames 500";
     for (button, begun) in [("measure it", "with the display"), ("save the log", "mark 1 again: ")] {
         let model = Model {
-            options: format!("{PLAIN} --frames 2"),
+            options: options.into(),
             dots: 160,
             folder: Some(folder.clone()),
             shared: Some(folder.clone()),
@@ -665,7 +697,7 @@ fn e2e_on_android_whatever_takes_long_ends_with_the_program() {
         drop(person);
         drop(phone);
 
-        let phone = self::phone(display, PLAIN);
+        let phone = self::phone(display, options);
         let mut person = Person::goes_on(&phone, display, &left);
         person.opens();
         assert_eq!(person.camera(1), there, "{button}");
@@ -705,6 +737,38 @@ fn e2e_on_android_a_finger_that_rolls_off_takes_nothing_away() {
     person.camera(1);
     let line = person.said("mark 1: ").unwrap();
     assert!(line.contains(" pictures a second of 60, ") && !line.contains(": 0.0 pictures") && line.contains(", GPU "), "{line}");
+    person.ends();
+}
+
+/// Many displays show more pictures in a second while somebody touches them than when nobody does. What is said of a movement stays as
+/// it was then.
+#[test]
+fn e2e_on_android_a_display_that_slows_down_is_no_news() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let phone = Phone::new(&Model { options: PLAIN.into(), dots: 160, refresh_rate: 120.0, ..Model::default() });
+    let mut person = Person::new(&phone, display);
+    person.opens();
+    let (x, y) = person.on_the_map();
+    person.down(3, (x, y));
+    for step in 1..=60 {
+        std::thread::sleep(Duration::from_millis(10));
+        let input = person.fingers.after(0.01).moved(&[(3, x + step as f32, y)]);
+        person.activity.input(input);
+    }
+    person.fingers.after(1.0);
+    person.up(3);
+    person.waits_for("at rest");
+    person.waits_for("120 a second");
+    let says = |person: &Person<'_>| person.reads().into_iter().filter(|row| !row.contains(" a second")).collect::<Vec<_>>();
+    let before = says(&person);
+    person.waits_for("8.3 ms are in time");
+    phone.set_refresh_rate(60.0);
+    person.waits_for("60 a second");
+    assert_eq!(says(&person), before);
+    person.camera(1);
+    let line = person.said("mark 1: ").unwrap();
+    assert!(line.contains(" pictures a second of 120, "), "{line}");
     person.ends();
 }
 
@@ -853,6 +917,49 @@ fn e2e_on_android_a_tap_shows_the_mountains() {
     let (_, has_surface, has_land) = marked(&mut person, 4, None);
     assert_eq!((has_surface, has_land), (true, false));
     person.ends();
+}
+
+/// Names stand on the surface when a finger has switched it on, as after a start with `--ground`, and are down on the smooth globe when it is
+/// off again, whichever of both the program has begun with. A plain that is 4 km high, seen along it: there a name is somewhere else then.
+#[test]
+fn e2e_on_android_names_go_up_and_down_with_the_surface() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let options = "--time 1.75e9 --exposure 1 --tier 0 --lat -17 --lon -68.15 --alt 9000 --pitch -20";
+    // The map above the panel, as it is after a start and after so many taps on the switch.
+    let maps = |more: &str, first: char, taps: usize| {
+        let phone = Phone::new(&Model { options: format!("{options}{more}"), dots: 160, files: shipped(), ..Model::default() });
+        let mut person = Person::new(&phone, display);
+        person.opens();
+        // (Light and shadow would come little by little.)
+        person.key(Key::J);
+        person.page("PARTS");
+        let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 400].to_vec();
+        let sign = |person: &Person<'_>| ['●', '○'].into_iter().find(|sign| person.finds(&format!("{sign}surface ")).is_some());
+        let (mut now, mut maps) = (first, vec![]);
+        for nth in 0..=taps {
+            person.waits("the surface, or none", |person| sign(person) == Some(now) && person.finds("○relief ").is_some());
+            person.rests();
+            maps.push(map(&person));
+            if nth < taps {
+                person.taps(&format!("{now}surface "));
+                now = if now == '●' { '○' } else { '●' };
+            }
+        }
+        // (There is a name in it, or all of this would say nothing.)
+        person.taps("●names ");
+        person.waits("a map without names", |person| person.finds("○names ").is_some() && map(person) != maps[taps]);
+        person.ends();
+        maps
+    };
+    // (Whoever has stood on high ground comes down some metres beside where it was: `Names::stand_on` does not know its first place any more.)
+    let is_like = |a: &[[u8; 3]], b: &[[u8; 3]]| a.iter().zip(b).all(|(a, b)| (0..3).all(|c| a[c].abs_diff(b[c]) <= 8));
+    let [high, low] = maps(" --ground", '●', 1).try_into().expect("two maps");
+    let others = maps("", '○', 2);
+    assert!(!is_like(&high, &low), "one looks like the other");
+    assert!(is_like(&others[0], &low), "names hang in the air where the surface was there from the start");
+    assert!(is_like(&others[1], &high), "names stay down under a surface that a finger has switched on");
+    assert!(is_like(&others[2], &low), "names hang in the air once a finger has switched it off");
 }
 
 /// While the program measures itself nothing of the panel is there, neither with `--measure` nor when somebody has tapped on it. Then

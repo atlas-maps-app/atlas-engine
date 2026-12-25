@@ -51,6 +51,8 @@ pub struct Numbers {
     pub last: FrameStats,
     pub tier: u8,
     pub seen_after: Option<Duration>,
+    /// In seconds, how often the display showed one then. (Many are slower while nobody touches them.)
+    pub interval: f64,
     /// How many the newest movement has, and when it began.
     so_far: usize,
     began: Option<Instant>,
@@ -103,6 +105,7 @@ impl Numbers {
             last: FrameStats::default(),
             tier: 0,
             seen_after: None,
+            interval: 0.0,
             so_far: 0,
             began: None,
             is_over: true,
@@ -169,7 +172,7 @@ impl Numbers {
         self.next = (self.next + 1) % PICTURES;
         self.so_far += 1;
         if self.too_few() == 0 {
-            (self.last, self.tier, self.seen_after) = (*stats, tier, seen_after);
+            (self.last, self.tier, self.seen_after, self.interval) = (*stats, tier, seen_after, interval);
         }
     }
 
@@ -240,19 +243,19 @@ pub fn why(sum: &Sum, interval: f64, tier: u8, fixed: bool) -> (Color, &'static 
     let share = |microseconds: u32| f64::from(microseconds) / interval;
     let gpu = sum.gpu.unwrap_or_default();
     match sum {
-        Sum { pictures: 0, .. } => (Color::Dim, "Nothing has moved yet: drag the map"),
-        _ if !sum.tells => (Color::Dim, "Too short a movement to say anything"),
+        Sum { pictures: 0, .. } => (Color::Dim, "Nothing moved yet: drag the map"),
+        _ if !sum.tells => (Color::Dim, "Too short a movement to tell"),
         // (Now and then one is a little late on any display.)
         _ if sum.rate * interval >= 0.93e6 && sum.late * 20 <= sum.pictures => (Color::Good, "As fast as the display"),
         // (Some displays show more pictures in a second than the glass feels movements of a finger.)
         _ if sum.waited * 2 > sum.pictures && sum.late * 20 <= sum.pictures => (Color::Good, "As fast as the finger"),
-        Sum { programs: 1.., .. } => (Color::Late, "Slow: programs were made for the GPU"),
-        _ if share(gpu[0]) > 0.85 && fixed => (Color::Bad, "Slow: the GPU, and quality is fixed"),
-        _ if share(gpu[0]) > 0.85 && tier == 0 => (Color::Bad, "Slow: the GPU, even at the least quality"),
-        _ if share(gpu[0]) > 0.85 => (Color::Bad, "Slow: the GPU has too much to do"),
-        _ if share(sum.cpu[0]) > 0.5 => (Color::Bad, "Slow: the program itself, not the GPU"),
-        _ if share(gpu[1]) > 1.0 => (Color::Late, "Uneven: the GPU, for single pictures"),
-        _ if share(sum.cpu[1]) > 1.0 => (Color::Late, "Uneven: the program, for single pictures"),
-        _ => (Color::Late, "Slow, and neither the GPU nor the program"),
+        Sum { programs: 1.., .. } => (Color::Late, "Slow: the driver made programs"),
+        _ if share(gpu[0]) > 0.85 && fixed => (Color::Bad, "Slow: the GPU, at fixed quality"),
+        _ if share(gpu[0]) > 0.85 && tier == 0 => (Color::Bad, "Slow: the GPU, at least quality"),
+        _ if share(gpu[0]) > 0.85 => (Color::Bad, "Slow: too much for the GPU"),
+        _ if share(sum.cpu[0]) > 0.5 => (Color::Bad, "Slow: the program, not the GPU"),
+        _ if share(gpu[1]) > 1.0 => (Color::Late, "Uneven: the GPU, at times"),
+        _ if share(sum.cpu[1]) > 1.0 => (Color::Late, "Uneven: the program, at times"),
+        _ => (Color::Late, "Slow: neither GPU nor program"),
     }
 }

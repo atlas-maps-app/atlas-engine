@@ -1,0 +1,8 @@
+# What lagged at 120 pictures a second is judged by the 60 to which the display went down when the finger was gone.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_display_that_slows_down
+--- find
+if sum.pictures > 0 { numbers.interval } else { facts.interval }
+--- replace
+facts.interval
+--- end

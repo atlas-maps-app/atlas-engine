@@ -1,0 +1,8 @@
+# What is under the sea is touched through it.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_behind_the_sea_is_not_touched
+--- find
+        if nearest < sea { ecef
+--- replace
+        if nearest < sea.max(1e9) { ecef
+--- end
