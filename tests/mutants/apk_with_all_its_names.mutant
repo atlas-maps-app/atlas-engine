@@ -2,7 +2,7 @@
 file: xtask/src/apk.rs
 killed-by: -p xtask a_package_has_what_a_phone_needs_and_nothing_else
 --- find
-compiled(tools, MANIFEST, &parts)?, read(&library)?)?;
+compiled(tools, &kind.manifest(), &parts)?, read(&library)?)?;
 --- replace
-compiled(tools, MANIFEST, &parts)?, read(linked)?)?;
+compiled(tools, &kind.manifest(), &parts)?, read(linked)?)?;
 --- end

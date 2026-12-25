@@ -107,3 +107,23 @@ fn add(maker: &mut Maker, path: &Path, file: &[u8], heights: &Heights, levels: R
     }
     Ok(())
 }
+
+/// The options of the debug package. One that was made with finer ground for a part of the Earth in it (`xtask apk --debug --finer
+/// FILE`) shows that without being told, for it is for people who have no cable at hand: if no option says anything about the ground
+/// it is as if `--finer` had named this file. (`--no-ground`, which nothing else knows, says that there is to be none.)
+#[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+pub fn or_that_of_the_package(options: &str) -> String {
+    /// What `xtask` calls it there.
+    const FILE: &str = "finer";
+    const NONE: &str = "--no-ground";
+    /// (From the fourth on: files with something on the ground, which do not go with one that has a surface.)
+    const SAY_SOMETHING: [&str; 11] =
+        [NONE, "--ground", "--finer", "--land", "--lakes", "--ice", "--rivers", "--borders", "--roads", "--world", "--buildings"];
+    let given = || options.split_whitespace();
+    let mut options: Vec<&str> = given().filter(|option| *option != NONE).collect();
+    if !given().any(|option| SAY_SOMETHING.contains(&option)) && atlas_window::Shipped::open(&Path::from(FILE)).is_some() {
+        crate::say(format_args!("this package has finer ground in it, so it starts as with --finer {FILE} ({NONE}: without)"));
+        options.extend(["--finer", FILE]);
+    }
+    options.join(" ")
+}

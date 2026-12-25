@@ -1,8 +1,0 @@
-# A document goes out with a mark in it where a number should be.
-file: docs/parts/cover.md
-killed-by: -p e2e --test rules e2e_no_document_waits_for_a_number
---- find
-That is about ten times as long as a tile of heights
---- replace
-That is about %TIMES% times as long as a tile of heights
---- end

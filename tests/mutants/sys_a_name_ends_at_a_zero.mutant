@@ -3,9 +3,9 @@
 file: crates/atlas_sys/src/file.rs
 killed-by: -p atlas_sys --test files what_is_wrong
 --- find
-    if text.contains(&0) {
-        return Err(Error::System(c::EINVAL));
-    }
+        if self.0.contains(&0) {
+            return Err(Error::System(c::EINVAL));
+        }
 
 --- replace
 

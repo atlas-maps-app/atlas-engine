@@ -4,6 +4,8 @@
 //! `cargo run -p xtask -- abi` compares the places and types with the NDK's `jni.h`, and each name, signature and constant with
 //! the `android.jar` of the SDK, which also says since which Android it is there.
 
+#[cfg(feature = "abi-table")]
+use super::plain;
 use super::{JNIEnv, JavaVM, jobject};
 #[cfg(feature = "abi-table")]
 use alloc::{format, string::String, vec::Vec};
@@ -24,6 +26,16 @@ pub union jvalue {
     pub i: i32,
     pub j: i64,
     pub l: jobject,
+}
+
+structs! {
+    /// What a thread says of itself that comes to Java and was not started by it. If it has no name to say it gets one from Java,
+    /// and is called that from then on, wherever it is seen.
+    struct JavaVMAttachArgs {
+        version: i32,
+        name: *const c_char,
+        group: jobject,
+    }
 }
 
 /// A function in a table of functions, and which one it is there.
@@ -257,6 +269,7 @@ constants! {
 pub(super) fn table(out: &mut Vec<String>) {
     entries(out);
     values(out);
+    layouts(out);
     out.push(format!("size jvalue {}", size_of::<jvalue>()));
     for (field, kind) in [("i", "i32"), ("j", "i64"), ("l", "jobject")] {
         out.push(format!("off jvalue.{field} 0"));

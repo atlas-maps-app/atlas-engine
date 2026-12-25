@@ -1,0 +1,9 @@
+# The debug package comes in an archive, which a phone does not install.
+file: .github/workflows/debug-package.yml
+killed-by: -p e2e --test rules e2e_a_debug_package_is_a_file_of_its_run_and_nothing_else
+--- find
+          archive: false
+          if-no-files-found: error
+--- replace
+          if-no-files-found: error
+--- end

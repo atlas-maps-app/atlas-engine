@@ -1,7 +1,0 @@
-# An engine that has given it back still has its image.
-file: crates/atlas_gpu/src/sheets.rs
-killed-by: -p e2e --test cover_life e2e_cover_that_is_off_is_not_there
---- find
-            self.destroy_image(sheets.image);
---- replace
---- end

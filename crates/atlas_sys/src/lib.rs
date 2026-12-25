@@ -27,7 +27,7 @@ mod time;
 
 #[cfg(target_os = "macos")]
 pub use connection::{NoAnswer, https};
-pub use file::{Alone, Error, File, Growing, Path, make_folder, read_file, remove_file, rename_file, replace_file, write_file, write_to};
+pub use file::{Alone, Error, File, Growing, Path, read_file, remove_file, rename_file, replace_file, write_file, write_to};
 pub use memory::{PerThread, System};
 pub use number::Float;
 pub use output::{not_printed, print_error, print_output};

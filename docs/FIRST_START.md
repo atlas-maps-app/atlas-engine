@@ -3,6 +3,9 @@
 Two phones have run Atlas so far, and [what they said](PHONES.md#what-the-first-phone-said) has changed the program. So whatever happens is news, and
 the log is worth having even if nothing is seen.
 
+**Without a computer?** There is a second package, [Atlas Debug](parts/debug.md): it stands beside this one, has a panel over the map with
+buttons for all that is asked for here, and hands its log on itself. Everything below is for the package that everybody gets, with a cable.
+
 **Which phone?** One with Android 10 or later that is not older than about 2021. Best is a GPU called Mali-G57 or later, or Adreno 660 or
 later. A phone with a "PowerVR" should not be the first one: other programs have had to give up on those.
 

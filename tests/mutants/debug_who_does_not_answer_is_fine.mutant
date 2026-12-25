@@ -2,7 +2,7 @@
 file: crates/atlas_window/src/android/debug/ended.rs
 killed-by: -p atlas_window --features debug --test debug_export e2e_debug_a_start_says_why_the_last_one_has_ended
 --- find
-REASON_CRASH_NATIVE, REASON_ANR, REASON_INITIALIZATION_FAILURE]
+REASON_CRASH_NATIVE | REASON_ANR | REASON_INITIALIZATION_FAILURE
 --- replace
-REASON_CRASH_NATIVE, REASON_INITIALIZATION_FAILURE]
+REASON_CRASH_NATIVE | REASON_INITIALIZATION_FAILURE
 --- end

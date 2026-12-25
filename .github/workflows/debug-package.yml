@@ -1,0 +1,52 @@
+# Atlas Debug, a package for phones with which one finds out what is wrong there: it has a panel over the map,
+# and keeps a log that somebody can hand on with a finger. `docs/parts/debug.md` says how it gets onto a phone,
+# what is in such a log, and what the package has more than the one for everybody.
+#
+# Nothing starts this but somebody of the project, by hand, for the branch that they choose. It publishes nothing and
+# may do nothing to the repository. The package is a file of this run and goes after 90 days. The key that it is
+# signed with lies in the repository for everybody to see, so it is no proof of who has made a package.
+# `tests/e2e/tests/rules.rs` holds this file to that.
+name: debug package
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          rustc --version
+      - name: Fetch what Rust needs for phones
+        run: rustup target add aarch64-linux-android
+      - name: Make the package and read it back
+        run: cargo run -q -p xtask -- apk --debug --out files
+      - name: Keep it for whoever wants to try it
+        id: kept
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: files/atlas-debug-*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+      - name: Say how it gets onto a phone
+        env:
+          KEPT: ${{ steps.kept.outputs.artifact-url }}
+        run: |
+          cd files
+          package="$(ls atlas-debug-*.apk)"
+          {
+            echo "### [$package]($KEPT)"
+            echo "SHA-256 \`$(sha256sum "$package" | cut -d ' ' -f 1)\`, made of \`$GITHUB_SHA\`."
+            echo
+            echo "For phones with Android 10 or newer and a 64-bit ARM processor. For 90 days, for whoever is signed in to GitHub."
+            echo "Open the file on the phone, allow your browser to install it, and start \"Atlas Debug\". It stands beside Atlas and changes nothing there."
+            echo "[What it does and what is in its log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/parts/debug.md)"
+          } >> "$GITHUB_STEP_SUMMARY"

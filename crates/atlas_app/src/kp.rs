@@ -4,7 +4,6 @@ use crate::Args;
 use alloc::format;
 use alloc::string::{String, ToString};
 use atlas_frame::Features;
-use atlas_gate::Kp;
 use atlas_gate::ask::Source;
 use atlas_sys::Path;
 
@@ -24,16 +23,8 @@ pub fn give(args: &mut Args) -> Result<(), String> {
         return Err(wrong(format!("there is no number for this moment in it, the last one begins {hours} h {far} it")));
     };
     args.kp = kp.value();
-    args.kp_from = Some(from(kp));
+    // (It is less than nine hours old. So the time of day says which day it was.)
+    let hour = (kp.begins.rem_euclid(86_400) / 3600) as usize;
+    args.kp_from = Some(format!("{:.2}, for the three hours from {hour:02}:00 UTC on ({})", kp.value(), about.credit));
     Ok(())
-}
-
-/// The hour of the day at which it begins, in UTC. (It is less than nine hours old. So this says which day it was.)
-pub fn hour(kp: Kp) -> usize {
-    (kp.begins.rem_euclid(86_400) / 3600) as usize
-}
-
-/// What it is, from when, and who has measured it. The licence asks for that.
-pub fn from(kp: Kp) -> String {
-    format!("{:.2}, for the three hours from {:02}:00 UTC on ({})", kp.value(), hour(kp), Source::Kp.about().credit)
 }

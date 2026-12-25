@@ -28,7 +28,6 @@ same ([what it consists of](app.md#how-large-it-is)).
 | `Growing` | a file that is added to, piece by piece, which only its user may read |
 | `write_to` | a file that somebody else has opened, by its number: [Java's](debug.md#handing-it-on), on Android |
 | `rename_file`, `remove_file` | as in std, but that a file that is to go may be gone already |
-| `make_folder` | a folder that only its user may look into, if there is none |
 | `Alone` | what only one can have at a time, of all programs that run, and whether anybody had it before |
 | `args`, `variable`, `program_file` | what the program is told, and which file it is itself |
 | `print!`, `println!`, `eprint!`, `eprintln!`, `ExitCode` | as in std |
@@ -123,9 +122,8 @@ and sleep, and `wake` wakes all that sleep. There is nothing else, on purpose:
 They are built on the system's own (`pthread_…`), and take memory only for what is shared, and for what a thread begins with.
 
 The program for Android was the first to need them: all of it runs on a thread of its own
-([android](android.md#two-threads)). `atlas` starts one with `--world`, which [reads the Earth out of one
-file](store.md#in-the-program), and one with `--live`, which [asks how strong the northern lights are](ask.md#when-it-asks-atlas_live).
-Without these two options it starts none.
+([android](android.md#two-threads)). `atlas` starts one, and only with `--world`: it [reads the Earth out of one
+file](store.md#in-the-program).
 
 ## A question by HTTPS
 

@@ -1,8 +1,0 @@
-# On the three faces on the other side of the Earth right and up change places.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_the_ground_has_the_colour_of_what_covers_it
---- find
-    on.xy = mix(on.xy, on.yx, bvec2(behind));
---- replace
-    behind = on.z < 0.0;
---- end

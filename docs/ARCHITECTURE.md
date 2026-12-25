@@ -14,7 +14,6 @@ atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_relief    how steep the ground is, as an image          (no unsafe)
 atlas_ground    the ground as a surface with real heights     (no unsafe)
-atlas_cover     what covers the ground: which tiles, and where (no unsafe)
 atlas_buildings from outlines and heights to meshes           (no unsafe)
 atlas_houses    buildings that stand there, and their light   (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
@@ -47,8 +46,7 @@ draw again, but smaller, for each planet, and once more, with three corners for 
 stars. The land is many draws with up to five programs that never change, before the globe, in parts
 of the pass of its own. Names are many draws with one program, after the globe, over what it has
 drawn. Relief draws nothing by itself: it is an image that the globe's program reads, and that the
-first frames fill. What covers the ground is another one, whose tiles come and go with what is in view
-(`cover.rs`). Houses are many draws with two programs, before the globe, which is behind them. Lakes
+first frames fill. Houses are many draws with two programs, before the globe, which is behind them. Lakes
 and ice came as more tiles of the same kind (`Layer`), rivers and borders as tiles of another kind
 (`Line`) that are chosen with them, and roads as more of those. A table of parts was meant to replace
 the names when the second one arrived, and then when a third one did. With five of them there is still
@@ -137,7 +135,7 @@ Four levels, all in use:
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
    same with `Engine::set_names(None)`, `Engine::set_stars(None)`, `Engine::set_relief(None)`,
-   `Engine::set_cover(None)`, `Engine::set_houses(None)` and `Engine::set_depth(false)`.
+   `Engine::set_houses(None)` and `Engine::set_depth(false)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
@@ -258,8 +256,8 @@ read and which to forget (`atlas_store`). `atlas_land` and the engine draw what 
 `atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground go
 the same way, but tile by tile, for the file may be larger than memory (`docs/parts/heights.md`).
 `atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`), and
-`atlas_ground` pieces of a surface (`docs/parts/ground.md`). What covers the ground has such a file too, which
-is read tile by tile, and `atlas_cover` says which (`docs/parts/cover.md`).
+`atlas_ground` pieces of a surface (`docs/parts/ground.md`). What covers the ground has a file with
+tiles, too, which nothing draws yet (`docs/parts/cover.md`).
 Buildings go it as well, out of OpenStreetMap, into a file with outlines and heights. `atlas_buildings`
 makes meshes of them when a tile is loaded (`docs/parts/buildings.md`), and `atlas_houses` draws them,
 those of one file and all of them at once so far (`docs/parts/houses.md`).
@@ -270,8 +268,9 @@ an Objective-C class fails `e2e_the_program_reaches_outside_in_known_places_only
 file that becomes part of the program or a program that runs while it is built. That keeps habit and
 convenience from making a second way in. It is a check of the text, not a wall: it does not see
 which functions are looked up by name at run time (today only Vulkan's), what a listed class can do,
-or what a macro was made to hide. The program opens no connection, unless somebody has said `--live`.
-What it may ask for then is in `atlas_gate::ask`, as a list of which nothing else can be made: a test
-writes out every request there can be, and `atlas --requests` prints them (`docs/parts/ask.md`). When
-it asks, and on which thread, is in `atlas_live`, and so is the one place from which something is
-sent, by a connection that `atlas_sys` has on a Mac. See `docs/ROADMAP.md`, increment 4.
+or what a macro was made to hide. Nothing in the program opens a connection yet. What it may ask for
+once it does is in `atlas_gate::ask`, as a list of which nothing else can be made: a test writes out
+every request there can be, and `atlas --requests` prints them (`docs/parts/ask.md`). When it asks,
+and on which thread, is in `atlas_live`, and so is the one place from which something can be sent,
+by a connection that `atlas_sys` has on a Mac. The program does not use it yet. See
+`docs/ROADMAP.md`, increment 4.

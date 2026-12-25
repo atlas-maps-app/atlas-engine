@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_an_answer_takes_time_and_not_too_much
 --- find
-around.now().max(now).min(now + i64::from(LIMIT))
+around.now().clamp(now, now + i64::from(LIMIT))
 --- replace
 around.now()
 --- end

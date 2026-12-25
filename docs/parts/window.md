@@ -171,8 +171,7 @@ gone. And it presses each key that switches something while the camera stands st
 is drawn any more (the step `press KEY at rest`): one picture has to come, another one than before.
 `relief.rs` does it for [light and shadow on the ground](relief.md), which come little by little: the
 pictures on the way, those that it takes until a window is at rest, and a file that turns out to be
-damaged in the middle of it. `live.rs` does it for [northern lights as strong as they are now](ask.md):
-the step `answer` of a script waits until somebody has answered.
+damaged in the middle of it.
 
 `crates/atlas_app/tests/moon.rs` switches the Moon off and on, turns time and looks where it is then,
 and lets eyes get used to its light, to the dark without it, and to its light again.

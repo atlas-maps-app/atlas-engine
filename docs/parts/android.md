@@ -115,9 +115,7 @@ own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/andr
 With `--ground` and `--measure` all lines are about [the ground with a surface](ground.md#what-a-phone-is-asked), and `xtask apk --finer FILE`
 makes a package that has finer ground in it for one part of the Earth.
 `--requests` draws nothing and writes [every request that the program could ever
-send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no
-connection for this system. The package has no permission for one, nobody who asks is in the
-library, and `xtask apk` looks for both.
+send](ask.md) into the log.
 
 ## Two threads
 
@@ -420,8 +418,7 @@ levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a p
 10,262,000 since [fingers hold that ground and the camera stays above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. That [names
 stand on it](names.md) takes 1,600 more.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
-library begins at a multiple of that. They were 640,000 and 10,250,000 before the program could show [what covers the ground](cover.md),
-which takes 44,384 here, and 38,900 on a Mac, though no map of it comes with it either.
+library begins at a multiple of that.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
@@ -475,6 +472,9 @@ Android 10 does not have (the NDK has a list for every version). Large pages, bo
 that no path of this machine is in there, are looked at as well. A test makes a
 package with each of these mistakes, 21 of them in the manifest. `apk --check FILE` does the same
 with a package that is there, and `xtask ci` makes and checks the real one.
+
+**For finding out what is wrong on a phone** `apk --debug` makes [another one](debug.md#the-package) in the
+same way, which can be there beside this one, and has a key that is the same everywhere.
 
 `target/apk/symbols` has the library with the names of its functions. In the report of a crash there
 are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.

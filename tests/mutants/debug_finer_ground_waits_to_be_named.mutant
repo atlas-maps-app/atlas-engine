@@ -1,0 +1,8 @@
+# Whoever was given a package with finer ground in it needs a cable to see any of that.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
+--- find
+        options.extend(["--finer", FILE]);
+--- replace
+        options.extend(["--ground"]);
+--- end

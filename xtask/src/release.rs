@@ -475,4 +475,13 @@ mod tests {
             assert_eq!(command(&crate::root(), options).unwrap_err(), why);
         }
     }
+
+    /// What is released is for everybody. The debug package cannot get there, whatever somebody types. (The last word of each has no
+    /// meaning at all, so nothing is made here in any case.)
+    #[test]
+    fn a_release_is_never_the_debug_package() {
+        for options in [&["--phone", "--debug", "yes", "-"][..], &["--debug", "--phone", "-"], &["--debug", "yes", "-"]] {
+            assert_eq!(command(&crate::root(), options).unwrap_err(), "unknown option --debug", "{options:?}");
+        }
+    }
 }

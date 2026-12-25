@@ -1,0 +1,9 @@
+# Land goes and comes again with a pass of its own, and the panel is drawn by the program for the one that is gone.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_comes_through
+--- find
+            panel.forget(&mut self.gpu, 1);
+
+--- replace
+
+--- end

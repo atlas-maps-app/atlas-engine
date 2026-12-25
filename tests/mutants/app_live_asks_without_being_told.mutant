@@ -1,8 +1,0 @@
-# The program asks somebody though nobody has said that it may.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test live e2e_switched_off_nobody_is_there
---- find
-            may_ask: args.live,
---- replace
-            may_ask: true,
---- end

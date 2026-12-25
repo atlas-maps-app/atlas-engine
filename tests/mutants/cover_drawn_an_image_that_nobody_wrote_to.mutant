@@ -1,8 +1,0 @@
-# Ground without a tile that has cells is read out of an image that was never made ready.
-file: crates/atlas_engine/src/cover.rs
-killed-by: -p e2e --test cover e2e_what_is_not_there_yet_is_shown_coarser
---- find
-if self.is_new && self.waiting.is_empty() {
---- replace
-if self.is_new && self.waiting.len() > MOST_PLACES {
---- end

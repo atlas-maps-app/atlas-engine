@@ -2,7 +2,7 @@
 //! does it, so that no picture waits for a server (`docs/parts/ask.md`).
 //!
 //! Whoever starts this brings a [`Wire`]: tests bring servers that are functions, and [`Https`] is the connection that a Mac has.
-//! The program knows one place that starts it, and does so only if somebody has said `--live`.
+//! The program does not know this crate yet.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -68,8 +68,6 @@ struct Between {
     told: Shared<Told>,
     /// Goes up with everything that is new.
     news: AtomicU32,
-    /// It is clear whether somebody had to be asked, and what came of it.
-    settled: AtomicBool,
     /// Nobody wants to know any more.
     off: AtomicBool,
 }
@@ -82,7 +80,6 @@ impl Live {
             begin: Instant::now(),
             told: Shared::new(Told::default()),
             news: AtomicU32::new(0),
-            settled: AtomicBool::new(false),
             off: AtomicBool::new(false),
         });
         let (theirs, rounds) = (between.clone(), Rounds::new(source, folder, wire));
@@ -99,18 +96,6 @@ impl Live {
     /// All that is known.
     pub fn told(&self) -> Told {
         self.0.told.lock().clone()
-    }
-
-    /// Waits until there is an answer, or it is clear that there is none or that nobody has to be asked, but no longer than
-    /// `at_most`. Says whether it is. This is for whoever makes a single picture. Whoever makes many looks at
-    /// [`news`](Self::news).
-    pub fn settle(&self, at_most: Duration) -> bool {
-        let begin = Instant::now();
-        let mut told = self.0.told.lock();
-        while !self.0.settled.load(Ordering::Acquire) && begin.elapsed() < at_most {
-            told.wait_for(at_most.saturating_sub(begin.elapsed()));
-        }
-        self.0.settled.load(Ordering::Acquire)
     }
 }
 
@@ -129,22 +114,11 @@ impl Between {
         self.off.load(Ordering::Acquire)
     }
 
-    /// Whoever waits for the first round need not any more.
-    fn settle(&self) {
-        // Under the lock, for the same reason as above.
-        let told = self.told.lock();
-        self.settled.store(true, Ordering::Release);
-        drop(told);
-        self.told.wake();
-    }
-
-    /// The thread, up to its end. (It stands alone. As a part of what starts it, it would not be compiled to be small.)
-    #[inline(never)]
+    /// The thread, up to its end.
     fn work<W: Wire>(&self, mut rounds: Rounds<W>) {
         loop {
             let Some(wait) = rounds.round(self) else { return };
             self.tell(rounds.told());
-            self.settle();
             let (begin, wait) = (Instant::now(), Duration::from_secs(nap(wait).into()));
             let mut told = self.told.lock();
             while !self.off() && begin.elapsed() < wait {

@@ -1,8 +1,0 @@
-# Whoever has an account on the machine may look into the folder.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files a_folder_is_made_where_there_is_none
---- find
-const ITS_USER_ALONE_LOOKS: c::NewMode = 0o700;
---- replace
-const ITS_USER_ALONE_LOOKS: c::NewMode = 0o755;
---- end

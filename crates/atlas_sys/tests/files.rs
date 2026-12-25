@@ -1,7 +1,7 @@
 //! Files: what is read and written is what is there, whatever the system does in pieces, and what is wrong
 //! is said in the system's own words, as std says it.
 
-use atlas_sys::{Error, File, Growing, Path, make_folder, read_file, remove_file, rename_file, replace_file, write_file, write_to};
+use atlas_sys::{Error, File, Growing, Path, read_file, remove_file, rename_file, replace_file, write_file, write_to};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
@@ -312,24 +312,6 @@ fn what_the_system_makes_up_is_read_piece_by_piece() {
         let lines: Vec<&str> = all.lines().filter(place).collect();
         assert!(lines.len() == 1 && lines[0].contains(" r-xp "), "{piece} at a time: {lines:?}");
     }
-}
-
-/// Nobody but its user may look into a folder that is made here. One that is there stays as it is.
-#[test]
-fn a_folder_is_made_where_there_is_none() {
-    let folder = Folder::new("folders");
-    let (std_path, path) = folder.at("ours");
-    let mode = |path: &PathBuf| fs::metadata(path).expect("a folder").permissions().mode() & 0o7777;
-    assert_eq!(make_folder(&path), Ok(()));
-    assert_eq!((std_path.is_dir(), mode(&std_path)), (true, 0o700));
-    fs::write(std_path.join("something"), b"in it").expect("write");
-    fs::set_permissions(&std_path, fs::Permissions::from_mode(0o755)).expect("another mode");
-    assert_eq!(make_folder(&path), Ok(()));
-    assert_eq!((fs::read(std_path.join("something")).expect("read"), mode(&std_path)), (b"in it".to_vec(), 0o755));
-    // Not the ones that it would have to be in.
-    let nowhere = folder.at("none/ours").1;
-    assert_eq!(make_folder(&nowhere).map_err(|e| e.to_string()), Err("No such file or directory (os error 2)".to_string()));
-    assert_eq!(make_folder(&Path::from("a\0b")).map_err(|e| e.to_string()), Err("Invalid argument (os error 22)".to_string()));
 }
 
 /// Somebody may have put something there that waits for a reader, or that leads elsewhere.

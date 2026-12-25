@@ -11,9 +11,8 @@ use std::path::Path;
 /// buildings. They take 63, more than half of that to read their file and to make their
 /// meshes, and the file grows in steps of 16. It was 519 before the ground had a surface, which
 /// takes one step, and 536 before that ground had finer levels, which take one more. It was 552 before
-/// fingers held that ground and the camera stayed above it: one more. It was 569 before the program could
-/// ask somebody: when, by which connection, and what became of it. That takes 24, with the room that was left one step.)
-const PROGRAM_KB: u64 = 589;
+/// fingers held that ground and the camera stayed above it: one more.)
+const PROGRAM_KB: u64 = 569;
 
 /// Numbers that a document has from another one: the words after the number, and then the document that says how
 /// it was counted, and the words after it there. All of these words are in their file once.
