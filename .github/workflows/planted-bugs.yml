@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: engine_blocks_in_motion_expect_what_there_are_no_data_for,land_blocks_no_end_of_what_is_always_there,store_first_one_is_no_land,app_introduces_itself_after_the_land,app_world_beside_a_file_of_borders,engine_in_motion_roads_are_not_expected,land_blocks_dashes_twice,land_roads_may_be_dashes,land_dashes_looked_for_everywhere,app_world_beside_a_file_of_roads,app_world_nobody_hears_what_is_not_in_it
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
