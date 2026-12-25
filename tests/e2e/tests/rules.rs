@@ -153,6 +153,25 @@ fn e2e_unsafe_is_fenced() {
     assert!(problems.is_empty(), "CLAUDE.md rule 8:\n  {}", problems.join("\n  "));
 }
 
+/// The rule says in words who may, and the lists above are what is looked at. Both name the same: a rule that speaks of what will
+/// be there one day lets in whatever comes, and one that somebody forgot to change says what is not so.
+#[test]
+fn e2e_rule_8_names_whoever_may_be_unsafe() {
+    // What stands between backquotes, but for the words that the rule is about.
+    let named = |rules: &str| -> BTreeSet<String> {
+        let from = rules.find("\n8. **").expect("there is no rule 8");
+        let long = rules[from..].find("\n9. **").expect("there is no rule 9");
+        let words = rules[from..from + long].split('`').skip(1).step_by(2);
+        words.filter(|w| !["unsafe", "#![forbid(unsafe_code)]"].contains(w)).map(str::to_string).collect()
+    };
+    let text = "\n7. `a`\n8. **`unsafe` is fenced.** Only `b` and `c/d.rs`, else\n   `#![forbid(unsafe_code)]`.\n9. **`e`";
+    assert_eq!(named(text), BTreeSet::from(["b".to_string(), "c/d.rs".to_string()]));
+
+    let packages = UNSAFE_PACKAGES.iter().map(|p| p.strip_prefix("crates/").unwrap_or(p));
+    let looked_at: BTreeSet<String> = packages.chain(UNSAFE_FILES.iter().map(|(file, _)| *file)).map(str::to_string).collect();
+    assert_eq!(named(&read(&root(), "CLAUDE.md")), looked_at, "CLAUDE.md rule 8: whom it names, and who is let in");
+}
+
 // ---------------------------------------------------------------- rule 9 --
 
 /// Every place where the shipped program reaches outside of itself, what it

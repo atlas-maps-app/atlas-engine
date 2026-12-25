@@ -1,0 +1,12 @@
+# Rule 8 lets in every crate that may come one day, as it did, instead of naming who is there.
+file: CLAUDE.md
+killed-by: -p e2e --test rules e2e_rule_8_names_whoever_may_be_unsafe
+--- find
+`atlas_window` (windows
+   and input) and `atlas_android` (where the app for Android begins) may
+   contain
+--- replace
+and future
+   platform/window crates may
+   contain
+--- end
