@@ -82,7 +82,7 @@ before relying on anything.
 - **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
-  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 929 layouts and constants,
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 930 layouts and constants,
   529 field types, 98 function signatures. The release binary has about 551 KB on a Mac (`ci` refuses one over
   552 KB).
 
@@ -102,8 +102,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**1895 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3821 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1902 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3838 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

@@ -1,0 +1,8 @@
+# The foot of a wall hangs in the air where the finer ground beside it falls.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib walls_have_their_feet_under_the_ground
+--- find
+let falls = pieces[i].falls(side, OUT * cells);
+--- replace
+let falls = 0.0 * pieces[i].falls(side, OUT * cells);
+--- end

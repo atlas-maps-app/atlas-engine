@@ -7,7 +7,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, aurora, pipeline_key};
-use atlas_ground::shaders_gen::GROUND_VERT;
+use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
@@ -87,7 +87,7 @@ const HALVES: [(&str, [usize; 2]); 11] = [
     // stars. Without them there are three corners.)
     (CORNERS_WITH_TABLE, [25, 43]),
     // Where a corner is and nothing else.
-    ("ground.vert", [14, 0]),
+    ("ground.vert", [14, 16]),
     ("house.vert", [5, 20]),
     // It hands nothing on.
     ("land.vert", [32, 0]),
@@ -114,11 +114,12 @@ fn count(most: &mut Most, name: &'static str, program: &[u32]) {
 
 fn count_all() -> Vec<(&'static str, usize)> {
     let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 7] = [
+    let whole: [(&'static str, &[u32]); 8] = [
         ("air_table.vert", &AIR_TABLE_VERT),
         ("air_table.frag", &AIR_TABLE_FRAG),
         ("land.vert", &LAND_VERT),
         ("ground.vert", &GROUND_VERT),
+        ("ground.frag", &GROUND_FRAG),
         ("cover.vert", &COVER_VERT),
         ("name.vert", &NAME_VERT),
         ("name.frag", &NAME_FRAG),

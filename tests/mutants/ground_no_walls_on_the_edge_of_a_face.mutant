@@ -1,0 +1,8 @@
+# Two faces of the cube are a little apart, and nothing is behind.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib walls_have_their_feet_under_the_ground
+--- find
+pieces[i].walls > 0 || pieces[*other].which.1 != face
+--- replace
+pieces[i].walls > 0
+--- end

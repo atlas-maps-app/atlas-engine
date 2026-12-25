@@ -1,0 +1,8 @@
+# What is told of a slope is not 1 long. Halfway between slopes and a map it counts more or less, as the picture happens to be turned.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_a_gentle_slope_has_no_rings
+--- find
+mix(n, normalize(own), real)
+--- replace
+mix(n, own, real)
+--- end
