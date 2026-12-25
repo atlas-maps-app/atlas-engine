@@ -403,8 +403,8 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 655,048 |
-| gaps, the directory, the signature | 19,753 |
+| `lib/arm64-v8a/libatlas_android.so` | 655,064 |
+| gaps, the directory, the signature | 19,737 |
 | all of it (budget: 10,262,000, of which the library 656,000) | 10,261,428 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696

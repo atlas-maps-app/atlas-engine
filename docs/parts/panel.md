@@ -164,5 +164,7 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - What a finger does on it is seen with a picture of the best quality if the map is at rest: on a phone that takes 0.4 seconds for
   one that is how much later a button looks pressed, and the log moves twice a second.
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
+- Where three buttons take the place of gestures, Android 15 and later lay their bar over the panel's lowest rows: on a usual phone
+  held upright over the newest line of LOG and over more than half of the lowest buttons. (Reckoned, not seen.)
 - No phone has drawn it yet.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

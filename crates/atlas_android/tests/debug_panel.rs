@@ -186,6 +186,23 @@ impl<'a> Person<'a> {
         self.activity.input(input);
     }
 
+    /// One finger, from one of these places to the next. The globe follows it from picture to picture, and where it is in the end hangs on
+    /// where the finger was in each. So there is one for each place, however long that takes here.
+    fn strokes(&mut self, id: i32, places: &[(f32, f32)]) {
+        for (nth, place) in places.iter().enumerate() {
+            if nth == 0 {
+                self.down(id, *place)
+            } else {
+                self.moves(id, *place)
+            }
+            self.rests();
+        }
+        // (It has come to rest before it goes, and so does the globe.)
+        self.fingers.after(1.0);
+        self.up(id);
+        self.rests();
+    }
+
     /// Taps on the middle of this word, once it is there.
     fn taps(&mut self, what: &str) {
         let at = self.waits_for(what);
@@ -484,10 +501,13 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
     person.ends();
 }
 
-/// Whether two cameras are the same but for so much of it: a finger was in other places on its way when a picture was drawn.
+/// Whether two cameras are the same but for so much of it, in radians or in times of how far it is to the middle of the Earth.
 fn is_like(one: &str, other: &str, but_for: f64) -> bool {
     let [one, other] = [one, other].map(|camera| camera.split(' ').map(|n| n.parse::<f64>().unwrap()).collect::<Vec<_>>());
-    one.len() == 7 && other.len() == 7 && one.iter().zip(&other).all(|(a, b)| (a - b).abs() <= but_for * b.abs().max(1.0))
+    assert_eq!([one.len(), other.len()], [7; 2]);
+    let far = other[..3].iter().map(|side| side * side).sum::<f64>().sqrt();
+    let is_near = |nth: usize| (one[nth] - other[nth]).abs() <= but_for * if nth < 3 { far } else { 1.0 };
+    (0..7).all(is_near)
 }
 
 /// What fingers do on the panel is no harm to the camera, and what they do on the map is no button, wherever they go. Each of two does
@@ -520,23 +540,12 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
         person.page("DO");
         let (crash, mark) = (person.waits_for("crash on"), person.waits_for("MARK THIS"));
         let marks = person.said("mark ");
-        let stroke = |person: &mut Person<'_>, id: i32| {
-            person.down(id, map);
-            person.moves(id, (map.0 + 30.0, map.1 + 40.0));
-            for (place, what) in [(mark, "MARK THIS"), (crash, "crash on")] {
-                let place = person.middle(place, what);
-                person.moves(id, place);
-            }
-            person.moves(id, (map.0 + 30.0, map.1 + 40.0));
-            // (It has come to rest before it goes, and so does the globe.)
-            person.fingers.after(1.0);
-            person.up(id);
-        };
-        stroke(&mut person, 0);
-        person.rests();
+        let beside = (map.0 + 30.0, map.1 + 40.0);
+        let stroke = [map, beside, person.middle(mark, "MARK THIS"), person.middle(crash, "crash on"), beside];
+        person.strokes(0, &stroke);
         assert_eq!((person.said("mark "), phone.crashes(), person.finds("Tap it again")), (marks, 0, None));
         let moved = person.camera(3);
-        assert_ne!(moved, begins, "a finger on the map moves nothing");
+        assert!(!is_like(&moved, &begins, 1.0e-2), "a finger on the map moves nothing: {moved}");
         person.taps("home");
         assert_eq!(person.camera(4), begins);
 
@@ -551,20 +560,11 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
         assert_eq!(person.camera(5), begins, "a finger presses what it did not go down on");
 
         // From the map onto a button at the edge of the panel, and there it goes up: the globe has followed it to there, as it does where
-        // no panel is. (That is the middle of the picture, so it never leaves the globe. Beyond its edge each picture on the way counts.)
+        // no panel is.
         let Shape { width, height, .. } = display.shape;
         let end = if width > height { (0.49 * width as f32, map.1) } else { (map.0, 0.51 * height as f32) };
-        let ends_there = |person: &mut Person<'_>| {
-            person.down(0, map);
-            for step in 1..=20 {
-                let share = step as f32 / 20.0;
-                person.moves(0, (map.0 + share * (end.0 - map.0), map.1 + share * (end.1 - map.1)));
-            }
-            person.fingers.after(1.0);
-            person.up(0);
-            person.rests();
-        };
-        ends_there(&mut person);
+        let there = [0.0, 0.3, 0.6, 1.0].map(|share| (map.0 + share * (end.0 - map.0), map.1 + share * (end.1 - map.1)));
+        person.strokes(0, &there);
         assert!(person.said("mark 6: ").is_none() && person.finds("MARK THIS").is_some(), "a finger of the map presses a button");
         let over_it = person.camera(6);
         person.taps("home");
@@ -572,10 +572,10 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
         person.taps("×");
         person.is_open = false;
         person.waits("it is closed", |person| person.finds("debug").or(person.finds("/s")).is_some());
-        ends_there(&mut person);
+        person.strokes(0, &there);
         person.opens();
         let without = person.camera(8);
-        assert!(is_like(&over_it, &without, 1.0e-4), "{over_it} over the panel, and {without} without it");
+        assert!(is_like(&over_it, &without, 1.0e-9), "{over_it} over the panel, and {without} without it");
         assert!(!is_like(&over_it, &begins, 1.0e-2), "the globe has not moved: {over_it}");
         person.taps("home");
         assert_eq!(person.camera(9), begins);
@@ -585,8 +585,7 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
         let place = person.waits_for("MARK THIS");
         let place = person.middle(place, "MARK THIS");
         person.down(0, place);
-        stroke(&mut person, 1);
-        person.rests();
+        person.strokes(1, &stroke);
         assert!(person.said("mark 10: ").is_none());
         person.up(0);
         person.waits("the button that it lay on", |person| person.said("mark 10: ").is_some());
@@ -1223,7 +1222,15 @@ fn e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels() {
             let reads =
                 || page().map_or(vec![], |page| read(&page.pixels.iter().map(color).collect::<Vec<_>>(), size.0 as u32, &grid(place)));
             let row = || reads().iter().position(|row| row.contains("NOT NOW"));
-            person.waits(&format!("the page in a picture of {size:?}"), |_| row().is_some());
+            person.waits(&format!("a picture of {size:?}"), |_| page().is_some());
+            // (One that is painted once more is there at once.)
+            for _ in 0..1000 {
+                if row().is_some() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(row().is_some(), "the page is somewhere else in a picture of {size:?}: {:#?}", reads());
             let (at, columns, _, scale) = place;
             let along = |at: u32, dots: f32| at as f32 + dots * scale as f32;
             (along(at[0], 4.0 * columns as f32), along(at[1], 16.0 * (row().unwrap() as f32 + 0.5)))

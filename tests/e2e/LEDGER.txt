@@ -3441,3 +3441,6 @@ crates/atlas_window/tests/debug_start.rs::e2e_debug_a_start_that_was_cut_off_is_
 crates/atlas_window/tests/debug_start.rs::e2e_debug_the_end_of_a_long_log_is_read @ d48c6f3206e0c1a3
 crates/atlas_window/tests/debug_start.rs::e2e_debug_without_a_page_a_start_is_like_any_other @ f905cf4ef286f2f7
 crates/atlas_window/tests/debug_start.rs::<helpers> @ b56e935c41a6155f
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_belongs_to_where_it_went_down @ 2192113c544243b9
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels @ 3afe051a148c10c3
+crates/atlas_android/tests/debug_panel.rs::<helpers> @ b04012892c89bce3

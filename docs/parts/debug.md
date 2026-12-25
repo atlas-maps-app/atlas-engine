@@ -60,9 +60,9 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 652,792 | 1,028,112 |
-| of that: the log, the panel, and the page after a start that has failed | | 119,974 |
-| of that: the names of its functions | | 255,346 |
+| the library | 655,064 | 1,030,712 |
+| of that: the log, the panel, and the page after a start that has failed | | 119,349 |
+| of that: the names of its functions | | 256,299 |
 | all of it | 10,261,428 | 10,638,260 |
 | budget for the library and for all of it | 656,000 and 10,262,000 | 1,100,000 and 10,710,000 |
 
