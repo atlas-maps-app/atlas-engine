@@ -282,7 +282,7 @@ fn e2e_diag_edges() {
         ("no land", all.without(Features::LAND)),
         ("no graticule", all.without(Features::GRATICULE)),
         ("no dither", all.without(Features::DITHER)),
-        ("air alone", Features::GLOBE.with(Features::ATMOSPHERE).with(Features::AIR_TABLE).with(Features::BUILDINGS)),
+        ("air alone", Features::ATMOSPHERE.with(Features::AIR_TABLE).with(Features::BUILDINGS)),
     ];
     for (what, set) in sets {
         let [mut eng, mut innocent] = [0; 2].map(|_| {
