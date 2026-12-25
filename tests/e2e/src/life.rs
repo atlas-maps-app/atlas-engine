@@ -4,7 +4,6 @@
 //! names and stars, which are drawn in the passes of all these, to relief, which is on the ground of all these, and
 //! to a table of the air.
 
-use crate::cover::{Covering, Ground, patches};
 use crate::failing::{FAILURE, command, fail_each_call};
 use crate::land::{World, land_frame};
 use crate::lines::{LINES, lines_of};
@@ -18,7 +17,6 @@ use atlas_engine::vulkan_trace::answers::{Report, change_reports, change_surface
 use atlas_engine::vulkan_trace::journal;
 use atlas_engine::{Engine, GpuError, GpuMemStats, Scene, Settings, SurfaceSource, build_frame_with, vulkan_trace};
 use atlas_frame::{Features, Frame, Layer, Line, OutputMode, View};
-use atlas_geo::cover::{BUILT, CROPS, GRASS, TREES};
 use atlas_geo::planets::Light;
 use atlas_geo::stars::Stars;
 use atlas_geo::strokes::{ROADS_FROM, road_rank, road_seen_from};
@@ -66,8 +64,6 @@ pub struct Simple {
     pub stars: Option<&'static Stars>,
     /// Light and shadow on the ground, likewise.
     pub relief: Option<&'static Relief>,
-    /// What covers the ground, which comes before the land.
-    pub cover: bool,
 }
 
 /// Three names around the coast of Norway, of both kinds and in all sizes, and one far away.
@@ -108,20 +104,9 @@ pub fn few_hills() -> &'static Relief {
     })
 }
 
-/// A ground of large patches.
-pub fn few_patches() -> impl Ground {
-    patches(0x6665, 0.05, [TREES, GRASS, CROPS, BUILT])
-}
-
-/// Gives an engine without land the coarsest level of a ground, for Norway in a picture of any size.
-pub fn covered(eng: &mut Engine, ground: impl Ground) {
-    // (None is wider than this one, and all are as high.)
-    Covering::new(eng, 6, 1, ground).bring(eng, &norway(0, (500, 100)));
-}
-
 impl Simple {
     pub fn land() -> Self {
-        Self { world: World::coarse(), features: Features::LAND, programs: 2, named: None, stars: None, relief: None, cover: false }
+        Self { world: World::coarse(), features: Features::LAND, programs: 2, named: None, stars: None, relief: None }
     }
 
     /// All of the land is under ice.
@@ -129,7 +114,7 @@ impl Simple {
         static ICY: OnceLock<World> = OnceLock::new();
         let coarse = &World::coarse().mosaic;
         let world = ICY.get_or_init(|| World::of(coarse.clone(), None, Some(coarse.clone())));
-        Self { world, features: Features::LAND.with(Features::ICE), programs: 4, named: None, stars: None, relief: None, cover: false }
+        Self { world, features: Features::LAND.with(Features::ICE), programs: 4, named: None, stars: None, relief: None }
     }
 
     /// Two rivers and a border go through it.
@@ -147,7 +132,7 @@ impl Simple {
             World::with(mosaic, None, None, rivers, borders)
         });
         // (Two for each of its passes, and the one that draws lines.)
-        Self { world, features: LINES, programs: 5, named: None, stars: None, relief: None, cover: false }
+        Self { world, features: LINES, programs: 5, named: None, stars: None, relief: None }
     }
 
     /// The same with a road and a motorway.
@@ -189,12 +174,6 @@ impl Simple {
         Self { features: LINES.with(Features::ATMOSPHERE).with(Features::AIR_TABLE), ..lines }
     }
 
-    /// The same with colours of what covers the ground instead.
-    pub fn with_cover() -> Self {
-        let lines = Self::with_lines();
-        Self { features: LINES.with(Features::COVER), cover: true, ..lines }
-    }
-
     /// There from the first picture with it for as long as the engine, whatever becomes of land and window.
     fn has_table(self) -> bool {
         self.features.contains(Features::AIR_TABLE)
@@ -211,27 +190,23 @@ impl Simple {
         if let Some(relief) = self.relief {
             relief.given_to(&mut eng);
         }
-        if self.cover {
-            covered(&mut eng, few_patches());
-        }
         eng
     }
 
     pub fn picture(self, eng: &Engine) -> Frame {
         let frame = match (self.named, self.stars, self.relief) {
-            (None, None, None) if !self.cover => seen(eng, self.world, self.features),
+            (None, None, None) => seen(eng, self.world, self.features),
             (named, stars, relief) => {
                 let (width, height) = eng.size();
                 let (names, stars) = (named.map(|named| &named.chosen), stars.map(|stars| (stars, DQuat::IDENTITY)));
-                let scene =
-                    Scene { land: Some(&self.world.land), names, stars, relief: eng.relief(), cover: eng.cover(), ..Scene::default() };
+                let scene = Scene { land: Some(&self.world.land), names, stars, relief: eng.relief(), ..Scene::default() };
                 let mut frame = Frame::new();
                 let settings = Settings { features: self.features, tier: 1, output: SDR };
                 build_frame_with(&mut frame, &norway(0, (width.max(1), height.max(1))), &scene, &settings).expect("a frame");
                 let shows = eng.size() != (0, 0);
                 assert_eq!(frame.drawn_names().is_empty(), named.is_none() || !shows);
                 assert!(!shows || frame.packets().len() == 1 + usize::from(stars.is_some()));
-                assert_eq!((frame.relief > 0, frame.cover), (relief.is_some(), self.cover));
+                assert_eq!(frame.relief > 0, relief.is_some());
                 frame
             }
         };
@@ -442,8 +417,7 @@ pub fn fails_in_a_window(simple: Simple) {
         }
         let Some(line) = failing else { return calls };
         let others = [simple.named.is_some(), simple.stars.is_some(), simple.relief.is_some()].map(u32::from).iter().sum::<u32>();
-        // (Of cover there are an image, what the program is told of it, and the buffer through which cells get there.)
-        let others = others + 3 * u32::from(simple.has_table()) + 3 * u32::from(simple.cover);
+        let others = others + 3 * u32::from(simple.has_table());
         assert_eq!(live(&eng).live_allocations, 1 + others, "{line}: more than the corners is left of the land");
         for _ in 0..2 {
             assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::NoTarget), "{line}");

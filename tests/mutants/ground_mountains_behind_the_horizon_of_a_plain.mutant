@@ -1,0 +1,8 @@
+# What is high only on a finer level goes behind the horizon as the plain does.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_mountain_of_a_finer_level_is_seen_over_the_horizon
+--- find
+                own.beyond = own.over_the_horizon();
+--- replace
+                own.highest = own.highest.max(0.0);
+--- end

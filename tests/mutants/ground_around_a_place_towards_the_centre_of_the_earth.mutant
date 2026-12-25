@@ -1,0 +1,9 @@
+# From 8 km up the ground is asked 30 m beside the camera.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib the_ground_around_a_place_is_as_high_as_its_highest_place
+--- find
+let s = to_unit(geodetic_to_ecef(below));
+--- replace
+let _ = geodetic_to_ecef(below);
+        let s = to_unit(close_to);
+--- end

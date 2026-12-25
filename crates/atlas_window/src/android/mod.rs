@@ -22,6 +22,8 @@
 //! what it wants to have then ([`Window::keep`]), and the system finds it here, whatever the program
 //! is doing.
 
+#[cfg(feature = "debug")]
+mod debug;
 mod files;
 mod input;
 #[cfg(feature = "stand-in")]
@@ -229,6 +231,9 @@ pub(crate) fn is_here() -> bool {
 /// To be called on the main thread by `ANativeActivity_onCreate`, once for each activity, with what
 /// it was given.
 pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length: usize, program: impl FnOnce(&str) + Send + 'static) {
+    // SAFETY: per the contract above it is there.
+    #[cfg(feature = "debug")]
+    let first = unsafe { debug::begin(activity) };
     // SAFETY: per the contract above it is there, and nobody else has a reference to it.
     let (calls, files, android) = unsafe { ((*activity).callbacks, (*activity).assetManager, (*activity).sdkVersion) };
     // SAFETY: as above.
@@ -246,6 +251,10 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
         [c"ro.product.manufacturer", c"ro.product.model", c"ro.build.version.release", c"ro.board.platform"].map(property);
     note(format_args!("on a {maker} {model} ({chip}) with Android {version}"));
     note(format_args!("starts on API level {android}, {density} pixels to a point, options \"{options}\""));
+    #[cfg(feature = "debug")]
+    if first {
+        debug::look_back();
+    }
     let state = State {
         window: None,
         serial: 0,
@@ -893,7 +902,10 @@ impl Window {
         if self.title != title {
             self.title.clear();
             self.title.push_str(title);
+            #[cfg(not(feature = "debug"))]
             log(format_args!("{title}"));
+            #[cfg(feature = "debug")]
+            write_in_passing(format_args!("{title}"));
         }
     }
 
@@ -916,6 +928,40 @@ impl Window {
     }
 }
 
+#[cfg(feature = "debug")]
+impl Window {
+    /// Puts all that was collected into one text file in Download/Atlas. With [`Share`](crate::debug::Export::Share)
+    /// the phone then asks whom to give it to. Returns the file's name, or why there is none.
+    ///
+    /// `about` comes first in it: what the program says of itself and of the GPU.
+    pub fn export(&self, _: crate::debug::Export, _: &str) -> Result<String, String> {
+        Err("not yet".into())
+    }
+
+    /// How hot the phone says it is, if it does.
+    pub fn heat(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+/// See [`crate::debug::crash`].
+#[cfg(feature = "debug")]
+pub(crate) fn crash() {
+    #[cfg(feature = "stand-in")]
+    stand_in::crash(&stand_in::Crash::on_purpose());
+    // SAFETY: nothing is at address 8 in any process. So nothing is changed, and the system ends the program: that is
+    // what this is for. (In Rust itself such a write means nothing at all. To the processor it does.)
+    #[cfg(all(not(feature = "stand-in"), target_arch = "aarch64"))]
+    unsafe {
+        core::arch::asm!("str wzr, [{at}]", at = in(reg) 8usize);
+    }
+    // SAFETY: as above.
+    #[cfg(all(not(feature = "stand-in"), target_arch = "x86_64"))]
+    unsafe {
+        core::arch::asm!("mov dword ptr [{at}], 0", at = in(reg) 8usize);
+    }
+}
+
 // --- The log.
 
 /// Under this name the program is found in the log: `adb logcat -s atlas`.
@@ -927,6 +973,9 @@ struct Line {
     priority: c_int,
     text: [u8; 1000],
     length: usize,
+    /// It is said again and again, and is no news.
+    #[cfg(feature = "debug")]
+    in_passing: bool,
 }
 
 impl Line {
@@ -935,6 +984,14 @@ impl Line {
             self.text[self.length] = 0;
             // SAFETY: both end: there is always room for a last zero, and none comes before it.
             unsafe { __android_log_write(self.priority, TAG.as_ptr(), self.text.as_ptr() as *const c_char) };
+            #[cfg(feature = "debug")]
+            {
+                let line = &self.text[..self.length];
+                debug::keep(line, self.priority == ANDROID_LOG_ERROR, self.in_passing);
+                if !self.in_passing {
+                    crate::debug::collect(line);
+                }
+            }
         }
         self.length = 0;
     }
@@ -960,7 +1017,22 @@ fn note(what: fmt::Arguments<'_>) {
 }
 
 fn write(priority: c_int, what: fmt::Arguments<'_>) {
-    let mut line = Line { priority, text: [0; 1000], length: 0 };
+    let mut line = Line {
+        priority,
+        text: [0; 1000],
+        length: 0,
+        #[cfg(feature = "debug")]
+        in_passing: false,
+    };
+    let _ = fmt::Write::write_fmt(&mut line, what);
+    line.send();
+}
+
+/// The same of what is said twice a second for as long as something moves. The last lines, for a panel, do without it: they
+/// are for what happens, and the panel shows the same.
+#[cfg(feature = "debug")]
+fn write_in_passing(what: fmt::Arguments<'_>) {
+    let mut line = Line { priority: ANDROID_LOG_INFO, text: [0; 1000], length: 0, in_passing: true };
     let _ = fmt::Write::write_fmt(&mut line, what);
     line.send();
 }

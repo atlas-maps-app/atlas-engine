@@ -2,14 +2,16 @@
 //! leads through the gate (`atlas_gate`), and all of it is read once. That is one level of detail for the whole globe, and finer
 //! ones for a part of it out of a file that somebody names (`--finer`): none comes with the program.
 
-use crate::Args;
 use crate::land::{LARGEST, bytes, named_file, wrong};
+use crate::{Args, view_from};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use atlas_camera::{Camera, LOWEST};
 use atlas_engine::Engine;
 use atlas_frame::Features;
 use atlas_gate::Heights;
-use atlas_ground::{Ground, Maker};
+use atlas_ground::{Ground, Maker, Surface};
+use atlas_math::DVec3;
 use atlas_sys::Path;
 use core::ops::RangeInclusive;
 
@@ -23,6 +25,8 @@ const MOST: usize = 4096;
 /// What frames need of it, and what has to be said to whoever sees something of it.
 pub struct Given {
     pub ground: Ground,
+    /// The heights once more, as the GPU has them: the camera has to stay above them, and fingers take hold of them.
+    surface: Surface,
     pub notice: Option<String>,
 }
 
@@ -56,7 +60,26 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     }
     let (ground, surface) = maker.finish().ok_or("--ground: nothing is above the sea in that file")?;
     engine.set_ground(Some(&surface)).map_err(|e| e.to_string())?;
-    Ok(Some(Given { ground, notice }))
+    Ok(Some(Given { ground, surface, notice }))
+}
+
+/// The ground as a camera has it that makes pictures of this size.
+pub struct Over<'a> {
+    pub given: Option<&'a Given>,
+    pub size: (u32, u32),
+}
+
+impl atlas_camera::Ground for Over<'_> {
+    fn seen(&self, camera: &Camera, direction: DVec3) -> f64 {
+        let Some(given) = self.given else { return 0.0 };
+        given.ground.seen(&given.surface, &view_from(*camera, self.size, 1.0, 0.0, 1.0), direction)
+    }
+
+    /// As far beside the camera as it has to be over the ground: so nothing is closer to it than that, and a picture that begins 10 cm before it
+    /// has no hole, not even at the steepest wall.
+    fn under(&self, camera: &Camera) -> Option<f64> {
+        self.given.map(|given| given.ground.highest(&given.surface, camera.pos, LOWEST))
+    }
 }
 
 /// A file of heights, and what is where in it.

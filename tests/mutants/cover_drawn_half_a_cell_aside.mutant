@@ -1,8 +1,0 @@
-# The ground lies half a cell beside its place, as if there were no hem.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_borders_do_not_follow_the_cells
---- find
-fract(at * exp2(float(here))) * 256.0 + 0.5;
---- replace
-fract(at * exp2(float(here))) * 256.0 + 1.0;
---- end

@@ -1,8 +1,0 @@
-# A viewer over the side of a tile gets it as fine as one at its corner.
-file: crates/atlas_cover/src/eye.rs
-killed-by: -p atlas_cover --test choice a_picture_gets_every_tile_that_it_reads
---- find
-[from, hill, end].into_iter()
---- replace
-[from, end, end].into_iter()
---- end

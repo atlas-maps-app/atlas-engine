@@ -11,10 +11,15 @@
 //! All but the look around is one question ([`hold`]): where is a camera of this height and with
 //! this view of the horizon, that sees this place of the Earth at that point of the picture?
 //!
+//! The Earth is an ellipsoid here. Where there is higher ground ([`Ground`]) it is asked how high that is
+//! when fingers take hold, once, where they touch it. Until they let go the hand works on an ellipsoid
+//! that is higher by that, and all heights count from there. Without such ground nothing of that is there.
+//!
 //! Like [`FlyControls`](crate::FlyControls) it ends in exact rest: [`Hand::is_still`].
 
-use crate::{Camera, level_roll};
-use atlas_geo::{WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid, surface_normal};
+pub use crate::LOWEST;
+use crate::{Camera, Flat, Ground, level_roll};
+use atlas_geo::{Ellipsoid, WGS84, surface_normal};
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
 use atlas_math::{DQuat, DVec3};
@@ -36,9 +41,8 @@ pub type View = (f64, f64);
 
 /// Time constant with which the Earth comes to rest after it was let go in motion, seconds.
 pub const GLIDE: f64 = 0.35;
-/// The heights that two fingers can reach, metres. From the upper one the Earth is a ball that a
-/// hand could hold.
-pub const LOWEST: f64 = 2.0;
+/// The height that two fingers can reach, metres: from there the Earth is a ball that a hand could hold. (The
+/// other way it is [`LOWEST`].)
 pub const HIGHEST: f64 = 5.0e7;
 
 /// Points that a finger of two has to move before it is clear what they want.
@@ -175,12 +179,19 @@ pub struct Hand {
     /// Since when it has been alone, if it was not from the start.
     alone_since: Option<f64>,
     glide: Option<Glide>,
+    /// The Earth, as high everywhere as the ground is that they have hold of, or that they had last.
+    earth: Ellipsoid,
 }
 
 impl Hand {
     /// A finger touches the picture.
     pub fn down(&mut self, camera: &mut Camera, view: View, finger: Finger) {
-        self.follow(camera, view);
+        self.down_over(&Flat, camera, view, finger);
+    }
+
+    /// The same over ground.
+    pub fn down_over(&mut self, over: &dyn Ground, camera: &mut Camera, view: View, finger: Finger) {
+        self.follow(over, camera, view);
         self.glide = None;
         self.forget(finger.id); // it cannot be there, unless something went unsaid
         if self.count < MOST_FINGERS && finger.is_a_place() {
@@ -188,7 +199,7 @@ impl Hand {
             self.count += 1;
         }
         self.alone_since = None;
-        self.take_hold(camera, view);
+        self.take_hold(over, camera, view);
     }
 
     /// It is somewhere else. The camera follows with the next step.
@@ -205,13 +216,18 @@ impl Hand {
 
     /// It lets go.
     pub fn up(&mut self, camera: &mut Camera, view: View, finger: Finger) {
-        self.follow(camera, view);
+        self.up_over(&Flat, camera, view, finger);
+    }
+
+    /// The same over ground.
+    pub fn up_over(&mut self, over: &dyn Ground, camera: &mut Camera, view: View, finger: Finger) {
+        self.follow(over, camera, view);
         if self.count == 1 && self.fingers[0].id == finger.id {
             self.glide = self.let_go(camera, view, finger.time);
         }
         self.forget(finger.id);
         self.alone_since = Some(finger.time);
-        self.take_hold(camera, view);
+        self.take_hold(over, camera, view);
     }
 
     /// Nothing is held any more, and nothing goes on: the system took the fingers for something
@@ -233,19 +249,25 @@ impl Hand {
     /// Moves `camera` to where the fingers want it, or lets `dt` seconds pass after the last one
     /// has let go.
     pub fn step(&mut self, camera: &mut Camera, view: View, dt: f64) {
-        self.follow(camera, view);
+        self.step_over(&Flat, camera, view, dt);
+    }
+
+    /// The same over ground. A mountain on the way of a glide lifts the camera, and it glides on.
+    pub fn step_over(&mut self, over: &dyn Ground, camera: &mut Camera, view: View, dt: f64) {
+        self.follow(over, camera, view);
         let Some(Glide { speed, way }) = &mut self.glide else { return };
         // Exactly what an exponential covers in this time, so that the frame rate does not matter.
         let fade = (-dt / GLIDE).exp();
         let points = *speed * GLIDE * (1.0 - fade);
         *speed *= fade;
         match way {
-            Way::Around(turn) => *camera = around(camera, *turn * points),
+            Way::Around(turn) => *camera = around(&self.earth, camera, *turn * points),
             Way::Look { direction, place, way } => {
                 *place = *place + way.times(points);
                 look(camera, view, *direction, *place);
             }
         }
+        camera.lift(over);
         if *speed * GLIDE < REST {
             self.glide = None;
         }
@@ -259,7 +281,7 @@ impl Hand {
     }
 
     /// Finds out what is under the fingers that there are now.
-    fn take_hold(&mut self, camera: &Camera, view: View) {
+    fn take_hold(&mut self, over: &dyn Ground, camera: &Camera, view: View) {
         let first = self.fingers[0];
         self.from = [first.place(), self.fingers[1].place()];
         self.trail = [first; 8];
@@ -268,10 +290,12 @@ impl Hand {
             1 => {
                 let place = first.place();
                 let off = middle(view) - place;
+                let (earth, ground) = touched(over, camera, view, place);
+                self.earth = earth;
                 // From far away there is much sky, and nothing in it to look for. A finger there
                 // turns the Earth as one in the middle of the picture would.
-                let far = highest_view(stand(camera).1) == 0.0;
-                match (ground_at(camera, view, place), ground_at(camera, view, middle(view)).filter(|_| far)) {
+                let far = highest_view(&earth, stand(&earth, camera).1) == 0.0;
+                match (ground, ground_at(&earth, camera, view, middle(view)).filter(|_| far)) {
                     (Some(ground), _) => Grip::Ground { ground, off: Place::default() },
                     (None, Some(ground)) => Grip::Ground { ground, off },
                     (None, None) => Grip::Sky(direction(camera, view, place)),
@@ -282,34 +306,61 @@ impl Hand {
     }
 
     /// Moves the camera to where the fingers are now.
-    fn follow(&mut self, camera: &mut Camera, view: View) {
+    fn follow(&mut self, over: &dyn Ground, camera: &mut Camera, view: View) {
         if !core::mem::take(&mut self.moved) {
             return;
         }
         let (a, b) = (self.fingers[0].place(), self.fingers[1].place());
         match &mut self.grip {
             Grip::Nothing => {}
-            Grip::Ground { ground, off } => *camera = hold(camera, view, *ground, a + *off, stand(camera).1, 0.0),
+            Grip::Ground { ground, off } => {
+                *camera = hold(&self.earth, camera, view, *ground, a + *off, stand(&self.earth, camera).1, 0.0);
+            }
             Grip::Sky(direction) => look(camera, view, *direction, a),
             Grip::Two => {
                 if let Some((raising, share)) = decide(self.from, [a, b]) {
                     // They take hold where it was clear, and not where they are by now: a slow device looks only
                     // now and then, and what they did meanwhile would be lost.
                     self.from = on_the_way(self.from, [a, b], share);
-                    self.grip = if raising { raise(camera, view, self.from) } else { pinch(camera, view, self.from) };
+                    let begin = if raising { raise } else { pinch };
+                    (self.earth, self.grip) = begin(over, camera, view, self.from);
                     self.moved = true;
-                    self.follow(camera, view); // (only once more: it is another grip now)
+                    self.follow(over, camera, view); // (only once more: it is another grip now)
                 }
             }
-            Grip::Pinch(pinch) => pinch.follow(camera, view, [a, b]),
+            Grip::Pinch(pinch) => pinch.follow(&self.earth, camera, view, [a, b]),
             Grip::Raise(raising) => {
-                raising.follow(camera, view, [a, b]);
+                raising.follow(&self.earth, camera, view, [a, b]);
                 // The ground has come into the middle of the picture: from here on about that.
-                if raising.ground.is_none() && ground_at(camera, view, middle(view)).is_some() {
-                    self.grip = raise(camera, view, [a, b]);
+                if raising.ground.is_none() && ground_at(&self.earth, camera, view, middle(view)).is_some() {
+                    (self.earth, self.grip) = raise(over, camera, view, [a, b]);
                 }
             }
         }
+        self.lift(over, camera, view, [a, b]);
+    }
+
+    /// Where the ground is higher it lifts the camera ([`Camera::lift`]). What the fingers hold stays under them all the same: from the new height the
+    /// camera has to be elsewhere for that, and there the ground may be higher once more.
+    fn lift(&self, over: &dyn Ground, camera: &mut Camera, view: View, places: [Place; 2]) {
+        let held = match self.grip {
+            Grip::Ground { ground, off } => Some((ground, places[0] + off)),
+            Grip::Pinch(Pinch { ground: Some(ground), .. }) => Some((ground, between(places))),
+            Grip::Raise(Raise { ground: Some(ground), .. }) => Some((ground, middle(view))),
+            _ => None,
+        };
+        for _ in 0..4 {
+            let before = camera.pos;
+            camera.lift(over);
+            let Some((ground, place)) = held.filter(|_| camera.pos != before) else { return };
+            if let Grip::Raise(_) = self.grip {
+                // The ground behind the camera is in the way: the view is raised less. (How far, the fingers say anew every time.)
+                look(camera, view, (ground - camera.pos).normalize(), place);
+                return;
+            }
+            *camera = hold(&self.earth, camera, view, ground, place, stand(&self.earth, camera).1, 0.0);
+        }
+        camera.lift(over);
     }
 
     /// What goes on when the only finger lets go at this time.
@@ -333,8 +384,8 @@ impl Hand {
         let way = way.times(1.0 / speed); // one point
         match self.grip {
             Grip::Ground { ground, off } => {
-                let height = stand(camera).1;
-                let next = hold(camera, view, ground, last.place() + off + way, height, 0.0);
+                let height = stand(&self.earth, camera).1;
+                let next = hold(&self.earth, camera, view, ground, last.place() + off + way, height, 0.0);
                 let q = next.orient.mul(back(camera.orient));
                 let axis = DVec3::new(q.x, q.y, q.z);
                 let (sin, cos) = (axis.length(), q.w);
@@ -343,7 +394,7 @@ impl Hand {
                 }
                 let angle = 2.0 * (sin * cos.signum()).atan2(cos.abs());
                 let (heights, radians) = FASTEST_GLIDE;
-                let most = (heights * height / WGS84_A).min(radians) / angle.abs();
+                let most = (heights * height / self.earth.a).min(radians) / angle.abs();
                 Some(Glide { speed: speed.min(most), way: Way::Around(axis * (angle / sin)) })
             }
             Grip::Sky(direction) => Some(Glide { speed, way: Way::Look { direction, place: last.place(), way } }),
@@ -391,22 +442,24 @@ fn on_the_way(from: [Place; 2], to: [Place; 2], share: f64) -> [Place; 2] {
     [middle - half, middle + half]
 }
 
-fn pinch(camera: &Camera, view: View, places: [Place; 2]) -> Grip {
-    let (up, height) = stand(camera);
+fn pinch(over: &dyn Ground, camera: &Camera, view: View, places: [Place; 2]) -> (Ellipsoid, Grip) {
+    let (earth, ground) = touched(over, camera, view, between(places));
+    let (up, height) = stand(&earth, camera);
     let way = places[1] - places[0];
-    Grip::Pinch(Pinch {
-        ground: ground_at(camera, view, between(places)),
+    let pinch = Pinch {
+        ground,
         spread: way.length().max(1.0),
         height,
         raised: raised(camera, up),
         angle: way.y.atan2(way.x),
         turned: 0.0,
         turning: false,
-    })
+    };
+    (earth, Grip::Pinch(pinch))
 }
 
 impl Pinch {
-    fn follow(&mut self, camera: &mut Camera, view: View, places: [Place; 2]) {
+    fn follow(&mut self, earth: &Ellipsoid, camera: &mut Camera, view: View, places: [Place; 2]) {
         let way = places[1] - places[0];
         let spread = way.length().max(1.0);
         let height = (self.height * self.spread / spread).clamp(LOWEST.min(self.height), HIGHEST.max(self.height));
@@ -423,32 +476,32 @@ impl Pinch {
         self.turning |= beyond > 0.0;
 
         // Going up, the view comes down: from far away it would be a view of the sky.
-        let (up, _) = stand(camera);
-        let beyond = (self.raised - highest_view(self.height)).max(0.0);
-        let most = if height > self.height { highest_view(height) + beyond } else { PI };
+        let (up, _) = stand(earth, camera);
+        let beyond = (self.raised - highest_view(earth, self.height)).max(0.0);
+        let most = if height > self.height { highest_view(earth, height) + beyond } else { PI };
         camera.orient = raised_by(camera.orient, up, self.raised.min(most) - raised(camera, up));
 
         match self.ground {
             // The fingers take the picture with them, so the camera turns the other way.
-            Some(ground) => *camera = hold(camera, view, ground, between(places), height, -turn),
+            Some(ground) => *camera = hold(earth, camera, view, ground, between(places), height, -turn),
             None => {
-                camera.pos = ground_below(up) + up * height;
+                camera.pos = ground_below(earth, up) + up * height;
                 camera.orient = DQuat::from_axis_angle(up, turn).mul(camera.orient).normalize();
             }
         }
     }
 }
 
-fn raise(camera: &Camera, view: View, places: [Place; 2]) -> Grip {
-    let (up, height) = stand(camera);
-    let ground = ground_at(camera, view, middle(view));
+fn raise(over: &dyn Ground, camera: &Camera, view: View, places: [Place; 2]) -> (Ellipsoid, Grip) {
+    let (earth, ground) = touched(over, camera, view, middle(view));
+    let (up, height) = stand(&earth, camera);
     let distance = ground.map_or(0.0, |ground| (ground - camera.pos).length());
-    Grip::Raise(Raise { ground, distance, y: between(places).y, height, raised: raised(camera, up) })
+    (earth, Grip::Raise(Raise { ground, distance, y: between(places).y, height, raised: raised(camera, up) }))
 }
 
 impl Raise {
-    fn follow(&mut self, camera: &mut Camera, view: View, places: [Place; 2]) {
-        let (up, _) = stand(camera);
+    fn follow(&mut self, earth: &Ellipsoid, camera: &mut Camera, view: View, places: [Place; 2]) {
+        let (up, _) = stand(earth, camera);
         let wanted = (self.raised + (self.y - between(places).y) * RAISE).max(0.0);
         let Some(ground) = self.ground else {
             // Nothing to go around: the view turns where it is.
@@ -459,20 +512,20 @@ impl Raise {
         // The lower the camera comes on its way around, the higher it may look.
         let (mut to, mut height) = (self.raised, self.height);
         for _ in 0..4 {
-            to = wanted.min(highest_view(height).max(self.raised));
-            height = self.height_when(to).max(LOWEST);
+            to = wanted.min(highest_view(earth, height).max(self.raised));
+            height = self.height_when(earth, to).max(LOWEST);
         }
         camera.orient = raised_by(camera.orient, up, to - raised(camera, up));
-        *camera = hold(camera, view, ground, middle(view), height, 0.0);
+        *camera = hold(earth, camera, view, ground, middle(view), height, 0.0);
     }
 
     /// The height from which the ground in the middle of the picture is as far away as it was,
     /// when the view is raised so far.
-    fn height_when(&self, raised: f64) -> f64 {
+    fn height_when(&self, earth: &Ellipsoid, raised: f64) -> f64 {
         let above = |raised: f64| {
             // A triangle: the middle of the Earth, the ground, the camera.
             let (side, ahead) = (self.distance * raised.sin(), self.distance * raised.cos());
-            ahead - side * side / (WGS84_A + (WGS84_A * WGS84_A - side * side).max(0.0).sqrt())
+            ahead - side * side / (earth.a + (earth.a * earth.a - side * side).max(0.0).sqrt())
         };
         // (As a share, so that nothing changes before anything has.)
         self.height * (above(raised) / above(self.raised)).clamp(0.0, 1.0e3)
@@ -493,53 +546,64 @@ fn direction(camera: &Camera, view: View, place: Place) -> DVec3 {
 }
 
 /// Straight up at the camera, and its height.
-fn stand(camera: &Camera) -> (DVec3, f64) {
-    let g = ecef_to_geodetic(camera.pos);
+fn stand(earth: &Ellipsoid, camera: &Camera) -> (DVec3, f64) {
+    let g = earth.geodetic(camera.pos);
     (surface_normal(g.lat, g.lon), g.height)
 }
 
 /// The place of the ellipsoid where this is straight up, and the other way round.
-fn ground_below(up: DVec3) -> DVec3 {
-    let axes = DVec3::new(WGS84_A, WGS84_A, WGS84_B);
+fn ground_below(earth: &Ellipsoid, up: DVec3) -> DVec3 {
+    let axes = DVec3::new(earth.a, earth.a, earth.b);
     let scaled = up.mul_elem(axes);
     scaled.mul_elem(axes) * (1.0 / scaled.length())
 }
 
-fn up_at(ground: DVec3) -> DVec3 {
-    let k = (WGS84_A / WGS84_B) * (WGS84_A / WGS84_B);
+fn up_at(earth: &Ellipsoid, ground: DVec3) -> DVec3 {
+    let k = (earth.a / earth.b) * (earth.a / earth.b);
     DVec3::new(ground.x, ground.y, ground.z * k).normalize()
 }
 
 /// How far from straight down the ground can be held, from this height. It is seen at about eight
 /// degrees there. Farther out a point of the picture is kilometres, and then there is no ground.
-fn flattest(height: f64) -> f64 {
-    (0.99 * WGS84_B / (WGS84_A + height.max(0.0))).asin()
+fn flattest(earth: &Ellipsoid, height: f64) -> f64 {
+    (0.99 * earth.b / (earth.a + height.max(0.0))).asin()
 }
 
 /// How far fingers raise the view from straight down, at this height: to the horizon near the
 /// ground, and by twice as much less as the horizon is lower there. From 2,600 km on not at all.
-fn highest_view(height: f64) -> f64 {
-    let dip = (WGS84_A / (WGS84_A + height.max(0.0))).acos();
-    (FRAC_PI_2 - 2.0 * dip).max(0.0).min(flattest(height))
+fn highest_view(earth: &Ellipsoid, height: f64) -> f64 {
+    let dip = (earth.a / (earth.a + height.max(0.0))).acos();
+    (FRAC_PI_2 - 2.0 * dip).max(0.0).min(flattest(earth, height))
 }
 
 /// `direction`, if the ground can be held there from this height; else the nearest to it, towards
 /// straight down, where it can.
-fn lowered(direction: DVec3, up: DVec3, height: f64) -> DVec3 {
-    let (sin, cos) = flattest(height).sin_cos();
+fn lowered(earth: &Ellipsoid, direction: DVec3, up: DVec3, height: f64) -> DVec3 {
+    let (sin, cos) = flattest(earth, height).sin_cos();
     let down = -direction.dot(up);
     let side = direction + up * down;
     if down >= cos || side == DVec3::ZERO { direction } else { side * (sin / side.length()) - up * cos }
 }
 
+/// The Earth, as high as the ground at this place of the picture, and the place of the ground, if it can be held. If not, the Earth is as
+/// high as the ground under the camera. (Who touches a mountain that is higher than the camera, or seen from too low, turns the view.
+/// That keeps it under the finger as well.)
+fn touched(over: &dyn Ground, camera: &Camera, view: View, place: Place) -> (Ellipsoid, Option<DVec3>) {
+    let earth = WGS84.raised(over.seen(camera, direction(camera, view, place)));
+    match ground_at(&earth, camera, view, place) {
+        Some(ground) => (earth, Some(ground)),
+        None => (WGS84.raised(over.under(camera).unwrap_or(0.0)), None),
+    }
+}
+
 /// The ground at this place of the picture, if it can be held.
-fn ground_at(camera: &Camera, view: View, place: Place) -> Option<DVec3> {
-    let (up, height) = stand(camera);
+fn ground_at(earth: &Ellipsoid, camera: &Camera, view: View, place: Place) -> Option<DVec3> {
+    let (up, height) = stand(earth, camera);
     let direction = direction(camera, view, place);
-    if -direction.dot(up) < flattest(height).cos() {
+    if -direction.dot(up) < flattest(earth, height).cos() {
         return None;
     }
-    let (near, _) = ray_ellipsoid(camera.pos, direction).filter(|(near, _)| *near > 0.0)?;
+    let (near, _) = earth.ray(camera.pos, direction).filter(|(near, _)| *near > 0.0)?;
     Some(camera.pos + direction * near)
 }
 
@@ -605,19 +669,19 @@ fn north_counts(up: DVec3) -> f64 {
 /// So it is turned until the ground is where it is wanted, by the shortest way, and then about
 /// that ground, until north is right. On a ball that would be all. The Earth is one, but for one
 /// part in 298, and that is how much of an error is left with every round.
-fn hold(camera: &Camera, view: View, ground: DVec3, place: Place, height: f64, turn: f64) -> Camera {
+fn hold(earth: &Ellipsoid, camera: &Camera, view: View, ground: DVec3, place: Place, height: f64, turn: f64) -> Camera {
     /// Rounds, and how many of them care about north. The rest are for the place alone.
     const ROUNDS: (u32, u32) = (12, 8);
-    let (from, _) = stand(camera);
-    let (ray, before, wanted_up) = (lowered(direction(camera, view, place), from, height), north(from), up_at(ground));
-    let close = 1.0e-15 + 1.0e-9 * height / WGS84_A;
+    let (from, _) = stand(earth, camera);
+    let (ray, before, wanted_up) = (lowered(earth, direction(camera, view, place), from, height), north(from), up_at(earth, ground));
+    let close = 1.0e-15 + 1.0e-9 * height / earth.a;
     let mut turned = DQuat::IDENTITY;
     let mut left_wanted = None;
     for round in 0..ROUNDS.0 {
         let (up, ray) = (turned.rotate(from), turned.rotate(ray));
-        let pos = ground_below(up) + up * height;
-        let Some((near, _)) = ray_ellipsoid(pos, ray) else { break };
-        let there = up_at(pos + ray * near);
+        let pos = ground_below(earth, up) + up * height;
+        let Some((near, _)) = earth.ray(pos, ray) else { break };
+        let there = up_at(earth, pos + ray * near);
         turned = shortest(there, wanted_up).mul(turned).normalize();
 
         let up = turned.rotate(from);
@@ -633,28 +697,28 @@ fn hold(camera: &Camera, view: View, ground: DVec3, place: Place, height: f64, t
         turned = DQuat::from_axis_angle(wanted_up, too_far_right * gain / (gain * gain).max(0.25)).mul(turned);
     }
     let up = turned.rotate(from).normalize();
-    Camera { pos: ground_below(up) + up * height, orient: turned.mul(camera.orient).normalize(), ..*camera }
+    Camera { pos: ground_below(earth, up) + up * height, orient: turned.mul(camera.orient).normalize(), ..*camera }
 }
 
 /// The camera, taken around the Earth by an axis times an angle, at its height and with its view of
 /// the horizon and of north.
-fn around(camera: &Camera, turn: DVec3) -> Camera {
+fn around(earth: &Ellipsoid, camera: &Camera, turn: DVec3) -> Camera {
     let angle = turn.length();
     if angle == 0.0 {
         return *camera;
     }
-    let (from, height) = stand(camera);
+    let (from, height) = stand(earth, camera);
     let turned = DQuat::from_axis_angle(turn * (1.0 / angle), angle);
     let up = turned.rotate(from).normalize();
     let left = left_of_north(turned.rotate(north(from)), up) * north_counts(up);
     let orient = DQuat::from_axis_angle(up, -left).mul(turned).mul(camera.orient).normalize();
-    Camera { pos: ground_below(up) + up * height, orient, ..*camera }
+    Camera { pos: ground_below(earth, up) + up * height, orient, ..*camera }
 }
 
 /// Turns the camera where it is, so that it sees `direction` at `place`. The horizon stays as
 /// level as it is.
 fn look(camera: &mut Camera, view: View, direction: DVec3, place: Place) {
-    let (up, _) = stand(camera);
+    let (up, _) = stand(&WGS84, camera);
     let bank = DQuat::from_axis_angle(DVec3::Z, level_roll(camera).unwrap_or(0.0));
     // The place as a level camera has it: to the right, up, and ahead.
     let ray = bank.rotate(back(camera.orient).rotate(self::direction(camera, view, place)));

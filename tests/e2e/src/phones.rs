@@ -12,7 +12,7 @@
 //! ([`WHOLE`]).
 
 use crate::land::World;
-use crate::life::{above, covered, few_hills, few_patches};
+use crate::life::{above, few_hills};
 use crate::names::{Named, made_up};
 use crate::sky::stars_of;
 use crate::street;
@@ -51,7 +51,7 @@ const HDR: OutputMode = OutputMode::Hdr10Pq;
 /// a planet is.)
 const POINTS: Features = Features::PLANETS.with(Features::STARS);
 const SKY: Features = Features::MOON.with(POINTS);
-/// All that can be in a picture by day, of what ships. (No roads do, nor what covers the ground.)
+/// All that can be in a picture by day, of what ships. (No roads do.)
 const BY_DAY: Features = Features::ALL
     .with(Features::SUN)
     .with(Features::DITHER)
@@ -82,8 +82,7 @@ struct Picture {
 /// - By day and at night with the air out of a table, and the northern lights out of an image. A tier has no
 ///   say in either.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
-/// - By day at tier 0 with roads, for which the land is another one, and that with what covers the ground as well, which has to be
-///   there before the land: so these come last.
+/// - By day at tier 0 with roads, for which the land is another one: so it comes last.
 fn pictures() -> Vec<Picture> {
     let picture = |name: String, features, tier, output| Picture { name: format!("globe.frag, {name}"), features, tier, output };
     let mut all = Vec::new();
@@ -116,9 +115,7 @@ fn pictures() -> Vec<Picture> {
     all.push(picture("at night, air from a table, northern lights from an image".into(), table.with(Features::AURORA), 0, SDR));
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, HDR));
-    let with_roads = BY_DAY.with(Features::ROADS);
-    all.push(picture("by day, tier 0, with roads".into(), with_roads, 0, SDR));
-    all.push(picture("by day, tier 0, with roads and what covers the ground".into(), with_roads.with(Features::COVER), 0, SDR));
+    all.push(picture("by day, tier 0, with roads".into(), BY_DAY.with(Features::ROADS), 0, SDR));
     all
 }
 
@@ -165,7 +162,6 @@ impl Picture {
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
             relief: atlas_relief::side(few_hills().levels()),
-            cover: self.features.contains(Features::COVER),
             in_motion: false,
         };
         let mut frame = Frame::new();
@@ -419,10 +415,6 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
         few_hills().given_to(&mut engine);
         for picture in pictures().iter().filter(|picture| picture.output == output) {
             if picture.features.contains(Features::ROADS) {
-                if picture.features.contains(Features::COVER) {
-                    engine.set_land(None).map_err(|e| e.to_string())?;
-                    covered(&mut engine, few_patches());
-                }
                 engine.set_land(Some(&picture.world().corners)).map_err(|e| e.to_string())?;
             }
             engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;

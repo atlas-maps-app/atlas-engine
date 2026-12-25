@@ -3,7 +3,7 @@
 file: crates/atlas_camera/src/lib.rs
 killed-by: -p atlas_camera --test fly speed_below_the_surface_is_that_of_the_same_height_above
 --- find
-from.height.abs() * cfg.speed_per_altitude
+height.abs() * cfg.speed_per_altitude
 --- replace
-from.height * cfg.speed_per_altitude
+height * cfg.speed_per_altitude
 --- end

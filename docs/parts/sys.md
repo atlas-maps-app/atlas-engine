@@ -25,6 +25,8 @@ same ([what it consists of](app.md#how-large-it-is)).
 |---|---|
 | `read_file`, `write_file`, `File`, `Path` | a file as a whole, or what is at some place of it, which several threads may read at once |
 | `replace_file` | a file that takes the place of another one, whole or not at all, which only its user may read |
+| `Growing` | a file that is added to, piece by piece, which only its user may read |
+| `rename_file`, `remove_file` | as in std, but that a file that is to go may be gone already |
 | `Alone` | what only one can have at a time, of all programs that run, and whether anybody had it before |
 | `args`, `variable`, `program_file` | what the program is told, and which file it is itself |
 | `print!`, `println!`, `eprint!`, `eprintln!`, `ExitCode` | as in std |
@@ -55,10 +57,10 @@ same ([what it consists of](app.md#how-large-it-is)).
 | **The stack is used up.** | The system ends the program: behind each stack is a page that nobody may touch, and Rust's code touches every page of a large frame in turn, so that none is jumped over ([but for ARM with 32 bits](#known-flaws)). std prints a line before, which takes a second stack and a handler of signals. Here it is SIGSEGV or SIGBUS without a word. |
 | **A clock** that is set, or a machine that sleeps. | `Instant` is on the clock that std has it on (`CLOCK_UPTIME_RAW` on a Mac, else `CLOCK_MONOTONIC`): nobody can set it, and it stands still while the machine sleeps, as [the window](window.md) wants it. |
 | **A name with a 0 in it.** | "Invalid argument", as in std. For the system the name would end there. |
-| **A folder, a pipe or a device instead of a file.** | It is not opened, but refused as "not a file". (std opens everything: for a pipe that nobody writes to one waits for ever.) So a script of `--script` has to be a file as well. What the system makes up while one reads has no size, such as the files in Linux's `/proc`: that comes out empty, or is refused. |
+| **A folder, a pipe or a device instead of a file.** | It is not opened, but refused as "not a file". (std opens everything: for a pipe that nobody writes to one waits for ever.) So a script of `--script` has to be a file as well. What the system makes up while one reads has no size, such as the files in Linux's `/proc`: that comes out empty, or is refused. (`File::read_at` does not ask for the size, and reads them piece by piece.) |
 | **A file grows or shrinks** while it is read. | One gets what it had when it was opened, or less. |
 | **Whether a file was written** may only be known when it is closed. | That is asked too. (std does not.) |
-| **The program ends while it writes a file**, or the machine does. | `write_file` leaves half of it, as std does. `replace_file` writes beside it, waits until the disk has it (`fsync`), and only then gives it its name. On a Mac the disk may still have it in a memory of its own then. (`F_FULLFSYNC` would wait for that as well. If the power fails in that moment, what is kept so far is an older one, or damaged, which its reader has to notice.) |
+| **The program ends while it writes a file**, or the machine does. | `write_file` leaves half of it, as std does. `replace_file` writes beside it, waits until the disk has it (`fsync`), and only then gives it its name. On a Mac the disk may still have it in a memory of its own then. (`F_FULLFSYNC` would wait for that as well. If the power fails in that moment, what is kept so far is an older one, or damaged, which its reader has to notice.) A `Growing` does not wait for the disk: if only the program ends all is there that was added, and if the machine does the last of it may not be. |
 | **Something is in the place of a file already**: a pipe, or a link to somewhere else. | `write_file` opens it, as std does. `replace_file` never opens what it finds: it makes a new file, and that takes the place. |
 
 **A failure** says what and where in one line, and ends the program by the signal SIGABRT, which is what the caller saw

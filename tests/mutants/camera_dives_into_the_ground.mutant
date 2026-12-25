@@ -1,0 +1,8 @@
+# A key takes the camera into the ground.
+file: crates/atlas_camera/src/lib.rs
+killed-by: -p atlas_camera --test fly over_ground_the_height_counts_from_there
+--- find
+        if at.height < least - 1.0e-6 {
+--- replace
+        if at.height < least - 1.0e6 {
+--- end

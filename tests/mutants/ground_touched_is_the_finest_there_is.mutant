@@ -1,0 +1,10 @@
+# A finger has hold of ground that nobody sees.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_touched_is_what_is_drawn
+--- find
+        self.choose(&lens, self.allowed(&lens), &mut |piece, place| {
+            let to = place
+--- replace
+        self.choose(&lens, 1e-9, &mut |piece, place| {
+            let to = place
+--- end

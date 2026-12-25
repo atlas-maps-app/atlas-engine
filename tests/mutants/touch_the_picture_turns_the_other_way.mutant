@@ -2,7 +2,7 @@
 file: crates/atlas_camera/src/touch.rs
 killed-by: -p atlas_camera --test touch two_fingers_turn_the_picture
 --- find
-hold(camera, view, ground, between(places), height, -turn)
+hold(earth, camera, view, ground, between(places), height, -turn)
 --- replace
-hold(camera, view, ground, between(places), height, turn)
+hold(earth, camera, view, ground, between(places), height, turn)
 --- end

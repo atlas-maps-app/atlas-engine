@@ -1,0 +1,8 @@
+# The program does not ask how high the ground under the viewer is: a start in a mountain stays in it, and a key leads into it.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_android --test program e2e_on_android_fingers_hold_the_mountains
+--- find
+self.given.map(|given| given.ground.highest
+--- replace
+self.given.filter(|_| camera.altitude() < 0.0).map(|given| given.ground.highest
+--- end

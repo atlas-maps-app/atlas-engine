@@ -2,7 +2,7 @@
 file: crates/atlas_gpu/src/layer.rs
 killed-by: -p e2e --test names_life e2e_names_are_made_of_these_objects
 --- find
-        let of_images = if images == 0 { 1 } else { 2 };
+                poolSizeCount: if images == 0 { 1 } else { 2 },
 --- replace
-        let of_images = 2;
+                poolSizeCount: 2,
 --- end
