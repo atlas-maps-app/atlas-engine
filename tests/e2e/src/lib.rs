@@ -55,6 +55,16 @@ pub fn program(built: &str) -> std::path::PathBuf {
     std::env::var_os("ATLAS_PROGRAMS").map_or(built.into(), |folder| std::path::Path::new(&folder).join(built.file_name().expect("a name")))
 }
 
+/// Gives a program a second name, where a test wants to start it. It is no copy: what another test starts while this one
+/// writes has the copy open for writing as well, and Linux starts no program that is ("Text file busy").
+pub fn second_name(program: impl AsRef<std::path::Path>, name: &std::path::Path) {
+    let _ = std::fs::remove_file(name);
+    if std::fs::hard_link(&program, name).is_err() {
+        // (From one file system to another there are only copies.)
+        std::fs::copy(&program, name).expect("the program where a test starts it");
+    }
+}
+
 /// Whether the program said at its end that the order of its Vulkan calls was watched, as it has to if it
 /// was built for tests. What ships cannot watch it, and so must not say so.
 pub fn watched(out: &str) -> bool {

@@ -202,7 +202,7 @@ fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let shipped = std::fs::read(shipped_file()).expect("the land");
 
     let look = |program: &Path, options: &[&str]| {
@@ -228,7 +228,7 @@ fn e2e_the_land_comes_from_the_programs_own_file_or_the_one_that_is_named() {
         std::fs::create_dir_all(folder).expect("a folder");
     }
     std::fs::write(assets.join("land.mosaic"), &shipped).expect("write");
-    std::fs::copy(&program, built.join("atlas")).expect("a copy of the program");
+    e2e::second_name(&program, &built.join("atlas"));
     let (ended_well, seen, (said, complaint)) = look(&built.join("atlas"), &[]);
     assert!(ended_well && seen.as_ref() == Some(&with_its_own), "{said}{complaint}");
 
@@ -308,7 +308,7 @@ fn e2e_lakes_and_ice_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let files = shipped_files().map(|file| file.to_str().expect("a path of letters").to_string());
     let [land, lakes, ice] = files.each_ref().map(String::as_str);
     let own = |name: &str| home.join(format!("{name}.mosaic"));
@@ -387,7 +387,7 @@ fn e2e_rivers_and_borders_have_their_switches_and_their_files() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("a folder");
     let (program, out) = (home.join("atlas"), home.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
     let files: Vec<_> = shipped_files().into_iter().chain(shipped_line_files()).collect();
     for file in &files {
         std::fs::copy(file, home.join(file.file_name().expect("a name"))).expect("a copy of the file");
@@ -529,10 +529,12 @@ fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
 #[test]
 fn e2e_no_memory_for_the_land_is_said() {
     let _gpu = gpu_lock();
-    let place = e2e::source::artefacts("options_land_memory");
-    let (program, out) = (place.join("atlas"), place.join("picture.png"));
-    std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program).expect("a copy of the program");
-    std::fs::copy(shipped_file(), place.join("land.mosaic")).expect("a copy of the land");
+    let home = e2e::source::artefacts("options_land_memory").join("a program alone");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("a folder");
+    let (program, out) = (home.join("atlas"), home.join("picture.png"));
+    e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), &program);
+    std::fs::copy(shipped_file(), home.join("land.mosaic")).expect("a copy of the land");
     // Without a window memory is asked for twice before that: for the picture, and to read it.
     let look = |options: &[&str]| {
         let _ = std::fs::remove_file(&out);
@@ -546,6 +548,7 @@ fn e2e_no_memory_for_the_land_is_said() {
     assert!(ended_well && said.contains("land off") && complaint.contains("no land: vkAllocateMemory"), "{said}{complaint}");
     let bare = Features::ALL.with(Features::SUN).with(Features::DITHER);
     assert!(seen == Some(picture(&DAY, bare, 3.0)), "not the picture without land");
+    std::fs::remove_dir_all(&home).expect("clean up");
 }
 
 /// Numbers that are none, and numbers that make no sense: the program says so
@@ -603,7 +606,7 @@ fn e2e_nothing_is_taken_from_the_folder_it_is_started_in() {
     }
     let programs = [&home, &downloads].map(|folder| folder.join("atlas"));
     for program in &programs {
-        std::fs::copy(e2e::program(env!("CARGO_BIN_EXE_atlas")), program).expect("a copy of the program");
+        e2e::second_name(e2e::program(env!("CARGO_BIN_EXE_atlas")), program);
     }
     let [alone, downloaded] = &programs;
     let real = e2e::vulkan_library().expect("a driver named by ATLAS_VK_LIB or found by the tests");
