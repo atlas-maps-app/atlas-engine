@@ -1,7 +1,0 @@
-# A frame asks for it, whether the engine has it or not.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test cover_life e2e_cover_that_is_off_is_not_there
---- find
-    packet.key.spec[COVER_WORD] &= u32::from(frame.cover);
---- replace
---- end

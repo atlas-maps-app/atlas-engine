@@ -25,7 +25,7 @@ same ([what it consists of](app.md#how-large-it-is)).
 |---|---|
 | `read_file`, `write_file`, `File`, `Path` | a file as a whole, or what is at some place of it, which several threads may read at once |
 | `replace_file` | a file that takes the place of another one, whole or not at all, which only its user may read |
-| `Alone` | what only one can have at a time, of all programs that run |
+| `Alone` | what only one can have at a time, of all programs that run, and whether anybody had it before |
 | `args`, `variable`, `program_file` | what the program is told, and which file it is itself |
 | `print!`, `println!`, `eprint!`, `eprintln!`, `ExitCode` | as in std |
 | `Instant`, `unix_time` | [the clock for measuring](window.md) and the one on the wall |
@@ -33,6 +33,7 @@ same ([what it consists of](app.md#how-large-it-is)).
 | `PerThread` | numbers that every thread has for itself, for [the counting of allocations](measure.md) |
 | `Thread`, `Shared`, `Guard` | a thread that works for another one, and what they share |
 | `Float` | `sqrt`, `sin`, `floor` and the like of an `f64` |
+| `https` | on a Mac: one question to a server, and its answer ([below](#a-question-by-https)) |
 | `start`, `fail` | how the program begins, and how it ends if something in it is wrong |
 
 `c.rs` declares the functions of the system, and nothing else in the program does. The list of them is in
@@ -121,13 +122,35 @@ The program for Android was the first to need them: all of it runs on a thread o
 ([android](android.md#two-threads)). `atlas` starts one, and only with `--world`: it [reads the Earth out of one
 file](store.md#in-the-program).
 
+## A question by HTTPS
+
+`https(host, text, room, limit, wanted)` in `connection.rs` sends a text to a server that has shown a good certificate for
+its name, and puts what comes back into a room. **It takes any text for anybody, so it may be called in one place only**,
+`crates/atlas_live/src/wire.rs`, which has nothing to say but [what may be asked](ask.md): `rules.rs` holds that place, and
+what is handed over there. (This crate cannot do that itself: what may be asked is in the gate, which is built on this crate.) What is
+promised of the connection, and how each of it is tested, is in [ask.md](ask.md#the-connection).
+
+- **Network.framework does it**, and all that is used of it is there since macOS 11. It has threads of its own, and calls closures when something has
+  happened. Rust has no word for C's closures ("blocks"), so they are put together by hand, as
+  [clang describes them](https://clang.llvm.org/docs/Block-ABI-Apple.html): five fields, and what the closure needs.
+- **Nobody waits for the system to clean up.** What its threads and ours share is counted: each closure has a share, which it
+  takes when the system copies it and gives back when the system lets it go. So a call that comes late, after the one who
+  asked has gone, writes to a place that is still there, and that nobody looks at. Room for the whole answer is taken
+  before anybody is asked.
+- **Nothing is left behind.** What the system remembers of a connection it keeps for as long as the program runs, 7 KB for
+  each, unless it is told that nobody needs it. A hundred questions in a row leave nothing now (looked at once, with the
+  system's `heap` and `leaks`; no test holds it).
+- **"Waiting" is an end.** The system calls it that when a connection has failed and it would try again as soon as something
+  changes, for ever.
+- On other systems there is no such function yet.
+
 ## How the declarations are known to be right
 
 A wrong number or a wrong size would be silent. So `cargo run -p xtask -- abi` reads `c.rs` as it stands, writes every
 function, number and structure in it as C, and lets the compilers of macOS's SDK and of Android's NDK compare it with their
-own headers: macOS on ARM and x86, Android on ARM and x86 with 64 and 32 bits, and on RISC-V. It also has them judge 14
-wrong ones, such as Linux's numbers on a Mac, a field in another place, an argument too few: each has to be refused, or the
-comparison proves nothing. What was accepted is in `crates/atlas_sys/abi/accepted.txt`. A test compares `c.rs` with that
+own headers: macOS on ARM and x86, Android on ARM and x86 with 64 and 32 bits, and on RISC-V. It also has them judge 19
+wrong ones, such as Linux's numbers on a Mac, a field in another place, an argument too few, a closure that is told less: each
+has to be refused, or the comparison proves nothing. What was accepted is in `crates/atlas_sys/abi/accepted.txt`. A test compares `c.rs` with that
 file on every machine, and does all of this again where the headers are. On a Linux with GNU's library it asks the headers of
 that. (Three lines are not as for Android there: a key has no sign, and `errno` is found by another name.) Nobody has asked
 the headers of iOS, and so the crate does not compile for it.

@@ -356,11 +356,13 @@ mod tests {
 
         // A hill that is too low for the steps of the first level: there everything is flat. On the second
         // one the upper left quarter of a face, which has a half of it, is exchanged with the lower left.
+        // (It stands on a plain of 400 m, and stood on the level of the sea before. There it is not flat any more, for land stays land,
+        // however low it is.)
         let on_it = |i: usize| (100..170).contains(&(i / 720)) && (320..400).contains(&(i % 720));
-        let mut part = |_| Ok((0..720 * 360).map(|i| if on_it(i) { 80.0 } else { 0.0 }).collect());
+        let mut part = |_| Ok((0..720 * 360).map(|i| if on_it(i) { 480.0 } else { 400.0 }).collect());
         let hill = Picture { per_degree: 2, side: 720, kept: LIMIT, part: &mut part };
         let (made, levels) = atlas_assembler::heights(hill, 2, 100.0).unwrap();
-        assert!(levels[0].highest == 0.0 && levels[1].highest >= 100.0);
+        assert!([levels[0].lowest, levels[0].highest] == [400.0; 2] && levels[1].highest >= 500.0);
         // Those of the cube, twice as many on the second level, and four inside of each face.
         assert_eq!(proved(&made), Ok(12 + 24 + 24));
         let quarters = exchanged(&made, 30, [6, 8]);

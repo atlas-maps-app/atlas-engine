@@ -324,7 +324,6 @@ impl Beside {
             stars,
             relief,
             ground: None,
-            cover: false,
             in_motion: false,
         };
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");

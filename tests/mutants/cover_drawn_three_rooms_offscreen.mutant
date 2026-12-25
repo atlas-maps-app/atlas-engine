@@ -1,8 +1,0 @@
-# An engine without a window has a buffer three times as large as it needs.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test cover_life e2e_cover_costs_what_it_says
---- find
-let rooms = if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 };
---- replace
-let rooms = FRAMES_IN_FLIGHT + 1;
---- end

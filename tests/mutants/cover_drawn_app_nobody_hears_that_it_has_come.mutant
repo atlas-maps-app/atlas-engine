@@ -1,8 +1,0 @@
-# A window that stands still stays as coarse as its first picture.
-file: crates/atlas_app/src/cover.rs
-killed-by: -p atlas_app --test cover e2e_window_gets_what_covers_the_ground
---- find
-self.news += u64::from(!self.reader.0.lock().back.is_empty());
---- replace
-self.news += u64::from(self.reader.0.lock().ends);
---- end

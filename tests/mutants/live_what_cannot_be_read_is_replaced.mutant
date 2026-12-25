@@ -1,0 +1,8 @@
+# The disk fails for a moment, and what is there is written over, as if it were damaged.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test copies e2e_who_cannot_read_what_is_kept_leaves_it_alone
+--- find
+Err(Error::System(_)) => return Found::Unreadable,
+--- replace
+Err(Error::System(_)) => return Found::Wrong,
+--- end

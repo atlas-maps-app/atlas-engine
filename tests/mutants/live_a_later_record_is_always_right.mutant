@@ -1,0 +1,8 @@
+# A copy that knew of nothing asks, and what it writes down is taken over by one that knows of a whole day of questions.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test copies e2e_who_misses_its_own_questions_in_a_later_record_says_so
+--- find
+ || there.asked > mine.asked && there.used < least;
+--- replace
+;
+--- end

@@ -35,8 +35,8 @@ to end a block that it does not know, a setting without a value or of 64 bits, a
 block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
-combination of its settings that the engine can ask for (53,761 for the globe, whose
-roads and [what covers the ground](cover.md) are off without land, and whose air comes out of no table without air) and has
+combination of its settings that the engine can ask for (27,648 for the globe, whose
+roads are off without land, and whose air comes out of no table without air) and has
 `spirv-val` check each result before anything is written, and `ci` does it again. The
 last word is `spirv-val`'s, not this list's, so it is made sure that it is heard: a
 unit test says "invalid" in its place, and it has to find something wrong with half of
@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fourteen programs have 175,244 bytes. In the application they take 61,099 (`pack.rs`). A word
+The fourteen programs have 165,432 bytes. In the application they take 54,882 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -94,7 +94,7 @@ bytes instead of 585,712.
   compile them. With all of it in `mediump`, which makes 840 names and decorations of 14, it took
   0.23 ms.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 85 KB of stack for the globe's two unpacked programs and as much for the result, 13 KB for up
+  asserts it): 40 KB of stack for the unpacked programs and as much for the result, 13 KB for up
   to 320 blocks, 2 KB for two sets of up to 8192 ids.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
@@ -141,31 +141,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 17,394 | |
-| all | 11,752 | 1,390 |
-| all but the roads | 11,710 | 1,384 |
-| nor relief | 10,988 | 1,275 |
-| nor the planets | 10,705 | 1,238 |
-| nor the Moon | 9,544 | 1,068 |
-| nor rivers and borders | 9,442 | 1,058 |
-| nor ice | 9,374 | 1,048 |
-| nor any land | 9,214 | 1,034 |
-| nor the sun | 8,907 | 991 |
-| aurora | 6,503 | 638 |
-| atmosphere and graticule | 5,208 | 431 |
-| atmosphere | 4,621 | 337 |
-| atmosphere out of a table | 4,217 | 265 |
-| relief | 3,526 | 187 |
-| Moon | 3,720 | 218 |
-| planets | 3,087 | 115 |
-| sun | 3,111 | 121 |
-| graticule | 3,391 | 172 |
-| land, rivers, borders and roads | 3,108 | 108 |
-| land, rivers and borders | 3,066 | 102 |
-| land and ice | 3,032 | 102 |
-| land | 2,964 | 92 |
-| land and what covers it | 5,156 | 402 |
-| none | 2,804 | 78 |
+| the whole shader | 14,941 | |
+| all | 11,502 | 1,390 |
+| all but the roads | 11,460 | 1,384 |
+| nor relief | 10,738 | 1,275 |
+| nor the planets | 10,455 | 1,238 |
+| nor the Moon | 9,294 | 1,068 |
+| nor rivers and borders | 9,192 | 1,058 |
+| nor ice | 9,124 | 1,048 |
+| nor any land | 8,973 | 1,034 |
+| nor the sun | 8,666 | 991 |
+| aurora | 6,262 | 638 |
+| atmosphere and graticule | 4,967 | 431 |
+| atmosphere | 4,380 | 337 |
+| atmosphere out of a table | 3,976 | 265 |
+| relief | 3,285 | 187 |
+| Moon | 3,479 | 218 |
+| planets | 2,846 | 115 |
+| sun | 2,870 | 121 |
+| graticule | 3,150 | 172 |
+| land, rivers, borders and roads | 2,858 | 108 |
+| land, rivers and borders | 2,816 | 102 |
+| land and ice | 2,782 | 102 |
+| land | 2,714 | 92 |
+| none | 2,563 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
@@ -176,8 +175,7 @@ for the formula that says [how deep the air is on the way to the sun](atmosphere
 the air without a table, 57 for [an image of the aurora](aurora.md#out-of-an-image), which leaves 29 more in an
 aurora that every pixel works out, and 57 for [the ground's surface](ground.md), which leaves 5 to 14 more where there is air
 or an aurora. (Of those that do work it leaves one or two: a value that would have come two ways and now comes one. That is
-no work for a GPU.) And it is 259 for [what covers the ground](cover.md#the-picture), which has colours, a table and a
-block of numbers to declare, and leaves 9 more in land without it: a jump, and a choice with one way left. (Beside borders roads that are off leave 22 more: labels, between which nothing is left
+no work for a GPU.) (Beside borders roads that are off leave 22 more: labels, between which nothing is left
 to do.)
 To a pixel a star is what a planet is, so stars are not in this table. What knows them is the program for the
 corners of triangles: it has 927 words and 44 instructions that do work without points of light, 1,968 and 183

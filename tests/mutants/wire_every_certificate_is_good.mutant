@@ -1,0 +1,8 @@
+# The certificate is looked at, and whatever comes of that, it is good: the question goes to anybody who says that they are the server.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_a_server_that_is_not_who_it_should_be_hears_nothing
+--- find
+let good = alone && c::SecTrustEvaluateWithError(trust, null_mut());
+--- replace
+let good = alone && (c::SecTrustEvaluateWithError(trust, null_mut()) || true);
+--- end

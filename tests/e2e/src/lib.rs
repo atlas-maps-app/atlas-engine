@@ -9,7 +9,6 @@
 pub mod atmosphere_reference;
 pub mod aurora_reference;
 pub mod buildings;
-pub mod cover;
 pub mod eye;
 pub mod failing;
 pub mod ground;
@@ -18,6 +17,7 @@ pub mod life;
 pub mod lines;
 pub mod middle;
 pub mod names;
+pub mod near;
 pub mod northern_lights;
 pub mod osm;
 pub mod phones;

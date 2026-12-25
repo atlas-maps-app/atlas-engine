@@ -15,7 +15,7 @@ is a reading, not legal advice. "LE90 4 m" means that nine of ten heights are of
 | `places.names` | 153,751 | populated places (simple) 5.1.2, label points of countries 5.1.0, marine areas 5.1.0 | public domain |
 | `open_sans.letters`, with `open_sans.txt` | 214,466 | 146 letters of [Open Sans](https://github.com/googlefonts/opensans) 3.003, "Copyright 2020 The Open Sans Project Authors" | SIL OFL 1.1 |
 | `stars.lights`, with `stars.txt` | 47,576 | the list of stars of [Sky Map (Stardroid)](https://github.com/sky-map-team/stardroid), Copyright (c) 2026 Penterakt LLC, as of 15 December 2026, which goes back to the Yale Bright Star Catalogue | GPL-3.0-or-later |
-| `ground.heights` | 2,882,630 | [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), cells of 1 minute; those of 15 seconds are [7.2 m off on land](https://essd.copernicus.org/articles/17/1835/2025/) (rms) | [CC0 1.0](https://catalog.data.gov/dataset/etopo-2022-15-arc-second-global-relief-model) |
+| `ground.heights` | 2,889,614 | [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), cells of 1 minute; those of 15 seconds are [7.2 m off on land](https://essd.copernicus.org/articles/17/1835/2025/) (rms) | [CC0 1.0](https://catalog.data.gov/dataset/etopo-2022-15-arc-second-global-relief-model) |
 
 Natural Earth [asks for nothing](https://www.naturalearthdata.com/about/terms-of-use/) and suggests "Made with Natural Earth." Our letters are a modified
 version of Open Sans: they stay under the OFL and never travel without its text. Whose the stars are goes with them,

@@ -1,8 +1,0 @@
-# The first picture of a window shows land of one colour.
-file: crates/atlas_app/src/cover.rs
-killed-by: -p atlas_app --test cover e2e_window_gets_what_covers_the_ground
---- find
-let waits = is_all || self.is_new;
---- replace
-let waits = is_all;
---- end

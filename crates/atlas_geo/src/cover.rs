@@ -94,11 +94,6 @@ impl Cells {
         self.0.as_flattened()
     }
 
-    /// Takes the classes of other cells, and no memory.
-    pub fn copy_from(&mut self, other: &Self) {
-        self.0.copy_from_slice(&other.0);
-    }
-
     /// The class at a place in the tile. `x` and `y` go from 0 to 1, across and up as in
     /// [`Tile::at`](crate::cube::Tile::at).
     pub fn at(&self, x: f64, y: f64) -> u8 {

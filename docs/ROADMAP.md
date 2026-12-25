@@ -82,8 +82,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      - 4d2 ✅ **What comes back**: a reader for HTTP in the gate, which mends nothing and has limits.
      - 4d3 ✅ **When**: a thread of its own, how often, what is kept on the disk. Tested with servers
        that are functions; nothing in the program uses it yet.
-     - 4d4 ◻ **The connection** itself, by what the system has for it, tried with servers on the
-       same machine.
+     - 4d4 ✅ **The connection** itself, by what the system has for it, on a Mac: tried with servers
+       on the same machine, behind a fence. Nothing in the program uses it yet.
      - 4d5 ◻ **The first request**, if somebody switches it on.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
@@ -174,8 +174,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
     against simpler options per device tier.
 11. ◻ **Water, vegetation, land cover.** Water surfaces and sea level /
     flood scenarios, instanced trees and forests from land-cover data,
-    ecosystems and climate layers, sun and wind by season. (The colours of what
-    covers the ground are there, out of [a file](parts/cover.md) that does not ship yet.)
+    ecosystems and climate layers, sun and wind by season.
 12. ◻ **Interiors and transparency**, building entry, see-through.
 13. ◻ **Below the surface.** Crust, plates, mantle, core as layers; robust
     geodesy near the centre.

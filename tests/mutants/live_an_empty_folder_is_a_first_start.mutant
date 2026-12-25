@@ -1,0 +1,9 @@
+# Somebody empties the folder while a copy runs. That one makes the file that is locked anew, and takes this for the first start of
+# all, though it remembers that somebody was asked.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test copies e2e_who_sees_that_the_disk_has_forgotten_tells_all_others
+--- find
+Found::Nothing if self.kept.is_empty() && alone.1 => {}
+--- replace
+Found::Nothing if alone.1 => self.kept.clear(),
+--- end

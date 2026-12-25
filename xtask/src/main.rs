@@ -281,7 +281,6 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0, 2],
             &[0],
-            &[0],
         ],
     ),
     // The parts and the output in every combination. Numbers of steps decide
@@ -315,7 +314,6 @@ const SHADERS: &[Shader] = &[
             &[0, 1],
             &[0, 1],
             &[0, 1, 2],
-            &[0, 1],
             &[0, 1],
         ],
     ),
@@ -356,7 +354,7 @@ fn combinations(lists: &[&[u32]]) -> Vec<Vec<u32>> {
     lists.iter().fold(vec![vec![]], |made, values| made.iter().flat_map(|m| values.iter().map(|v| [&m[..], &[*v]].concat())).collect())
 }
 
-/// Every way in which the engine cuts a program. It never says that there are roads, or what covers the land, and no land for
+/// Every way in which the engine cuts a program. It never says that there are roads and no land for
 /// them, nor that the air comes out of a table and there is none (`atlas_globe::pipeline_key`), and
 /// there would be nearly twice as many ways to try if it did. A program that reads an aurora out of
 /// an image works out none, and has its air out of a table. And what fills that image does nothing
@@ -371,17 +369,14 @@ fn ways(file: &str, settings: &[&[u32]]) -> Vec<Vec<u32>> {
     const AIR_TABLE: usize = 21;
     const AURORA_IMAGE: usize = 22;
     const GROUND: usize = 23;
-    const COVER: usize = 24;
     let mut ways = combinations(settings);
     if !file.starts_with("globe.") {
         return ways;
     }
-    let nothing_else = |way: &[u32]| {
-        (0..settings.len()).filter(|n| *n != AURORA_IMAGE).all(|n| settings[n].len() == 1 || way[n] == u32::from(n == AURORA))
-    };
+    let nothing_else = |way: &[u32]| (0..AURORA_IMAGE).all(|n| settings[n].len() == 1 || way[n] == u32::from(n == AURORA));
     let is_bare = |way: &[u32]| [LAND, AIR_TABLE, AURORA_IMAGE].iter().chain(&ON_LAND).all(|part| way[*part] == 0);
     ways.retain(|way| match way[AURORA_IMAGE] {
-        _ if way[ROADS].max(way[COVER]) > way[LAND] || way[AIR_TABLE] > way[AIR] => false,
+        _ if way[ROADS] > way[LAND] || way[AIR_TABLE] > way[AIR] => false,
         _ if way[GROUND] == 1 && !is_bare(way) => false,
         0 => true,
         1 => way[AURORA] == 0 && way[AIR_TABLE] == 1,
@@ -924,11 +919,10 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 15] = [
+const STARTING: [&str; 14] = [
     "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/ground.rs",
-    "crates/atlas_app/tests/cover.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
@@ -1468,9 +1462,11 @@ mod mutants {
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
-    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other.
-    const OF_A_MAC: [&str; 6] = [
+    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
+    /// the connection by which somebody is asked, which only a Mac has so far (`wire`).
+    const OF_A_MAC: [&str; 7] = [
         "window",
+        "wire",
         "night",
         "bundle",
         "e2e_a_program_in_a_bundle_looks_nowhere_else",
@@ -1944,6 +1940,7 @@ mod tests {
             one("driver", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry e2e_a_program_in_a_bundle_looks_nowhere_else"),
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
             one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
+            one("wire", "crates/atlas_sys/src/connection.rs", "-p e2e --test wire"),
             one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
         ];
@@ -1953,8 +1950,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 
@@ -2295,24 +2292,23 @@ mod tests {
     fn shaders_are_cut_in_every_combination_of_settings() {
         assert_eq!(combinations(&[]), [[0u32; 0]]);
         assert_eq!(combinations(&[&[0, 1], &[7], &[2, 3]]), [[0, 7, 2], [0, 7, 3], [1, 7, 2], [1, 7, 3]]);
-        // The sixteen parts and the three outputs of the globe. (Seven, until there were rivers and
+        // The fifteen parts and the three outputs of the globe. (Seven, until there were rivers and
         // borders, nine until there was the Moon, ten until there were planets, eleven until there was relief,
-        // twelve until there were roads, thirteen until the air came out of a table, fourteen until the ground
-        // had a surface, and fifteen until something covered the land.)
+        // twelve until there were roads, thirteen until the air came out of a table, and fourteen until the ground
+        // had a surface.)
         let globe = SHADERS.iter().find(|(file, ..)| *file == "globe.frag").unwrap();
         // (Each three times since 2026-12-24: without an image of the aurora, and with one to read
         // or to fill.)
-        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3);
+        assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3);
         // There are roads where there is land, and a table where there is air: three ways each for
         // two parts. With a table and no aurora there is one more each, which reads that out of an
         // image. And one fills the image. With a surface of the ground eight parts are free: air,
-        // grid, aurora, dithering, sun, Moon, points and relief. What covers the ground is there where there
-        // is land, as roads are: five ways for the three of them, and not three for two.
+        // grid, aurora, dithering, sun, Moon, points and relief.
         let ways = ways(globe.0, globe.3);
-        let out_of_an_image = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 5;
+        let out_of_an_image = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3;
         let on_a_surface = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3;
-        assert_eq!(ways.len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3 * 5 + out_of_an_image + 1 + on_a_surface);
-        assert!(ways.iter().all(|way| way[20] <= way[10] && way[21] <= way[0] && way[24] <= way[10]));
+        assert_eq!(ways.len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3 * 3 + out_of_an_image + 1 + on_a_surface);
+        assert!(ways.iter().all(|way| way[20] <= way[10] && way[21] <= way[0]));
         assert!(ways.iter().all(|way| way[22] != 1 || way[5] == 0 && way[21] == 1));
         assert!(ways.iter().all(|way| way[23] <= 1 - way[10].max(way[21])));
         let fills: Vec<_> = ways.iter().filter(|way| way[22] == 2).collect();
@@ -2328,14 +2324,13 @@ mod tests {
         // the Moon twice as many again, once more with planets, and once more with relief. With
         // roads, which are only asked for on land, there are half as many again, and half as many
         // again with a table of the air, which is only asked for where there is air. Half of those
-        // with a table work out no aurora, and may read one out of an image. And one fills that. With
-        // what covers the ground, which is only asked for on land, there are two thirds as many again.
+        // with a table work out no aurora, and may read one out of an image. And one fills that.
         // A ground with a surface has no land and no table yet: 768 more.
         let everything = [(1, 0, 0), (1, 1, 0), (0, 1, 1)].map(|(aurora, table, image)| {
-            vec![1, 1, 16, 1, 0, aurora, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits(), 1, table, image, 0, 1]
+            vec![1, 1, 16, 1, 0, aurora, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits(), 1, table, image, 0]
         });
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 54529, &everything[..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 33025, &everything[..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();

@@ -1,8 +1,0 @@
-# Whatever changes, the frames of a slot go by what the first of them was told.
-file: crates/atlas_engine/src/cover.rs
-killed-by: -p e2e --test cover_life e2e_nobody_writes_what_a_picture_on_its_way_reads
---- find
-self.told[slot] != self.number
---- replace
-self.told[slot] == 0
---- end

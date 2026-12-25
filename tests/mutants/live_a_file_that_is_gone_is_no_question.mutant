@@ -1,0 +1,8 @@
+# Whoever takes the file away makes the program forget that it has asked, though it runs all the time.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_what_happens_to_the_file_brings_no_more_questions
+--- find
+Found::Nothing if self.kept.is_empty() && alone.1 => {}
+--- replace
+Found::Nothing => self.kept.clear(),
+--- end

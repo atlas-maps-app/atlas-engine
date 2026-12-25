@@ -146,7 +146,7 @@ fn e2e_a_thread_that_has_no_use_ends() {
             let told = wait_until(&live, "an answer", |told| told.refused != 0);
             assert_eq!(
                 told.line(KP, now()),
-                "asked 1, answered 0, failed 0, refused 1, offline 0, 151 bytes out, 38 in; kp.gfz.de: the answer is 404"
+                "asked 1, answered 0, failed 0, refused 1, not sent 0, 151 bytes out, 38 in; kp.gfz.de: the answer is 404"
             );
         }
         // It sleeps for hours now, and the second one does not ask anybody.
