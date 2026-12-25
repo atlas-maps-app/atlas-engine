@@ -1,0 +1,8 @@
+# Where the Moon lights the air the light of the sun is gone from it, also at dusk.
+file: shaders/globe.frag
+killed-by: -p e2e --test air_table e2e_the_moon_lights_the_air_with_a_table_too
+--- find
+light += (light_of(textureLod(u_moon_air, in_table.zy, 0.0).xyz)
+--- replace
+light = (light_of(textureLod(u_moon_air, in_table.zy, 0.0).xyz)
+--- end

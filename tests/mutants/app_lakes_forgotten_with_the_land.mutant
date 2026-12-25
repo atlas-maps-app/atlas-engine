@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/land.rs
 killed-by: -p atlas_app --test window e2e_window_switches_lakes_and_ice
 --- find
-land.map_or(features.without(Features::LAND), |land|
+None => features.without(Features::LAND),
 --- replace
-land.map_or(features.without(Features::LAND).without(Features::LAKES).without(Features::ICE), |land|
+None => features.without(Features::LAND).without(Features::LAKES).without(Features::ICE),
 --- end

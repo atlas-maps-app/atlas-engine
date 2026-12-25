@@ -145,6 +145,14 @@ all the same: here it was, with a pipeline for a pass that had one part more.
 So it is with framebuffers: each is good for passes like the one it was made for, and a pass
 that begins without any is noticed, too.
 
+Vulkan does not hear of it when the CPU writes to memory that shaders read, and a CPU driver has
+long finished with it. So the engine says it (`written`, called where all such words are copied,
+`Gpu::write_words`), and the watch knows from the draws which words every frame in flight reads:
+those may not be written until its fence has been waited for. How a shader gets from a vertex to a
+word is not in the calls. The watch takes it to be one word for every three vertices, and the one
+behind the last, as it is for tiles on the ground (`shaders/land.vert`, `line.vert`). Those are
+the only words that are written while others of the same buffer are in use ([store](store.md)).
+
 It is a small state machine in safe code. Every one of its rules is broken on purpose, by
 itself (`tests/e2e/tests/order.rs`) or on the stage below, and has to be named. Every GPU
 test ends by requiring that none was broken (`e2e::gpu_lock`).
@@ -170,7 +178,7 @@ asserted from the journal instead, and a real validation layer looks at them whe
 
 `src/trace/android.rs` stands before the driver and does what Android's own part of
 Vulkan does with a native window: it offers its kind of surface, says what a phone would
-say of the window, turns what it shows, and writes down among the broken rules what is
+say of the window, turns what it shows, tells when that was seen, and writes down among the broken rules what is
 done with a window that is gone. A test that wants to be on Android says so before it
 opens a driver (`enter`). What it plays, and where it could differ, is in
 [android](android.md#the-stand-in).
@@ -195,7 +203,8 @@ Four more tools in the same builds:
   there is room for. A test that starts a whole program cannot call any of that in it:
   it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
   how many calls to let through, how many to answer, and what). The shipping program does
-  not look there.
+  not look there. And a command can be told to take longer (`hold`): what the engine says of a wait
+  is judged without a guess how fast the machine is.
 - **Programs** (`answers::change_programs`) are shown to a test on their way into
   the driver, which can be given another one instead. So the tests see what is
   compiled, and can compare its pictures with those of the program it was made of
@@ -219,7 +228,8 @@ Four more tools in the same builds:
   (`VkPhysicalDeviceFeatures`, the vertex input descriptions, ...) are
   declared as opaque types: their names are verified, they have no layout.
 - The order watch does not look at whether what the parts of a pass wait for is enough, at
-  a draw outside of any pass, or at more parts than a pass has.
+  a draw outside of any pass, or at more parts than a pass has. Of letters and stars it does not know
+  which words are read: they are written once, before anybody knows of their buffers.
 - Call tracing supports one Vulkan driver per process, and its counters are
   process-wide: tests that read them hold the GPU lock.
 - The signature check covers the commands' types, not the meaning of the

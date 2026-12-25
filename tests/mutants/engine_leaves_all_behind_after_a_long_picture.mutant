@@ -1,0 +1,9 @@
+# Only after a GPU that hangs everything stays behind. A long picture is none.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs
+--- find
+                self.in_vain = false;
+                Ok(())
+--- replace
+                Ok(())
+--- end

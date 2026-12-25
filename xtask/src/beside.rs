@@ -19,7 +19,7 @@ use std::{env, thread};
 /// test of a file as the ledger names it. Beside others these would say how busy the machine is, and so they run
 /// when all others are done, one by one. (`e2e_what_measures_time_runs_alone` in rules.rs finds those that are
 /// missing.)
-const ALONE: [&str; 28] = [
+const ALONE: [&str; 30] = [
     "assembler/tests/alone.rs::for_what_is_large_the_tiles_are_told_in_few_words",
     "assembler/tests/mosaic.rs::a_coast_that_loses_its_corners_one_by_one_takes_no_longer",
     "assembler/tests/union.rs::detail_in_a_small_place_takes_no_longer",
@@ -35,6 +35,7 @@ const ALONE: [&str; 28] = [
     "crates/atlas_app/tests/night.rs::e2e_window_rests_at_dusk_while_the_sun_goes_down",
     "crates/atlas_app/tests/options.rs::e2e_measuring_says_what_programs_cost",
     "crates/atlas_app/tests/window.rs::e2e_window_draws_only_when_something_changes",
+    "crates/atlas_app/tests/world.rs",
     "crates/atlas_gate/tests/inflate.rs::e2e_the_shortest_blocks_are_not_the_most_expensive",
     "crates/atlas_gate/tests/world.rs::e2e_much_more_takes_much_longer_but_not_very_much",
     "crates/atlas_store/tests/flights.rs::e2e_a_thread_reads_while_somebody_flies",
@@ -44,6 +45,7 @@ const ALONE: [&str; 28] = [
     "crates/atlas_window/tests/android.rs::e2e_activity_has_a_picture_when_the_system_asks_for_one",
     "crates/atlas_window/tests/android.rs::e2e_activity_tries_a_surface_again",
     "tests/e2e/tests/aurora.rs::e2e_aurora_takes_no_samples_where_no_oval_is",
+    "tests/e2e/tests/blocks.rs::e2e_nobody_writes_where_a_picture_in_flight_reads",
     "tests/e2e/tests/budget.rs",
     "tests/e2e/tests/names_life.rs::e2e_the_wait_for_names_to_go_begins_when_they_are_told_to",
     "tests/e2e/tests/stars_life.rs::e2e_the_wait_for_stars_to_go_begins_when_they_are_told_to",
@@ -72,8 +74,17 @@ pub struct Ran {
     pub name: String,
     pub tests: Vec<(String, Outcome)>,
     pub success: bool,
-    /// Whether it had failed beside others, and this is what came of it alone.
-    pub again: bool,
+    pub again: Again,
+}
+
+/// Whether this is what came of it the first time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    No,
+    /// It had failed beside others, and this is what came of it alone.
+    Alone,
+    /// It had failed alone, and this is the last of the runs in which it had to pass twice in a row.
+    Twice,
 }
 
 /// The tests of a file: all at once, or without those that take long or run alone, and these.
@@ -127,7 +138,14 @@ fn so_many(asked: Option<&str>, processors: usize) -> Result<usize, String> {
 /// those is left that may run beside others, the rest runs one by one.
 ///
 /// What fails beside others runs once more, alone, and that counts: a driver on the CPU gives up on a picture
-/// after 30 seconds, and that is no defect. The caller has to say which these were.
+/// after 30 seconds, and that is no defect.
+///
+/// Alone is not undisturbed: nobody here can stop what else a system does, or what a virtual machine stands on.
+/// So what fails though it began alone gets another chance too, but has to pass twice in a row. (Until 2026-12-24
+/// it had none. Then three whole checks of four ended with a failure that nobody could repeat, each time of another
+/// expectation. In one of them two pictures of the same work had taken 37 and 55 ms, each the fastest of five.)
+///
+/// The caller has to say which these were.
 pub fn run(runs: Vec<Run>, at_once: usize, log: &mut dyn Write) -> io::Result<Vec<Ran>> {
     let mut came: Vec<Option<Ran>> = runs.iter().map(|_| None).collect();
     let (alone, mut beside): (Vec<_>, Vec<_>) = runs.into_iter().enumerate().partition(|(_, run)| run.alone);
@@ -140,22 +158,35 @@ pub fn run(runs: Vec<Run>, at_once: usize, log: &mut dyn Write) -> io::Result<Ve
             write!(log, "\n     Running {}\n{printed}", run.name)
         } else {
             again.push((n, run));
-            // (Without the line that sums it up, for whoever adds these up: this does not count.)
-            let printed: String = printed.split_inclusive('\n').filter(|line| !line.starts_with("test result: ")).collect();
-            write!(log, "\n     Running {} (fails beside others, and runs once more, alone)\n{printed}", ran.name)
+            write!(log, "\n     Running {} (fails beside others, and runs once more, alone)\n{}", ran.name, does_not_count(&printed))
         };
         if written.is_ok() {
             written = one;
         }
     });
     written?;
-    let again = again.into_iter().map(|(n, run)| (n, run, true));
-    for (n, mut run, again) in again.chain(alone.into_iter().map(|(n, run)| (n, run, false))) {
-        let (printed, ran) = start(&mut run);
+    let again = again.into_iter().map(|(n, run)| (n, run, Again::Alone));
+    for (n, mut run, mut again) in again.chain(alone.into_iter().map(|(n, run)| (n, run, Again::No))) {
+        let (mut printed, mut ran) = start(&mut run);
+        if !ran.success && again == Again::No {
+            again = Again::Twice;
+            for so_far in ["fails though it runs alone, and has to pass twice in a row", "passes once"] {
+                write!(log, "\n     Running {} ({so_far})\n{}", run.name, does_not_count(&printed))?;
+                (printed, ran) = start(&mut run);
+                if !ran.success {
+                    break;
+                }
+            }
+        }
         write!(log, "\n     Running {}\n{printed}", run.name)?;
         came[n] = Some(Ran { again, ..ran });
     }
     Ok(came.into_iter().map(|ran| ran.expect("each of them ran")).collect())
+}
+
+/// What a program printed, without the line that sums it up, for whoever adds these up.
+fn does_not_count(printed: &str) -> String {
+    printed.split_inclusive('\n').filter(|line| !line.starts_with("test result: ")).collect()
 }
 
 /// What a program prints, and what came of it. One that cannot be started has failed.
@@ -172,7 +203,7 @@ fn start(run: &mut Run) -> (String, Ran) {
     if !success || whole.is_err() {
         printed += &format!("{}: {how}{}\n", run.name, whole.as_ref().err().map_or(String::new(), |why| format!(", {why}")));
     }
-    (printed, Ran { name: run.name.clone(), tests, success: success && whole.is_ok(), again: false })
+    (printed, Ran { name: run.name.clone(), tests, success: success && whole.is_ok(), again: Again::No })
 }
 
 /// Does something and says how much memory all programs that this one starts for it take at the most, together, in KB.
@@ -290,7 +321,8 @@ mod tests {
                 |n| Run { alone: n % 9 == 4, ..folder.run(&format!("file {n}"), &format!("echo x >> {n}; {}", passes(&format!("t{n}")))) };
             let mut log = Vec::new();
             let came = run((0..20).map(one).collect(), at_once, &mut log).unwrap();
-            let expected = |n| Ran { name: format!("file {n}"), tests: vec![(format!("t{n}"), Outcome::Ok)], success: true, again: false };
+            let expected =
+                |n| Ran { name: format!("file {n}"), tests: vec![(format!("t{n}"), Outcome::Ok)], success: true, again: Again::No };
             assert_eq!(came, (0..20).map(expected).collect::<Vec<_>>(), "{at_once} at a time");
             assert_eq!(libtest::passed(&String::from_utf8(log).unwrap()), 20);
             for n in 0..20 {
@@ -311,7 +343,7 @@ mod tests {
         };
         let mut log = Vec::new();
         let came = run(vec![one("a", "b"), one("b", "a")], 2, &mut log).unwrap();
-        assert!(came.iter().all(|ran| ran.success && !ran.again), "nobody ran beside them: {came:?}");
+        assert!(came.iter().all(|ran| ran.success && ran.again == Again::No), "nobody ran beside them: {came:?}");
         let log = String::from_utf8(log).unwrap();
         let said = |n| {
             let test = format!("running 1 test\ntest {n} ... ok\ntest result: ok. 1 passed; 0 failed\n");
@@ -349,6 +381,9 @@ mod tests {
         let folder = Folder::new("again");
         let fails =
             "echo running 1 test; echo 'test t ... FAILED'; echo 'why it failed'; echo 'test result: FAILED. 0 passed; 1 failed'; exit 101";
+        // It counts how often it has run, and fails in some of these runs.
+        let moody =
+            |name: &str, bad: &str| format!("echo x >> {name}; case $(($(wc -l < {name}))) in {bad}) {fails};; esac; {}", passes("t"));
         let runs = vec![
             folder.run("flaky", &format!("if [ -e there ]; then {}; else touch there; {fails}; fi", passes("t"))),
             folder.run("broken", fails),
@@ -357,26 +392,35 @@ mod tests {
             folder.run("leaves", "echo running 2 tests; echo 'test t ... ok'"),
             Run { alone: true, ..folder.run("alone", &format!("echo x >> alone; {fails}")) },
             Run { command: Command::new("/nobody/has/this"), ..folder.run("gone", "") },
+            Run { alone: true, ..folder.run("disturbed", &moody("disturbed", "1")) },
+            Run { alone: true, ..folder.run("unsteady", &moody("unsteady", "[13]")) },
         ];
         let mut log = Vec::new();
         let came = run(runs, 2, &mut log).unwrap();
         let outcomes: Vec<_> =
             came.iter().map(|ran| (ran.name.as_str(), ran.tests.iter().map(|t| t.1).collect(), ran.success, ran.again)).collect();
-        let expected: [(&str, Vec<Outcome>, bool, bool); 6] = [
-            ("flaky", vec![Outcome::Ok], true, true),
-            ("broken", vec![Outcome::Failed], false, true),
-            ("dies", vec![], false, true),
-            ("leaves", vec![Outcome::Ok], false, true),
-            ("alone", vec![Outcome::Failed], false, false),
-            ("gone", vec![], false, true),
+        let expected: [(&str, Vec<Outcome>, bool, Again); 8] = [
+            ("flaky", vec![Outcome::Ok], true, Again::Alone),
+            ("broken", vec![Outcome::Failed], false, Again::Alone),
+            ("dies", vec![], false, Again::Alone),
+            ("leaves", vec![Outcome::Ok], false, Again::Alone),
+            ("alone", vec![Outcome::Failed], false, Again::Twice),
+            ("gone", vec![], false, Again::Alone),
+            ("disturbed", vec![Outcome::Ok], true, Again::Twice),
+            ("unsteady", vec![Outcome::Failed], false, Again::Twice),
         ];
         assert_eq!(outcomes, expected);
-        assert_eq!(fs::read(folder.0.join("alone")).unwrap(), b"x\n", "alone there is no second time");
+        // Here stood that what fails alone has no second time. It was right as long as alone meant undisturbed, and a
+        // system with work of its own has shown that it does not ([`run`]). What cannot pass fails as before.
+        let so_often = |name: &str| fs::read_to_string(folder.0.join(name)).unwrap().lines().count();
+        assert_eq!(["alone", "disturbed", "unsteady"].map(so_often), [2, 3, 3]);
         // What it said the first time is there, but whoever adds up the results counts each file once.
         let log = String::from_utf8(log).unwrap();
         let count = |what: &str| log.matches(what).count();
-        assert_eq!((count("why it failed"), count("test result: ")), (4, 3), "{log}");
+        assert_eq!((count("why it failed"), count("test result: ")), (8, 5), "{log}");
         assert_eq!((count("Running flaky (fails beside others, and runs once more, alone)\n"), count("Running flaky\n")), (1, 1), "{log}");
+        let named = |why: &str| count(&format!("Running disturbed ({why})\n"));
+        assert_eq!((named("fails though it runs alone, and has to pass twice in a row"), named("passes once")), (1, 1), "{log}");
         assert_eq!((count("dies: signal: 9"), count("gone: cannot be started: "), count("leaves: exit status: 0, ")), (2, 2, 2), "{log}");
     }
 

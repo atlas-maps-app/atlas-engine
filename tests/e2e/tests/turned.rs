@@ -13,7 +13,7 @@ use atlas_engine::vulkan_trace::android::{self, Shown, Window};
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports, change_surface_capabilities};
 use atlas_engine::vulkan_trace::journal;
 use atlas_engine::vulkan_trace::order::take_violations;
-use atlas_engine::{Engine, EngineConfig, GpuError, Scene, Settings, SurfaceSource, build_frame_turned};
+use atlas_engine::{Engine, EngineConfig, GpuError, Scene, Settings, SurfaceSource, build_frame_turned, size_at_most};
 use atlas_frame::{Features, Frame, Layer, Line, Sky, View};
 use atlas_geo::{Geodetic, stars::to_ecef, sun::sun_direction_ecef};
 use atlas_globe::look::NIGHT_EXPOSURE;
@@ -21,6 +21,7 @@ use atlas_globe::points::Light;
 use atlas_math::DVec3;
 use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
+use atlas_sys::Instant;
 use atlas_vk::{
     VK_ERROR_OUT_OF_DEVICE_MEMORY, VK_ERROR_SURFACE_LOST_KHR, VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R8G8B8A8_UNORM,
     VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_TIMEOUT,
@@ -857,6 +858,59 @@ fn e2e_what_is_round_stays_round_with_an_old_driver() {
     }
 }
 
+/// A surface may want pictures with no more than so many pixels across, along the shorter side, for the display to enlarge.
+/// It gets them however the display is turned, from the first frame on, and with the proportions of its window, to half a
+/// pixel. The next surface may want something else.
+#[test]
+fn e2e_a_picture_has_no_more_pixels_across_than_its_surface_wants() {
+    let _gpu = on_android();
+    android::look(true);
+    let mut off = engine(1, 1, SDR);
+    place(1, window((90, 160), 0));
+    let source = SurfaceSource::played(1).at_most(64);
+    let mut eng = Engine::new(&EngineConfig { surface: Some(source), ..EngineConfig::offscreen(1, 1, SDR, None) }).expect("an engine");
+    assert_eq!((eng.size(), source.most_across()), ((64, 114), 64));
+    for (display, most, size) in [
+        ((90, 160), 64, (64, 114)),
+        ((90, 160), 89, (89, 158)),
+        ((90, 160), 90, (90, 160)),
+        ((90, 160), u32::MAX, (90, 160)),
+        ((160, 90), 45, (80, 45)),
+        ((64, 64), 48, (48, 48)),
+        ((20, 333), 10, (10, 167)),
+    ] {
+        for turn in TURNS {
+            let what = format!("{display:?} with {most} across, {turn:?}");
+            eng.detach_surface().unwrap();
+            place(1, window(turn.size(display), turn as u32));
+            eng.attach_surface(SurfaceSource::played(1).at_most(most)).unwrap();
+            assert_eq!((eng.size(), eng.turn()), (turn.size(size), turn), "{what}");
+            let view = globe(eng.size());
+            for frame in 0..3 {
+                let stats = eng.render(&frame_of(&view, eng.turn(), GLOBE)).unwrap();
+                assert_eq!((stats.presents, stats.swapchain_recreations), (1, u32::from(frame == 0)), "{what}, frame {frame}");
+            }
+            let shown = android::shown(1).expect("a picture");
+            assert_eq!((shown.width, shown.height), eng.size(), "{what}");
+            assert_eq!((shown.was_turned, shown.was_stretched), (false, size != display), "{what}");
+            let found = apart(&rgb(&shown), &upright(&mut off, &view, GLOBE));
+            assert!(found.0 <= 1, "{what}: {found:?}");
+        }
+    }
+    // The displays that there are, and what is left of them for a window.
+    for (short, long) in [(720, 1600), (1080, 2400), (1220, 2712), (1280, 2856), (1344, 2992), (1440, 3120), (1440, 3200), (1600, 2560)] {
+        for taken in [0, 59, 143] {
+            let (width, height) = size_at_most((short, long - taken), 1080);
+            assert_eq!((height, width), size_at_most((long - taken, short), 1080), "it matters how it is held");
+            assert_eq!(width, short.min(1080));
+            let off = i64::from(height) * i64::from(short) - i64::from(width) * i64::from(long - taken);
+            assert!(2 * off.abs() <= i64::from(short), "{short} x {long} less {taken}: {width} x {height}");
+        }
+    }
+    // Elsewhere nobody can want that, for the window has the size that is drawn.
+    assert_eq!(SurfaceSource::HEADLESS.at_most(64), SurfaceSource::HEADLESS);
+}
+
 /// The limits that were handed to one of these commands, in nanoseconds, by a journal.
 fn limits(journal: &[String], command: &str) -> Vec<u64> {
     let of = |line: &String| {
@@ -915,6 +969,82 @@ fn e2e_a_phone_is_asked_for_images_with_one_limit() {
         }
     };
     assert!(Duration::ZERO < left && left <= all - most, "{left:?}");
+}
+
+/// A display takes one picture at each refresh, and the engine says how much longer it needs for the one before the last. That is
+/// never too long. Here the display is slower than anybody has said, by 2 ms at each refresh. But it tells of the pictures that it
+/// has shown, so no more is missing than what a few of them come to. And the engine knows how old the input of a picture was
+/// when it was seen, to the nanosecond. With a display that tells nothing all goes on as well.
+#[test]
+fn e2e_a_display_tells_when_it_has_shown_a_picture() {
+    let _gpu = on_android();
+    let _ = take_violations();
+    let _images = change_surface_capabilities(|caps| caps.minImageCount = 6);
+    let now = || Instant::now().nanoseconds();
+    const MS: u64 = 1_000_000;
+    const FRAMES: usize = 32;
+    let (refresh, said) = (40 * MS, Some(Duration::from_millis(38)));
+    for tells in [true, false] {
+        place(1, window((64, 64), 0));
+        let silent = (!tells).then(android::silent_displays);
+        let mut eng = engine_on(1);
+        eng.set_frame_timeout(Duration::from_secs(80));
+        let display = android::refreshing(Duration::from_nanos(refresh), now);
+        let (mut inputs, mut begun, mut missing) = (Vec::new(), Vec::new(), Vec::new());
+        for frame in 0..FRAMES {
+            let input = Instant::now();
+            inputs.push(input);
+            std::thread::sleep(Duration::from_millis(1));
+            begun.push(now());
+            assert_eq!(eng.render(&frame_of(&globe(eng.size()), eng.turn(), GLOBE)).unwrap().presents, 1);
+            let before = now();
+            let rest = eng.catch_up(input, None, said).unwrap();
+            let after = now();
+            let given = display.given();
+            assert_eq!(given.len(), frame + 1);
+            if let Some(one) = frame.checked_sub(1).map(|one| given[one]) {
+                let (at_least, at_most) = (before + rest.as_nanos() as u64, after + rest.as_nanos() as u64);
+                assert!(rest.is_zero() || at_least <= one.taken, "frame {frame}, it tells: {tells}: {rest:?} are too long");
+                missing.push(one.taken.saturating_sub(at_most) / 1_000);
+            }
+            // The first ones come one right after the other, and some later, and have to wait. All others are begun when it is
+            // time to.
+            if frame > 4 && !(16..20).contains(&frame) {
+                std::thread::sleep(rest);
+            }
+        }
+        let given = display.given();
+        let numbers: Vec<Option<u32>> = given.iter().map(|picture| picture.number).collect();
+        // (The first ones wait for their programs.)
+        let longest = given.iter().zip(&begun).skip(8).map(|(picture, begun)| picture.done - begun).max().unwrap() / 1_000;
+        println!("it tells: {tells}; missing: {missing:?}; a picture takes up to {longest} us");
+        if tells {
+            assert_eq!(numbers, (1..=FRAMES as u32).map(Some).collect::<Vec<_>>());
+            for (one, missing) in missing.iter().enumerate().skip(14) {
+                // (If nothing waited when a picture came, nobody knows how long it is until the next refresh. That is only heard some
+                // pictures later.)
+                let at_once = given[one - 8..=one].iter().any(|picture| picture.taken - picture.done < refresh);
+                let most = longest + 20_000 + if at_once { refresh / 1_000 } else { 0 };
+                assert!(*missing < most, "picture {one}: {missing} us are missing, and {most} may be");
+            }
+        } else {
+            assert_eq!((numbers, eng.seen_after()), (vec![None; FRAMES], None));
+        }
+        // Once all have been seen it tells of all but the last four.
+        std::thread::sleep(Duration::from_nanos(6 * refresh));
+        assert_eq!(eng.catch_up(inputs[FRAMES - 1], None, None), Ok(Duration::ZERO), "nobody has said how long a refresh is");
+        let of_the_newest = Duration::from_nanos(given[FRAMES - 5].seen - inputs[FRAMES - 5].nanoseconds());
+        assert_eq!(eng.seen_after(), tells.then_some(of_the_newest));
+        drop((eng, display, silent));
+    }
+    assert_eq!(take_violations(), Vec::<String>::new());
+    // Without a display nobody has to wait for one.
+    let mut eng = engine(64, 64, SDR);
+    for _ in 0..8 {
+        eng.render(&frame_of(&globe((64, 64)), Turn::None, GLOBE)).unwrap();
+        assert_eq!(eng.catch_up(Instant::now(), None, said), Ok(Duration::ZERO));
+    }
+    assert_eq!(eng.seen_after(), None);
 }
 
 /// If the GPU hangs, whoever ends the engine of a phone waits no longer than for a frame, and not for

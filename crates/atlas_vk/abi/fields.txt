@@ -492,6 +492,17 @@ field VkAndroidSurfaceCreateInfoKHR.sType u32
 field VkAndroidSurfaceCreateInfoKHR.pNext *const c_void
 field VkAndroidSurfaceCreateInfoKHR.flags VkFlags
 field VkAndroidSurfaceCreateInfoKHR.window *mut ANativeWindow
+field VkPresentTimeGOOGLE.presentID u32
+field VkPresentTimeGOOGLE.desiredPresentTime u64
+field VkPresentTimesInfoGOOGLE.sType u32
+field VkPresentTimesInfoGOOGLE.pNext *const c_void
+field VkPresentTimesInfoGOOGLE.swapchainCount u32
+field VkPresentTimesInfoGOOGLE.pTimes *const VkPresentTimeGOOGLE
+field VkPastPresentationTimingGOOGLE.presentID u32
+field VkPastPresentationTimingGOOGLE.desiredPresentTime u64
+field VkPastPresentationTimingGOOGLE.actualPresentTime u64
+field VkPastPresentationTimingGOOGLE.earliestPresentTime u64
+field VkPastPresentationTimingGOOGLE.presentMargin u64
 field VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.sType u32
 field VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.pNext *mut c_void
 field VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.pipelineExecutableInfo VkBool32

@@ -1,0 +1,8 @@
+# The same with one file: whoever switches on the land hears of everything that is not in it.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test world e2e_window_says_what_is_missing_to_whoever_asks_for_it
+--- find
+.filter(|(part, ..)| asked == Asked::ByKey(*part))
+--- replace
+.filter(|_| asked != Asked::ToStart)
+--- end

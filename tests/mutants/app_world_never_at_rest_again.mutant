@@ -1,0 +1,9 @@
+# A file could not be read for a while. Now it can, and the program goes on looking after it forever.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib what_cannot_be_read_is_said_once
+--- find
+                self.again = None;
+
+--- replace
+
+--- end

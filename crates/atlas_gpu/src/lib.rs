@@ -219,7 +219,8 @@ pub struct SurfaceSource(Native);
 enum Native {
     Headless,
     Metal(*const c_void),
-    Android(*mut ANativeWindow),
+    /// And [`SurfaceSource::most_across`].
+    Android(*mut ANativeWindow, u32),
 }
 
 impl SurfaceSource {
@@ -228,14 +229,14 @@ impl SurfaceSource {
         match self.0 {
             Native::Headless => c"VK_EXT_headless_surface",
             Native::Metal(_) => c"VK_EXT_metal_surface",
-            Native::Android(_) => c"VK_KHR_android_surface",
+            Native::Android(..) => c"VK_KHR_android_surface",
         }
     }
 
     /// Whether such a surface says how far the display is turned, and leaves it to whoever draws
     /// a picture to turn it. (If nobody does, the system does it for every picture.)
     pub const fn turns(self) -> bool {
-        matches!(self.0, Native::Android(_))
+        matches!(self.0, Native::Android(..))
     }
 
     /// `VK_EXT_headless_surface`: the whole presentation path without a
@@ -258,7 +259,24 @@ impl SurfaceSource {
     /// [`Gpu`] created from this value has been dropped, and no other
     /// graphics API is connected to it.
     pub const unsafe fn android(window: *mut c_void) -> Self {
-        Self(Native::Android(window as *mut ANativeWindow))
+        Self(Native::Android(window as *mut ANativeWindow, u32::MAX))
+    }
+
+    /// The same window of a phone with pictures that have no more than so many pixels across, along their shorter
+    /// side ([`size_at_most`]). The system makes them as large as the window. For all else this changes nothing.
+    pub const fn at_most(self, across: u32) -> Self {
+        match self.0 {
+            Native::Android(window, _) => Self(Native::Android(window, across)),
+            other => Self(other),
+        }
+    }
+
+    /// How many pixels across its pictures have at the most. `u32::MAX`: as many as the window.
+    pub const fn most_across(self) -> u32 {
+        match self.0 {
+            Native::Android(_, across) => across,
+            _ => u32::MAX,
+        }
     }
 
     /// A window of the Android that `atlas_vk::trace::android` plays (tests only), which knows it
@@ -267,8 +285,19 @@ impl SurfaceSource {
     pub fn played(address: usize) -> Self {
         // To a real one the address would be a pointer.
         assert!(atlas_vk::trace::android::library().is_some(), "nobody plays Android");
-        Self(Native::Android(address as *mut ANativeWindow))
+        Self(Native::Android(address as *mut ANativeWindow, u32::MAX))
     }
+}
+
+/// The size of a picture for a window of this size, if its shorter side may have so many pixels at the most: the
+/// longer one gets less in the same proportion, to the nearest pixel.
+pub fn size_at_most((width, height): (u32, u32), across: u32) -> (u32, u32) {
+    let shorter = if width < height { width } else { height };
+    if shorter <= across {
+        return (width, height);
+    }
+    let less = |side: u32| ((side as u64 * across as u64 + shorter as u64 / 2) / shorter as u64) as u32;
+    (less(width), less(height))
 }
 
 /// How a colour pass leaves its image.
@@ -317,8 +346,10 @@ macro_rules! traced {
 // (Below the macro, so that it can use it.)
 mod cube;
 mod layer;
+mod table;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
+pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
 /// `required` and `preferred` property, else the first with the required ones.
@@ -465,6 +496,8 @@ enum Paints {
     /// Its fragment shader writes a colour that hides what is there to a part, which is its
     /// fourth number. The colour is multiplied with that part already.
     Over,
+    /// Its fragment shader writes four numbers to each image of a table.
+    Pages,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -490,6 +523,8 @@ pub struct Gpu {
     s: Option<SurfaceFns>,
     /// `VK_KHR_swapchain` commands; `None` when presentation is off.
     w: Option<SwapchainFns>,
+    /// `VK_GOOGLE_display_timing` commands; `None` but on a phone whose display tells.
+    tells: Option<DisplayTimingFns>,
     /// Timestamp query commands; `None` until something is timed.
     t: Option<TimingFns>,
     /// What layers of the map need; `None` until there is one.
@@ -556,7 +591,7 @@ unsafe fn make_surface(gipa: GetInstanceProcAddr, instance: VkInstance, source: 
             // SAFETY: whoever made the `SurfaceSource` vouched that `layer` is a live CAMetalLayer.
             ("vkCreateMetalSurfaceEXT", unsafe { (f.vkCreateMetalSurfaceEXT)(instance, &ci, null(), &mut surface) })
         }
-        Native::Android(window) => {
+        Native::Android(window, _) => {
             let f = traced!(unsafe { AndroidSurfaceFns::load(|n| gipa(instance, n)) }.map_err(GpuError::MissingCommand)?);
             let ci = VkAndroidSurfaceCreateInfoKHR { window, ..VkAndroidSurfaceCreateInfoKHR::new() };
             // SAFETY: whoever made the `SurfaceSource` vouched that `window` is a live ANativeWindow.
@@ -645,7 +680,12 @@ struct Chosen {
     props: VkPhysicalDeviceProperties,
     /// The extensions to enable.
     extensions: Vec<&'static CStr>,
+    /// It has [`DISPLAY_TIMING`]. (Nobody asks on a desk.)
+    display_tells: bool,
 }
+
+/// With this a display tells when it has shown a picture. Only the pictures on a phone ask for it.
+const DISPLAY_TIMING: &CStr = c"VK_GOOGLE_display_timing";
 
 /// Picks the best device that can do what is needed: Vulkan 1.1, one queue
 /// that draws (and presents, if there is a surface), the extensions. A real GPU
@@ -702,7 +742,8 @@ fn choose_device(devices: &[impl Reports], presenting: bool) -> Result<Chosen, G
             _ => 0,
         };
         if best.as_ref().is_none_or(|(b, _)| score > *b) {
-            best = Some((score, Chosen { index, family, timestamp_bits, props, extensions }));
+            let display_tells = TELLS && has(&offered, DISPLAY_TIMING);
+            best = Some((score, Chosen { index, family, timestamp_bits, props, extensions, display_tells }));
         }
     }
     if let Some((_, chosen)) = best {
@@ -894,8 +935,13 @@ impl Gpu {
         }
         let presenting = s.as_ref().map(|fns| (fns, surface_handle));
         let devices = devices[..n as usize].iter().map(|&device| Physical { i: &i, s: presenting, device }).collect::<Vec<_>>();
-        let Chosen { index, family: queue_family, timestamp_bits, props, extensions } = choose_device(&devices, presenting.is_some())?;
+        let Chosen { index, family: queue_family, timestamp_bits, props, mut extensions, display_tells } =
+            choose_device(&devices, presenting.is_some())?;
         let physical = devices[index].device;
+        let display_tells = display_tells && surface.is_some_and(SurfaceSource::turns);
+        if display_tells {
+            extensions.push(DISPLAY_TIMING);
+        }
 
         // --- device ---
         let names = pointers(&extensions);
@@ -943,6 +989,11 @@ impl Gpu {
             }
             None => None,
         };
+        // (Without its command nobody asks the display, and all goes on.)
+        let tells = match display_tells {
+            true => unsafe { DisplayTimingFns::load(|n| (i.vkGetDeviceProcAddr)(device, n)) }.ok().map(|fns| traced!(fns)),
+            false => None,
+        };
         let mut queue = VkQueue::NULL;
         unsafe { (d.vkGetDeviceQueue)(device, queue_family, 0, &mut queue) };
         let mut mem_props = VkPhysicalDeviceMemoryProperties::zeroed();
@@ -989,6 +1040,7 @@ impl Gpu {
             platform: surface.map(SurfaceSource::extension),
             s,
             w,
+            tells,
             t: None,
             l: None,
             r: None,
@@ -1028,6 +1080,12 @@ impl Gpu {
     #[inline]
     pub fn swapchain_fns(&self) -> Option<&SwapchainFns> {
         self.w.as_ref()
+    }
+    /// `VK_GOOGLE_display_timing` commands, if there is a display that tells when it has shown a picture: on a phone, and
+    /// not on all of them. With them presents may say the number of their picture.
+    #[inline]
+    pub fn display_timing_fns(&self) -> Option<&DisplayTimingFns> {
+        if TELLS { self.tells.as_ref() } else { None }
     }
 
     /// Whether `format` can be a colour attachment (optimal tiling), and be drawn over with
@@ -1561,7 +1619,7 @@ impl Gpu {
             ..VkPipelineRasterizationStateCreateInfo::new()
         };
         let (samples, writes) = match paints {
-            Paints::Color | Paints::Brightest | Paints::Over => (
+            Paints::Color | Paints::Brightest | Paints::Over | Paints::Pages => (
                 VK_SAMPLE_COUNT_1_BIT,
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
@@ -1587,13 +1645,15 @@ impl Gpu {
             // (The factors are of no meaning then.)
             Paints::Most(_) | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
-            Paints::Color | Paints::Counts | Paints::Counted { .. } => {
+            Paints::Color | Paints::Counts | Paints::Counted { .. } | Paints::Pages => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
             }
         };
+        // (The same for all the images that it draws to.)
+        let blend_attachments = [blend_attachment; PAGES];
         let blend = VkPipelineColorBlendStateCreateInfo {
-            attachmentCount: 1,
-            pAttachments: &blend_attachment,
+            attachmentCount: if paints == Paints::Pages { PAGES as u32 } else { 1 },
+            pAttachments: blend_attachments.as_ptr(),
             ..VkPipelineColorBlendStateCreateInfo::new()
         };
         let dynamic_states = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR];

@@ -140,11 +140,14 @@ dependencies = [
 name = "atlas_land"
 version = "0.1.0"
 dependencies = [
+ "atlas_assembler",
  "atlas_camera",
  "atlas_frame",
  "atlas_gate",
  "atlas_geo",
  "atlas_math",
+ "atlas_measure",
+ "atlas_store",
 ]
 
 [[package]]
@@ -256,6 +259,7 @@ dependencies = [
  "atlas_png",
  "atlas_relief",
  "atlas_spirv",
+ "atlas_sys",
  "atlas_text",
  "atlas_vk",
 ]

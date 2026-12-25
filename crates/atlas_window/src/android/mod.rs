@@ -32,7 +32,7 @@ use crate::ndk::*;
 use crate::{Event, Key, Phase, Touch, Touched, WindowConfig, WindowError};
 use alloc::sync::Arc;
 use alloc::{boxed::Box, string::String, vec::Vec};
-use atlas_gpu::SurfaceSource;
+use atlas_gpu::{SurfaceSource, size_at_most};
 use atlas_sys::{Instant, PerThread, Thread};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_void};
@@ -85,8 +85,8 @@ struct State {
     /// How many pictures the system has asked for, and which of them it has got.
     asked: u64,
     shown: u64,
-    /// Pictures per second.
-    refresh_rate: f64,
+    /// How long the display shows a picture at the least, when it has said so.
+    refresh: Option<Duration>,
     events: Vec<Event>,
     /// What the program wants to have if it is made anew: at first what it left the last time.
     for_later: Vec<u8>,
@@ -254,7 +254,7 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
         started: false,
         asked: 0,
         shown: 0,
-        refresh_rate: 60.0,
+        refresh: None,
         events: Vec::with_capacity(MOST_EVENTS),
         for_later,
         news: false,
@@ -499,7 +499,7 @@ unsafe extern "C" fn on_refresh_rate(nanoseconds: i64, shared: *mut c_void) {
     // SAFETY: per the contract above, and it is there until this is taken back.
     let shared = unsafe { &*(shared as *const Shared) };
     if nanoseconds > 0 {
-        shared.tell(|state| state.refresh_rate = 1.0e9 / nanoseconds as f64);
+        shared.tell(|state| state.refresh = Some(Duration::from_nanos(nanoseconds as u64)));
     }
 }
 
@@ -566,10 +566,14 @@ pub struct Window {
     shared: Arc<Shared>,
     /// The number of the window that is drawn into.
     held: Option<u64>,
+    /// The size of the pictures for it and how many of their pixels are along a point, and how many of them there may
+    /// be across.
     size: (u32, u32),
+    density: f64,
+    most_across: u32,
     /// What the system had said when the program looked last.
     started: bool,
-    refresh_rate: f64,
+    refresh: Option<Duration>,
     /// Nothing has been drawn into this surface yet.
     fresh: bool,
     /// The last picture asked for when the program began the present one, and the last one shown.
@@ -588,6 +592,10 @@ pub struct Window {
     _of_this_thread: PhantomData<*mut c_void>,
 }
 
+/// A picture has no more pixels than this across the screen, along its shorter side, if nobody asks for all of them
+/// ([`WindowConfig::high_density`]). The display enlarges it, with hardware of its own as a rule. Phones that have 1440
+/// come with as many set, and for a GPU they are 44 % less: the first real one needed 20 ms for all of its 4.5 million.
+const MOST_ACROSS: u32 = 1080;
 /// What has not worked is tried again after this time, then after twice as long, and so on...
 const SOON: Duration = Duration::from_millis(50);
 /// ...until it has not worked so many times without a picture in between, which takes three seconds.
@@ -609,8 +617,8 @@ const _: () = {
 
 impl Window {
     /// Waits until the system gives the activity its window. All of the configuration is the
-    /// system's business here.
-    pub fn open(_: &WindowConfig) -> Result<Self, WindowError> {
+    /// system's business here, but for how many of its pixels are drawn.
+    pub fn open(config: &WindowConfig) -> Result<Self, WindowError> {
         let is_first = HERE.with(|[_, opened]| opened.replace(1) == 0);
         let shared = here(Arc::clone).filter(|_| is_first).ok_or(WindowError::NotMainThread)?;
         let mut state = shared.state.lock();
@@ -624,11 +632,13 @@ impl Window {
             }
         };
         state.in_use = true;
-        let window = Self {
+        let mut window = Self {
             held: Some(given.serial),
             size: given.size,
+            density: shared.density,
+            most_across: if config.high_density { u32::MAX } else { MOST_ACROSS },
             started: state.started,
-            refresh_rate: state.refresh_rate,
+            refresh: state.refresh,
             fresh: true,
             asked: 0,
             shown: 0,
@@ -641,7 +651,15 @@ impl Window {
             _of_this_thread: PhantomData,
         };
         drop(state);
+        window.fits(given.size);
         Ok(window)
+    }
+
+    /// Pictures are for a window of this size from now on.
+    fn fits(&mut self, window: (u32, u32)) {
+        let across = |(width, height): (u32, u32)| f64::from(width.min(height));
+        self.size = size_at_most(window, self.most_across);
+        self.density = self.shared.density * across(self.size) / across(window);
     }
 
     /// Hands everything that happened since the last call to `sink`, in order. Does not wait.
@@ -650,7 +668,7 @@ impl Window {
         core::mem::swap(&mut self.events, &mut state.events);
         state.news = false;
         let leaving = state.leaving;
-        (self.started, self.refresh_rate) = (state.started, state.refresh_rate);
+        (self.started, self.refresh) = (state.started, state.refresh);
         drop(state);
         self.events.drain(..).for_each(&mut sink);
         if leaving {
@@ -701,7 +719,8 @@ impl Window {
         }
         state.in_use = true;
         drop(state);
-        (self.held, self.size, self.fresh) = (Some(given.serial), given.size, true);
+        (self.held, self.fresh) = (Some(given.serial), true);
+        self.fits(given.size);
         match change(Some(self.surface_of(given))) {
             Ok(()) => Ok(true),
             Err(why) => {
@@ -781,14 +800,15 @@ impl Window {
         }
     }
 
-    /// Size of the window in pixels, or nothing while there is none.
+    /// The size in pixels of a picture for the window, or nothing while there is none. A window that has more than
+    /// 1080 across is larger itself, unless it was opened to have every pixel drawn ([`WindowConfig::high_density`]).
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
 
     /// How many of those pixels there are along a point.
     pub fn density(&self) -> f64 {
-        self.shared.density
+        self.density
     }
 
     /// Size in points, the unit of [`Touch`].
@@ -803,7 +823,21 @@ impl Window {
 
     /// How often the screen can show a new picture, per second. 60 when it does not say.
     pub fn refresh_rate(&self) -> f64 {
-        self.refresh_rate
+        self.refresh.map_or(60.0, |refresh| 1.0 / refresh.as_secs_f64())
+    }
+
+    /// How long it shows a picture at the least, if it says so.
+    pub fn refresh(&self) -> Option<Duration> {
+        self.refresh
+    }
+
+    /// Does nothing for so long, whatever happens meanwhile: [`poll`](Self::poll) tells of it afterwards.
+    pub fn pause(&self, time: Duration) {
+        let begin = Instant::now();
+        let mut state = self.shared.state.lock();
+        while let Some(rest) = time.checked_sub(begin.elapsed()).filter(|rest| !rest.is_zero()) {
+            state.wait_for(rest);
+        }
     }
 
     /// From now on the screen stays on for as long as people can see the window, also if nobody
@@ -836,12 +870,12 @@ impl Window {
         // SAFETY: a window has been given before this could be opened, and stays in memory until
         // this thread has ended, which a source cannot leave (see above). No other graphics
         // library is in this program.
-        unsafe { SurfaceSource::android(window as *mut c_void) }
+        unsafe { SurfaceSource::android(window as *mut c_void) }.at_most(self.most_across)
     }
 
     fn surface_of(&self, given: Given) -> SurfaceSource {
         // SAFETY: as in `surface`.
-        unsafe { SurfaceSource::android(given.window as *mut c_void) }
+        unsafe { SurfaceSource::android(given.window as *mut c_void) }.at_most(self.most_across)
     }
 
     /// There is no title: what it would say goes to the log, when it is something new.

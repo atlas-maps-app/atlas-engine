@@ -11,9 +11,13 @@ use std::{env, fmt};
 
 /// Budgets, in bytes. Whoever needs more writes it down here. (All of it was 7,100,000 until the stars came. Light and
 /// shadow on the ground take 2,882,630 for how high the ground is, and 31,328 of the library, which was 400,000. It was
-/// 430,000 until the log said what the first start on a phone is stopped by, which takes 5,696.)
-pub const LARGEST_LIBRARY: usize = 440_000;
-pub const LARGEST_PACKAGE: usize = 10_100_000;
+/// 430,000 until the log said what the first start on a phone is stopped by, which takes 5,696, 440,000 until it
+/// could show the Earth out of one file, and 490,000 until the air came out of a table, which takes 20,648. Then a phone
+/// looked at the finger last and waited for its display, which takes 5,560. That left 552 bytes of 510,000 for the library, and
+/// was 1,684 more than the 10,100,000 that all of it had: a package grows by 4,096 at a time, for its signature begins at a
+/// multiple of that. So both got room again, for northern lights in an image of their own, which come next.)
+pub const LARGEST_LIBRARY: usize = 520_000;
+pub const LARGEST_PACKAGE: usize = 10_120_000;
 
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
 /// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.

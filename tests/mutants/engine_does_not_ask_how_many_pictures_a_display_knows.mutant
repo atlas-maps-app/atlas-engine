@@ -1,0 +1,9 @@
+# Android 10 looks for news only when it is asked how many there are.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_display_tells_when_it_has_shown_a_picture
+--- find
+            let result = ask(device, swapchain, &mut count, core::ptr::null_mut());
+--- replace
+            count = pictures.len() as u32;
+            let result = VK_SUCCESS;
+--- end

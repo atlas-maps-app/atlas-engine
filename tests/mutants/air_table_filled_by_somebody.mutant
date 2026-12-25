@@ -1,0 +1,9 @@
+# The log of a phone does not say that a program is the one that fills the table of the air: if a driver breaks down over it,
+# nobody knows that the globe itself has nothing to do with it.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_log_names_every_program_before_it_is_made
+--- find
+        let what = &"what fills the table of the air";
+--- replace
+        let what = &"the globe";
+--- end

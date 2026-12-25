@@ -1,0 +1,8 @@
+# What a GPU says of its times may be wrong. That it is done now is not.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone what_comes_in_between_does_not_pile_up
+--- find
+.saturating_add(took).min(now), now);
+--- replace
+.saturating_add(took).min(2 * now), 2 * now);
+--- end

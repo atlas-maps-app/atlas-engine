@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test lakes_and_ice e2e_known_lakes_islands_and_glaciers_are_there
 --- find
-(layer != Layer::Ice && candidate.is_hidden())
+let is_hidden = layer != Layer::Ice && candidate.is_hidden()
 --- replace
-candidate.is_hidden()
+let is_hidden = candidate.is_hidden()
 --- end

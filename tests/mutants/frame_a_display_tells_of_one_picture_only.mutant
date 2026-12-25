@@ -1,0 +1,8 @@
+# What a display tells of a picture holds for those after it, too: else it is too late for all that is reckoned.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone a_display_is_never_taken_to_be_later_than_it_is
+--- find
+        for later in 0..=self.last.wrapping_sub(number) as usize {
+--- replace
+        for later in 0..=self.last.wrapping_sub(number).min(0) as usize {
+--- end

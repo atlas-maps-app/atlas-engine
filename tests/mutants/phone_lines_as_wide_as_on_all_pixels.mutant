@@ -1,0 +1,8 @@
+# A point has fewer pixels in a picture that the display enlarges. Else lines and names are larger on the glass.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_enlarges_the_picture
+--- find
+        self.density = self.shared.density * across(self.size) / across(window);
+--- replace
+        self.density = self.shared.density + 0.0 * across(self.size) / across(window);
+--- end

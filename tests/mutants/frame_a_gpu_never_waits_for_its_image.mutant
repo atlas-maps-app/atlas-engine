@@ -1,0 +1,8 @@
+# The time that a GPU says of a picture begins when it has an image for it. How long that took it does not say.
+file: crates/atlas_frame/src/queue.rs
+killed-by: -p pace --test phone a_picture_waits_for_those_before_it
+--- find
+        let mut taken = picture.taken.clamp(at(picture.done), at(picture.is_done));
+--- replace
+        let mut taken = at(picture.done);
+--- end

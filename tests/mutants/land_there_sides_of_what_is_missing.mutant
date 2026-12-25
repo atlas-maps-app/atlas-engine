@@ -1,0 +1,12 @@
+# A tile that is drawn in place of others gets the sides of these.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_in_place_of_what_is_missing_the_finest_is_drawn_that_is_there
+--- find
+                own = self::sides(tiles);
+                sides = &own;
+
+--- replace
+                own = self::sides(tiles);
+                let _ = (&own, &mut sides);
+
+--- end

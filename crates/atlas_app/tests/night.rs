@@ -24,8 +24,13 @@ const TIME: f64 = 1_700_000_000.0;
 const SIZE: (u32, u32) = (320, 200);
 const KP: f32 = 4.0;
 /// What the program has switched on by itself, but for the aurora.
-const PARTS: Features =
-    Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER).with(Features::LAND);
+const PARTS: Features = Features::ALL
+    .with(Features::AIR_TABLE)
+    .with(Features::SUN)
+    .with(Features::MOON)
+    .with(Features::PLANETS)
+    .with(Features::DITHER)
+    .with(Features::LAND);
 
 /// Tromso, looking north and up.
 fn camera() -> Camera {

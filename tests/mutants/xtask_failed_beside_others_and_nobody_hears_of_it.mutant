@@ -2,7 +2,7 @@
 file: xtask/src/main.rs
 killed-by: -p xtask a_suite_is_judged_by_what_ran_beside_others_or_alone
 --- find
-.filter(|file| file.again && file.success)
+.filter(|f| f.again == when && f.success)
 --- replace
-.filter(|file| file.again && !file.success)
+.filter(|f| f.again == when && !f.success)
 --- end

@@ -35,17 +35,23 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 2e ▶ **Android.** The program in an activity without Java or Gradle: its
      window coming and going, the flight that goes on when it is made anew,
      touch, pictures drawn turned, maps out of the package, the package itself
-     (`docs/parts/android.md`). Established against a stand-in for Android;
-     nothing of it has run on a phone. Next the first start on one and numbers
-     from Mali and Adreno, for which the program flies and measures by itself,
-     then frame pacing and resolution as a second axis of the controller.
+     (`docs/parts/android.md`). Established against a stand-in for Android.
+     The first phone has run it, and what its log said is mended by reckoning
+     alone (`docs/PHONES.md`, "What the first phone said"). Next that phone's
+     word on the mends, and numbers from Mali and Adreno, for which the program
+     flies and measures by itself, then resolution as a second axis of the
+     controller.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to
      the light (`docs/parts/aurora.md`).
-   - 3b ◻ **Atmosphere from tables.** Hillaire LUT atmosphere measured against
-     the marcher; multiple scattering; the light that the sky gives the ground.
-     *Adoption rule:* it ships only on devices where it measures faster.
+   - 3b ◻ **Atmosphere from tables.** There is: a formula for how deep the air is on the way to the sun; the air of a
+     picture out of a small table, with rows and columns of its own; random walks as the judge of light that turns more than once
+     (`docs/parts/atmosphere.md`). Next: that light in the tables, and the light that the sky gives the ground.
+     *Adoption rule:* it was to ship only on devices where it measures faster. The table is what every device starts with now, for it
+     wins by counting in every picture of more than 2,000 to 13,500 pixels, and by the compilers for phones that could be asked.
+     What a pass as small as that costs a phone is not known. A phone that measures the march faster gets the march:
+     `Features::AIR_TABLE` is the switch.
    - 3c ✅ **Sun, Moon, stars and planets.** The disc of the sun (`docs/parts/sun.md`), the Moon
      with its phases and its light on ground and air (`docs/parts/moon.md`), the planets as points of
      light with their glare (`docs/parts/planets.md`), and all stars that eyes can see
@@ -89,8 +95,13 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 5b ✅ **What is in view, in memory.** Which blocks to read, in which order, and which to
      give up, in memory that is taken once. It opens no file and knows no GPU. What is best first, how much
      of it at a time and in how much room is judged by flights that anybody can repeat.
-   - 5c ◻ **The program reads it**: a thread that reads and unpacks, corners that come and go on
-     the GPU, a coarser block shown until the finer one is there.
+   - 5c ✅ **Drawn from blocks.** Corners that come and go on the GPU, in slots of the same size,
+     and a coarser tile where the finer one is missing: the same picture as from the whole files, once
+     all of it is there.
+   - 5d ✅ **The program reads it** (`atlas --world`), on a thread of its own: a first picture that waits for
+     all that is in it, something coarser for whoever flies until a block is there, and a file that may go
+     bad and be good again.
+   - 5e ◻ **It ships** in place of the five files, and what will soon be in view is asked for before it is.
 6. **2D vector layers**, in steps.
    - 6a ✅ **Areas in tiles.** The globe as the six faces of a cube, quartered; an
      assembler that cuts areas into them for every level of detail; a file for them, and
@@ -99,8 +110,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      that the globe's program reads in the same pass, so each pixel is lit once. Measured
      against looking up in the globe's program itself on which side of the coast a pixel
      is, and to be measured again on the first GPU (`docs/parts/land.md`).
-   - 6c ✅ **Lakes and ice on the land.** Three layers that are chosen together by one tree
-     and counted in the same stencil, each with a switch of its own; measured against two
+   - 6c ✅ **Lakes and ice on the land.** Three layers for which the same tiles are chosen
+     and that are counted in the same stencil, each with a switch of its own; measured against two
      other ways to draw several kinds of area (`docs/parts/land.md`).
    - 6d ✅ **Lines on the ellipsoid.** Rivers and borders, as wide as they should be on the
      screen, with smooth edges, growing out of nothing as somebody comes closer. One triangle

@@ -2,7 +2,7 @@
 file: tests/e2e/tests/registers.rs
 killed-by: -p e2e --test registers e2e_no_program_keeps_more_than_a_phone_has_room_for
 --- find
-("name.frag", &NAME_FRAG)];
+        ("name.frag", &NAME_FRAG),
 --- replace
-("name.vert", &NAME_FRAG)];
+        ("name.vert", &NAME_FRAG),
 --- end

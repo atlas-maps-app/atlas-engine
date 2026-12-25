@@ -1,0 +1,10 @@
+# What fails though it runs alone has to pass once only, and not twice in a row.
+file: xtask/src/beside.rs
+killed-by: -p xtask who_fails_beside_others_runs_once_more_and_that_counts
+--- find
+                if !ran.success {
+                    break;
+--- replace
+                if ran.success {
+                    break;
+--- end

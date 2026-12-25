@@ -1,0 +1,8 @@
+# The system asks people whether to end a program that lets it wait for five seconds. Two waits in a row must not come near that.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was
+--- find
+        let longest = self.timeout_ns / 8;
+--- replace
+        let longest = self.timeout_ns;
+--- end

@@ -235,6 +235,7 @@ pub fn abi_signatures() -> Vec<(String, String)> {
     raw.extend(MetalSurfaceFns::signatures());
     raw.extend(AndroidSurfaceFns::signatures());
     raw.extend(SwapchainFns::signatures());
+    raw.extend(DisplayTimingFns::signatures());
     raw.extend(TimingFns::signatures());
     raw.extend(LayerFns::signatures());
     raw.extend(SamplerFns::signatures());
@@ -331,6 +332,7 @@ vk_consts! {
     VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR: u32 = 1000001000;
     VK_STRUCTURE_TYPE_PRESENT_INFO_KHR: u32 = 1000001001;
     VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR: u32 = 1000008000;
+    VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE: u32 = 1000092000;
     VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT: u32 = 1000217000;
     VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT: u32 = 1000256000;
     VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR: u32 = 1000269000;
@@ -825,6 +827,15 @@ vk_structs! {
         sType: u32, pNext: *const c_void, flags: VkFlags, window: *mut ANativeWindow,
     }
 
+    // --- VK_GOOGLE_display_timing ---
+    struct VkPresentTimeGOOGLE { presentID: u32, desiredPresentTime: u64 }
+    struct VkPresentTimesInfoGOOGLE = VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE {
+        sType: u32, pNext: *const c_void, swapchainCount: u32, pTimes: *const VkPresentTimeGOOGLE,
+    }
+    struct VkPastPresentationTimingGOOGLE {
+        presentID: u32, desiredPresentTime: u64, actualPresentTime: u64, earliestPresentTime: u64, presentMargin: u64,
+    }
+
     // --- VK_KHR_pipeline_executable_properties: only the tests' tools ask for it (`trace::costs`) ---
     struct VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR
         = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR {
@@ -1100,6 +1111,13 @@ vk_fns! {
         vkGetSwapchainImagesKHR: fn(VkDevice, VkSwapchainKHR, *mut u32, *mut VkImage) -> VkResult;
         vkAcquireNextImageKHR: fn(VkDevice, VkSwapchainKHR, u64, VkSemaphore, VkFence, *mut u32) -> VkResult;
         vkQueuePresentKHR: fn(VkQueue, *const VkPresentInfoKHR) -> VkResult;
+    }
+}
+
+vk_fns! {
+    /// `VK_GOOGLE_display_timing`: what a display tells of pictures that it has shown.
+    DisplayTimingFns {
+        vkGetPastPresentationTimingGOOGLE: fn(VkDevice, VkSwapchainKHR, *mut u32, *mut VkPastPresentationTimingGOOGLE) -> VkResult;
     }
 }
 

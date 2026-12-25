@@ -1,6 +1,6 @@
 # On the way to a sun below the horizontal heights are counted as on a ball: near a pole they are up to
 # 0.34% too large, and there is an edge in the sky where light comes in level.
-file: shaders/globe.frag
+file: shaders/air.glsl
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_has_no_edge_where_light_is_level
 --- find
 exp(-height(lowest) * f * INV_H)

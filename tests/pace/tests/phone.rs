@@ -2,11 +2,12 @@
 //! governor, and closed forms for what is in a picture.
 #![forbid(unsafe_code)]
 
+use atlas_frame::queue::Queue;
 use atlas_geo::{WGS84_A, WGS84_B};
 use pace::flights::{ALL_RAYS, Flight, Moment, flights, nudged};
 use pace::phone::{Dice, Governor, Gpu, PHONES, Phone};
 use pace::score::Score;
-use pace::today::fly;
+use pace::today::{IN_TIME, as_android_tells, fly};
 
 /// Nothing but ground, and always in motion.
 fn ground(seconds: u32) -> Flight {
@@ -30,18 +31,107 @@ fn twenty_milliseconds_are_fifty_pictures_a_second() {
 
 #[test]
 fn a_picture_waits_for_those_before_it() {
-    // With a GPU in time all images are full. At a refresh the display gives one back. The program records a
-    // picture for it, which takes a millisecond, while the GPU draws the one before. When both are done
-    // Android lets the program go on, and it reads the input for the next one. That is seen when the
-    // display has gone through all images, and one refresh after it was taken itself.
+    // A quick GPU is done with a picture long before the display takes it. The program reads the input for the next when the
+    // display has taken the one before the last. The last one is taken at the next refresh, then the new one, and it is seen
+    // a refresh later: after three. How many images there are does not matter.
+    // If the display does not tell when it took a picture, the program does not know when a refresh is: it takes the first of
+    // all to be taken when it is done. So all are begun too early by as much as that one had to wait.
+    // (Until 2026-12-24 the program began a picture as soon as there was an image. Then all of them were full, and it
+    // was seen when the display had gone through them: this test expected a refresh more than there are images.)
     for (hertz, gpu) in [(60.0, 0.004), (90.0, 0.004), (120.0, 0.004), (60.0, 0.0002)] {
-        for images in [3, 4, 5] {
-            let phone = Phone { hertz, images, ..Phone::plain([gpu; 4]) };
+        for (images, tells) in [(3, true), (4, true), (5, true), (3, false), (5, false)] {
+            let phone = Phone { hertz, images, tells, ..Phone::plain([gpu; 4]) };
             let score = Score::of(&fly(&ground(60), &phone, 1));
-            assert_eq!((score.late(), (score.rate() - hertz).abs() < 1.0e-6), (0.0, true), "{hertz} Hz, {images} images");
-            let refreshes = (score.delay() + f64::max(gpu, 0.001)) * hertz;
-            assert!((refreshes - (images as f64 + 1.0)).abs() < 0.01, "{hertz} Hz, {images} images: {refreshes} refreshes");
+            let what = format!("{hertz} Hz, {images} images, it tells: {tells}");
+            assert_eq!((score.late(), (score.rate() - hertz).abs() < 1.0e-6), (0.0, true), "{what}");
+            let too_early = if tells { 0.0 } else { 1.0 - (phone.build + phone.record + gpu) * hertz };
+            let refreshes = score.delay() * hertz - too_early;
+            assert!((refreshes - 3.0).abs() < 0.01, "{what}: {refreshes} refreshes");
         }
+    }
+}
+
+#[test]
+fn what_comes_in_between_does_not_pile_up() {
+    // After a picture that takes long the next is done right after it, and one more waits from then on. So it
+    // would be until nothing moves any more. The reckoning knows of it. It holds, too, if a GPU says that it takes much longer than
+    // it does. And if a display tells when it took a picture nothing piles up either when it is not quite as slow, or as
+    // quick, as the system says. (If it does not tell, and is a thousandth slower, all images are full after half a minute.)
+    let of = |gpu, says, says_refresh, tells| {
+        let some = Phone { hertz: 120.0, images: 5, noise: 0.1, hiccups: 0.006, ..Phone::plain([gpu; 4]) };
+        Score::of(&fly(&ground(120), &Phone { says, says_refresh, tells, ..some }, 1))
+    };
+    for (gpu, says, says_refresh) in
+        [(0.005, 1.0, 1.0), (0.008, 1.0, 1.0), (0.005, 50.0, 1.0), (0.005, 1.0, 0.99), (0.005, 1.0, 1.01), (0.005, 0.0, 0.99)]
+    {
+        for tells in [true, false].into_iter().filter(|tells| *tells || says_refresh == 1.0) {
+            let score = of(gpu, says, says_refresh, tells);
+            let what = format!("{gpu} s, of which it says {says}, a refresh of which it says {says_refresh}, it tells: {tells}");
+            println!("{what}: {:.1} a second, {:.3} refreshes", score.rate(), score.delay() * 120.0);
+            assert!(score.rate() > 119.0, "{what}: {} pictures a second", score.rate());
+            // (Who is told that the GPU or the display is slower than it is waits a little too long, and is late now and then.)
+            let least = if tells && (says > 1.0 || says_refresh > 1.0) { 2.3 } else { 2.8 };
+            let most = if tells && says > 0.0 { 3.2 } else { 4.0 };
+            assert!((least..most).contains(&(score.delay() * 120.0)), "{what}: {} refreshes", score.delay() * 120.0);
+        }
+    }
+    assert!(of(0.005, 1.0, 0.999, false).delay() * 120.0 > 4.0, "the display need not tell anything");
+}
+
+#[test]
+fn a_display_is_never_taken_to_be_later_than_it_is() {
+    // Pictures come at any time, and the display takes one at a refresh. The program thinks that it has a little before that,
+    // but by less than a refresh. Whoever waits for that never lets a refresh go by. Of a display that is slower than it is
+    // said to be it has to hear, and until then it is off by what that comes to.
+    let mut dice = Dice::new(7);
+    let mut below = |most: u64| (dice.roll() * most as f64) as u64;
+    for (refresh, says, late) in [(8_333_333, 1.0, 0), (8_333_333, 1.0, 4), (8_333_333, 0.97, 4), (16_666_667, 0.97, 9)] {
+        let said = (refresh as f64 * says) as u64;
+        let mut queue = Queue::default();
+        let (mut now, mut done, mut taken) = (1_000_000_000_000, 0, 0);
+        let mut pictures = Vec::new();
+        for picture in 1..=5_000_u32 {
+            // The GPU gets it, with a pause now and then, and works on it. Then the display takes it at a refresh.
+            let input = now + 1_000 * below(10_000) + if below(100) == 0 { 1_000_000_000 } else { 0 };
+            now = input + 1_000 * below(4_000);
+            assert_eq!(queue.given(now), picture);
+            queue.shows(input);
+            let took = below(4_000) * below(4_000);
+            done = now.max(done) + took;
+            taken = (done.div_ceil(refresh) * refresh).max(taken + refresh);
+            pictures.push((input, done, taken));
+            if late > 0 && pictures.len() > late {
+                let (input, done, taken) = pictures[pictures.len() - 1 - late];
+                let seen = taken + 3 * refresh;
+                let (early, margin) = as_android_tells(done, taken, seen, refresh);
+                queue.told(picture - late as u32, seen, early, margin, said);
+                assert_eq!(queue.seen_after(), Some(seen - input), "picture {picture}");
+            }
+            // There are no such pictures, or not any more.
+            let after = queue.seen_after();
+            for number in [picture + 1, picture.wrapping_sub(16), 0] {
+                queue.told(number, now + 10 * refresh, now, 0, said);
+            }
+            assert_eq!(queue.seen_after(), after, "picture {picture}");
+            let reckoned = queue.done(picture, done, took, said);
+            assert!(reckoned <= taken, "picture {picture}: {} ns too late", reckoned - taken);
+            let off = taken - reckoned;
+            assert!(off < refresh + late as u64 * (refresh - said), "picture {picture}: {off} ns too early");
+        }
+    }
+}
+
+#[test]
+fn the_input_is_read_just_in_time_for_a_slow_gpu() {
+    // The next picture is with the GPU 2 ms before that is done with this one. So the GPU always has something to do, and a
+    // picture waits for no other: it is seen when it is drawn itself and the display takes it, one refresh later.
+    for (hertz, milliseconds) in [(120.0, 11.5), (120.0, 20.0), (120.0, 50.0), (60.0, 30.0), (60.0, 60.0), (60.0, 120.0)] {
+        let phone = Phone { hertz, images: 5, ..Phone::plain([milliseconds * 1.0e-3; 4]) };
+        let score = Score::of(&fly(&ground(60), &phone, 1));
+        let rate = score.rate() * milliseconds * 1.0e-3;
+        assert!((rate - 1.0).abs() < 0.01, "{milliseconds} ms: the GPU is busy for {rate} of the time");
+        let display = score.delay() - (milliseconds * 1.0e-3 + phone.build + phone.record + IN_TIME);
+        assert!((0.99..2.01).contains(&(display * hertz)), "{milliseconds} ms: {} refreshes more", display * hertz);
     }
 }
 

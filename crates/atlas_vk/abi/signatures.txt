@@ -77,6 +77,7 @@ sig vkDestroySwapchainKHR fn(VkDevice, VkSwapchainKHR, Alloc)
 sig vkGetSwapchainImagesKHR fn(VkDevice, VkSwapchainKHR, *mut u32, *mut VkImage) -> VkResult
 sig vkAcquireNextImageKHR fn(VkDevice, VkSwapchainKHR, u64, VkSemaphore, VkFence, *mut u32) -> VkResult
 sig vkQueuePresentKHR fn(VkQueue, *const VkPresentInfoKHR) -> VkResult
+sig vkGetPastPresentationTimingGOOGLE fn(VkDevice, VkSwapchainKHR, *mut u32, *mut VkPastPresentationTimingGOOGLE) -> VkResult
 sig vkCreateQueryPool fn(VkDevice, *const VkQueryPoolCreateInfo, Alloc, *mut VkQueryPool) -> VkResult
 sig vkDestroyQueryPool fn(VkDevice, VkQueryPool, Alloc)
 sig vkCmdResetQueryPool fn(VkCommandBuffer, VkQueryPool, u32, u32)

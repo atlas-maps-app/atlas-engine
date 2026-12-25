@@ -1,0 +1,8 @@
+# The input waits for the picture before it, as it did until 2026-12-24.
+file: tests/pace/src/today.rs
+killed-by: -p pace --test phone the_input_is_read_just_in_time_for_a_slow_gpu
+--- find
+now = now.max(done.min(now + f64::min(enough, LONGEST_WAIT)));
+--- replace
+now = now.max(done.min(now + f64::min(enough, 0.0)));
+--- end

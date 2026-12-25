@@ -11,7 +11,10 @@ from the inside. `atlas --help` lists what can be said to it.
   the repository has them, or in an application bundle inside of that. Every one is read once, as a
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
-  FILE`), nothing else is shown in its place.
+  FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
+  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
+- **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
+  through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
 - **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
@@ -35,29 +38,54 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 386,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 384,624. The file grows in steps of 16 KB, and there is room
-for 664 bytes more of code and constants before the next one. A part that needs more than the limit raises
-it, and says here what for: it was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the
-[stars](stars.md) came, which take 17 KB, and 370,000 before [light and shadow on the ground](relief.md) did.
-These take 23 KB of code, 14 of them to unpack heights and to make slopes of them, and 3 KB of constants.
+**The limit is 453,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 452,288. The file grows in steps of 16 KB, and there is room
+for 8.1 KB more of code and constants before the next one. A part that needs more than the limit raises
+it, and says here what for:
+
+- It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
+- It was 370,000 before [light and shadow on the ground](relief.md) did. These take 23 KB of code, 14 of them to unpack
+  heights and to make slopes of them, and 3 KB of constants.
+- It was 386,000 before the program could show [the Earth out of one file](store.md), of which only what is in view is in
+  memory. That takes 51,104 bytes, 36,160 of them machine code. What for, by where in the source each byte of it began:
+
+| | |
+|---|---:|
+| which blocks there have to be, what is read first and what goes for it (`atlas_store`) | 8,500 |
+| what becomes of a block: its place in the GPU's memory, lists and boxes, what a picture copies (`atlas_land`) | 5,900 |
+| a block out of its bytes, with the builders of `atlas_geo`, which begin anew for each of them | 5,200 |
+| the thread, and the disk | 5,000 |
+| the head of the file, where its blocks are, checksums, limits and room (`atlas_gate`) | 4,800 |
+| the application: the option, what is said, when it looks again | 2,500 |
+| the engine: slots, and what may still be read out of them | 2,100 |
+| what comes with Rust | 2,000 |
+
+All of that is work that nobody had to do before: files that are read as a whole need no list of what is there, no order
+in which to read, no place for each piece, no thread, and nobody who tries again. The way that reads them is still there,
+for whoever names files of their own. What both ways need is there once: corners are made by the same code whatever
+the pieces were read from, one walk chooses the tiles of both, and one thread reads out of a file and out of
+[a phone's package](android.md#files).
+
+It was 437,000 before [the air of a picture came out of a table](atmosphere.md#the-table). That takes 19,365 bytes: 7.6 KB of
+machine code, and 11.4 KB of programs for the GPU, the two that fill the table and what the globe's have more. There was
+room for 11.1 KB then, so that is one step.
 
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure, and what it gives the engine of heights | 89,200 |
-| the engine, and what is said to the driver | 61,200 |
-| what comes with Rust: texts, sorting, memory | 34,600 |
-| land, lines, names, and what they are read into | 29,800 |
+| the application: options, files, flying, exposure, and what it gives the engine of heights | 92,600 |
+| the engine, and what is said to the driver | 67,700 |
+| land, lines, names, and what they are read into | 47,300 |
+| what comes with Rust: texts, sorting, memory | 38,100 |
 | and to write and read numbers | 15,300 |
-| the globe, the sky, frames, the camera | 11,100 |
-| the window, pictures, the gate | 7,000 |
-| pieces that the compiler found in several of these, and wrote down once | 6,100 |
-| [what is asked of the system](sys.md) | 4,600 |
-| together | 258,900 |
+| [what is asked of the system](sys.md), and the thread that unpacks blocks | 12,800 |
+| the globe, the sky, frames, the camera | 11,900 |
+| the window, pictures, the gate | 10,100 |
+| pieces that the compiler found in several of these, and wrote down once | 7,100 |
+| together | 303,000 |
 
-There are 75 KB of constants besides (38 of them are [the GPU's programs](spirv.md#packed)), 9 KB
+There are 91 KB of constants besides (49 of them are [the GPU's programs](spirv.md#packed)), 10 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**
@@ -68,6 +96,12 @@ of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data 
 - **What runs seldom is compiled to be small** (`opt-level = "z"`): the application itself, the
   window, the engine and the GPU's crate. What works through thousands of tiles, corners or names is
   not.
+- **What reads the ground's files and chooses its tiles is compiled at level 2, not 3** (`atlas_gate`, `atlas_land`,
+  `atlas_store`), which is 5,200 bytes less. Nothing takes longer that could be measured. At level 3 and at level 2 the
+  tiles for a picture take 9.3 and 9.1 µs on average, and 14.3 and 14.3 out of blocks, and to read and unpack all 214
+  blocks takes 142 and 140 ms. A start takes 570 to 770 ms of the processor's time, half of 4 to 8 runs each: at level 2
+  it is 10 to 25 ms less in three cases (the globe and Norway, out of five files and out of one), and 30 ms more in one.
+  (In turns, on an Apple M1 Pro that had other work. When it has none the blocks take 40 ms.)
 - **Numbers are read by the program itself.** Rust's own way has tables of 13 KB, for numbers with
   more than 15 digits.
 - **The tables of checksums are made when they are needed first**, which takes 2 µs. (They were 8 KB
@@ -93,8 +127,8 @@ and a picture 27.
 
 ## Known flaws
 
-- Every file is read as a whole before the first picture ([the Earth in one file](../ROADMAP.md) is
-  meant to end that).
+- Every file is read as a whole before the first picture, but for one that is named with `--world`
+  (which is [meant to ship](../ROADMAP.md) in place of the five).
 - An option that is given twice counts as the last one says.
 - Numbers with more than 15 digits, or with a last digit that is farther than 22 places from the
   point, are up to one part in 10^15 off.

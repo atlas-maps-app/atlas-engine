@@ -62,6 +62,10 @@ pub struct Phone {
     pub images: usize,
     /// The part of the truth that the GPU says about its times. There are drivers that say 0.
     pub says: f64,
+    /// The part of the truth that the system says about how long a refresh is, and whether the display tells when it took a
+    /// picture.
+    pub says_refresh: f64,
+    pub tells: bool,
     /// The tier that the program begins with if nobody asks for one.
     pub first_tier: u8,
 }
@@ -106,6 +110,8 @@ const WEAK: Phone = Phone {
     program: 0.15,
     images: 3,
     says: 1.0,
+    says_refresh: 1.0,
+    tells: true,
     first_tier: 0,
 };
 

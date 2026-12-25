@@ -1,0 +1,8 @@
+# A limit for the longer side would leave little of a picture.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_picture_has_no_more_pixels_across_than_its_surface_wants
+--- find
+    let shorter = if width < height { width } else { height };
+--- replace
+    let shorter = if width < height { height } else { width };
+--- end

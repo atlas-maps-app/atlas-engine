@@ -1,0 +1,8 @@
+# Whoever wants to see every pixel of a dense display gets them.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_enlarges_the_picture
+--- find
+if config.high_density { u32::MAX } else { MOST_ACROSS }
+--- replace
+if config.high_density { MOST_ACROSS } else { MOST_ACROSS }
+--- end

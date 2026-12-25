@@ -1,6 +1,6 @@
 # Review mutant M6. Air density falls by e every 8 km, not every 10 km: 25% too
 # much air.
-file: shaders/globe.frag
+file: shaders/air.glsl
 killed-by: -p e2e --test atmosphere_reference e2e_atmosphere_tier3_matches_the_f64_reference
 --- find
 const float INV_H_R = WGS84_A / 8000.0;

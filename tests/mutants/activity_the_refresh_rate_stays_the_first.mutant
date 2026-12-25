@@ -3,7 +3,7 @@
 file: crates/atlas_window/src/android/mod.rs
 killed-by: -p atlas_window --test android knows_the_refresh_rate
 --- find
-        shared.tell(|state| state.refresh_rate = 1.0e9 / nanoseconds as f64);
+        shared.tell(|state| state.refresh = Some(Duration::from_nanos(nanoseconds as u64)));
 --- replace
-        shared.tell(|state| if state.refresh_rate == 60.0 { state.refresh_rate = 1.0e9 / nanoseconds as f64 });
+        shared.tell(|state| state.refresh = state.refresh.or(Some(Duration::from_nanos(nanoseconds as u64))));
 --- end

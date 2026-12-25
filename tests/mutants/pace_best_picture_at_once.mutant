@@ -2,7 +2,7 @@
 file: tests/pace/src/today.rs
 killed-by: -p pace --test today a_view_at_rest
 --- find
-rest.unwrap_or((now + MOMENT, moves))
+rest.unwrap_or((handed_over + MOMENT, moves))
 --- replace
 rest.unwrap_or((now, moves))
 --- end
