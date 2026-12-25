@@ -230,12 +230,14 @@ fn e2e_buildings_that_are_not_in_the_picture_are_not_there() {
 /// (A pixel in which a wall ends is partly globe, and there both kinds of air may be a little apart. So it may be as far from the one
 /// with the other air as the globe behind it is, and no farther: what is mixed cannot be further apart than what it is mixed of.
 /// That is asked without lines. Where there are some, Mesa's driver works the globe out for each of the four samples of a pixel, and in the
-/// row of the horizon these are partly sky: another mixture than without buildings, and another one with either air. So with lines
-/// it is asked of nearly all pixels with buildings that they are the same with either air, and of everything around them as before.)
+/// row of the horizon these are partly sky: another mixture than without buildings, and another one with either air. A pixel of the sky
+/// may be a step brighter as well. So with lines it is asked of nearly all pixels with buildings, which are those of the first
+/// round, that they are the same with either air. What is around them, and is the same without buildings in steps, is so with the table.)
 #[test]
 fn e2e_buildings_stand_before_air_out_of_a_table() {
     let _gpu = gpu_lock();
     let (size, world, view) = ((160, 120), Simple::with_lines().world, towards((160, 120)));
+    let mut built = Vec::new();
     for (what, features) in [("no lines", Features::ALL), ("lines", Features::ALL.with(LINES))] {
         let [mut eng, mut innocent] = [0; 2].map(|_| {
             let mut eng = engine(size.0, size.1, SDR);
@@ -254,20 +256,21 @@ fn e2e_buildings_stand_before_air_out_of_a_table() {
         let [in_steps, bare_in_steps] = [Some(there()), None].map(|built| picture(&mut eng, built, steps));
         let (mut covered, mut same) = (0, 0);
         for pixel in 0..stands.len() {
-            let is_covered = in_steps[pixel] != bare_in_steps[pixel];
+            let has_changed = in_steps[pixel] != bare_in_steps[pixel];
+            if !features.contains(LINES) {
+                built.push(has_changed);
+            }
             let apart = |a: &[[u8; 3]], b: &[[u8; 3]]| [0, 1, 2].map(|channel| a[pixel][channel].abs_diff(b[pixel][channel]));
             let (from_steps, behind) = (apart(&stands, &in_steps), apart(&bare, &bare_in_steps));
-            if !is_covered {
+            if !has_changed {
                 let off = apart(&stands, &bare);
                 assert!(off.iter().all(|off| *off <= 1), "{what}, pixel {pixel}: {off:?} from what is there without buildings");
-            } else if features.contains(LINES) {
-                same += usize::from(from_steps.iter().all(|off| *off <= 1));
-            } else {
+            } else if !features.contains(LINES) {
                 let is_right = (0..3).all(|channel| from_steps[channel] <= 1 + behind[channel]);
                 assert!(is_right, "{what}, pixel {pixel}: {from_steps:?} from the other air, and the globe behind it {behind:?}");
-                same += 1;
             }
-            covered += usize::from(is_covered);
+            covered += usize::from(built[pixel]);
+            same += usize::from(built[pixel] && from_steps.iter().all(|off| *off <= 1));
         }
         assert!((1_000..15_000).contains(&covered), "{what}: {covered} pixels show buildings");
         println!("{what}: {same} of {covered} pixels with buildings are the same with either air");
