@@ -190,9 +190,9 @@ The tests need somebody logged in at the screen, but the screen may be locked.
 
 ## Known flaws
 
-- **Only macOS has been seen.** Android's side has only run against a stand-in
-  ([android](android.md)).
-- **Never run on a GPU.** The CPU driver copies each frame into the window.
+- **Only the window of a Mac has been seen here.** Android's side has run on two phones, in an
+  older version, and else against a stand-in ([android](android.md)).
+- **On a Mac it has never run on a GPU.** The CPU driver copies each frame into the window.
 - **While the window's edge is dragged, the picture is stretched** and nothing
   is drawn until the button is released: the system keeps the event loop to
   itself meanwhile.

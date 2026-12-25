@@ -1455,14 +1455,16 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs ready steps run", FETCH),
         ("jobs ready steps run", "git checkout -q FETCH_HEAD"),
         ("jobs ready steps env GH_TOKEN", "${{ github.token }}"),
+        // (The page of the workflow offers every branch, and each has a `tests.yml` of its own.)
+        ("jobs ready steps run", "test \"$GITHUB_REF\" = refs/heads/main || { echo \"a release is made of main only\"; exit 1; }"),
         ("jobs ready steps run", VERSION),
         ("jobs ready steps run", "test -f \"docs/releases/$version.md\" || { echo \"docs/releases/$version.md is missing\"; exit 1; }"),
-        ("jobs ready steps run", "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\""),
-        ("jobs ready steps run", "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }"),
+        ("jobs ready steps run", THERE),
+        ("jobs ready steps run", NOT_THERE),
         (
             "jobs ready steps run",
-            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --commit \"$GITHUB_SHA\" --status success \
-             --json databaseId --jq length)\"",
+            "passed=\"$(gh run list --repo \"$GITHUB_REPOSITORY\" --workflow tests.yml --branch main --event push \
+             --commit \"$GITHUB_SHA\" --status success --json databaseId --jq length)\"",
         ),
         ("jobs ready steps run", "test \"$passed\" -gt 0 || { echo \"the tests of $GITHUB_SHA have not passed, or not yet\"; exit 1; }"),
         ("jobs programs needs", "ready"),
@@ -1518,17 +1520,33 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs publish steps with merge-multiple", "true"),
         ("jobs publish steps env GH_TOKEN", "${{ github.token }}"),
         ("jobs publish steps run", VERSION),
-        ("jobs publish steps run", "sha256sum files/*"),
-        ("jobs publish steps run", "test \"$(ls files | grep -c \"^atlas-$version-\")\" -eq 4 || { echo \"not four files\"; exit 1; }"),
+        // (Somebody may have made one since the first job has asked.)
+        ("jobs publish steps run", THERE),
+        ("jobs publish steps run", NOT_THERE),
+        // These four, by their names, and nothing else.
         (
             "jobs publish steps run",
-            "gh release create \"v$version\" files/* --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
-             --title \"Atlas $version\" --notes-file \"docs/releases/$version.md\"",
+            "set -- \"atlas-$version-android-arm64.apk\" \"atlas-$version-linux-aarch64.tar.gz\" \
+             \"atlas-$version-linux-x86_64.tar.gz\" \"atlas-$version-macos-aarch64.tar.gz\"",
+        ),
+        (
+            "jobs publish steps run",
+            "test \"$(ls -A files)\" = \"$(printf '%s\\n' \"$@\")\" || { echo \"not these four files: $*\"; exit 1; }",
+        ),
+        ("jobs publish steps run", "cd files"),
+        ("jobs publish steps run", "sha256sum \"$@\""),
+        (
+            "jobs publish steps run",
+            "gh release create \"v$version\" \"$@\" --repo \"$GITHUB_REPOSITORY\" --target \"$GITHUB_SHA\" --prerelease \
+             --title \"Atlas $version\" --notes-file \"../docs/releases/$version.md\"",
         ),
     ],
 );
 const FETCH: &str = "git fetch -q --depth 1 \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$GITHUB_SHA\"";
 const VERSION: &str = r#"version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)""#;
+/// Whether this version was published before.
+const THERE: &str = "there=\"$(git ls-remote --tags \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"v$version\")\"";
+const NOT_THERE: &str = "test -z \"$there\" || { echo \"v$version is there already: $there\"; exit 1; }";
 /// A step of GitHub's own: there is no other way for a file from one of its machines to the next. It is named by the
 /// hash of what it was when it was looked at, so nobody can put something else in its place.
 const KEEP: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";

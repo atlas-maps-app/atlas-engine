@@ -19,6 +19,8 @@ atlas_window = { workspace = true, features = ["abi-table"] }
 
 [dev-dependencies]
 atlas_globe.workspace = true
+# Writes the pictures of a program that is played.
+atlas_png.workspace = true
 # Writes maps that are made up.
 e2e.workspace = true
 

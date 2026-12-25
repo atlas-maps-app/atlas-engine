@@ -4,9 +4,9 @@ Renders the WGS84 ellipsoid exactly, per pixel, by ray casting in the
 fragment shader of one screen-covering triangle. No vertex buffers, no
 textures, no descriptor sets. (With [land](land.md) in the picture there is one, for the
 image that says how much of each pixel is land, and how much ice, and for the one that says how
-much of it [rivers and borders](lines.md) cover, and [roads](roads.md). And there is one for how steep
-the ground is, the only image that is read through a sampler, with [light and shadow on
-it](relief.md).)
+much of it [rivers and borders](lines.md) cover, and [roads](roads.md). And there are some that are read
+through a sampler: the image of how steep the ground is, with [light and shadow on it](relief.md), and the small
+[tables of the air](atmosphere.md#the-table).)
 
 - **Space.** "Unit space": ECEF scaled by (1/a, 1/a, 1/b), in which the
   ellipsoid is the unit sphere. The geodetic normal is recovered as
@@ -87,8 +87,8 @@ it](relief.md).)
 - **Optional parts** in the same program, each with its own document:
   [land and ice](land.md), [rivers and borders](lines.md), [roads](roads.md), [relief](relief.md),
   [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md), [Moon](moon.md),
-  [planets](planets.md), [stars](stars.md) and [dithering](output.md#dithering). Twenty-one
-  specialization constants switch them, set their sample counts, say how large an image is and choose
+  [planets](planets.md), [stars](stars.md) and [dithering](output.md#dithering).
+  Specialization constants (`SPEC_WORDS`) switch them, set their sample counts, say how large an image is and choose
   the output. The driver gets the program without the parts that are off ([spirv](spirv.md)).
 - **`atlas_globe::look`** tells on the CPU, before anything is drawn, how bright
   the view is (`brightest`: at most 96 rays, 5 to 11 µs at dusk and by night, 0.1

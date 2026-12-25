@@ -1,0 +1,8 @@
+# The height is taken for kilometres: the program is tried from 3 km up, where all that is seen is one green field.
+file: xtask/src/release.rs
+killed-by: -p xtask an_archive_is_tried_with_a_view_of_europe
+--- find
+"--alt", "3000000"
+--- replace
+"--alt", "3000"
+--- end

@@ -1,0 +1,8 @@
+# A picture that is black all over is taken for Europe.
+file: xtask/src/release.rs
+killed-by: -p xtask a_program_that_draws_nothing_is_refused
+--- find
+    if found < COLOURS {
+--- replace
+    if found < 1 {
+--- end

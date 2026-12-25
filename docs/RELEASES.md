@@ -5,38 +5,58 @@ Programs that are ready to start, for whoever does not want to build anything:
 
 | file | for | before it is published |
 |---|---|---|
-| `atlas-VERSION-macos-aarch64.tar.gz` | Macs with Apple silicon | its program has drawn Europe, with SwiftShader |
+| `atlas-VERSION-macos-aarch64.tar.gz` | Macs with Apple silicon | its program has drawn Europe with SwiftShader. Nobody looks at the picture, but it is the one that the program draws in the repository, in thousands of colours |
 | `atlas-VERSION-linux-x86_64.tar.gz` | Linux on Intel and AMD | the same, with Mesa's driver for the processor |
 | `atlas-VERSION-linux-aarch64.tar.gz` | Linux on ARM | the same |
-| `atlas-VERSION-android-arm64.apk` | phones with Android 10 or later | it is read back, and Android's own tools find nothing wrong. **Nobody has started one on a phone yet** ([what to do](FIRST_START.md), step by step) |
+| `atlas-VERSION-android-arm64.apk` | phones with Android 10 or later | it is read back, and Android's own tools find nothing wrong. **No test starts it on a phone**, and [two phones](PHONES.md#what-the-first-phone-said) have run an older version of the program ([what to do](FIRST_START.md), step by step) |
 
 An archive has the program, every file that it draws from, the licence, and a `README.txt` that says how to
 start it. None has a Vulkan driver in it.
 
+## Is it what was published?
+
+The page of a release shows a SHA-256 beside each file. `shasum -a 256 FILE` on a Mac, and `sha256sum FILE` on Linux,
+have to print the same number. Then the file is the one on that page, and whole. The number says nothing about who
+made it ([below](#known-flaws)). On a Mac compare it before you tell the system that you want the program: the
+`README.txt` in the archive says how.
+
+A phone that fetches the package by itself asks first whether programs from there may be installed, and may warn that
+it does not know who made this one. In more and more countries Google wants to know that
+([android](parts/android.md#the-first-run-on-a-phone)).
+
 ## Making one
 
-1. A commit raises `version` in `Cargo.toml` and says in `docs/releases/VERSION.md` what is new and what is known
-   to be wrong. That text is published with the files. For phones it points to [the first start](FIRST_START.md), as
-   that page is in this release (`blob/vVERSION/docs/FIRST_START.md`; 0.1.0 does not have it yet).
-2. When GitHub has [run every test](TESTING.md#on-other-machines) on that commit, somebody of the project
-   starts it by hand: `gh workflow run release.yml`, or "Run workflow" on the page of the workflow.
+1. A commit raises `version` in `Cargo.toml`, with it `Cargo.lock`, and `versionCode` and `versionName` in
+   `xtask/src/apk/manifest.txt`. (0.1.0 has the code 100, and 1.0.0 has 10,000. That ends where one of the last two
+   numbers goes beyond 99: 0.1.100 would have the code of 0.2.0, and Android goes by the code.) It says in
+   `docs/releases/VERSION.md` what is new and what is known to be wrong. That text is published with the files. For
+   phones it points to [the first start](FIRST_START.md), as that page is in this release
+   (`blob/vVERSION/docs/FIRST_START.md`; 0.1.0 does not have it yet).
+2. When that commit is on `main`, GitHub has [run the tests on Linux](TESTING.md#on-other-machines) there, and `xtask ci` has
+   passed on a Mac (only there are the window and the bundle tested, and nobody asks whether you did that), somebody of
+   the project starts it by hand: `gh workflow run release.yml`, or "Run workflow" on the page of the workflow.
 
 Everything else does `.github/workflows/release.yml`, in four jobs:
 
-- `ready` refuses a version that is there already, one without a text, and a commit of which the tests
-  have not passed.
+- `ready` refuses every branch but `main`, a version that is there already, one without a text, and a commit of which
+  the tests have not passed after it was pushed to `main`.
 - `programs` runs `xtask release` on a Mac, on Linux on Intel and on Linux on ARM. That packs the archive, unpacks it
   in another place with the system's own `tar`, looks at every file, and lets the program there draw a picture. It
-  has to be the one that the program draws in the repository, to the last bit.
+  has to be the one that the program draws in the repository, to the last bit, and a picture of Europe has more
+  than 5,000 colours. (A black one has one. The first release was tried with a view from 3 km up instead of 3,000: a
+  green field.)
 - `phone` runs `xtask release --phone`, which is [`xtask apk`](parts/android.md) under another name.
-- `publish` takes the four files and makes the release, and with it the tag `vVERSION`.
+- `publish` takes the four files by their names, and refuses if there is another one. It asks once more whether the
+  version is there, and makes the release, and with it the tag `vVERSION`.
 
-If anything goes wrong nothing is published. A release that is there is never changed: what is wrong with it
-is mended in the next one.
+If anything goes wrong nothing is published. We never change a release that is there: what is wrong with it
+is mended in the next one. (GitHub would let us: see the [known flaws](#known-flaws).)
 
 `cargo run -p xtask -- release` makes the archive for your own machine, in `target/release-files`. It needs a
-driver, as the tests do (`ATLAS_VK_LIB`). On the same machine and with the same compiler the same commit gives the
-same archive, byte for byte: the files are as old as the commit and belong to nobody.
+driver, and unlike the tests it looks for none in a Mac's browsers: `ATLAS_VK_LIB` names one. On the same machine, in
+the same folder and with the same compiler the same commit gives the same archive, byte for byte: the files are as old
+as the commit and belong to nobody. From another folder a Mac's program differs in its UUID, a number that the linker
+gives it, and in the signature over that: in 47 bytes when it was tried.
 
 ## What it may do
 
@@ -58,11 +78,13 @@ Every other workflow of this repository may only read. This one has to write, so
   older one has been removed, and nobody can tell by the signature whose it is. A key that lasts has to be
   kept secret, and that is for the owner of the repository to decide.
 - **Apple does not know the program.** There is no certificate behind it, so macOS refuses to start what a browser has
-  fetched until somebody says that they want it. The `README.txt` says how.
+  fetched until somebody says that they want it. The `README.txt` says how, and what macOS says.
 - Nothing is signed by the project. GitHub shows the SHA-256 of every file, and the log of the run has the same
-  numbers. Whoever takes over the repository could publish something else. (GitHub can make releases
-  unchangeable. That is a setting of the owner.)
-- The programs are made with the compiler that GitHub's machines have on that day, and the log says which. They are
+  numbers, [for 90 days](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization)
+  and for whoever is signed in there. Whoever takes over the repository could publish something else, also under a
+  version that was there: only its tag says that it was. (GitHub can make releases
+  [unchangeable](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases). That is a setting of the owner.)
+- The programs are made with the compiler that GitHub's machines have on that day, and the log says which, as long as it is there. They are
   not the same byte for byte as those of another machine.
 - On Linux a program needs a system that is not much older than the one it was made on. The `README.txt` says which
   version of glibc: made on Ubuntu 24.04 it is 2.35, which Ubuntu 22.04 and Debian 12 have.

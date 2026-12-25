@@ -249,7 +249,7 @@ it names.
   `VK_EXT_swapchain_colorspace`. The tests play a surface that offers HDR10 and
   scRGB and check that format, colour space and output are chosen together and
   reach the driver, not what a display makes of the pixels.
-- **Hardly a real GPU.** One phone has shown frames in turn, with an older version
+- **Hardly a real GPU.** Two phones have shown frames in turn, with an older version
   ([phones](../PHONES.md#what-the-first-phone-said)). Frame pacing, `MAILBOX`/`IMMEDIATE` behaviour and the
   benefit of two frames in flight are unmeasured. What a phone's driver
   answers is known from documentation and played by the tests.

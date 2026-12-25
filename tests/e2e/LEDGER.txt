@@ -2847,3 +2847,12 @@ tests/e2e/tests/programs.rs::<helpers> @ bc4738b8f0a40042
 tests/e2e/tests/registers.rs::<helpers> @ af4181aeeea6174b
 tests/e2e/tests/rules.rs::<helpers> @ 9ef686ddbf499323
 tests/e2e/tests/soundness.rs::<helpers> @ b6e2ec0486390af3
+crates/atlas_land/tests/blocks.rs::e2e_a_large_tile_is_read_though_none_of_its_quarters_is_in_the_picture @ b541c890b0775dff
+tests/e2e/tests/turned.rs::e2e_a_display_that_says_zero_says_nothing @ 3d07ab09c1eacc5c
+tests/e2e/tests/turned.rs::e2e_a_present_that_blocks_is_waiting_and_no_work @ 81783c548ee7f977
+xtask/src/apk.rs::whoever_has_no_tools_learns_why @ 3a6f661b6a5980bc
+xtask/src/release.rs::a_program_that_draws_nothing_is_refused @ 63c2549cc8beff96
+xtask/src/release.rs::an_archive_is_tried_with_a_view_of_europe @ 20dbabd72e123696
+xtask/src/release.rs::an_archive_says_how_to_look_at_it @ d804dec8fd6e7a2b
+tests/e2e/tests/rules.rs::<helpers> @ 6d6893c143d2a8d7
+tests/e2e/tests/turned.rs::<helpers> @ 9db0db0e4c0f192a

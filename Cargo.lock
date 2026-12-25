@@ -292,6 +292,7 @@ dependencies = [
  "atlas_geo",
  "atlas_globe",
  "atlas_land",
+ "atlas_png",
  "atlas_spirv",
  "atlas_vk",
  "atlas_window",

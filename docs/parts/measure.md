@@ -74,8 +74,9 @@ counts the pictures of 0.9 seconds, which are 54 at 60 Hz, and of so few it woul
 - GPU memory is what the engine allocated (`VkDeviceMemory`), not what the
   driver committed (lazily allocated memory, driver overhead).
 - No on-screen overlay yet (needs text rendering); numbers are printed.
-- GPU time is per frame, not per pass (there is one pass).
-- GPU timestamps have only been read from the CPU driver. Tile-based GPUs
+- GPU time is per frame, not per pass.
+- GPU timestamps have been read from the CPU driver and, once, from a
+  [phone's](../PHONES.md#what-the-first-phone-said). Tile-based GPUs
   overlap the work of neighbouring frames and may round timestamps to coarse
   points; whether the number is good enough to steer by has to be checked on
   each kind of GPU.

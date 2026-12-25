@@ -112,7 +112,7 @@ One real shapefile is in the repository (Natural Earth's coarsest land).
 
 ## Android without Android
 
-There is no phone to test on yet. `atlas_window` has a stand-in for the parts of Android that
+No test runs on a phone. `atlas_window` has a stand-in for the parts of Android that
 the program uses, for tests only: the code that would run on a phone runs here, and is driven
 through starts, turns, losses of its window and ends in thousands of orders. `atlas_vk` has
 one for what Android puts between a program and its Vulkan driver. With both the whole program
@@ -377,8 +377,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   it, and no other. (With each of the four outputs. The sets with lines or with the Moon have one of
   them each, and so has one in four of those with planets or stars.)
 - **Packed programs.** The application carries its shaders in a packed form, which the Rust
-  compiler makes of the checked-in words. Three tests in `programs.rs` look at all nine on their
-  way into the driver: they are those words again, or what is left of them where parts are off.
+  compiler makes of the checked-in words. Tests in `programs.rs` look at each of them on its
+  way into the driver: it is those words again, or what is left of them where parts are off.
 - **Cut programs.** `xtask shaders` cuts every shader in every combination of its
   settings that the engine can ask for, and has `spirv-val` check each result, so a
   shader that cannot be cut is never checked in. `spirv-val` is itself put to the
@@ -388,8 +388,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   ask at run time which checkout they belong to, and `ci` builds in the
   checkout's own `target`. A plain `cargo test` with a shared directory can
   still run stale tests.
-- **`unsafe`.** Only six crates may contain it, the file in which the program starts, and that of
-  another program that is like it, for tests (`tests/ends`). None may export a macro that contains
+- **`unsafe`.** Only the crates that `rules.rs` lists may contain it (`UNSAFE_PACKAGES`), the file in
+  which the program starts, and that of another program that is like it, for tests (`tests/ends`). None may export a macro that contains
   it. Whether what is inside them is sound is a matter of review.
 - **Ways in.** `e2e_the_program_reaches_outside_in_known_places_only` compares what
   the sources reach for outside of the program with a list, and says what it
@@ -399,8 +399,8 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   something fails, and compiles it in another way than for a release. `atlas` ships without all
   that. So `ci` makes the release builds, and runs the tests that start a program with those as
   well, which `ATLAS_PROGRAMS` names (`ships` in `xtask/src/main.rs`, `docs/parts/sys.md`). It
-  leaves out twelve tests that have the driver answer something wrong: only a build for tests can do
-  that. Its lists, of the files with such tests and of those twelve, have to be complete (`rules.rs`).
+  leaves out the tests that have the driver answer something wrong (`ANSWERED` there): only a build for tests can
+  do that. Its lists, of the files with such tests and of those left out, have to be complete (`rules.rs`).
 - **The system.** What `atlas_sys` declares of it is compared with the headers of macOS and Android
   by their compilers, for each processor, and on a Linux with the headers there. Where the NDK is,
   `atlas` is also linked for Android: only a linker says that every function is there

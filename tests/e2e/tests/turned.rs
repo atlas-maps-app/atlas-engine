@@ -10,7 +10,7 @@
 use atlas_camera::Camera;
 use atlas_engine::surface::Turn;
 use atlas_engine::vulkan_trace::android::{self, Shown, Window};
-use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports, change_surface_capabilities};
+use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports, change_surface_capabilities, hold};
 use atlas_engine::vulkan_trace::journal;
 use atlas_engine::vulkan_trace::order::take_violations;
 use atlas_engine::{Engine, EngineConfig, GpuError, Scene, Settings, SurfaceSource, build_frame_turned, size_at_most};
@@ -969,6 +969,54 @@ fn e2e_a_phone_is_asked_for_images_with_one_limit() {
         }
     };
     assert!(Duration::ZERO < left && left <= all - most, "{left:?}");
+}
+
+/// While the system does not take a picture the program waits, and does nothing. Android lets it wait for the picture before. If that counted
+/// as its own work it would begin the next one so much sooner, and what a finger does would be seen as late as before.
+#[test]
+fn e2e_a_present_that_blocks_is_waiting_and_no_work() {
+    const HELD: Duration = Duration::from_secs(1);
+    let _gpu = on_android();
+    place(1, window((64, 64), 0));
+    let mut eng = engine_on(1);
+    let mut round = || eng.render(&frame_of(&globe(eng.size()), eng.turn(), GLOBE)).unwrap();
+    (0..3).for_each(|_| assert_eq!(round().presents, 1));
+    let _slow = hold("vkQueuePresentKHR", HELD);
+    let begin = Instant::now();
+    let stats = round();
+    let (took, waited) = (begin.elapsed(), Duration::from_nanos(stats.gpu_wait_ns));
+    assert!(waited >= HELD && took >= waited, "{waited:?} of {took:?}");
+    // (That is what is taken for the work of the program: `fly.rs`.)
+    assert!(Duration::from_nanos(stats.cpu_record_ns) <= took - HELD, "{stats:?}");
+}
+
+/// Android says 0 for the times of a picture that it knows nothing of. That is no time: nobody has seen it then, and nothing is
+/// reckoned with it.
+#[test]
+fn e2e_a_display_that_says_zero_says_nothing() {
+    let _gpu = on_android();
+    place(1, window((64, 64), 0));
+    let mut eng = engine_on(1);
+    let refresh = Duration::from_millis(10);
+    let _display = android::refreshing(refresh, || Instant::now().nanoseconds());
+    let asked = |eng: &mut Engine| {
+        let calls = calls(|| {
+            for _ in 0..24 {
+                let input = Instant::now();
+                assert_eq!(eng.render(&frame_of(&globe(eng.size()), eng.turn(), GLOBE)).unwrap().presents, 1);
+                std::thread::sleep(eng.catch_up(input, None, Some(refresh)).unwrap());
+            }
+        });
+        calls.iter().filter(|(name, _)| *name == "vkGetPastPresentationTimingGOOGLE").map(|(_, count)| *count).sum::<u64>()
+    };
+    {
+        let _nothing = android::displays_without_times();
+        // (Twice for each picture that it has something to tell of, and else once.)
+        assert!(asked(&mut eng) > 24, "it was not told of any picture");
+        assert_eq!(eng.seen_after(), None);
+    }
+    asked(&mut eng);
+    assert!(eng.seen_after().is_some_and(|after| after > Duration::ZERO), "{:?}", eng.seen_after());
 }
 
 /// A display takes one picture at each refresh, and the engine says how much longer it needs for the one before the last. That is

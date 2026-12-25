@@ -1,0 +1,8 @@
+# A tile that stays large, and none of whose quarters is in the picture, does not matter. So it is never read.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_a_large_tile_is_read_though_none_of_its_quarters_is_in_the_picture
+--- find
+self.want_of(eye.parts, *tile, *here, weight.max(1));
+--- replace
+self.want_of(eye.parts, *tile, *here, weight);
+--- end

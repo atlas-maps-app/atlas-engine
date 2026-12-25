@@ -297,7 +297,9 @@ noticed.
 
 ## Known flaws
 
-- **No GPU has drawn it.** What is said about costs is from a driver that runs on the CPU. Whether a
+- **What it costs on a GPU is not known.** Two phones have run the program, in an older
+  version, and their logs do not tell the parts apart ([phones](../PHONES.md#what-the-first-phone-said)).
+  What is said about costs is from a driver that runs on the CPU. Whether a
   sampled image would be faster than a buffer that the shader reads by itself can only be measured
   on a GPU, which has hardware for the one and not for the other.
 - **Latin letters only**, and names as Natural Earth writes them: some in English, others in the

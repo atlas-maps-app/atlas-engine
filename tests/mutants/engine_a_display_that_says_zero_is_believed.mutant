@@ -1,0 +1,8 @@
+# A display that says 0 for when it has shown a picture is believed.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test turned e2e_a_display_that_says_zero_says_nothing
+--- find
+.filter(|told| (1..=now).contains(&told.actualPresentTime))
+--- replace
+.filter(|told| (0..=now).contains(&told.actualPresentTime))
+--- end

@@ -483,7 +483,9 @@ impl<'a> There<'a> {
             for Candidate { tile, here, size, .. } in &tiles[..count] {
                 // (Those that are as large as they should be are asked for at once.)
                 let weight = if *size > 0.0 && *size <= 1.0 { eye.pixels(*tile) } else { self.takes(eye, *tile) };
-                self.want_of(eye.parts, *tile, *here, weight);
+                // (At least 1: none of its quarters may be in the picture though it is, and what does not matter is never
+                // read. Then one of a much coarser level would be drawn for it, and for all others that are in that.)
+                self.want_of(eye.parts, *tile, *here, weight.max(1));
             }
         }
         &tiles[..count]

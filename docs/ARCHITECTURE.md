@@ -64,7 +64,7 @@ what that library did silently). Tests, the assembler and `xtask` have it.
 
 ```
 Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ──► Engine::render ──► display
-                       parts emit        ≤5 x 128 tiles,         check packets;       or
+                       parts emit        ≤6 x 128 tiles,         check packets;       or
                        packets, tiles,   ≤128 names}             pipelines from a     pixels
                        names             fixed arrays,           bounded cache;
                                          no heap, no GPU         record; submit
@@ -81,7 +81,8 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ─�
 2. **Execute** (`Engine::render`): check every packet and the target (nothing of a refused frame is
    recorded), resolve keys to pipelines (the program cut to the parts that are on and compiled on
    first use, LRU-bounded), record one render pass (in two parts if there is land in the picture, in
-   three with lines), submit. Until light and shadow on the ground are all there, some tiles of them are
+   three with lines), and before it a small one if [the table of the air](parts/atmosphere.md#the-table) has to
+   be filled anew, submit. Until light and shadow on the ground are all there, some tiles of them are
    copied into their image before that pass. Offscreen it then waits and reads the picture back; on a
    surface two frames are in flight (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,

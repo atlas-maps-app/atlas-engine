@@ -1,0 +1,8 @@
+# The program writes something that is no picture, in the archive as in the repository, and is published.
+file: xtask/src/release.rs
+killed-by: -p xtask a_program_that_draws_nothing_is_refused
+--- find
+    let found = colours(&picture).map_err(&wrong)?;
+--- replace
+    let found = colours(&picture).unwrap_or(COLOURS);
+--- end

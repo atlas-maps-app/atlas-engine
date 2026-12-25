@@ -3,8 +3,8 @@
 What the engine runs on, what may ship next to it, and what has and has not
 been run. Facts about other projects were read on 2026-12-21 from the sources
 listed at the end; they are marked **read**, **read in source** (their code,
-not their documentation) or **unverified**. Nothing here was measured on a
-real GPU.
+not their documentation) or **unverified**. But for the two phones in the
+first table nothing here was measured on a real GPU.
 
 ## What has been run
 
@@ -30,7 +30,7 @@ on a physical Apple silicon Mac.
 
 ## Known of phones' drivers
 
-What others have found, who have met more phones than this engine, which has met none. Only what it does
+What others have found, who have met more phones than this engine, which has met two. Only what it does
 something about is listed here.
 
 - **PowerVR before 1.386.1368**: images of a swapchain are garbage if they are not so many times 32
@@ -92,8 +92,9 @@ of the stars, the licences of program, driver and letters, whose the stars are, 
 signature. The program in it opens that driver and no other; neither `ATLAS_VK_LIB` nor an
 option can name another one. Started from the Finder it opens its window.
 `crates/atlas_app/tests/bundle.rs` makes such a bundle with a stand-in for the driver and runs
-it. Giving a bundle to other people takes a developer certificate and notarisation, which this
-project does not have.
+it. To give a bundle to other people without a warning from macOS takes a developer certificate and
+notarisation, which this project does not have. ([Releases](RELEASES.md) have no bundle in them, only the program, and
+say how to get past the warning.)
 
 **With the Vulkan loader** (the way LunarG documents, **read**, [2][4][7]; not
 needed here, listed for the case that layers are wanted; the engine draws through the

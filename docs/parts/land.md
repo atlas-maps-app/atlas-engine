@@ -342,8 +342,8 @@ take 43.7 ms with the program of before, 43.8 with this one and 43.4 with the on
 again; at 1080 x 2400 it is 89.4, 89.6 and 89.2.
 
 These numbers rank ways to do it on this driver. They say nothing about a GPU, which has
-hardware for filling triangles, for counting in a stencil and for four samples of a pixel. No
-GPU has drawn this yet.
+hardware for filling triangles, for counting in a stencil and for four samples of a pixel. What
+this costs on one [is not known](#known-flaws).
 
 ## Two ways to draw the land, measured against each other
 
@@ -378,7 +378,7 @@ reasons:
 - **Other layers.** One more kind of area is some more triangles in the same pass, and a coat of
   paint at worst. Looked up, it is one more search for every pixel.
 
-It has to be measured again on the first phone. If the mask loses there, it goes.
+It has to be measured again on a phone. If the mask loses there, it goes.
 
 ## Several kinds of area: three ways, measured against each other
 
@@ -420,7 +420,7 @@ measured:
   stencil](https://shader-slanggithubio-aidanfnv-wip.readthedocs.io/en/latest/external/slang/docs/user-guide/a2-02-metal-target-specific.html).
   There the counts would always go through memory.
 
-Both have to be measured on the first phone, and a third form with them: everything with four
+Both have to be measured on a phone, and a third form with them: everything with four
 samples, the picture too. It is the only one that fulfils all that Khronos' sample asks of a
 pass for Mali.
 
@@ -596,8 +596,9 @@ layer that is off and still asks for finer tiles.
 
 ## Known flaws
 
-- **No GPU has drawn it.** That it is the better way there, for land as for lakes and ice, is an
-  estimate (above).
+- **What it costs on a GPU is not known.** Two phones have run the program, in an older
+  version, and their logs do not tell the parts apart ([phones](../PHONES.md#what-the-first-phone-said)).
+  That it is the better way there, for land as for lakes and ice, is an estimate (above).
 - **On Mali the mask probably does not stay on the chip.** Khronos' sample [for Arm's
   GPUs](https://docs.vulkan.org/samples/latest/samples/performance/subpasses/README.html) lists
   when two parts of a pass are merged: among other things all attachments have the same number
@@ -707,6 +708,6 @@ layer that is off and still asks for finer tiles.
 - If the GPU cannot make the mask in a window of a new size, `atlas` says so and goes on
   without land. The key C brings it back when there is. (The engine refuses frames with land
   until it is given another size, and draws those without.)
-- All of the land is in memory, with all that is on it. What is finer than this has to come from
-  [a container](../ROADMAP.md) (5) that loads what is in view.
+- All of the land is in memory, with all that is on it, unless it comes out of [one file](store.md)
+  (`--world`), of which only what is in view is loaded. What is finer than this has to come out of such a file.
 - From below the ground no land is seen, as with [the globe](globe.md#known-flaws).

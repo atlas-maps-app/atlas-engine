@@ -612,11 +612,10 @@ files passed as well (once, in December 2026).
   `DestroySwapchainKHR`, before it had happened to anybody.)
 - **What Android says of the refresh rate is believed.** If it named a lower one than the display has there would be fewer
   pictures, for none is begun while more than one finished one waits: with a quick GPU and 120 Hz 107 in a second if it said 100, and 75 if it said
-  60, by a reviewer's simulation around this queue. Whether that ever happens is not known here.
+  60, by a reviewer's simulation around this queue. The program itself does the same in front of a display of 30 Hz that is played here:
+  with 20 Hz said it makes 22.9 pictures in a second, and with 10 Hz 12.6 to 13.0. Whether a phone ever says it wrong is not known.
 - At 120 Hz the processor and the GPU have to be done within two refreshes together, for the program looks at the fingers only when
   the GPU is nearly done. By the same simulation 8 ms for each make 111 pictures in a second, where it was 120 before.
-- No test notices if the time in which the system takes a picture counts as the program's own work, or if a display that
-  says 0 for "when" is believed.
 - A finger that begins at the left or right edge of the screen may belong to the system: there it
   means "back".
 - Where the camera of the phone is cut out of the screen, Android 10 to 14 leave a black bar: the
