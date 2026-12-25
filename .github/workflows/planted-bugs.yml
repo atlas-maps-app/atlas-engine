@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: apk_a_new_key_each_time,apk_a_piece_of_its_sum,apk_debug_changes_go_unsaid,apk_debug_from_another_commit_than_it_says,apk_debug_in_the_place_of_the_other,apk_debug_there_is_no_way_back,apk_debug_with_a_key_of_each_machine,apk_debug_with_any_key,apk_debug_without_a_log,apk_debug_without_the_names_of_its_functions,apk_signature_is_not_looked_at,apk_with_a_library_of_any_size,apk_with_all_its_names,apk_with_the_key_that_everybody_has,apk_with_what_is_only_for_debug,debug_finer_ground_that_is_not_there,debug_finer_ground_waits_to_be_named,debug_finer_ground_whatever_somebody_says,debug_the_ground_of_another_package_goes_on,release_takes_the_debug_package,rules_a_debug_package_for_everybody,rules_a_debug_package_in_an_archive,rules_a_debug_package_may_write,rules_a_debug_package_of_every_push,xtask_validates_nothing_of_the_debug_package
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
