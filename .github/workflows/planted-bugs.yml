@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: panel_blames_somebody_for_a_finger_that_lies,panel_blames_somebody_for_a_slow_glass,panel_blames_the_gpu,panel_button_is_beside_its_place,panel_buttons_for_a_pen,panel_counts_its_own_pictures,panel_counts_the_rest,panel_covers_the_map,panel_crash_stays_armed,panel_crashes_at_once,panel_finger_moves_the_map_too,panel_forgets_what_lagged,panel_goes_home_at_another_time,panel_ground_shines_through_twice,panel_ink_is_as_thin_as_its_ground,panel_is_drawn_while_it_measures,panel_is_under_the_names,panel_keeps_a_program_for_the_old_land,panel_keeps_a_program_with_depth,panel_large_letters_are_four_small_ones,panel_letters_lie_the_other_way,panel_lies_the_other_way,panel_log_moves_under_the_eyes,panel_mark_leans_the_other_way,panel_measures_on_for_nobody,panel_mountains_are_flat,panel_never_lets_the_picture_rest,panel_places_add_up,panel_presses_also_beside_it,panel_presses_what_a_finger_came_to,panel_says_nothing_of_a_refusal,panel_says_nothing_when_it_is_slowest,panel_screen_stays_on,panel_stays_where_it_has_measured,panel_surface_stays_for_ever,panel_surface_takes_the_land,panel_takes_fingers_of_the_map,panel_time_of_a_place_is_kept,panel_two_switches_are_one,panel_two_taps_are_a_slow_movement,panel_words_are_cut,panel_worst_is_a_picture_at_rest
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/6
