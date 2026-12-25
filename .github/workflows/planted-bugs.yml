@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: air_table_of_the_moon_by_day,air_table_of_the_moon_found_too_late,air_table_of_the_moon_half_made,air_table_of_the_moon_in_the_suns_columns,air_table_of_the_moon_instead_of_the_suns,air_table_of_the_moon_left_behind,air_table_of_the_moon_never_filled,air_table_of_the_moon_under_the_sun,aurora_image_and_another_aurora,aurora_image_by_the_tier,aurora_image_endless_samples_accepted,aurora_image_ends_at_the_edge,aurora_image_filled_for_nobody,aurora_image_filled_half_a_texel_beside,aurora_image_filler_with_the_air,aurora_image_from_everywhere,aurora_image_ignores_the_suns_illuminance,aurora_image_larger_than_there_is_room,aurora_image_leaps_from_whole_to_whole,aurora_image_left_behind_by_an_error,aurora_image_left_in_the_frame,aurora_image_lights_the_ground,aurora_image_of_wide_texels,aurora_image_one_texel_short,aurora_image_out_of_the_set_for_none,aurora_image_read_and_not_there,aurora_image_read_half_a_texel_beside,aurora_image_samples_past_the_end,aurora_image_stays_when_the_size_changes,aurora_image_unknown_to_the_moons_table,aurora_image_where_the_moons_haze_is,aurora_image_with_the_samples_of_a_tier,aurora_off_leaves_the_sky_in_the_packet,engine_land_of_the_old_size_stays,engine_offscreen_resize_does_not_wait,spirv_packed_id_of_64_ago,xtask_image_of_the_aurora_never_checked
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
