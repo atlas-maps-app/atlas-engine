@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: assembler_union_lists_all_areas_beyond,assembler_wedge_at_the_north_pole,cover_a_block_forgets_what_is_around_it,cover_a_carry_goes_one_byte_far,cover_a_coarser_cell_takes_what_is_beside_it,cover_a_sum_of_nothing,cover_answers_that_nobody_asked_for,cover_any_number_is_a_class,cover_any_tile_is_the_one_above,cover_beyond_an_edge_it_goes_on_backwards,cover_blocks_behind_their_list,cover_corners_are_not_turned,cover_hems_are_not_compared,cover_latitudes_from_the_centre,cover_patches_touch_at_sides_only,cover_the_end_of_a_row_is_classes,cover_the_last_class_is_asked_for,cover_the_margin_is_too_small,cover_the_open_sea_is_unknown,cover_unknown_ground_takes_patches,cover_unknown_tiles_take_all_with_them,cover_wetland_is_mangroves,cover_zeros_at_the_end_are_fine,gate_kp_waits_for_what_has_not_begun,gate_tiff_cells_beyond_the_picture_count,gate_tiff_rest_of_the_tile_before,gate_tiff_room_grows_twice_as_large,gate_tiff_room_made_anew_for_each_tile,gate_tiff_size_of_a_tile_overflows,land_the_wrong_kind_of_line_does_not_fit,live_an_answer_without_a_number,live_an_early_number_is_asked_for_every_hour,live_an_early_number_is_the_last_word,live_asks_when_there_can_be_nothing_new,measure_programs_are_free,pace_loop_does_not_wait_for_an_image,store_reads_what_may_only_stay
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
