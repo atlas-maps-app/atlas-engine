@@ -2474,3 +2474,7 @@ crates/atlas_app/tests/relief.rs::<helpers> @ 1897fe093b073dc8
 tests/e2e/src/lib.rs::<helpers> @ 70b0aa3b1e43af04
 tests/e2e/src/relief.rs::<helpers> @ c1e9bc941c66ba10
 tests/e2e/tests/relief.rs::<helpers> @ 708196803a099d59
+tests/e2e/tests/lines.rs::e2e_a_straight_line_stays_where_it_is_when_tiles_change @ cc67ccd8e8504c0f
+tests/e2e/tests/lines.rs::e2e_an_edge_is_in_its_place_on_every_level @ a6acdd69db845d24
+tests/e2e/src/lines.rs::<helpers> @ 8d8e031ebb985b27
+tests/e2e/tests/lines.rs::<helpers> @ c17e965fe4feb6f3

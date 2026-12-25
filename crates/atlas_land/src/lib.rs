@@ -50,8 +50,8 @@ const PARTS: usize = LAYERS + 2 * Line::ALL.len();
 /// and elsewhere beside its place by a quarter of its length over the Earth's radius at most, which is
 /// less than a fifth of a pixel for 720 rows at 45 degrees. On the other levels edges may be so long
 /// that they would be beside it by a quarter of a pixel at most without that, at the largest that a
-/// tile is drawn: the depth grows with the square of the length, and on the next level a pixel is half
-/// as much of the ground.
+/// tile is drawn, and are by half as much, for from afar they are raised by half of their depth. (That
+/// grows with the square of the length, and on the next level a pixel is half as much of the ground.)
 const LONGEST_LINE: f64 = 90.0;
 
 fn longest_line(level: u8, levels: u8) -> f64 {
