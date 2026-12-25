@@ -36,7 +36,7 @@ impl Sea {
         let square_km: f64 = one.rings().map(square_km).sum();
         let mut outline = Vec::new();
         for ring in rings::rings(&one)? {
-            outline.extend((0..ring.points.len()).flat_map(|i| short([ring.points[i], ring.points[(i + 1) % ring.points.len()]])));
+            outline.extend((0..ring.len()).flat_map(|i| short([ring[i], ring[(i + 1) % ring.len()]])));
         }
         let Some((place, room)) = roomiest(&one, &outline, land) else {
             return Ok(None);

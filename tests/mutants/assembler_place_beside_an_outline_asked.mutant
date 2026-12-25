@@ -1,9 +1,9 @@
-# What a tile is, is asked wherever that is not on an outline itself. Beside one the drawn
-# outline may be on the other side of the place.
-file: assembler/src/tiles.rs
-killed-by: -p atlas_assembler --test mosaic many_small_islands_make_no_land
+# The map is asked wherever there is no outline itself. Beside one, a face may have the place on the
+# other side of it.
+file: assembler/src/cells.rs
+killed-by: -p atlas_assembler --test alone the_map_is_asked_where_no_coast_is_near
 --- find
-const CLEAR: f64 = 5.0;
+const CLEAR: i64 = 4;
 --- replace
-const CLEAR: f64 = 0.1;
+const CLEAR: i64 = 0;
 --- end

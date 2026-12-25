@@ -3,12 +3,7 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes a_line_is_the_same_whatever_others_there_are
 --- find
-    for (kind, parts) in ways {
-        // How far the line is into a dash and the gap behind it.
-        let mut phase = 0.0;
-
+let (mut phase, mut dash) = (0.0, 0);
 --- replace
-    let mut phase = 0.0;
-    for (kind, parts) in ways {
-
+let (mut phase, mut dash) = (f64::from(way.steps()[0].key % 104), 0);
 --- end

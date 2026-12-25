@@ -1,6 +1,6 @@
 # Between two places the outline takes the shortest way over the globe, not the one that the map
 # means.
-file: assembler/src/rings.rs
+file: assembler/src/curve.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
 let parts = (off / OFF).sqrt().max(

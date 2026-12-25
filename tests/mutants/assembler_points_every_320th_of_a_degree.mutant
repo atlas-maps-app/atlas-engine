@@ -1,6 +1,6 @@
 # Every edge has a point every 320th of a degree, whether it curves or not. A few narrow
 # triangles from pole to pole take half a gigabyte.
-file: assembler/src/rings.rs
+file: assembler/src/curve.rs
 killed-by: -p atlas_assembler --test union nearly_straight_edges_take_little_memory_in_tiles
 --- find
 const LONGEST: f64 = 10.0 * Place::DEGREE as f64;

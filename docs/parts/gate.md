@@ -237,7 +237,7 @@ asked for is not in it).
   content is put together where it is, at the beginning of what was received.
 - **Natural Earth's finest land** (439,337 corners, 3.3 MB packed, 7.2 MB unpacked) takes
   19 ms to unpack and 2.3 ms to read, on one core of an Apple M1 Pro. The same in tiles, for
-  seven levels of detail (1,122,857 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
+  seven levels of detail (1,122,848 corners, 2.6 MB), takes 9.5 ms: 8 ns per corner.
 - **The names that ship** (7,895, 154 KB) take 0.3 ms to read, and their letters (146, 214 KB) 0.4. **The stars
   that ship** (5,945, 48 KB) take 0.23 ms.
 - **Natural Earth's rivers** (257,645 corners in 2,269 parts, 4.2 MB unpacked) take 0.9 ms to

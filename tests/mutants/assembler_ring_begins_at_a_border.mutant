@@ -1,9 +1,13 @@
-# The first and the last part of a ring on its first face are not joined: two chains that end
+# The first and the last part of a ring in the tile where it begins are not joined: two chains that end
 # inside of it.
-file: assembler/src/faces.rs
-killed-by: -p atlas_assembler --lib faces
+file: assembler/src/ways.rs
+killed-by: -p atlas_assembler --test mosaic any_shape_anywhere_is_the_same_in_tiles
 --- find
-if parts.len() > 1 && parts[0].0 == parts[parts.len() - 1].0 {
+            steps.rotate_left(first.unwrap_or(0));
+        }
+        Self
 --- replace
-if parts.len() > 9 && parts[0].0 == parts[parts.len() - 1].0 {
+            steps.rotate_left(first.unwrap_or(0).min(0));
+        }
+        Self
 --- end

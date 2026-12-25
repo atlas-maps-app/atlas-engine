@@ -1,9 +1,9 @@
-# What a tile is that has outlines but none to draw is asked at one place. That one may be on an
+# What a tile is that has outlines but none to draw is told at its corner. That may be on an
 # island that is too small.
-file: assembler/src/tiles.rs
-killed-by: -p atlas_assembler --test mosaic a_tile_is_not_what_is_too_small_to_be_drawn_in_it
+file: assembler/src/mosaic.rs
+killed-by: -p atlas_assembler --test alone what_is_too_small_to_be_drawn_on_the_corner_of_a_tile_does_not_tell_what_that_is
 --- find
-(0..PLACES).map(place).find(|place| self.clear(tile, *place))
+- hidden.get(&number).unwrap_or(&0)
 --- replace
-(0..PLACES).map(place).find(|place| place[0] < 1.0 || self.clear(tile, *place))
+- 0 * hidden.get(&number).unwrap_or(&0)
 --- end
