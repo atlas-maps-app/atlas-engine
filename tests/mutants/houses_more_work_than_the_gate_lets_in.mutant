@@ -1,0 +1,8 @@
+# A building may be twice as much to cut into triangles as is written.
+file: crates/atlas_gate/src/buildings.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule
+--- find
+.work() > WORK {
+--- replace
+.work() > 2 * WORK {
+--- end

@@ -224,29 +224,40 @@ fn e2e_buildings_that_are_not_in_the_picture_are_not_there() {
 }
 
 /// Air [out of a table](../../../docs/parts/atmosphere.md) and buildings do not know of each other. The table is filled before
-/// the pass in which something stands too. So everything around the buildings is as it is without them, and they are as they
-/// are where the globe works the air out for every pixel, which by day is within half a step of what the table says.
+/// the pass in which something stands too. So everything around the buildings is as an engine draws it that has none, and they are
+/// as they are where the globe works the air out for every pixel.
+///
+/// (A pixel in which a wall ends is partly globe, and there both kinds of air may be a little apart. So it may be as far from the one
+/// with the other air as the globe behind it is, and no farther: what is mixed cannot be further apart than what it is mixed of.
+/// On Mesa's driver a pixel of the sky may be a step brighter as well if there are four samples for it.)
 #[test]
 fn e2e_buildings_stand_before_air_out_of_a_table() {
     let _gpu = gpu_lock();
     let (size, world, view) = ((160, 120), Simple::with_lines().world, towards((160, 120)));
-    let mut eng = engine(size.0, size.1, SDR);
-    eng.set_land(Some(&world.corners)).unwrap();
+    let [mut eng, mut innocent] = [0; 2].map(|_| {
+        let mut eng = engine(size.0, size.1, SDR);
+        eng.set_land(Some(&world.corners)).unwrap();
+        eng
+    });
     give(&mut eng, Some(there()));
-    let mut picture = |built, features| {
+    let picture = |eng: &mut Engine, built, features| {
         eng.render(&frame_of(&view, built, features, SDR)).unwrap();
         decode_rgb8(eng.pixel_layout(), eng.pixels())
     };
     let all = Features::ALL.with(LINES);
-    // (The buildings come first: the table is filled for them, and the next picture from the same place finds it as it is.)
-    let [stands, bare] = [Some(there()), None].map(|built| picture(built, all.with(Features::AIR_TABLE)));
-    let [in_steps, bare_in_steps] = [Some(there()), None].map(|built| picture(built, all));
-    let near = |a: &[u8; 3], b: &[u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1);
+    // (It is the first picture of its engine, so nobody else has filled the table.)
+    let stands = picture(&mut eng, Some(there()), all.with(Features::AIR_TABLE));
+    let bare = picture(&mut innocent, None, all.with(Features::AIR_TABLE));
+    let [in_steps, bare_in_steps] = [Some(there()), None].map(|built| picture(&mut eng, built, all));
     let mut covered = 0;
     for pixel in 0..stands.len() {
         let is_covered = in_steps[pixel] != bare_in_steps[pixel];
-        let right = if is_covered { in_steps[pixel] } else { bare[pixel] };
-        assert!(near(&stands[pixel], &right), "pixel {pixel}, covered: {is_covered}: {:?}, not {right:?}", stands[pixel]);
+        for channel in 0..3 {
+            let [stands, bare, in_steps, bare_in_steps] =
+                [&stands, &bare, &in_steps, &bare_in_steps].map(|picture| picture[pixel][channel]);
+            let (right, off) = if is_covered { (in_steps, 1 + bare.abs_diff(bare_in_steps)) } else { (bare, 1) };
+            assert!(stands.abs_diff(right) <= off, "pixel {pixel}, {channel}, covered: {is_covered}: {stands}, not {right}");
+        }
         covered += usize::from(is_covered);
     }
     assert!((1_000..15_000).contains(&covered), "{covered} pixels show buildings");

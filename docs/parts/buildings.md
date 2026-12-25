@@ -454,7 +454,8 @@ it. Where the ground is higher than that the tile itself has to be, and whoever 
 
 Nothing is allocated after the first line. Whatever is in a file, each way that comes out goes
 round something, on the right side, all numbers are of things that are there, and nothing that is cut
-at once has more than 10,000 corners. That ways do not cross each other is not looked at. `Mesh::add`
+at once has more than 10,000 corners, nor is a solid [more to cut](gate.md#what-exists) than three
+outlines of so many. That ways do not cross each other is not looked at. `Mesh::add`
 refuses some of those that do, and nothing of them is there. Of others it makes triangles that lie on
 each other: that is not pretty, but does no harm. What is refused in the middle of a tile is the end
 of it. Whoever asks for the next solid all the same hears that again.

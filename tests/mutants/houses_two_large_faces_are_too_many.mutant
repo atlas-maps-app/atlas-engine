@@ -1,0 +1,8 @@
+# A roof may not have two faces that both have as many corners as may be, on an outline that does.
+file: crates/atlas_buildings/src/lib.rs
+killed-by: -p atlas_gate --test buildings e2e_every_broken_rule
+--- find
+pub const WORK: u64 = 3 * 
+--- replace
+pub const WORK: u64 = 2 * 
+--- end

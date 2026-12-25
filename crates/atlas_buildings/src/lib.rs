@@ -21,6 +21,12 @@ pub use triangles::Link;
 /// refuses what has more. (The most that any building of Monaco has are 109.)
 pub const CORNERS: usize = 10_000;
 
+/// So much [work](Solid::work) may be one solid: an outline with as many corners as there may be,
+/// and a roof of two faces that each have as many. Whoever reads solids refuses what is more. (The
+/// faces of a roof with folds that the assembler makes have no more than twice as many corners
+/// together as its outline, so none is. The most that any building of Monaco is are 11,881.)
+pub const WORK: u64 = 3 * CORNERS as u64 * CORNERS as u64;
+
 /// How many steps a metre has in a tile of a level: 32 on level 14, twice as many on each next
 /// one. So a tile is as many steps wide on every level, 25,000 at most, and more than its width
 /// is left on each side of it for buildings that reach out of it.

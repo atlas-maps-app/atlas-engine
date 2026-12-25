@@ -162,7 +162,10 @@ viewers and tiles, from 2 m to 2,000 km above the ground (`atlas_houses`).
 - **More than 128 tiles** in 5 km are more than a picture has room for. On level 14 there are up to about 210 all around,
   and about 60 in a picture of 90 degrees.
 - **All meshes of a file are made when it is read** and stay in the GPU's memory, up to 64 MB, about 200,000
-  buildings. More are refused. They have to come and go with the viewer.
+  buildings. More are refused. They have to come and go with the viewer. The window waits meanwhile: 2 ms
+  for Monaco. That grows with [the square of the corners](gate.md#what-exists) that go round one thing, so a file is
+  refused, too, if these squares come to more than 8 for each byte of the 64 MB. (Monaco's come to 0.5 for each of its own
+  bytes.) The slowest that was tried and gets in takes 2 s on an M1 Pro: five combs of 10,000 corners each, on stilts.
 - **The land is coarser than they are.** Its coast is that of a map of 1:10,000,000, so the old town of Monaco stands
   in the sea.
 - **Height 0.** The ground has no surface yet, so the houses of a hill stand in a plane, and in Monaco the lower ones
@@ -191,9 +194,6 @@ viewers and tiles, from 2 m to 2,000 km above the ground (`atlas_houses`).
   Without one, and if the program has chosen another quality meanwhile, the first building in sight needs the globe's once
   more for that one. And of [the Earth in one file](store.md) nothing has been read when they are made. So on a desk the first
   rest with buildings in sight may need one for the land below them.
-- **A file made with ill will can keep the program busy.** A solid of 10,000 corners with six faces of roof that go all
-  round it takes about 1.9 s of a processor until it is a mesh, and the window waits meanwhile. A file may hold many of them,
-  up to the 64 MB: a minute or two, by an estimate. Nothing breaks, but the gate should refuse what is so much work.
 - **A foot of a wall is up to 1.6 cm above or below the ellipsoid**, because heights are whole steps.
 - **Nobody has measured it on a phone.** The corners come out of a storage buffer, and are not described to the
   driver as attributes. A Mali that sorts triangles by tiles reads places before all else, and that may be quicker with

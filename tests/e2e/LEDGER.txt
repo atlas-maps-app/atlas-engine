@@ -2860,9 +2860,11 @@ crates/atlas_android/tests/program.rs::e2e_on_android_no_program_is_made_for_the
 crates/atlas_app/src/fly.rs::the_help_names_every_letter_once @ 8698b4f060cdd2d8
 crates/atlas_app/src/fly/again.rs::knows_every_part @ 6bdbda435df8b624
 crates/atlas_app/tests/buildings.rs::e2e_buildings_come_out_of_a_file_that_somebody_names @ df4b337005ead72c
+crates/atlas_app/tests/buildings.rs::e2e_buildings_that_keep_everybody_waiting_are_refused @ 3d8373b9c1fecf2b
 crates/atlas_app/tests/buildings.rs::e2e_no_memory_for_the_buildings_is_said @ 0ffe9dcc473da62c
 crates/atlas_app/tests/buildings.rs::e2e_window_switches_the_buildings @ 6a517a5d1eb91236
 crates/atlas_frame/src/lib.rs::houses_are_bounded_and_gone_with_the_next_frame @ bc119a6cea3cb29b
+crates/atlas_gate/tests/buildings.rs::e2e_every_broken_rule_of_solids_is_named @ a2bc1da3d1809575
 crates/atlas_gpu/tests/cube.rs::e2e_a_cube_that_cannot_be_made_leaves_nothing_behind @ 06ce71176eb0d78a
 crates/atlas_gpu/tests/depth.rs::e2e_a_picture_with_depth_begins_close_to_the_viewer @ 304c9a3ebd590b68
 crates/atlas_gpu/tests/depth.rs::e2e_a_wall_is_seen_from_one_side @ 4b81efc0555c254a
@@ -2871,6 +2873,7 @@ crates/atlas_houses/src/lib.rs::a_corner_stays_in_its_place_in_32_bits @ 4489893
 crates/atlas_houses/src/lib.rs::a_house_stands_where_the_earth_is @ 1a5c82f316ede352
 crates/atlas_houses/src/lib.rs::a_tile_with_too_many_corners_comes_in_pieces @ 67f7e6fb4dd8c8c5
 crates/atlas_houses/src/lib.rs::no_more_memory_than_allowed @ 55dafc17422f0402
+crates/atlas_houses/src/lib.rs::no_more_work_than_there_is_time_for @ c1551f501a806377
 crates/atlas_houses/src/lib.rs::the_earth_hides_what_no_ray_gets_to @ 0a154cdb4d2e0047
 crates/atlas_houses/src/lib.rs::what_is_no_building_is_refused @ 9f71b474b731656e
 crates/atlas_houses/src/light.rs::a_sun_that_sets_is_a_part_of_one @ 646977a95ae17474
@@ -2899,7 +2902,7 @@ tests/e2e/tests/houses_life.rs::e2e_buildings_are_drawn_before_all_else @ e2ba27
 tests/e2e/tests/houses_life.rs::e2e_buildings_cost_what_they_say @ f157e00ba7b0c194
 tests/e2e/tests/houses_life.rs::e2e_buildings_count_with_the_corners_of_the_land @ 4f82d1069afdd2aa
 tests/e2e/tests/houses_life.rs::e2e_buildings_land_and_names_come_and_go_in_any_order @ 88989d8a0c61fd3f
-tests/e2e/tests/houses_life.rs::e2e_buildings_stand_before_air_out_of_a_table @ 0556ef0d8906f2bf
+tests/e2e/tests/houses_life.rs::e2e_buildings_stand_before_air_out_of_a_table @ 921f803235c23730
 tests/e2e/tests/houses_life.rs::e2e_buildings_stand_before_northern_lights_out_of_an_image @ a4ab4e5c5cecff16
 tests/e2e/tests/houses_life.rs::e2e_buildings_that_are_not_in_the_picture_are_not_there @ afc42e533fe91073
 tests/e2e/tests/houses_life.rs::e2e_buildings_that_fail_anywhere_leave_nothing_behind @ 91d4a6ae946b59b5
@@ -2909,6 +2912,7 @@ tests/e2e/tests/programs.rs::e2e_no_program_asks_whether_an_unsigned_number_is_n
 tests/e2e/tests/programs.rs::e2e_no_program_for_corners_is_left_before_its_end @ db37973707e5bb3a
 tests/e2e/tests/programs.rs::e2e_the_document_says_how_large_the_programs_are @ 567015be60eca556
 tests/e2e/tests/programs.rs::e2e_the_driver_gets_the_programs_of_buildings_without_what_is_off @ ba0d94e3d699d314
+tests/e2e/tests/roofs.rs::e2e_the_largest_roof_is_not_too_much_to_cut @ f793031c04fd8fb3
 tests/e2e/tests/rules.rs::e2e_no_program_leaves_an_angle_to_the_driver @ c0f6d2f459feeb64
 tests/e2e/tests/soundness.rs::e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program @ 984ed732c1a5c7eb
 tests/e2e/tests/soundness.rs::e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions @ 7d8ab62537ac8a76
@@ -2929,8 +2933,9 @@ tests/e2e/tests/street.rs::e2e_what_stands_behind_the_horizon_is_hidden @ 81a665
 tests/e2e/tests/turned.rs::e2e_a_turned_display_has_the_same_buildings @ 16bfc6f08e579eaa
 tests/e2e/tests/turned.rs::e2e_depth_fits_a_size_that_is_learned_late @ 1109ab94f4d0e82a
 tests/e2e/tests/turned.rs::e2e_nothing_is_prepared_for_a_display_that_was_turned_since @ be3922a8512bed83
+tests/pace/tests/today.rs::the_program_still_does_what_the_model_does @ 507491626f8e97da
 crates/atlas_android/tests/program.rs::<helpers> @ 693a9b691e5157f1
-crates/atlas_app/tests/buildings.rs::<helpers> @ 3c1ec7d4a51a8066
+crates/atlas_app/tests/buildings.rs::<helpers> @ 12ee3e203e24a1cc
 crates/atlas_gpu/tests/cube.rs::<helpers> @ f027eda094d90bdf
 crates/atlas_gpu/tests/depth.rs::<helpers> @ 9258cd98ab18e19f
 tests/e2e/src/eye.rs::<helpers> @ 0c6a509c94c0b189
@@ -2947,6 +2952,7 @@ tests/e2e/tests/houses_life.rs::<helpers> @ 52a4c8184f0c4d0a
 tests/e2e/tests/phones.rs::<helpers> @ c895842c3d0fd679
 tests/e2e/tests/programs.rs::<helpers> @ a4f58ebd599cd45a
 tests/e2e/tests/registers.rs::<helpers> @ dfa47e02a7196097
+tests/e2e/tests/roofs.rs::<helpers> @ 41c2f0616a296217
 tests/e2e/tests/rules.rs::<helpers> @ 279bd685a2c23a2c
 tests/e2e/tests/soundness.rs::<helpers> @ 7d67374df2a3816d
 tests/e2e/tests/street.rs::<helpers> @ 5347c56345e0af3e

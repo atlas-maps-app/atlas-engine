@@ -43,11 +43,18 @@ pub const MAX_CORNERS: usize = u16::MAX as usize;
 /// And the most numbers of corners. (A closed mesh has six for a corner, and a few more if there are holes in it.)
 pub const MAX_NUMBERS: usize = 8 * MAX_CORNERS;
 
+/// So much work there may be for each byte that all meshes may take (`atlas_buildings::Solid::work`): everybody waits while
+/// they are made. A flat building of n corners is n * n of it and takes 34 * n bytes, so buildings of 272 corners each
+/// would come to both limits at once. (All of Monaco comes to 0.5 for each of its bytes.)
+const WORK: u64 = 8;
+
 /// Why there are no houses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     /// Their meshes would take more memory than allowed.
     TooLarge,
+    /// It would take too long to make them: they have too many corners round one thing.
+    TooSlow,
     /// One of them is none (`atlas_buildings::Why::Broken`), or has more corners than can be counted.
     Broken,
 }
@@ -56,6 +63,7 @@ impl Refused {
     pub fn text(self) -> &'static str {
         match self {
             Self::TooLarge => "more buildings than there is room for",
+            Self::TooSlow => "buildings with so many corners that it would take too long to show them",
             Self::Broken => "a building of which no mesh can be made",
         }
     }
@@ -132,6 +140,8 @@ pub struct Houses {
 pub struct Maker {
     /// The most bytes that all meshes may take.
     limit: usize,
+    /// How much work all solids up to here were, and the one that was refused for it.
+    work: u64,
     corners: Vec<u32>,
     numbers: Vec<u32>,
     pieces: Vec<Piece>,
@@ -173,6 +183,7 @@ impl Maker {
         Self {
             // (More could not be counted.)
             limit: limit.min(1 << 30),
+            work: 0,
             corners: Vec::new(),
             numbers: Vec::new(),
             pieces: Vec::new(),
@@ -194,6 +205,10 @@ impl Maker {
     /// Adds a solid. `joined`: it belongs to the same building as the one before, and stands on the same ground. That is
     /// one height all over, the one that the ellipsoid has where the building begins.
     pub fn add(&mut self, solid: &Solid<'_>, joined: bool) -> Result<(), Refused> {
+        self.work = self.work.saturating_add(solid.work());
+        if self.work > WORK * self.limit as u64 {
+            return Err(Refused::TooSlow);
+        }
         let (plane, steps) = (self.at_work.plane, self.at_work.steps);
         if !joined {
             let [east, north] = solid.corners.first().map_or([0; 2], |at| *at).map(|at| f64::from(at) / steps);
@@ -701,6 +716,32 @@ mod tests {
             assert_eq!(made(bytes - 4, count), Err(Refused::TooLarge));
             assert_eq!(made(bytes, count + 1), Err(Refused::TooLarge));
         }
+    }
+
+    /// A comb of so many teeth has four corners for each, and two more.
+    fn comb(teeth: i16) -> Vec<[i16; 2]> {
+        let tooth = |i: i16| [[4 * i + 4, 0], [4 * i + 2, 0], [4 * i + 2, 90], [4 * i, 90]];
+        [[0, -50], [4 * teeth, -50]].into_iter().chain((0..teeth).rev().flat_map(tooth)).collect()
+    }
+
+    /// What is cut into triangles takes as long as the square of its corners, and few bytes. So whoever wants to keep
+    /// somebody waiting makes buildings of many corners.
+    #[test]
+    fn no_more_work_than_there_is_time_for() {
+        let made = |limit: usize, teeth: i16, count: usize| {
+            let comb = comb(teeth);
+            let ends = [comb.len() as u16];
+            let mut maker = Maker::new(limit);
+            maker.tile(HERE, STEPS);
+            let added = (0..count).try_for_each(|_| maker.add(&Solid::prism(&comb, &ends, 0, HIGH), false));
+            added.map(|()| 4 * maker.finish().unwrap().1.words().len())
+        };
+        // 1,002 corners each: 1,004,004 of work, of which there may be 8 for each of 1,048,576 bytes.
+        assert!(made(1 << 20, 250, 8).unwrap() < 1 << 19);
+        assert_eq!(made(1 << 20, 250, 9), Err(Refused::TooSlow));
+        // The same corners in smaller buildings are no such thing: those are refused when they are too large.
+        let bytes = made(1 << 20, 25, 90).unwrap();
+        assert_eq!((made(bytes, 25, 90), made(bytes, 25, 91)), (Ok(bytes), Err(Refused::TooLarge)));
     }
 
     #[test]

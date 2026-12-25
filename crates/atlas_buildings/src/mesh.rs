@@ -303,6 +303,19 @@ impl Solid<'_> {
         Solid { corners, ends, bottom, top, roof: Roof::default() }
     }
 
+    /// How much work it is to cut it into triangles: the squares of the corners of all that is cut at
+    /// once, together. That is its outline, and each face of its roof.
+    pub fn work(&self) -> u64 {
+        let square = |corners: usize| (corners as u64).saturating_pow(2);
+        let (mut work, mut begin) = (square(self.corners.len()), 0);
+        for face in self.roof.faces {
+            let end = usize::from(*face).checked_sub(1).and_then(|way| self.roof.ends.get(way)).map_or(0, |end| usize::from(*end));
+            work = work.saturating_add(square(end.saturating_sub(begin)));
+            begin = end;
+        }
+        work
+    }
+
     /// How much room is needed to make its mesh.
     pub fn room(&self) -> usize {
         let Roof { ways, ends, .. } = self.roof;

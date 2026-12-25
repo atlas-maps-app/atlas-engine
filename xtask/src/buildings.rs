@@ -2,7 +2,7 @@
 //! of its own with them.
 
 use atlas_assembler::buildings::{Buildings, Kind, Written, buildings, check, write};
-use atlas_buildings::{Link, Mesh, Vertex, Why};
+use atlas_buildings::{Link, Mesh, Vertex, WORK, Why};
 use atlas_gate::buildings::{File, Room, Solids};
 use atlas_geo::Plane;
 use atlas_geo::cube::Tile;
@@ -111,6 +111,9 @@ fn say(built: &Buildings) {
     let corners: usize = solids().map(|solid| solid.corners.len()).sum();
     let count = built.tiles.values().map(Vec::len).sum::<usize>();
     println!("buildings: {count} buildings of {} solids with {corners} corners in {} tiles", solids().count(), built.tiles.len());
+    let work = || solids().map(|solid| solid.view().work());
+    let (most, all) = (work().max().unwrap_or(0), work().sum::<u64>());
+    println!("buildings: work to cut them into triangles: {most} for one at most, of {WORK} that may be, and {all} for all");
 }
 
 /// Whether a file may leave: everything that was built is in it and nothing else, and a device can

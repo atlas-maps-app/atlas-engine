@@ -1,10 +1,12 @@
-# A GPU that is late for corners ends the program, although a phone's is forgiven when it is late for a picture.
+# A GPU that is late ends the program while it is waited for with what has come out of the file, although a phone's is forgiven when
+# it is late for a picture. (Until 2026-12-24 this was the wait before corners are copied. Since then a flight on a phone has waited for
+# the same picture when it comes there, so nobody can see the difference any more.)
 file: crates/atlas_app/src/world.rs
 killed-by: -p atlas_android --test program e2e_on_android_the_land_may_be_one_file
 --- find
-            if copied.is_err() {
-                return Ok(copied);
+            if waited.is_err() {
+                return Ok(waited);
             }
 --- replace
-            copied.as_ref().map_err(|e| e.to_string())?;
+            waited.map_err(|e| e.to_string())?;
 --- end

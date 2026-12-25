@@ -3,10 +3,12 @@
 
 #![forbid(unsafe_code)]
 
+use atlas_assembler::buildings::{Building, Id, Roof, Solid, write};
 use atlas_camera::Camera;
 use atlas_engine::{Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
-use atlas_geo::{Geodetic, Place, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
+use atlas_geo::cube::{Tile, to_unit};
+use atlas_geo::{Geodetic, Place, geodetic_to_ecef, moon::moon_ecef, planets::planets, sun::sun_direction_ecef};
 use e2e::buildings::NOTICE;
 use e2e::street::{Built, build, file_of, village};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
@@ -116,6 +118,45 @@ fn e2e_buildings_come_out_of_a_file_that_somebody_names() {
         let (ended_well, seen, [_, complaint]) = draw(&home, &["--buildings", file], "");
         assert!(!ended_well && seen.is_none() && complaint.contains(why), "{file}: {complaint}");
     }
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
+/// A file can be small and right, and still ask for more than anybody waits for: what goes round something is cut into
+/// triangles in a time that grows with the square of its corners. So neither one building nor all of them may be more
+/// than so much work, and what is more is refused before it is cut.
+#[test]
+fn e2e_buildings_that_keep_everybody_waiting_are_refused() {
+    let home = folder("combs");
+    // A comb with as many corners as there may be, and a roof with so many faces that go round all of it.
+    let teeth = 2499;
+    let tooth = |i: i16| [[4 * i + 4, 0], [4 * i + 2, 0], [4 * i + 2, 90], [4 * i, 90]];
+    let corners: Vec<[i16; 2]> = [[0, -50], [4 * teeth, -50]].into_iter().chain((0..teeth).rev().flat_map(tooth)).collect();
+    let n = corners.len() as u16;
+    let comb = |faces: u16| {
+        let ways = (0..faces).flat_map(|_| 0..n).collect();
+        let roof = Roof { ways, ends: (1..=faces).map(|i| i * n).collect(), faces: (1..=faces).collect(), ..Roof::default() };
+        Solid { corners: corners.clone(), ends: vec![n], bottom: 0, top: 100, guessed: false, roof }
+    };
+    let here = Place::from_degrees(HERE[0], HERE[1]).expect("a place");
+    let tile = Tile::seen(to_unit(geodetic_to_ecef(here.geodetic(0.0))), 14).0;
+    let file = |solids: Vec<Solid>| {
+        let all = solids.into_iter().enumerate().map(|(i, solid)| Building { id: Id::Way(i as i64), solids: vec![solid] });
+        write(&[(tile, all.collect())].into(), NOTICE).expect("a file").file
+    };
+    // One with six such faces, and six of them with flat roofs.
+    for (name, solids, why) in [
+        ("faces.houses", vec![comb(6)], "more to cut into triangles than anything has"),
+        ("combs.houses", vec![comb(0); 6], "buildings with so many corners that it would take too long to show them"),
+    ] {
+        let file = file(solids);
+        assert!(file.len() < 60_000, "{name}: {} bytes", file.len());
+        let (ended_well, seen, [_, complaint]) = draw(&home, &["--buildings", &written(&home, name, &file)], "");
+        assert!(!ended_well && seen.is_none() && complaint.contains(name) && complaint.contains(why), "{complaint}");
+    }
+    // One of them is let in.
+    let _gpu = gpu_lock();
+    let (ended_well, seen, [_, complaint]) = draw(&home, &["--buildings", &written(&home, "comb.houses", &file(vec![comb(0)]))], "");
+    assert!(ended_well && seen.is_some(), "{complaint}");
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 

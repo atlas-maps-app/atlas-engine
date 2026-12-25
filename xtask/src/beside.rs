@@ -19,7 +19,7 @@ use std::{env, thread};
 /// test of a file as the ledger names it. Beside others these would say how busy the machine is, and so they run
 /// when all others are done, one by one. (`e2e_what_measures_time_runs_alone` in rules.rs finds those that are
 /// missing.)
-const ALONE: [&str; 30] = [
+const ALONE: [&str; 31] = [
     "assembler/tests/alone.rs::for_what_is_large_the_tiles_are_told_in_few_words",
     "assembler/tests/mosaic.rs::a_coast_that_loses_its_corners_one_by_one_takes_no_longer",
     "assembler/tests/union.rs::detail_in_a_small_place_takes_no_longer",
@@ -50,6 +50,7 @@ const ALONE: [&str; 30] = [
     "tests/e2e/tests/names_life.rs::e2e_the_wait_for_names_to_go_begins_when_they_are_told_to",
     "tests/e2e/tests/stars_life.rs::e2e_the_wait_for_stars_to_go_begins_when_they_are_told_to",
     "tests/e2e/tests/timing.rs",
+    "tests/e2e/tests/turned.rs::e2e_a_present_that_blocks_is_waiting_and_no_work",
 ];
 
 /// Tests that take so long that each is a program of its own, beside the rest of its file: of those in one

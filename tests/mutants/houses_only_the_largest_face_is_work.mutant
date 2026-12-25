@@ -1,0 +1,8 @@
+# Of a roof only the face with the most corners counts, and not how many of them go all round it.
+file: crates/atlas_buildings/src/mesh.rs
+killed-by: -p atlas_app --test buildings e2e_buildings_that_keep
+--- find
+work = work.saturating_add(square(end.saturating_sub(begin)));
+--- replace
+work = work.max(square(end.saturating_sub(begin)));
+--- end

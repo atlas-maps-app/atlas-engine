@@ -196,11 +196,16 @@ asked for is not in it).
   `crates/atlas_gate/src/buildings.rs`. They are bits that say only what is not known already, so
   most of them mean something, whatever they are. What comes out goes round something, on the right
   side, and all numbers are of corners and heights that are there. No more than 10,000 corners go
-  round anything that is cut into triangles at once. Whether ways cross each other is not looked at:
-  `atlas_buildings` refuses some that do, and makes triangles of the others that lie on each other.
-  Of each height a bit says whether somebody has said it, or whether it is only what is usual. One
-  solid is in memory at a time. A file says where its map comes from, in 1 to 1,000 bytes of
-  UTF-8 without control characters, and is refused if it does not.
+  round anything that is cut into triangles at once. That takes as long as their square, so the
+  squares of what is cut of one solid, its outline and each face of its roof, may be 300,000,000
+  together: an outline of 10,000 corners and two faces that both go round all of it, which take 0.6 s
+  on an M1 Pro. A roof with more such faces is refused. (The most in Monaco is 11,881. The faces
+  of a roof with folds that the assembler makes have no more than twice as many corners together as
+  its outline, so none is more. The largest in a test comes to half.) Whether ways cross each other
+  is not looked at: `atlas_buildings` refuses some that do, and makes triangles of the others that
+  lie on each other. Of each height a bit says whether somebody has said it, or whether it is only
+  what is usual. One solid is in memory at a time. A file says where its map comes from, in 1 to
+  1,000 bytes of UTF-8 without control characters, and is refused if it does not.
 
 ## Budget
 

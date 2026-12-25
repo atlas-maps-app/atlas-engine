@@ -79,9 +79,10 @@
 //! ```
 //!
 //! A solid has no more than 10,000 corners, those of its holes with them, and so has each face of
-//! its roof. (That many are cut into triangles at once, which takes as long as their square.) Its
-//! corners and nodes together are no more than 65,536, and nothing else that it has is more than
-//! 65,535.
+//! its roof. (That many are cut into triangles at once, which takes as long as their square.) The
+//! squares of all these numbers, that of the outline and those of the faces, are no more than
+//! 300,000,000 together. Its corners and nodes together are no more than 65,536, and nothing else
+//! that it has is more than 65,535.
 //!
 //! **The first corner.** `symbol(PLACE)` is `n`: it is `signed(n + 1)` to the east and
 //! `signed(n + 1)` to the north of the first one of the way before, or of the middle of the tile. No
@@ -151,7 +152,7 @@
 use crate::reader::Reader;
 use crate::{Refused, Why, sums};
 use alloc::vec::Vec;
-use atlas_buildings::{CORNERS, Link, Roof, Solid, steps, triangles};
+use atlas_buildings::{CORNERS, Link, Roof, Solid, WORK, steps, triangles};
 use atlas_geo::cube::{FACES, Tile};
 
 /// How many symbols each table has.
@@ -505,6 +506,10 @@ impl<'a> Solids<'a> {
         }
         if self.bits.at > 8 * self.bits.input.len() {
             return self.refuse(Why::Truncated);
+        }
+        let roof = Roof { ends: &room.ways, faces: &room.faces, ..Roof::default() };
+        if (Solid { corners: &room.corners, ends: &room.ends, bottom, top, roof }).work() > WORK {
+            return self.malformed("more to cut into triangles than anything has");
         }
         Ok(Some((is & JOINED != 0, height)))
     }
