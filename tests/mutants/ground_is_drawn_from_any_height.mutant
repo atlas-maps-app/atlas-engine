@@ -1,0 +1,8 @@
+# From far away there are more pieces in sight than a frame has room for.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_viewer_far_away
+--- find
+(0.5..1.0 + HIGHEST / WGS84_A)
+--- replace
+(0.5..1.0 + 1.0e3 * HIGHEST / WGS84_A)
+--- end

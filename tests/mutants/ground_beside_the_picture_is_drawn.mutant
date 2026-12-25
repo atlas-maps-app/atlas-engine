@@ -1,0 +1,8 @@
+# Pieces that nobody sees cost as much as others.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_in_sight_is_drawn
+--- find
+            && self.sides.iter().all(|side| side.dot(to) >= -place.reach)
+--- replace
+            && self.sides.iter().all(|side| side.dot(to) >= -20.0 * place.reach)
+--- end

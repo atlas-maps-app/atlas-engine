@@ -13,7 +13,7 @@ use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_vk::*;
 use e2e::failing::{command, fail_each_call};
 use e2e::land::World;
-use e2e::life::{SDR, few_hills, few_stars, live, shown_as, viewport};
+use e2e::life::{SDR, few_hills, few_stars, live, shown_as, told, viewport};
 use e2e::northern_lights::{NIGHT, PHONE, Place};
 use e2e::{Rng, decode_rgb8, engine, gpu_lock, surface_engine};
 use std::cell::{Cell, RefCell};
@@ -41,17 +41,6 @@ fn frame_of(view: &View, world: Option<&World>, features: Features) -> Frame {
     let mut frame = Frame::new();
     fill(&mut frame, view, world, features);
     frame
-}
-
-/// All that the driver is told about a frame, word for word, but for how much time is left to wait.
-fn told(eng: &mut Engine, frame: &Frame) -> Vec<String> {
-    let journal = journal::record();
-    eng.render(frame).unwrap();
-    let without_time = |line: String| match command(&line) {
-        "vkWaitForFences" => line.rsplit_once(", ").expect("a time").0.to_string(),
-        _ => line,
-    };
-    journal.take().into_iter().map(without_time).collect()
 }
 
 /// Memory for an image with half the width and height of the picture, and in each picture one draw

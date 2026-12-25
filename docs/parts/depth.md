@@ -2,7 +2,10 @@
 
 What things are drawn with that stand on the globe and hide what is behind them. The globe itself needs
 no depth: every pixel finds its own place on the ellipsoid, and names go over everything. Houses do
-([buildings](buildings.md)), and so will the ground once it has a surface.
+([buildings](buildings.md)).
+
+So does [the ground with a surface](ground.md#the-picture), with the same kind of depth, but in a pass and an image of its own: it has one
+sample for each pixel, not four, comes before the globe and not beside it, and the globe's program reads it. No frame has both.
 
 It is an option of a frame. `Frame::deep` says that something stands in this picture. Without it a frame is
 drawn as if there were no such thing as depth, in every word that the driver is told.

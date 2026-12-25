@@ -1,0 +1,8 @@
+# Its pieces would be in the wrong place, and twice as large.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_surface_has_the_heights
+--- find
+tile.level != self.level || 
+--- replace
+
+--- end

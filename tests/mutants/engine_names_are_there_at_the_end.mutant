@@ -2,8 +2,8 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test names_life
 --- find
-        self.drop_land();
+        self.drop_ground();
         self.drop_names();
 --- replace
-        self.drop_land();
+        self.drop_ground();
 --- end

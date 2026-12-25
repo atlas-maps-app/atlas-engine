@@ -1,0 +1,8 @@
+# What all pieces on a face share is said once for all six: those on the next one are somewhere else.
+file: crates/atlas_engine/src/ground.rs
+killed-by: -p e2e --test ground e2e_the_ground_is_where_64_bits_see_it
+--- find
+if face.replace(piece.face) != Some(piece.face) {
+--- replace
+if face.replace(piece.face).is_none() {
+--- end

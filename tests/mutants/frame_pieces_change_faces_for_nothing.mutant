@@ -1,0 +1,8 @@
+# What the pieces on a face share is pushed when the face changes, and counted then.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_frame --lib pieces_of_the_ground
+--- find
+.filter(|two| two[0].face != two[1].face)
+--- replace
+.filter(|two| two[0].face < two[1].face)
+--- end

@@ -8,6 +8,7 @@ extern crate alloc;
 
 mod buildings;
 mod fly;
+mod ground;
 mod kp;
 mod land;
 mod names;
@@ -77,6 +78,9 @@ atlas - globe renderer
                                                              [ground.heights, likewise]
   --buildings FILE       buildings, as `xtask buildings` makes them of a map. None come
                          with the program
+  --ground               a first try: the ground as a surface with real heights, out of
+                         the file of --heights, with cells of 12.5 km. So far without
+                         land, its lines and buildings on it, and only up to 2000 km
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -285,7 +289,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     };
     // Started from the Finder there are no options: open the window.
     a.window = bundled && alone;
-    let mut no_aurora = false;
+    let (mut no_aurora, mut ground) = (false, false);
     while let Some(flag) = it.next() {
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
         fn num<T: core::str::FromStr>(name: &str, v: String) -> Result<T, String> {
@@ -353,6 +357,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--stars" => a.stars = Some(value("--stars")?),
             "--heights" => a.heights = Some(value("--heights")?),
             "--buildings" => (a.buildings, a.features) = (Some(value("--buildings")?), a.features.with(Features::BUILDINGS)),
+            "--ground" => ground = true,
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),
@@ -385,6 +390,14 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     }
     if no_aurora {
         a.features = a.features.without(Features::AURORA);
+    }
+    if ground {
+        // Nothing lies on it yet, so nobody can have both.
+        let on_it = [&a.land, &a.lakes, &a.ice, &a.rivers, &a.borders, &a.roads, &a.world, &a.buildings];
+        if on_it.iter().any(|file| file.is_some()) {
+            return Err("--ground has no land, no lines and no buildings on it yet: it does not go with a file of them".into());
+        }
+        a.features = a.features.with(Features::GROUND).without(Features::LAND);
     }
     if a.window && (a.out.is_some() || a.present || a.measure) {
         return Err("--window does not go with --out, --present or --measure".into());
@@ -491,6 +504,7 @@ fn run(a: &Args) -> Result<(), String> {
     // (The first picture brings all of it along: nobody wants to see how it gets finer.)
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let houses = buildings::give(a, a.features, &mut engine)?;
+    let ground = ground::give(a, a.features, &mut engine)?;
     let features = land::present(a.features, earth.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
     let features = if stars.is_some() { features } else { features.without(Features::STARS) };
@@ -498,7 +512,8 @@ fn run(a: &Args) -> Result<(), String> {
     let (moon, planets) = (moon_at(features, time), planets_at(features, time));
     let (names, planets, stars) = (names.as_ref(), planets.as_slice().as_flattened(), stars_at(features, stars.as_ref(), time));
     // (Its land is `earth`.)
-    let scene = Scene { sky, land: None, names, houses: houses.as_ref(), moon, planets, stars, relief, in_motion: false };
+    let scene =
+        Scene { sky, land: None, names, houses: houses.as_ref(), ground: ground.as_ref(), moon, planets, stars, relief, in_motion: false };
     let mut settings = Settings { features, tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
@@ -568,9 +583,12 @@ fn run(a: &Args) -> Result<(), String> {
         if atlas_engine::CALL_TRACING {
             println!("call tracing     ON: every Vulkan command goes through a counter (a test build, not the shipping program)");
         }
-        let on = |part| if settings.features.contains(part) { "on" } else { "off" };
+        // (Where the ground has a surface no air comes out of a table.)
+        let pieces = frame.pieces().len();
+        let features = if pieces > 0 { settings.features.without(Features::AIR_TABLE) } else { settings.features };
+        let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, buildings {}, air table {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, roads {}",
             width,
             height,
             settings.tier,
@@ -590,6 +608,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::PLANETS),
             on(Features::STARS),
             on(Features::RELIEF),
+            if pieces > 0 { "on" } else { "off" },
             on(Features::BUILDINGS),
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
             on(Features::LAND.with(Features::ROADS)),

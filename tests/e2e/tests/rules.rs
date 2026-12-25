@@ -8,6 +8,7 @@
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
+use atlas_ground::shaders_gen::GROUND_VERT;
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
@@ -1852,12 +1853,24 @@ const PARTS: &[Part] = &[
         certain: &[],
         settings: &[],
     },
+    // It reads how far away a surface is that another program has drawn, and takes that instead of the place on the
+    // ellipsoid. (That what it reads is not even named without it: `e2e_no_program_asks_for_an_image_that_it_does_not_look_at`.)
+    Part {
+        name: "surface of the ground",
+        feature: Features::GROUND,
+        switch: 23,
+        within: None,
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
 ];
 /// Parts that have code for when all of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
 /// of its own: it is gone as soon as one of them is off. (These were pairs until 2026-12-24, when no part within another had
-/// anything to do with a third.)
-const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 21]];
+/// anything to do with a third.) A surface of the ground ends the way of a ray through an aurora.
+const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 21], &[5, 23]];
 /// Parts that share code which is there when either of them is on, by their switches: how much of a pixel borders
 /// cover and how much roads do is read at once.
 const EITHER: &[(u32, u32)] = &[(13, 20)];
@@ -1869,6 +1882,8 @@ const OUTPUT_MODE: u32 = 4;
 /// What the program has to do with an image of the aurora. It is no switch: 0 without one, 1 to
 /// read it, 2 to fill it.
 const AURORA_IMAGE: u32 = 22;
+/// Whether the ground has a surface.
+const F_GROUND: u32 = 23;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
 /// leads to the part's code. (So it can be cut out, and is:
@@ -2075,7 +2090,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 17] = [
+    let programs: [(&str, &[u32], usize); 18] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2093,6 +2108,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("wall.frag", &WALL_FRAG, 0),
         ("house.vert", &HOUSE_VERT, 0),
         ("house.frag", &HOUSE_FRAG, 0),
+        ("ground.vert", &GROUND_VERT, 0),
     ];
     // (A .glsl is a part of some of them.)
     let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
@@ -2209,24 +2225,28 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 ///
 /// Out of a table (`docs/parts/atmosphere.md`, "The table") the same air takes 72 less and no loop, in every tier. With the
 /// Moon it is 40 less: its light in the air is in a table of its own, and they are for the nights on which one sees that.
-const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
-    (Features::NONE, 77, 0),
-    (Features::GRATICULE, 171, 0),
-    (Features::ATMOSPHERE, 335, 1),
-    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 263, 0),
-    (Features::ALL, 429, 1),
-    (Features::ALL.with(Features::AIR_TABLE), 357, 0),
-    (Features::AURORA, 637, 2),
-    (Features::ALL.with(Features::AURORA), 989, 3),
-    (Features::ALL.with(Features::AURORA).with(Features::AIR_TABLE), 917, 2),
-    (Features::SUN, 120, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN), 1032, 3),
-    (Features::LAND, 91, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 1046, 3),
-    (Features::LAND.with(Features::ICE), 101, 0),
-    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1056, 3),
-    (Features::LAND.with(Features::RIVERS), 96, 0),
-    (Features::LAND.with(Features::BORDERS), 96, 0),
+///
+/// A ground with a surface (`docs/parts/ground.md`) adds 30 to the bare globe: how far away it is, and which of the two is closer. Where
+/// it has none one is left of that, and with an atmosphere two: values that could come from two places and come from one now
+/// (`OpPhi` with one way in), which is no work.
+const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
+    (Features::NONE, 78, 0),
+    (Features::GRATICULE, 172, 0),
+    (Features::ATMOSPHERE, 337, 1),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 265, 0),
+    (Features::ALL, 431, 1),
+    (Features::ALL.with(Features::AIR_TABLE), 359, 0),
+    (Features::AURORA, 638, 2),
+    (Features::ALL.with(Features::AURORA), 991, 3),
+    (Features::ALL.with(Features::AURORA).with(Features::AIR_TABLE), 919, 2),
+    (Features::SUN, 121, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN), 1034, 3),
+    (Features::LAND, 92, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND), 1048, 3),
+    (Features::LAND.with(Features::ICE), 102, 0),
+    (Features::ALL.with(Features::AURORA).with(Features::SUN).with(Features::LAND).with(Features::ICE), 1058, 3),
+    (Features::LAND.with(Features::RIVERS), 97, 0),
+    (Features::LAND.with(Features::BORDERS), 97, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2235,13 +2255,13 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1066,
+        1068,
         3,
     ),
-    (Features::MOON, 217, 2),
-    (Features::ATMOSPHERE.with(Features::MOON), 505, 3),
-    (Features::ATMOSPHERE.with(Features::MOON).with(Features::AIR_TABLE), 465, 2),
-    (Features::RELIEF, 186, 0),
+    (Features::MOON, 218, 2),
+    (Features::ATMOSPHERE.with(Features::MOON), 507, 3),
+    (Features::ATMOSPHERE.with(Features::MOON).with(Features::AIR_TABLE), 467, 2),
+    (Features::RELIEF, 187, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2251,10 +2271,10 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1236,
+        1238,
         5,
     ),
-    (Features::PLANETS, 114, 0),
+    (Features::PLANETS, 115, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2265,11 +2285,11 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS),
-        1273,
+        1275,
         5,
     ),
-    (Features::LAND.with(Features::ROADS), 99, 0),
-    (Features::LAND.with(Features::BORDERS).with(Features::ROADS), 102, 0),
+    (Features::LAND.with(Features::ROADS), 100, 0),
+    (Features::LAND.with(Features::BORDERS).with(Features::ROADS), 103, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2282,7 +2302,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
             .with(Features::BORDERS)
             .with(Features::RELIEF)
             .with(Features::ROADS),
-        1388,
+        1390,
         5,
     ),
     (
@@ -2298,7 +2318,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
             .with(Features::BORDERS)
             .with(Features::RELIEF)
             .with(Features::ROADS),
-        1348,
+        1350,
         4,
     ),
     // By day.
@@ -2314,9 +2334,12 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
             .with(Features::BORDERS)
             .with(Features::RELIEF)
             .with(Features::ROADS),
-        788,
+        790,
         2,
     ),
+    // On a surface of the ground, where there is no land yet and no table.
+    (Features::GROUND, 108, 0),
+    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 613, 1),
 ];
 
 /// The same for the two programs that there are with an image of the aurora
@@ -2324,7 +2347,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 30] = [
 /// nothing else, and what reads it has so much more than the same without an aurora.
 const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
     (Features::AURORA, 2, 631, 2),
-    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 287, 0),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 289, 0),
     (
         Features::ALL
             .with(Features::AIR_TABLE)
@@ -2338,7 +2361,7 @@ const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
             .with(Features::RELIEF)
             .with(Features::ROADS),
         1,
-        812,
+        814,
         2,
     ),
 ];
@@ -2372,6 +2395,7 @@ fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, u
         (20, on(Features::ROADS)),
         (21, on(Features::AIR_TABLE)),
         (AURORA_IMAGE, image),
+        (F_GROUND, on(Features::GROUND)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

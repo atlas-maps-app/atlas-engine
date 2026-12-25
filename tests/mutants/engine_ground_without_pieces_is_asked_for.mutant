@@ -1,0 +1,10 @@
+# A picture without a piece has the program that looks for one.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test ground e2e_a_ground_that_is_off_is_absent
+--- find
+if frame.pieces().is_empty() {
+        features = features.without(Features::GROUND);
+--- replace
+if frame.pieces().len() == 1 {
+        features = features.without(Features::GROUND);
+--- end

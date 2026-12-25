@@ -1,0 +1,19 @@
+[package]
+name = "atlas_ground"
+description = "The ground as a surface with real heights: which pieces of it a picture needs, and where they belong."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas_frame = { workspace = true }
+atlas_geo = { workspace = true }
+atlas_math = { workspace = true }
+
+[dev-dependencies]
+atlas_camera = { workspace = true }
+
+[lints]
+workspace = true

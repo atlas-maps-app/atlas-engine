@@ -21,7 +21,7 @@ mod measure;
 
 use crate::land::{self, Asked, Earth};
 use crate::relief::{self, Relief};
-use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, ground, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -33,6 +33,7 @@ use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, aurora_in_sight, exposure_for, light_in_view_with};
+use atlas_ground::Ground;
 use atlas_houses::Houses;
 use atlas_measure::FrameStats;
 use atlas_names::Names;
@@ -152,6 +153,8 @@ struct App<'a> {
     relief: Option<Relief>,
     /// There while its part is on.
     houses: Option<Houses>,
+    /// The ground, if it has a surface.
+    ground: Option<Ground>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
     /// Unix time shown, which places the sun, the Moon and all else in the sky, and how far keys have moved
@@ -585,6 +588,7 @@ impl App<'_> {
             land: None, // it is in `earth`
             names: self.names.as_ref(),
             houses: self.houses.as_ref(),
+            ground: self.ground.as_ref(),
             moon: moon_at(scene.features, scene.time),
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
@@ -707,6 +711,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let houses = buildings::give(args, wanted, &mut engine)?;
+    let ground = ground::give(args, wanted, &mut engine)?;
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
     let (at_once, given) = if measures { (u32::MAX, Duration::MAX) } else { (SLOPES_AT_ONCE, Duration::ZERO) };
@@ -739,6 +744,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         stars,
         relief,
         houses,
+        ground,
         fixed_tier,
         time,
         moved,

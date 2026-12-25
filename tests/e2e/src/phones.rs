@@ -157,6 +157,7 @@ impl Picture {
             land: Some(&self.world().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
             houses: None,
+            ground: None,
             moon: Some(sky.moon),
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),

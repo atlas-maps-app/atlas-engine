@@ -1,0 +1,8 @@
+# What touches the picture belongs to it.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_in_sight_is_drawn
+--- find
+side.dot(to) >= -place.reach
+--- replace
+side.dot(to) >= 0.0
+--- end

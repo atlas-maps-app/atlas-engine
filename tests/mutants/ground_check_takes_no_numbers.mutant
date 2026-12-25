@@ -1,0 +1,8 @@
+# What is no number is nowhere, and what a driver does with it nobody knows.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib the_engine_is_told
+--- find
+.any(|word| !f32::from_bits(*word).is_finite())
+--- replace
+.any(|word| f32::from_bits(*word).is_infinite() && *word == 0)
+--- end

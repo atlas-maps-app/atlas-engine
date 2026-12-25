@@ -49,6 +49,7 @@ layout(constant_id = 21) const bool F_AIR_TABLE = true; // the air out of a tabl
 // An image of the aurora. 0: there is none; 1: a pixel reads it, and works out no aurora; 2: this
 // fills it, and draws nothing else.
 layout(constant_id = 22) const int AURORA_IMAGE = 0;
+layout(constant_id = 23) const bool F_GROUND = true; // the ground has a surface (shaders/ground.vert), and there is no land
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -73,6 +74,7 @@ layout(push_constant, std430) uniform Push {
 // How much of the pixel is land, 0 to 1 (shaders/land.vert). If there is ice in the picture, what
 // is land and what is ice, in 255ths: one for each of the pixel's four samples that is land, five
 // for each that is ice (shaders/cover.frag). The rest is water.
+// Or, where the ground has a surface: how far ahead that is, NEAR over it, and 0 where there is none.
 layout(input_attachment_index = 0, set = 0, binding = 1) uniform subpassInput u_ground;
 // How much of it is covered by rivers, and by borders, and by motorways and other roads if there are any
 // (shaders/line.frag).
@@ -135,6 +137,7 @@ const float RELIEF_TRUE = 200.0 / WGS84_A; // slopes of so wide a piece of groun
 // to find the globe's edge are about as exact (docs/parts/globe.md).
 const float FAR = 1.0;
 const float AHEAD = 2.0; // (keep in sync with atlas_globe)
+const float NEAR = 0.1 / WGS84_A; // where a picture with depth begins (atlas_frame::NEAR)
 
 // Aurora (docs/parts/aurora.md). Radiance of one kilorayleigh, in linear BT.709
 // with 1 = a white surface in full sun. Spectral colours lie outside BT.709,
@@ -520,6 +523,20 @@ void main() {
     b = is_far ? 0.0 : b;
     float disc = b * b - c;
     bool hit = disc > 0.0 && down;
+    // Where the ground has a surface, a ray ends there or at the ellipsoid, whichever is closer: what is lower than that is
+    // not drawn. (Nobody who is far away sees such a surface: the way begins at the viewer.)
+    float t_surface = 0.0;
+    bool is_raised = false;
+    if (F_GROUND) {
+        t_surface = hit ? c / (-b + sqrt(disc)) : 0.0;
+        float near = subpassLoad(u_ground).x;
+        if (near > 0.0) {
+            float to = NEAR / near * dir_len;
+            is_raised = !hit || to < t_surface;
+            t_surface = is_raised ? to : t_surface;
+            hit = true;
+        }
+    }
     vec2 front = vec2(0.0); // light of the aurora in front of the air: of the curtains, and red
     vec3 ground = vec3(0.0); // light from behind the air: from the ground, or else of the aurora
     if (F_AURORA) {
@@ -548,6 +565,9 @@ void main() {
                 // height further up and down than this ray: from far away also a ray that
                 // passes above or below the layer stands for light from there.
                 float stop = ends ? c / (-b + sqrt(disc)) : -b;
+                if (F_GROUND) {
+                    stop = ends ? t_surface : -b;
+                }
                 float turn = max(stop, eye);
                 vec2 shell = vec2(AURORA_LO, AURORA_HI) + vec2(-1.0, 1.0) * min(0.5 * (turn - eye) * pc.cam_u.w / dir_len, AURORA_TALL * KM);
                 shell = disc + (shell * shell - 1.0);
@@ -629,6 +649,9 @@ void main() {
     }
     // Where on the ray the ground is.
     float t_ground = hit ? c / (-b + sqrt(disc)) : 0.0;
+    if (F_GROUND) {
+        t_ground = t_surface;
+    }
     vec3 light = vec3(0.0); // what the air sends here
     vec3 air = vec3(1.0); // what it lets through along the whole ray
     vec3 in_table = vec3(0.0); // where in the table that is (xy), and that of the Moon (zy). Nowhere without air on the ray
@@ -718,6 +741,15 @@ void main() {
         vec3 n = normalize(s * vec3(1.0, 1.0, A_OVER_B));
         vec3 albedo = ALBEDO;
         float land = 0.0; // how much of the pixel is land or ice
+        vec2 there = vec2(1.0); // how dense air and haze are where the light meets the ground
+        if (F_GROUND) {
+            // Whatever is above the ellipsoid is land.
+            if (is_raised) {
+                land = 1.0;
+                albedo = LAND_ALBEDO;
+                there = density(altitude(s)).xy;
+            }
+        }
         if (F_LAND) {
             land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
@@ -839,7 +871,7 @@ void main() {
                 }
             }
             vec2 over = over_level(s, dot(s, s) - 1.0, to);
-            ground *= dark(over) ? vec3(0.0) : extinction(depth_to_light(s, to, k, over, flatter(s), vec2(1.0)));
+            ground *= dark(over) ? vec3(0.0) : extinction(depth_to_light(s, to, k, over, flatter(s), there));
         }
     }
 

@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p atlas_globe --lib rivers_and_borders_have_switches_too
 --- find
-stars, relief, roads, table].iter()
+stars, relief, roads, table, ground].iter()
 --- replace
-stars, relief, table].iter()
+stars, relief, table, ground].iter()
 --- end

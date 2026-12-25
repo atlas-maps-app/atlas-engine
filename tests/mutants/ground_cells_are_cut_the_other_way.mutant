@@ -1,0 +1,8 @@
+# The surface is where `Grid::ground` has it, and so are the houses and roads that will lie on it.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib the_triangles_are_the_ground
+--- find
+[a, b, d, a, d, c]
+--- replace
+[a, b, c, b, d, c]
+--- end

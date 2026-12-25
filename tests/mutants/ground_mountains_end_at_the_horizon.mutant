@@ -1,0 +1,8 @@
+# A mountain that is behind the horizon stands above it all the same.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_in_sight_is_drawn
+--- find
+(wide + behind).sin_cos()
+--- replace
+wide.sin_cos()
+--- end

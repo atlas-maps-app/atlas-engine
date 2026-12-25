@@ -14,7 +14,7 @@ use super::*;
 /// The one format that is asked for. Vulkan promises it or one of 24 bits, whose steps are all
 /// alike. Reversed, and where a picture begins 10 cm before the viewer (`atlas_frame::NEAR`), those would be
 /// 15 m at 5 km.
-const FORMAT: u32 = VK_FORMAT_D32_SFLOAT;
+pub(super) const FORMAT: u32 = VK_FORMAT_D32_SFLOAT;
 
 /// The images of the part with depth: as large as the target, with four samples. What is in them is
 /// worth nothing outside a pass.
@@ -84,9 +84,10 @@ pub(super) fn attachments(format: u32) -> [VkAttachmentDescription; 2] {
 /// its own is infinitely far away, and drawn where nothing stands; but names are written over everything.
 pub(super) fn state(paints: Paints) -> VkPipelineDepthStencilStateCreateInfo {
     let is_behind = paints != Paints::Over;
+    let hides = matches!(paints, Paints::Stands | Paints::Depth);
     VkPipelineDepthStencilStateCreateInfo {
         depthTestEnable: is_behind as VkBool32,
-        depthWriteEnable: (paints == Paints::Stands) as VkBool32,
+        depthWriteEnable: hides as VkBool32,
         depthCompareOp: if is_behind { VK_COMPARE_OP_GREATER_OR_EQUAL } else { VK_COMPARE_OP_ALWAYS },
         ..VkPipelineDepthStencilStateCreateInfo::new()
     }

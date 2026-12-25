@@ -37,8 +37,14 @@ pub const MAX_HOUSES: usize = 128;
 /// of the tile.
 pub const HOUSES_WORDS: usize = 15;
 pub const HOUSE_WORDS: usize = 17;
+/// Hard cap on the pieces of the ground's surface in a frame.
+pub const MAX_PIECES: usize = 1024;
+/// Push constants of the ground's surface, in words: first those that all pieces on a face of the cube share,
+/// then those of the piece.
+pub const FACE_WORDS: usize = 22;
+pub const PIECE_WORDS: usize = 3;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 23;
+pub const MAX_SPEC_WORDS: usize = 24;
 /// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
 pub const AIR_WORDS: usize = 8;
 /// And the image of its aurora (`atlas_globe::aurora`).
@@ -88,6 +94,8 @@ impl Features {
     pub const AIR_TABLE: Self = Self(1 << 16);
     /// Buildings. No effect without the data (`atlas_houses`).
     pub const BUILDINGS: Self = Self(1 << 17);
+    /// The ground as a surface with real heights. No effect without the data (`atlas_ground`).
+    pub const GROUND: Self = Self(1 << 18);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -375,6 +383,31 @@ impl HouseDraw {
     pub const EMPTY: Self = Self { piece: 0, curved: false, push: [0; HOUSE_WORDS] };
 }
 
+/// What the pieces of the ground's surface share in a frame. `atlas_ground` says what the push constants mean,
+/// here and in [`PieceDraw`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GroundDraw {
+    /// Whose heights they are: the engine draws them only out of those.
+    pub id: u64,
+    /// For each face of the cube.
+    pub push: [[u32; FACE_WORDS]; 6],
+}
+
+impl GroundDraw {
+    pub const EMPTY: Self = Self { id: 0, push: [[0; FACE_WORDS]; 6] };
+}
+
+/// One piece of the ground's surface: on which face of the cube it is, and the push constants of its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PieceDraw {
+    pub face: u32,
+    pub push: [u32; PIECE_WORDS],
+}
+
+impl PieceDraw {
+    pub const EMPTY: Self = Self { face: 0, push: [0; PIECE_WORDS] };
+}
+
 /// An aurora that is drawn before the picture is: on an image with fewer texels than the picture
 /// has pixels, out of which the packets read it.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -432,6 +465,10 @@ pub struct Frame {
     standing: [HouseDraw; MAX_HOUSES],
     /// Of no meaning in a frame without houses.
     pub houses: HousesDraw,
+    pieces_len: usize,
+    pieces: [PieceDraw; MAX_PIECES],
+    /// Of no meaning in a frame without pieces of the ground's surface.
+    pub ground: GroundDraw,
     pub clear_color: [f32; 4],
     /// Something stands in this picture: it is drawn with a depth buffer, and a pixel shows the mean of
     /// four samples. Where nothing stands the picture is the same as without.
@@ -475,6 +512,9 @@ impl Frame {
             standing_len: 0,
             standing: [HouseDraw::EMPTY; MAX_HOUSES],
             houses: HousesDraw::EMPTY,
+            pieces_len: 0,
+            pieces: [PieceDraw::EMPTY; MAX_PIECES],
+            ground: GroundDraw::EMPTY,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             deep: false,
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
@@ -490,6 +530,7 @@ impl Frame {
         self.relief = 0;
         (self.air, self.moon_air, self.aurora) = (None, None, None);
         (self.standing_len, self.houses, self.deep) = (0, HousesDraw::EMPTY, false);
+        (self.pieces_len, self.ground) = (0, GroundDraw::EMPTY);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -599,6 +640,22 @@ impl Frame {
     pub fn drawn_houses(&self) -> &[HouseDraw] {
         &self.standing[..self.standing_len]
     }
+    /// Adds a piece of the ground's surface. The engine draws them before everything else, in this order. Those on
+    /// the same face of the cube should come one after the other: what they share is sent once then.
+    #[inline]
+    pub fn push_piece(&mut self, piece: PieceDraw) -> Result<(), FrameFull> {
+        *self.pieces.get_mut(self.pieces_len).ok_or(FrameFull)? = piece;
+        self.pieces_len += 1;
+        Ok(())
+    }
+    #[inline]
+    pub fn pieces(&self) -> &[PieceDraw] {
+        &self.pieces[..self.pieces_len]
+    }
+    /// How often the engine has to say what a face shares, for these pieces.
+    pub fn face_changes(&self) -> usize {
+        usize::from(self.pieces_len > 0) + self.pieces().windows(2).filter(|two| two[0].face != two[1].face).count()
+    }
     /// Push-constant bytes this frame will send.
     pub fn push_bytes(&self) -> u32 {
         // (What all tiles share is sent once for the areas, and once for the lines. Where lines may come and
@@ -610,7 +667,8 @@ impl Frame {
         // (Those of a tile once more for its curved roofs.)
         let draws = self.standing_len + self.drawn_houses().iter().filter(|house| house.curved).count();
         let houses = if draws == 0 { 0 } else { 4 * (HOUSES_WORDS + draws * HOUSE_WORDS) };
-        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses) as u32
+        let ground = 4 * (self.face_changes() * FACE_WORDS + self.pieces_len * PIECE_WORDS);
+        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses + ground) as u32
     }
 }
 
@@ -761,6 +819,27 @@ mod tests {
         let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
         let more = [Features::ALL, Features::AURORA, Features::DITHER, Features::SUN, Features::NAMES];
         assert!(others.chain(more).all(|part| part.0 & Features::RELIEF.0 == 0));
+    }
+
+    #[test]
+    fn pieces_of_the_ground_are_bounded_and_gone_with_the_next_frame() {
+        let mut f = Frame::new();
+        assert_eq!((f.pieces().len(), f.push_bytes()), (0, 0));
+        f.ground = GroundDraw { id: 7, push: [[1; FACE_WORDS]; 6] };
+        // The first half on one face, then two that take turns: what a face shares is said whenever it changes.
+        let face = |i: usize| if i < MAX_PIECES / 2 { 3 } else { i as u32 % 2 };
+        let piece = |i: usize| PieceDraw { face: face(i), push: [i as u32; PIECE_WORDS] };
+        for i in 0..MAX_PIECES {
+            assert_eq!(f.push_piece(piece(i)), Ok(()));
+            let changes = 1 + (i + 1).saturating_sub(MAX_PIECES / 2);
+            assert_eq!(f.push_bytes() as usize, 4 * (changes * FACE_WORDS + (i + 1) * PIECE_WORDS));
+        }
+        assert_eq!(f.push_piece(PieceDraw::EMPTY), Err(FrameFull));
+        assert!(f.pieces().len() == MAX_PIECES && f.pieces().iter().enumerate().all(|(i, p)| *p == piece(i)));
+        // They are the ground, and nothing stands on it by that.
+        assert!(!f.deep && 4 * (FACE_WORDS + PIECE_WORDS) <= MAX_PUSH_BYTES);
+        f.reset();
+        assert_eq!((f.pieces().len(), f.ground, f.push_bytes()), (0, GroundDraw::EMPTY, 0));
     }
 
     #[test]

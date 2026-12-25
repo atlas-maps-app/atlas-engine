@@ -1,0 +1,10 @@
+# Both take the first set of the globe's program.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test ground e2e_a_ground_that_is_off_is_absent
+--- find
+if self.ground.is_some() {
+            return Err(GpuError::InvalidArgument("land on a ground with a surface"));
+--- replace
+if self.ground.is_some() && self.failed {
+            return Err(GpuError::InvalidArgument("land on a ground with a surface"));
+--- end

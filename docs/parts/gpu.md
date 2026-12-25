@@ -148,11 +148,11 @@ each counted once (the Moon, the planets and the stars take 247 more in each):
 
 | on the ground is in sight | at rest | in motion |
 |---|---:|---:|
-| land, lakes, ice, rivers and borders | 578 | 578 |
-| land and ice | 568 | 578 |
-| land and borders | 563 | 578 |
-| land | 558 | 578 |
-| nothing, as over an ocean | 544 | 578 |
+| land, lakes, ice, rivers and borders | 580 | 580 |
+| land and ice | 570 | 580 |
+| land and borders | 565 | 580 |
+| land | 560 | 580 |
+| nothing, as over an ocean | 546 | 580 |
 
 The air is out of [a table](atmosphere.md#the-table) here. Where a pixel goes through it by itself there are
 72 more in each, and some of them run 6 to 40 times. That is what the phones that are only computed are

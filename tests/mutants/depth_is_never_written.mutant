@@ -3,7 +3,7 @@
 file: crates/atlas_gpu/src/depth.rs
 killed-by: -p atlas_gpu --test depth e2e_what_is_closer_hides_what_is_farther_away
 --- find
-depthWriteEnable: (paints == Paints::Stands) as VkBool32,
+depthWriteEnable: hides as VkBool32,
 --- replace
 depthWriteEnable: (paints == Paints::Counts) as VkBool32,
 --- end

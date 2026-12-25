@@ -32,9 +32,9 @@ pub const PUSH_BYTES: usize = 80;
 pub const MOON_BYTES: usize = 32;
 /// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
 pub const POINTS_BYTES: usize = 128;
-/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 22 in globe.frag, 0, 8, 14
+/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 23 in globe.frag, 0, 8, 14
 /// to 18, 21 and 22 in globe.vert).
-pub const SPEC_WORDS: usize = 23;
+pub const SPEC_WORDS: usize = 24;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
@@ -114,6 +114,7 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
     }
     spec[RELIEF_WORD] = features.contains(Features::RELIEF) as u32;
     spec[AIR_TABLE_WORD] = table as u32;
+    spec[GROUND_WORD] = features.contains(Features::GROUND) as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -139,15 +140,18 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes twenty-three specialization constants");
+        return Err("the globe program takes twenty-four specialization constants");
     }
     let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ ..] = packet.key.spec;
-    let [others @ .., faintest, stars, relief, _, roads, table, image] = others;
-    if [atmosphere, graticule, aurora, dither, sun, stars, relief, roads, table].iter().chain(&others).any(|switch| *switch > 1) {
+    let [others @ .., faintest, stars, relief, _, roads, table, image, ground] = others;
+    if [atmosphere, graticule, aurora, dither, sun, stars, relief, roads, table, ground].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
     }
     if table > atmosphere {
         return Err("a table of the air without the air");
+    }
+    if ground == 1 && (table == 1 || packet.key.spec[LAND_WORD] == 1) {
+        return Err("a ground with a surface has no table of the air yet, and no land on it");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
         return Err("globe atmosphere sample counts out of range");
@@ -203,6 +207,8 @@ pub const RELIEF_HALF_WORD: usize = 19;
 const ROADS_WORD: usize = 20;
 /// And that for the table of the air.
 const AIR_TABLE_WORD: usize = 21;
+/// And that for a ground with a surface.
+const GROUND_WORD: usize = 23;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// What a program draws, for people: whoever sends the log of a phone on which nothing works can say then what
@@ -212,10 +218,11 @@ pub struct InWords<'a>(pub &'a PipelineKey);
 impl fmt::Display for InWords<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         /// What can be on or off, and where that is said.
-        const PARTS: [(&str, usize); 13] = [
+        const PARTS: [(&str, usize); 14] = [
             ("aurora", 5),
             ("aurora out of an image", aurora::IMAGE_WORD),
             ("sun", 8),
+            ("mountains", GROUND_WORD),
             ("land", LAND_WORD),
             ("ice", ICE_WORD),
             ("rivers", RIVERS_WORD),
@@ -265,6 +272,11 @@ pub fn reads_stars(key: &PipelineKey) -> bool {
 /// Whether it reads the table of the air, which only a frame with [`Frame::air`] has filled.
 pub fn reads_air_table(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[AIR_TABLE_WORD] == 1
+}
+
+/// Whether the ground has a surface, and it reads how far away that is. Only a frame with pieces of it says so.
+pub fn reads_ground(key: &PipelineKey) -> bool {
+    key.shader == SHADER_ID && key.spec[GROUND_WORD] == 1
 }
 
 /// Whether it reads an aurora out of an image, which only a frame with [`Frame::aurora`] has

@@ -1,0 +1,8 @@
+# Differences of two places are taken in 64 bits. In 32 each place is off by up to a quarter of a metre.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_corner_stays
+--- find
+to_face(face, (under - self.eye) * (1.0 / WGS84_A))
+--- replace
+to_face(face, (under * (1.0 / WGS84_A) - DVec3::new(f64::from((self.eye.x / WGS84_A) as f32), self.eye.y / WGS84_A, self.eye.z / WGS84_A)))
+--- end

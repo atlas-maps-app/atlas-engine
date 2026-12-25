@@ -1,0 +1,8 @@
+# To the nearest step, not to the next lower one: all of the ground would lie 12 cm too low.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_surface_has_the_heights
+--- find
+(height + step / 2).div_euclid(step)
+--- replace
+height.div_euclid(step)
+--- end

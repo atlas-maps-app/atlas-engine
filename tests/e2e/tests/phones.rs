@@ -168,6 +168,7 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
         land: Some(&world_of(features).land),
         names: Some(&names.chosen),
         houses: None,
+        ground: None,
         moon: Some(moon_ecef(0.0)),
         planets: &planets(0.0),
         stars: Some((&a_star(), DQuat::IDENTITY)),

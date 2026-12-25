@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The thirteen programs have 158,460 bytes. In the application they take 52,614 (`pack.rs`). A word
+The fourteen programs have 163,228 bytes. In the application they take 54,138 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -60,9 +60,9 @@ instruction has made. `xtask shaders` numbers the ids in the order in which they
   fits into two or three of them.
 
 It is packed while the engine is compiled, by a `const fn`, and unpacked when a pipeline is
-made. What comes out is what `xtask` made, word for word: tests look at each of the thirteen on its
+made. What comes out is what `xtask` made, word for word: tests look at each of the fourteen on its
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
-`…_of_names_as_they_are`, `…_of_buildings_without_what_is_off`, and the one below for the globe's and
+`…_of_names_as_they_are`, `…_of_buildings_without_what_is_off`, `…_the_program_of_the_ground_as_it_is`, and the one below for the globe's and
 those that fill the table of the air). On Android there are two more, for names on a display that is
 turned: 13,388 bytes, packed 4,246 (`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes
 that are no packed program are an error, as everything is here that cannot happen.
@@ -94,8 +94,8 @@ bytes instead of 585,712.
   compile them. With all of it in `mediump`, which makes 840 names and decorations of 14, it took
   0.23 ms.
 - It allocates nothing (`e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program`
-  asserts it): 40 KB of stack for the unpacked programs and as much for the result, 10 KB for up
-  to 256 blocks, 2 KB for two sets of up to 8192 ids.
+  asserts it): 40 KB of stack for the unpacked programs and as much for the result, 13 KB for up
+  to 320 blocks, 2 KB for two sets of up to 8192 ids.
 - A pipeline keeps nothing of it. The shader modules are gone when the pipeline is
   made; before, two stayed for as long as the engine.
 
@@ -141,30 +141,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 14,211 | |
-| all | 11,385 | 1,388 |
-| all but the roads | 11,343 | 1,382 |
-| nor relief | 10,630 | 1,273 |
-| nor the planets | 10,347 | 1,236 |
-| nor the Moon | 9,186 | 1,066 |
-| nor rivers and borders | 9,084 | 1,056 |
-| nor ice | 9,016 | 1,046 |
-| nor any land | 8,865 | 1,032 |
-| nor the sun | 8,558 | 989 |
-| aurora | 6,159 | 637 |
-| atmosphere and graticule | 4,868 | 429 |
-| atmosphere | 4,281 | 335 |
-| atmosphere out of a table | 3,877 | 263 |
-| relief | 3,182 | 186 |
-| Moon | 3,385 | 217 |
-| planets | 2,752 | 114 |
-| sun | 2,776 | 120 |
-| graticule | 3,056 | 171 |
-| land, rivers, borders and roads | 2,764 | 107 |
-| land, rivers and borders | 2,722 | 101 |
-| land and ice | 2,688 | 101 |
-| land | 2,620 | 91 |
-| none | 2,469 | 77 |
+| the whole shader | 14,588 | |
+| all | 11,456 | 1,390 |
+| all but the roads | 11,414 | 1,384 |
+| nor relief | 10,701 | 1,275 |
+| nor the planets | 10,418 | 1,238 |
+| nor the Moon | 9,257 | 1,068 |
+| nor rivers and borders | 9,155 | 1,058 |
+| nor ice | 9,087 | 1,048 |
+| nor any land | 8,936 | 1,034 |
+| nor the sun | 8,629 | 991 |
+| aurora | 6,225 | 638 |
+| atmosphere and graticule | 4,930 | 431 |
+| atmosphere | 4,343 | 337 |
+| atmosphere out of a table | 3,939 | 265 |
+| relief | 3,239 | 187 |
+| Moon | 3,442 | 218 |
+| planets | 2,809 | 115 |
+| sun | 2,833 | 121 |
+| graticule | 3,113 | 172 |
+| land, rivers, borders and roads | 2,821 | 108 |
+| land, rivers and borders | 2,779 | 102 |
+| land and ice | 2,745 | 102 |
+| land | 2,677 | 92 |
+| none | 2,526 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
@@ -172,8 +172,10 @@ borders, 48 more for northern lights since they [keep fewer numbers](aurora.md#m
 Moon, whose light leaves 39 more in the air, 37 for the planets and their glare, 61 for relief, 156
 for the formula that says [how deep the air is on the way to the sun](atmosphere.md#the-way-to-the-sun),
 33 for [roads](roads.md), 67 for [the table of the air](atmosphere.md#the-table), which leaves 46 more in
-the air without a table, and 57 for [an image of the aurora](aurora.md#out-of-an-image), which leaves 29 more in an
-aurora that every pixel works out. (Beside borders roads that are off leave 22 more: labels, between which nothing is left
+the air without a table, 57 for [an image of the aurora](aurora.md#out-of-an-image), which leaves 29 more in an
+aurora that every pixel works out, and 57 for [the ground's surface](ground.md), which leaves 5 to 14 more where there is air
+or an aurora. (Of those that do work it leaves one or two: a value that would have come two ways and now comes one. That is
+no work for a GPU.) (Beside borders roads that are off leave 22 more: labels, between which nothing is left
 to do.)
 To a pixel a star is what a planet is, so stars are not in this table. What knows them is the program for the
 corners of triangles: it has 927 words and 44 instructions that do work without points of light, 1,968 and 183

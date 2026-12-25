@@ -40,7 +40,8 @@ says how far it is turned to them, which goes evenly too, and is less than nothi
 knows where their light ends. (If a corner said how much of it there is, it would go on to the next one,
 which is up to 40 degrees farther round.)
 
-They stand on the ellipsoid, at height 0, as all else on this globe does until the ground has a surface.
+They stand on the ellipsoid, at height 0, as all else on this globe does. Where somebody asks for
+[the ground with a surface](ground.md#beside-other-parts) there are none yet.
 Each building stands level, where its first corner is.
 
 **The globe is not touched.** Its program is the same to the last bit, and in every pixel without a house
@@ -168,7 +169,7 @@ viewers and tiles, from 2 m to 2,000 km above the ground (`atlas_houses`).
   bytes.) The slowest that was tried and gets in takes 2 s on an M1 Pro: five combs of 10,000 corners each, on stilts.
 - **The land is coarser than they are.** Its coast is that of a map of 1:10,000,000, so the old town of Monaco stands
   in the sea.
-- **Height 0.** The ground has no surface yet, so the houses of a hill stand in a plane, and in Monaco the lower ones
+- **Height 0.** They know nothing of the ground's [surface](ground.md), so the houses of a hill stand in a plane, and in Monaco the lower ones
   are not hidden by the rock.
 - **The sky does not light the ground** (a flaw of the globe's), only the houses. After sunset they stand in the last light
   on a black ground.

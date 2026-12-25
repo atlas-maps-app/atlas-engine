@@ -41,6 +41,7 @@ extern crate alloc;
 
 mod air;
 mod depth;
+mod ground;
 mod houses;
 mod land;
 mod names;
@@ -59,7 +60,10 @@ use atlas_geo::cube::Tile;
 use atlas_globe::look::aurora_in_sight;
 use atlas_globe::points::{Light, Stars};
 use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
-use atlas_gpu::{Gpu, HearsOfPrograms, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc, TELLS};
+use atlas_gpu::{
+    Bindings, Gpu, HearsOfPrograms, HostBuffer, Image, MAX_SWAPCHAIN_IMAGES, PassEnd, ScreenPipelineDesc, SwapchainDesc, TELLS,
+};
+use atlas_ground::{Ground, Surface};
 use atlas_houses::{Houses, Meshes};
 use atlas_land::blocks::Blocks;
 use atlas_land::{Corners, Land, with_pixels_around};
@@ -73,6 +77,7 @@ use core::ffi::c_void;
 use core::ptr::null;
 use core::time::Duration;
 use depth::DepthLayer;
+use ground::GroundLayer;
 use houses::HouseLayer;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
@@ -143,6 +148,9 @@ pub struct Scene<'a> {
     /// Buildings, if there are data. The engine has to have their meshes
     /// ([`Engine::set_houses`]).
     pub houses: Option<&'a Houses>,
+    /// The ground as a surface with real heights, if there are data. The engine has to have them
+    /// ([`Engine::set_ground`]). A picture with some of it has no land and no buildings yet, and no table of its air.
+    pub ground: Option<&'a Ground>,
     /// Where the middle of the Moon is, in ECEF metres (`atlas_geo::moon`).
     pub moon: Option<DVec3>,
     /// The planets (`atlas_geo::planets`), or whatever else is a point of light.
@@ -221,6 +229,17 @@ fn build(
     let mut features = settings.features;
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
         features = features.without(Features::AURORA);
+    }
+    // The surface of the ground takes the place of all that is drawn on the ellipsoid, wherever people look: what comes
+    // and goes with the mountains in sight would flicker.
+    if let Some(ground) = scene.ground.filter(|_| features.contains(Features::GROUND)) {
+        features = features.without(Features::LAND).without(Features::BUILDINGS);
+        if ground.emit(frame, image) {
+            features = features.without(Features::AIR_TABLE);
+        }
+    }
+    if frame.pieces().is_empty() {
+        features = features.without(Features::GROUND);
     }
     // Where the camera is not above the ground there is no picture of the land, and it has no number.
     let there = land(frame, image, features);
@@ -616,6 +635,8 @@ pub struct Engine {
     lacks_table: bool,
     /// `None` while there are no houses, likewise.
     houses: Option<HouseLayer>,
+    /// The ground, if it has a surface.
+    ground: Option<GroundLayer>,
     /// `None` while no frame may have something that stands. Most of it waits for the first that does.
     depth: Option<DepthLayer>,
     /// A Vulkan call failed in a way that leaves the frame state unknown.
@@ -656,6 +677,7 @@ impl Engine {
             deadline: None,
             timing: None,
             land: None,
+            ground: None,
             names: None,
             stars: None,
             relief: None,
@@ -947,6 +969,9 @@ impl Engine {
         if let Some(land) = &mut self.land {
             land.paint_on(&mut self.gpu, self.format, PassEnd::Present)?;
         }
+        if let Some(ground) = &mut self.ground {
+            ground.paint_on(&mut self.gpu, self.format, PassEnd::Present)?;
+        }
         self.measure_surface()?;
         // Not before all of this has worked: it would be drawn with.
         if let Target::Present(p) = &mut self.target {
@@ -1109,12 +1134,15 @@ impl Engine {
             self.drop_land();
         }
         let Some(corners) = corners else { return Ok(()) };
+        if self.ground.is_some() {
+            return Err(GpuError::InvalidArgument("land on a ground with a surface"));
+        }
         let land = self.land.insert(LandLayer::new(&mut self.gpu, corners, self.format, self.target.pass_end())?);
         let joined = self.stars.as_mut().map_or(Ok(()), |stars| stars.join(&mut self.gpu, &land.bindings));
         let joined = joined.and_then(|()| self.join_relief());
         // No frame will be drawn any more to images that are stale: the engine may have the size of
         // the next ones already. Whoever makes those fits the land to them.
-        let is_stale = matches!(&self.target, Target::Present(p) if p.stale || p.lost);
+        let is_stale = self.waits_for_images();
         joined.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_land())
     }
 
@@ -1157,14 +1185,17 @@ impl Engine {
         Ok(())
     }
 
-    /// Makes what the land needs for the images of the target, of which there are
+    /// Makes what the land needs, or a ground with a surface, for the images of the target, of which there are
     /// new ones, or none. The next frame is drawn to them.
     fn fit_land(&mut self) -> Result<(), GpuError> {
-        let (Some(land), views) = (&mut self.land, self.target.views()) else { return Ok(()) };
+        let views = self.target.views();
         if views.iter().any(|view| view.is_null()) {
             return Ok(());
         }
-        land.fit(&mut self.gpu, views, self.width, self.height)
+        if let Some(ground) = &mut self.ground {
+            ground.fit(&mut self.gpu, views, self.width, self.height)?;
+        }
+        self.land.as_mut().map_or(Ok(()), |land| land.fit(&mut self.gpu, views, self.width, self.height))
     }
 
     /// Whether frames may have something that stands ([`Frame::deep`]). Without (as an engine starts)
@@ -1257,11 +1288,60 @@ impl Engine {
     /// uses any of that.
     fn drop_land(&mut self) {
         let Some(mut land) = self.land.take() else { return };
+        self.leave_first_set();
+        land.destroy(&mut self.gpu);
+    }
+
+    /// Gives the engine the ground as a surface (`atlas_ground::Maker`), of whose heights it keeps a copy in the GPU's
+    /// memory, or takes it away. Only an engine that has it renders frames with pieces of it. Without (as an engine starts)
+    /// nothing of it exists: no buffer, no image, no pass, no program.
+    ///
+    /// There is no land on it yet: an engine with a land refuses it, and one that has it refuses a land. A device without a
+    /// depth buffer that can be drawn to refuses ([`GpuError::UnsupportedFormat`]).
+    ///
+    /// What there was is gone first, as in [`set_land`](Self::set_land), and after an error from then on there is none.
+    pub fn set_ground(&mut self, surface: Option<&Surface>) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.ground.is_some() {
+            self.start_clock();
+            self.wait_for_all(&mut 0)?;
+            // Some of them may have been made for its pass.
+            self.destroy_retired(u64::MAX);
+            self.drop_ground();
+        }
+        let Some(surface) = surface else { return Ok(()) };
+        if self.land.is_some() {
+            return Err(GpuError::InvalidArgument("a ground with a surface under a land"));
+        }
+        let ground = self.ground.insert(GroundLayer::new(&mut self.gpu, surface, self.format, self.target.pass_end())?);
+        let joined = self.stars.as_mut().map_or(Ok(()), |stars| stars.join(&mut self.gpu, &ground.bindings));
+        let joined = joined.and_then(|()| self.join_relief());
+        // (As for a land.)
+        let is_stale = self.waits_for_images();
+        joined.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_ground())
+    }
+
+    /// Whether the images of the window are gone, or about to be: nothing is made for them any more.
+    fn waits_for_images(&self) -> bool {
+        matches!(&self.target, Target::Present(p) if p.stale || p.lost)
+    }
+
+    /// Destroys the ground's surface and the programs that draw in its pass. No frame in flight uses any of that.
+    fn drop_ground(&mut self) {
+        let Some(mut ground) = self.ground.take() else { return };
+        self.leave_first_set();
+        ground.destroy(&mut self.gpu);
+    }
+
+    /// Destroys the programs that draw after something else in their pass, and what was made for those that read the land,
+    /// or the ground's surface, and something else. No frame in flight uses any of that.
+    fn leave_first_set(&mut self) {
         if let Some(names) = &mut self.names {
-            // (In its passes, what is seen is drawn after something else.)
+            // (In such a pass, what is seen is drawn after something else.)
             names.forget(&mut self.gpu, 1);
         }
-        // (And those of all that draws in the passes of the land.)
         self.forget_programs(|c| c.subpass > 0);
         if let Some(stars) = &mut self.stars {
             stars.part(&mut self.gpu);
@@ -1272,7 +1352,12 @@ impl Engine {
         if let Some(air) = &mut self.air {
             air.part(&mut self.gpu, 0);
         }
-        land.destroy(&mut self.gpu);
+    }
+
+    /// What the globe's program finds in the first of its sets: the mask of the land, or how far away the ground's surface is.
+    fn first_set(&self) -> Option<&Bindings> {
+        let land = self.land.as_ref().map(|land| &land.bindings);
+        land.or(self.ground.as_ref().map(|ground| &ground.bindings))
     }
 
     /// Lets the engine have light and shadow on the ground, or takes them away. Without (as an engine
@@ -1319,8 +1404,10 @@ impl Engine {
             self.drop_stars();
         }
         if let Some(stars) = stars {
+            // (Not `first_set`: that borrows all of the engine.)
             let land = self.land.as_ref().map(|land| &land.bindings);
-            self.stars = Some(StarLayer::new(&mut self.gpu, stars, land)?);
+            let first = land.or(self.ground.as_ref().map(|ground| &ground.bindings));
+            self.stars = Some(StarLayer::new(&mut self.gpu, stars, first)?);
             self.join_relief().inspect_err(|_| self.drop_stars())?;
         }
         Ok(())
@@ -1356,7 +1443,9 @@ impl Engine {
     /// Makes what the globe's program finds light and shadow with when it reads the land or the stars too, or both, as
     /// far as there are any.
     fn join_relief(&mut self) -> Result<(), GpuError> {
-        let others = [self.land.as_ref().map(|land| &land.bindings), self.stars.as_ref().map(StarLayer::bindings)];
+        let land = self.land.as_ref().map(|land| &land.bindings);
+        let first = land.or(self.ground.as_ref().map(|ground| &ground.bindings));
+        let others = [first, self.stars.as_ref().map(StarLayer::bindings)];
         self.relief.as_mut().map_or(Ok(()), |relief| relief.join(&mut self.gpu, others))
     }
 
@@ -1437,16 +1526,16 @@ impl Engine {
         if let Some(houses) = self.houses.as_ref().filter(|_| key.shader == atlas_houses::SHADER_ID) {
             return houses.bindings.layout;
         }
-        let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
+        let first = self.first_set().filter(|_| atlas_globe::reads_land(key) || atlas_globe::reads_ground(key));
         let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
         let relief = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(key));
         if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_air_table(key)) {
-            return air.layout([land.is_some(), stars.is_some(), relief.is_some()]);
+            return air.layout([first.is_some(), stars.is_some(), relief.is_some()]);
         }
         match (relief, stars) {
-            (Some(relief), _) => relief.layout([land.is_some(), stars.is_some()]),
-            (_, Some(stars)) => stars.layout(land.is_some()),
-            _ => land.map_or(self.layout, |land| land.bindings.layout),
+            (Some(relief), _) => relief.layout([first.is_some(), stars.is_some()]),
+            (_, Some(stars)) => stars.layout(first.is_some()),
+            _ => first.map_or(self.layout, |first| first.layout),
         }
     }
 
@@ -1480,8 +1569,11 @@ impl Engine {
     }
 
     /// The pass that draws `frame`, and which part of it draws what is seen. The engine has land if
-    /// the frame has, and depth.
+    /// the frame has, and depth, and the ground.
     fn last_part(&self, frame: &Frame) -> LastPart {
+        if let Some(ground) = self.ground.as_ref().filter(|_| !frame.pieces().is_empty()) {
+            return LastPart { pass: ground.pass, subpass: 1, deep: false, turn: self.turn() };
+        }
         let (pass, subpass) = match self.land.as_ref().filter(|_| frame.draws_ground()) {
             Some(land) => land.pass(frame.draws_lines(), frame.deep),
             None => (self.pass_without_land(frame.deep), 0),
@@ -1574,6 +1666,9 @@ impl Engine {
             if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) != frame.draws_lines_of(line)) {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, borders or roads"));
             }
+            if atlas_globe::reads_ground(&packet.key) == frame.pieces().is_empty() {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether the ground has a surface"));
+            }
             if atlas_globe::reads_stars(&packet.key) {
                 self.stars.as_ref().ok_or(GpuError::FrameMismatch)?.check(packet)?;
             }
@@ -1599,6 +1694,9 @@ impl Engine {
         if frame.draws_ground() {
             let land = self.land.as_mut().ok_or(GpuError::FrameMismatch)?;
             land.check(frame, self.target.views().len(), self.frame_index)?;
+        }
+        if !frame.pieces().is_empty() {
+            self.ground.as_ref().ok_or(GpuError::FrameMismatch)?.check(frame, self.target.views().len())?;
         }
         let is_named = !frame.drawn_names().is_empty();
         if is_named {
@@ -1911,6 +2009,9 @@ impl Engine {
         if let Some(depth) = &mut self.depth {
             depth.release(&mut self.gpu);
             depth.has_no_room = false;
+        }
+        if let Some(ground) = &mut self.ground {
+            ground.release(&mut self.gpu);
         }
         if let Some(air) = &mut self.air {
             air.release(&mut self.gpu);
@@ -2469,7 +2570,7 @@ impl Engine {
         }
     }
 
-    /// Records the render pass with the land, the houses and every packet of `frame`.
+    /// Records the render pass with the land, or the ground's surface, the houses and every packet of `frame`.
     ///
     /// # Safety
     /// `cmd` is recording; the target has an image number `image`, with a
@@ -2483,7 +2584,9 @@ impl Engine {
         let land = self.land.as_ref().filter(|_| frame.draws_ground());
         let lines = frame.draws_lines();
         let depth = self.depth.as_ref().filter(|_| frame.deep);
+        let ground = self.ground.as_ref().filter(|_| !frame.pieces().is_empty());
         let (render_pass, framebuffer) = match (land, depth) {
+            _ if ground.is_some() => ground.map_or((VkRenderPass::NULL, VkFramebuffer::NULL), |it| (it.pass, it.framebuffers[image])),
             (Some(land), _) => (land.pass(lines, frame.deep).0, land.framebuffer(lines, frame.deep, image)),
             (None, Some(depth)) => (depth.pass, depth.framebuffers[image]),
             (None, None) => (self.render_pass, self.target.framebuffer(image)),
@@ -2512,6 +2615,9 @@ impl Engine {
                 (clear[first], clear[first + 1]) = (begin, [0.0; 4]);
                 count = first + 2;
             }
+            if ground.is_some() {
+                count = 2; // the depth of the ground: nothing is farther away than 0
+            }
             let clear = clear.map(|color| VkClearValue { color });
             let pass = VkRenderPassBeginInfo {
                 renderPass: render_pass,
@@ -2536,6 +2642,9 @@ impl Engine {
             (d.vkCmdSetScissor)(cmd, 0, 1, &scissor);
             if let Some((land, (shared, _))) = &around {
                 land.record(d, cmd, frame, shared, || show(picture), stats);
+            }
+            if let Some(ground) = ground {
+                ground.record(d, cmd, frame, stats);
             }
             if let Some(houses) = self.houses.as_ref().filter(|_| !frame.drawn_houses().is_empty()) {
                 houses.record(d, cmd, &resolved.houses, frame, stats);
@@ -2769,6 +2878,7 @@ impl Drop for Engine {
         self.drop_relief();
         self.drop_depth();
         self.drop_land();
+        self.drop_ground();
         self.drop_names();
         self.drop_stars();
         self.drop_air();
