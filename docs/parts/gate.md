@@ -55,6 +55,7 @@ Block::read(bytes, room)    -> Result<(Content::{Areas(&Mosaic), Lines(&Strokes)
 http(&mut received, limit)  -> Result<Answer { status, pause, length }, Refused>
 kp_index(answer)            -> Result<KpIndex, Refused>
 kept(file, name)            -> Result<Kept, Refused>
+plain(bytes)                -> String
 buildings::File::new(file, limit)  -> Result<buildings::File, Refused>
 buildings::Solids::next(&mut room) -> Result<Option<buildings::Next>, Refused>
 ```
@@ -210,6 +211,12 @@ asked for is not in it).
   the reader for it like any other. A file that says that nobody is to be asked for more than 37 days
   is refused, and so is one after which more than a day is used up: it could switch the program off
   for good.
+- **A text that the system hands out** ([debug.md](debug.md#handing-it-on)): what its log says of the
+  program, and what Java says of a mistake. Nothing is refused here, for it is read by people and by
+  nobody else, but only what one can see comes through: lines of ASCII and the rest of Latin-1. In the
+  place of any other sign, and of bytes that are no text, stands a `?`, so nothing in it turns the
+  direction of what follows, hides something, or tells a terminal to do something. It comes out no
+  longer than it was, and whoever calls it limits that before.
 - **Buildings in tiles**: outlines, heights and roofs ([buildings.md](buildings.md)), described in
   `crates/atlas_gate/src/buildings.rs`. They are bits that say only what is not known already, so
   most of them mean something, whatever they are. What comes out goes round something, on the right

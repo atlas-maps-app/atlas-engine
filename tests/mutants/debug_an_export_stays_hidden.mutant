@@ -1,0 +1,8 @@
+# Android shows a file to nobody else that is not marked as done, and takes it away after a week.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_all_that_is_known
+--- find
+        pending(done, 0)?;
+--- replace
+        pending(done, 1)?;
+--- end

@@ -1,0 +1,8 @@
+# The oldest Android that the package runs on has no phone here.
+file: xtask/src/java.rs
+killed-by: -p xtask what_java_is_asked_for_has_to_be_there_as_it_is_written
+--- find
+|from: i32| from < since)
+--- replace
+|from: i32| from < 0 && from < since)
+--- end

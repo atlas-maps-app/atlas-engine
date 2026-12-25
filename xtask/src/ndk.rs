@@ -9,12 +9,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const HEADERS: [&str; 23] = [
+const HEADERS: [&str; 25] = [
     "stddef.h",
     "stdint.h",
     "stdlib.h",
     "dlfcn.h",
     "fcntl.h",
+    "jni.h",
     "signal.h",
     "spawn.h",
     "sys/syscall.h",
@@ -32,11 +33,18 @@ const HEADERS: [&str; 23] = [
     "android/configuration.h",
     "android/choreographer.h",
     "android/log.h",
+    "android/thermal.h",
     "sys/system_properties.h",
 ];
 
 /// What our structures are called there, if it is something else.
-const NAMES: [(&str, &str); 3] = [("Action", "struct sigaction"), ("Calendar", "struct tm"), ("Pause", "struct timespec")];
+const NAMES: [(&str, &str); 5] = [
+    ("Action", "struct sigaction"),
+    ("Calendar", "struct tm"),
+    ("JNIInvokeInterface", "struct JNIInvokeInterface"),
+    ("JNINativeInterface", "struct JNINativeInterface"),
+    ("Pause", "struct timespec"),
+];
 
 /// The NDK's compiler for C.
 pub fn clang() -> PathBuf {
@@ -148,6 +156,11 @@ fn mistakes(lines: &[String]) -> Vec<(&'static str, Vec<String>)> {
         with("a field in another place", "off ", &next),
         with("a structure of another size", "size ", &next),
         with("a register in another place", "off ucontext_t.", &next),
+        with("another place in Java's table of functions", "off JNINativeInterface.", &|l| {
+            let (what, place) = l.rsplit_once(' ')?;
+            Some(format!("{what} {}", place.parse::<i64>().ok()? + 8))
+        }),
+        with("a function of Java's that takes something else", "field JNINativeInterface.", &|l| swap(l, ", jclass", ", i32")),
         with("something of another size in what only the system makes", "size ((", &next),
         with("another value", "const ", &next),
         // It is there from Android 11 on: declared as if it were always, the program would not

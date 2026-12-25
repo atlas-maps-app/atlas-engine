@@ -80,10 +80,23 @@ unsafe extern "C" {
 #[cfg(feature = "stand-in")]
 pub use crate::android::stand_in::system::syscall;
 
-opaque!(siginfo_t, posix_spawnattr_t);
+opaque!(siginfo_t, posix_spawnattr_t, AThermalManager);
 
 /// What a program that is started is to do first with its open files. (Only the library knows what this leads to.)
 pub type posix_spawn_file_actions_t = *mut c_void;
+
+function_types! { callback:
+    /// Called on a thread of the system's, soon after somebody has asked for it, and with every change.
+    type AThermal_StatusCallback = unsafe extern "C" fn(*mut c_void, c_int);
+}
+
+function_types! { later:
+    /// Whom to ask how hot the phone is; null if there is nobody.
+    type AThermal_acquireManager from 30 = unsafe extern "C" fn() -> *mut AThermalManager;
+    /// Not 0 if it does not do so.
+    type AThermal_registerThermalStatusListener from 30 =
+        unsafe extern "C" fn(*mut AThermalManager, Option<AThermal_StatusCallback>, *mut c_void) -> c_int;
+}
 
 /// Where something is in what only the system makes, and of which nothing else is looked at.
 pub struct Place<T> {
@@ -151,8 +164,10 @@ consts! {
 
     /// Who is called hears what the system knows of it...
     SA_SIGINFO: c_int = 4;
-    /// ...on the other stack of the thread, if it has one.
+    /// ...on the other stack of the thread, if it has one...
     SA_ONSTACK: c_int = 0x0800_0000;
+    /// ...and of an address all bits, also those that say to which piece of memory it belongs.
+    SA_EXPOSE_TAGBITS: c_int = 0x800;
 
     /// Sends a signal to a thread of this process, with all that is known of it. (ARM's processors with 64 bits have this number
     /// for it.)
@@ -164,6 +179,14 @@ consts! {
     O_WRONLY: c_int = 1;
     O_CREAT: c_int = 0x40;
     O_TRUNC: c_int = 0x200;
+
+    ATHERMAL_STATUS_NONE: c_int = 0;
+    ATHERMAL_STATUS_LIGHT: c_int = 1;
+    ATHERMAL_STATUS_MODERATE: c_int = 2;
+    ATHERMAL_STATUS_SEVERE: c_int = 3;
+    ATHERMAL_STATUS_CRITICAL: c_int = 4;
+    ATHERMAL_STATUS_EMERGENCY: c_int = 5;
+    ATHERMAL_STATUS_SHUTDOWN: c_int = 6;
 }
 
 /// Where the library with the program is in memory.
@@ -177,12 +200,27 @@ pub fn library() -> core::ops::Range<usize> {
     (&raw const __ehdr_start) as usize..(&raw const _end) as usize
 }
 #[cfg(feature = "stand-in")]
-pub use crate::android::stand_in::system::library;
+pub use crate::android::stand_in::system::{library, without_signature};
+
+/// The address where a function goes back to, as it is without what a newer processor of ARM's puts into its upper bits, so that
+/// nobody can put another one in its place on the stack. How many bits these are only the system knows, and the processor.
+#[cfg(all(target_os = "android", not(feature = "stand-in")))]
+pub fn without_signature(address: u64) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        let plain;
+        // SAFETY: this is `xpaclri`, which changes x30 and nothing else. An older processor takes it for nothing to do.
+        unsafe { core::arch::asm!("hint #7", inout("x30") address => plain, options(pure, nomem, nostack, preserves_flags)) };
+        plain
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    address
+}
 
 /// As [`super::table`].
 #[cfg(feature = "abi-table")]
 pub(super) fn table(out: &mut Vec<String>) {
-    for part in [libc, layouts, places, values] {
+    for part in [libc, callback, later, layouts, places, values] {
         part(out);
     }
     out.push("sig syscall fn(c_long, ...) -> c_long".into());

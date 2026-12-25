@@ -43,6 +43,7 @@ mod claims;
 mod cover;
 mod heights;
 mod history;
+mod java;
 mod lines;
 mod names;
 mod ndk;
@@ -72,7 +73,7 @@ fn main() {
         ["abi"] => {
             abi(&root);
             ndk::check(&root);
-            system::write(&root)
+            java::write(&root).and_then(|()| system::write(&root))
         }
         ["android"] => {
             android(&root);

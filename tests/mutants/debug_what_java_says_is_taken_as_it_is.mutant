@@ -1,0 +1,8 @@
+# The same for what Android remembers of an end, which has words of the program and of others in it.
+file: crates/atlas_window/src/android/debug/java.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_text_that_one_can_see
+--- find
+        Some(plain(&bytes[..end]))
+--- replace
+        Some(alloc::string::String::from_utf8_lossy(&bytes[..end]).into_owned())
+--- end

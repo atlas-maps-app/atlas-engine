@@ -259,6 +259,7 @@ dependencies = [
 name = "atlas_window"
 version = "0.1.0"
 dependencies = [
+ "atlas_gate",
  "atlas_gpu",
  "atlas_measure",
  "atlas_sys",

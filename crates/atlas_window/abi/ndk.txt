@@ -187,6 +187,9 @@ sig posix_spawn_file_actions_adddup2 fn(*mut posix_spawn_file_actions_t, c_int, 
 sig posix_spawn_file_actions_destroy fn(*mut posix_spawn_file_actions_t) -> c_int
 sig waitpid fn(c_int, *mut c_int, c_int) -> c_int
 sig kill fn(c_int, c_int) -> c_int
+callback AThermal_StatusCallback fn(*mut c_void, c_int)
+later AThermal_acquireManager 30 fn() -> *mut AThermalManager
+later AThermal_registerThermalStatusListener 30 fn(*mut AThermalManager, Option<AThermal_StatusCallback>, *mut c_void) -> c_int
 size Calendar 56
 align Calendar 8
 off Calendar.tm_sec 0
@@ -252,10 +255,78 @@ const SIGSEGV 11
 const SIGSYS 31
 const SA_SIGINFO 4
 const SA_ONSTACK 134217728
+const SA_EXPOSE_TAGBITS 2048
 const SYS_rt_tgsigqueueinfo 240
 const SIGKILL 9
 const WNOHANG 1
 const O_WRONLY 1
 const O_CREAT 64
 const O_TRUNC 512
+const ATHERMAL_STATUS_NONE 0
+const ATHERMAL_STATUS_LIGHT 1
+const ATHERMAL_STATUS_MODERATE 2
+const ATHERMAL_STATUS_SEVERE 3
+const ATHERMAL_STATUS_CRITICAL 4
+const ATHERMAL_STATUS_EMERGENCY 5
+const ATHERMAL_STATUS_SHUTDOWN 6
 sig syscall fn(c_long, ...) -> c_long
+off JNIInvokeInterface.AttachCurrentThread 32
+field JNIInvokeInterface.AttachCurrentThread Option<unsafe extern "C" fn(*mut JavaVM, *mut *mut JNIEnv, *mut c_void) -> i32>
+off JNIInvokeInterface.DetachCurrentThread 40
+field JNIInvokeInterface.DetachCurrentThread Option<unsafe extern "C" fn(*mut JavaVM) -> i32>
+off JNIInvokeInterface.GetEnv 48
+field JNIInvokeInterface.GetEnv Option<unsafe extern "C" fn(*mut JavaVM, *mut *mut c_void, i32) -> i32>
+off JNINativeInterface.FindClass 48
+field JNINativeInterface.FindClass Option<unsafe extern "C" fn(*mut JNIEnv, *const c_char) -> jclass>
+off JNINativeInterface.ExceptionOccurred 120
+field JNINativeInterface.ExceptionOccurred Option<unsafe extern "C" fn(*mut JNIEnv) -> jthrowable>
+off JNINativeInterface.ExceptionClear 136
+field JNINativeInterface.ExceptionClear Option<unsafe extern "C" fn(*mut JNIEnv)>
+off JNINativeInterface.ExceptionCheck 1824
+field JNINativeInterface.ExceptionCheck Option<unsafe extern "C" fn(*mut JNIEnv) -> u8>
+off JNINativeInterface.PushLocalFrame 152
+field JNINativeInterface.PushLocalFrame Option<unsafe extern "C" fn(*mut JNIEnv, i32) -> i32>
+off JNINativeInterface.PopLocalFrame 160
+field JNINativeInterface.PopLocalFrame Option<unsafe extern "C" fn(*mut JNIEnv, jobject) -> jobject>
+off JNINativeInterface.GetMethodID 264
+field JNINativeInterface.GetMethodID Option<unsafe extern "C" fn(*mut JNIEnv, jclass, *const c_char, *const c_char) -> jmethodID>
+off JNINativeInterface.GetStaticMethodID 904
+field JNINativeInterface.GetStaticMethodID Option<unsafe extern "C" fn(*mut JNIEnv, jclass, *const c_char, *const c_char) -> jmethodID>
+off JNINativeInterface.GetStaticFieldID 1152
+field JNINativeInterface.GetStaticFieldID Option<unsafe extern "C" fn(*mut JNIEnv, jclass, *const c_char, *const c_char) -> jfieldID>
+off JNINativeInterface.GetStaticObjectField 1160
+field JNINativeInterface.GetStaticObjectField Option<unsafe extern "C" fn(*mut JNIEnv, jclass, jfieldID) -> jobject>
+off JNINativeInterface.NewObjectA 240
+field JNINativeInterface.NewObjectA Option<unsafe extern "C" fn(*mut JNIEnv, jclass, jmethodID, *const jvalue) -> jobject>
+off JNINativeInterface.CallObjectMethodA 288
+field JNINativeInterface.CallObjectMethodA Option<unsafe extern "C" fn(*mut JNIEnv, jobject, jmethodID, *const jvalue) -> jobject>
+off JNINativeInterface.CallIntMethodA 408
+field JNINativeInterface.CallIntMethodA Option<unsafe extern "C" fn(*mut JNIEnv, jobject, jmethodID, *const jvalue) -> i32>
+off JNINativeInterface.CallLongMethodA 432
+field JNINativeInterface.CallLongMethodA Option<unsafe extern "C" fn(*mut JNIEnv, jobject, jmethodID, *const jvalue) -> i64>
+off JNINativeInterface.CallVoidMethodA 504
+field JNINativeInterface.CallVoidMethodA Option<unsafe extern "C" fn(*mut JNIEnv, jobject, jmethodID, *const jvalue)>
+off JNINativeInterface.CallStaticObjectMethodA 928
+field JNINativeInterface.CallStaticObjectMethodA Option<unsafe extern "C" fn(*mut JNIEnv, jclass, jmethodID, *const jvalue) -> jobject>
+off JNINativeInterface.NewStringUTF 1336
+field JNINativeInterface.NewStringUTF Option<unsafe extern "C" fn(*mut JNIEnv, *const c_char) -> jstring>
+off JNINativeInterface.GetStringLength 1312
+field JNINativeInterface.GetStringLength Option<unsafe extern "C" fn(*mut JNIEnv, jstring) -> i32>
+off JNINativeInterface.GetStringUTFRegion 1768
+field JNINativeInterface.GetStringUTFRegion Option<unsafe extern "C" fn(*mut JNIEnv, jstring, i32, i32, *mut c_char)>
+const JNI_VERSION_1_6 65542
+size JavaVMAttachArgs 24
+align JavaVMAttachArgs 8
+off JavaVMAttachArgs.version 0
+field JavaVMAttachArgs.version i32
+off JavaVMAttachArgs.name 8
+field JavaVMAttachArgs.name *const c_char
+off JavaVMAttachArgs.group 16
+field JavaVMAttachArgs.group jobject
+size jvalue 8
+off jvalue.i 0
+field jvalue.i i32
+off jvalue.j 0
+field jvalue.j i64
+off jvalue.l 0
+field jvalue.l jobject

@@ -1,0 +1,8 @@
+# A soft hyphen is in the text and not on the screen.
+file: crates/atlas_gate/src/plain.rs
+killed-by: -p atlas_gate --test plain e2e_gate_plain_text_of_anything
+--- find
+'\u{a1}'..='\u{ac}' | '\u{ae}'..='\u{ff}'
+--- replace
+'\u{a1}'..='\u{ff}'
+--- end

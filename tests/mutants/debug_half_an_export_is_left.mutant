@@ -1,0 +1,8 @@
+# Each attempt that fails would leave a file that nobody sees and that takes room.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_java_may_refuse_every_step
+--- find
+        let _ = java.call(&DELETE, resolver, &[thing(file), nothing, nothing]);
+--- replace
+
+--- end

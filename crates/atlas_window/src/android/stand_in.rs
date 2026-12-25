@@ -10,6 +10,7 @@
 
 pub use super::input::code_from_key;
 use super::*;
+use crate::ndk::debug::{AThermal_acquireManager, AThermal_registerThermalStatusListener};
 use alloc::{format, vec};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::{HashMap, VecDeque};
@@ -20,7 +21,9 @@ use std::thread::JoinHandle;
 use std::thread_local;
 
 mod debug;
+mod java;
 pub use debug::{Crash, LIBRARY, Reader, Report, crash, maps};
+pub use java::{Exit, Intent, Refusal, SharedFile};
 
 /// From now on the log has what a failure on a program's thread has to say, as
 /// `failed` has it say that on a phone.
@@ -69,6 +72,10 @@ pub struct Model {
     pub ahead: i64,
     /// What reads the log of the system.
     pub reader: Reader,
+    /// How the program has ended before, the last time first, as far as Android remembers.
+    pub exits: Vec<Exit>,
+    /// Where the files are on this machine that a program puts where others see them.
+    pub shared: Option<PathBuf>,
 }
 
 impl Default for Model {
@@ -85,6 +92,8 @@ impl Default for Model {
             maps: None,
             ahead: 0,
             reader: Reader::default(),
+            exits: Vec::new(),
+            shared: None,
         }
     }
 }
@@ -448,6 +457,7 @@ impl Things {
 #[allow(non_snake_case)]
 pub mod system {
     pub use super::debug::system::*;
+    use super::debug::{acquire_manager, listen_to_heat};
     use super::*;
 
     /// # Safety
@@ -866,6 +876,8 @@ pub mod system {
             return null_mut();
         }
         match name.to_bytes() {
+            b"AThermal_acquireManager" => acquire_manager as AThermal_acquireManager as *mut c_void,
+            b"AThermal_registerThermalStatusListener" => listen_to_heat as AThermal_registerThermalStatusListener as *mut c_void,
             b"AChoreographer_registerRefreshRateCallback" => register as AChoreographer_registerRefreshRateCallback as *mut c_void,
             b"AChoreographer_unregisterRefreshRateCallback" => unregister as AChoreographer_unregisterRefreshRateCallback as *mut c_void,
             _ => null_mut(),
@@ -906,8 +918,10 @@ impl Phone {
     pub fn new(model: &Model) -> Self {
         assert!(!HAS_ONE.replace(true), "this thread has a phone already");
         let only_one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-        let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, folder, maps, ahead, reader } = model.clone();
-        let debug = debug::Things::new(folder, maps, ahead, reader);
+        let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, folder, maps, ahead, reader, exits, shared } =
+            model.clone();
+        let mut debug = debug::Things::new(folder, maps, ahead, reader);
+        (debug.java.exits, debug.java.shared) = (exits, shared);
         let things = Things { dots, refresh_rate, options, files, no_choreographer, no_memory, debug, ..Things::default() };
         #[cfg(feature = "debug")]
         super::debug::forget();
@@ -919,8 +933,15 @@ impl Phone {
         let run = move || {
             IS_MAIN.set(true);
             for (order, returned) in taken {
+                // (What the system calls is called from Java, which has things of its own to look after when it is done.)
+                looper.things().debug.java.comes_from_java();
                 order();
                 looper.look();
+                let mut things = looper.things();
+                if let Some(what) = things.debug.java.goes_back() {
+                    things.fault(what.into());
+                }
+                drop(things);
                 let _ = returned.send(()); // nobody waits any more after a failure
             }
         };
@@ -988,13 +1009,14 @@ impl Phone {
         let (assets, dots) = (new_address(), things.dots);
         things.assets.insert(assets, dots);
         let folder = things.debug.folder.clone().unwrap_or("/data/user/0/program/files".into());
+        let (vm, activity) = things.debug.java.for_an_activity();
         drop(things);
         let folder = std::ffi::CString::new(folder.into_os_string().into_encoded_bytes()).expect("a path has no 0 in it");
         let activity = ANativeActivity {
             callbacks: Box::into_raw(Box::new(callbacks)),
-            vm: null_mut(),
+            vm: vm as *mut JavaVM,
             env: null_mut(),
-            clazz: null_mut(),
+            clazz: activity as jobject,
             internalDataPath: folder.into_raw(),
             externalDataPath: core::ptr::null(),
             sdkVersion: self.android.level,
@@ -1089,6 +1111,7 @@ impl Drop for Phone {
             ("pieces of memory", things.memory.len()),
             ("callbacks for the refresh rate", things.refresh_rate_callbacks.len()),
             ("programs that it has started, or lists for them,", things.debug.left()),
+            ("files of Java's, or threads that ask it for something,", things.debug.java.left()),
         ] {
             if left > 0 {
                 things.fault(format!("{left} {what} were not given back"));
@@ -1408,8 +1431,9 @@ impl Android {
                 }
                 call!(activity.onDestroy());
                 // SAFETY: activities are never given back. (What their fields point to is.)
-                let files = unsafe { (*activity).assetManager };
+                let (files, in_java) = unsafe { ((*activity).assetManager, (*activity).clazz) };
                 self.things().assets.remove(&(files as usize));
+                self.things().debug.java.without_an_activity(in_java as usize);
                 self.life(address, |life| life.gone = true);
             }
         }

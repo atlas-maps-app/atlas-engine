@@ -26,6 +26,7 @@ same ([what it consists of](app.md#how-large-it-is)).
 | `read_file`, `write_file`, `File`, `Path` | a file as a whole, or what is at some place of it, which several threads may read at once |
 | `replace_file` | a file that takes the place of another one, whole or not at all, which only its user may read |
 | `Growing` | a file that is added to, piece by piece, which only its user may read |
+| `write_to` | a file that somebody else has opened, by its number: [Java's](debug.md#handing-it-on), on Android |
 | `rename_file`, `remove_file` | as in std, but that a file that is to go may be gone already |
 | `Alone` | what only one can have at a time, of all programs that run, and whether anybody had it before |
 | `args`, `variable`, `program_file` | what the program is told, and which file it is itself |

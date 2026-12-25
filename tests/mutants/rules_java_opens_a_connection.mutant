@@ -1,0 +1,11 @@
+# Whatever Java can do could be asked for by its name, and no declaration of ours would say so.
+file: crates/atlas_window/src/ndk/java.rs
+killed-by: -p e2e --test rules e2e_the_program_reaches_outside_in_known_places_only
+--- find
+    c"java/util/List" {
+--- replace
+    c"java/net/URL" {
+        ADDRESS = New c"<init>" c"(Ljava/lang/String;)V" from 29;
+    }
+    c"java/util/List" {
+--- end

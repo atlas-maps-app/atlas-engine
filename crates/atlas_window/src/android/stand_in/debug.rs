@@ -66,6 +66,8 @@ pub enum Reader {
     Says { lines: String, looks: usize, status: c_int },
     /// It says this and does not end.
     Hangs { lines: String },
+    /// It says this and ends, but the system has not kept how.
+    Lost { lines: String },
     /// It cannot be started, and this is why.
     Missing(c_int),
 }
@@ -87,7 +89,8 @@ enum FirstOfAll {
 struct Child {
     /// It ends after so many looks at it, with this status, or was to be ended by then.
     looks: usize,
-    status: c_int,
+    /// (`None`: nobody gets to know.)
+    status: Option<c_int>,
     hangs: bool,
 }
 
@@ -109,6 +112,10 @@ pub(super) struct Things {
     started: usize,
     children: HashMap<c_int, Child>,
     first_of_all: HashMap<usize, Vec<FirstOfAll>>,
+    pub java: java::Java,
+    /// How hot the phone is, and who wants to know. (`None`: it does not know itself.)
+    heat: Option<c_int>,
+    listeners: Vec<(AThermal_StatusCallback, usize)>,
 }
 
 impl Default for Things {
@@ -121,7 +128,7 @@ impl Things {
     pub fn new(folder: Option<PathBuf>, maps: Option<PathBuf>, ahead: i64, reader: Reader) -> Self {
         let own = |signal| {
             let handler: unsafe extern "C" fn(c_int, *mut siginfo_t, *mut c_void) = androids_own;
-            let flags = SA_SIGINFO | SA_ONSTACK;
+            let flags = SA_SIGINFO | SA_ONSTACK | SA_EXPOSE_TAGBITS;
             (signal, Action { sa_flags: flags, sa_sigaction: Some(handler), sa_mask: sigset_t { sig: [0] }, sa_restorer: None })
         };
         Self {
@@ -138,6 +145,9 @@ impl Things {
             started: 0,
             children: HashMap::new(),
             first_of_all: HashMap::new(),
+            java: java::Java::default(),
+            heat: Some(ATHERMAL_STATUS_NONE),
+            listeners: Vec::new(),
         }
     }
 
@@ -189,10 +199,13 @@ impl Android {
     /// it is done. If it has sent nothing, a processor that has come to a mistake comes to the same one again.
     fn signal(&self, crash: &Crash) {
         let (mut info, mut thread) = ([0u64; 16], [0u64; 600]);
+        // The tag of a piece of memory is only for those who have asked for it.
+        let with_tag = self.things().debug.actions[&crash.signal].sa_flags & SA_EXPOSE_TAGBITS != 0 || crash.code <= 0;
+        let address = if with_tag { crash.address } else { crash.address & (u64::MAX >> 8) };
         // SAFETY: both have room for what the headers say, and nobody else has them.
         unsafe {
             SI_CODE.write(info.as_mut_ptr().cast(), crash.code);
-            SI_ADDR.write(info.as_mut_ptr().cast(), crash.address);
+            SI_ADDR.write(info.as_mut_ptr().cast(), address);
             REGISTERS.write(thread.as_mut_ptr().cast(), crash.registers);
             STACK_POINTER.write(thread.as_mut_ptr().cast(), crash.stack);
             INSTRUCTION.write(thread.as_mut_ptr().cast(), crash.instruction);
@@ -258,6 +271,51 @@ impl Phone {
     /// The same, but in the one after so many: 1 is the next one.
     pub fn in_call(&self, call: usize, function: &'static str, happens: impl FnOnce() + Send + 'static) {
         self.android.things().debug.hooks.insert(function, (call, Box::new(happens)));
+    }
+}
+
+const THERMAL_MANAGER: usize = 0x30;
+
+pub(super) unsafe extern "C" fn acquire_manager() -> *mut AThermalManager {
+    if android().things().debug.heat.is_some() { THERMAL_MANAGER as *mut AThermalManager } else { null_mut() }
+}
+
+pub(super) unsafe extern "C" fn listen_to_heat(
+    manager: *mut AThermalManager,
+    callback: Option<AThermal_StatusCallback>,
+    data: *mut c_void,
+) -> c_int {
+    let android = android();
+    let mut things = android.things();
+    let Some(callback) = callback.filter(|_| manager as usize == THERMAL_MANAGER) else {
+        things.fault("AThermal_registerThermalStatusListener: no manager, or no callback".into());
+        return 22;
+    };
+    things.debug.listeners.push((callback, data as usize));
+    drop(things);
+    tell_of_heat(&android);
+    0
+}
+
+/// Tells all who want to know how hot it is, on a thread that the program has not made.
+fn tell_of_heat(android: &Arc<Android>) {
+    let things = android.things();
+    let (heat, listeners) = (things.debug.heat.unwrap_or(-1), things.debug.listeners.clone());
+    drop(things);
+    let tell = move || {
+        for (callback, data) in listeners {
+            // SAFETY: registered with this, for as long as the process runs.
+            unsafe { callback(data as *mut c_void, heat) };
+        }
+    };
+    std::thread::spawn(tell).join().expect("whoever wants to know how hot it is failed");
+}
+
+impl Phone {
+    /// It is so hot from now on; or does not know, if this is before the program starts.
+    pub fn set_heat(&self, heat: Option<c_int>) {
+        self.android.things().debug.heat = heat;
+        tell_of_heat(&self.android);
     }
 }
 
@@ -346,7 +404,7 @@ pub mod system {
             }
         }
         // It has to hear what the system knows, on a stack that is not full, and the same signal has to wait meanwhile.
-        if (there.sa_flags, there.sa_mask.sig, there.sa_sigaction.is_some()) != (SA_SIGINFO | SA_ONSTACK, [0], true) {
+        if (there.sa_flags, there.sa_mask.sig, there.sa_sigaction.is_some()) != (SA_SIGINFO | SA_ONSTACK | SA_EXPOSE_TAGBITS, [0], true) {
             things.fault(format!("sigaction: signal {signal} goes to nobody, or not like this"));
         }
         0
@@ -471,9 +529,10 @@ pub mod system {
         }
         things.debug.started += 1;
         let (lines, started) = match things.debug.reader.clone() {
-            Reader::Says { lines, looks, status } => (lines, Child { looks, status, hangs: false }),
+            Reader::Says { lines, looks, status } => (lines, Child { looks, status: Some(status), hangs: false }),
             // (Two seconds, for whoever looks each millisecond.)
-            Reader::Hangs { lines } => (lines, Child { looks: 2000, status: 0, hangs: true }),
+            Reader::Hangs { lines } => (lines, Child { looks: 2000, status: None, hangs: true }),
+            Reader::Lost { lines } => (lines, Child { looks: 1, status: None, hangs: false }),
             Reader::Missing(why) => return why,
         };
         std::fs::write(into, lines).expect("the folder of the phone is there");
@@ -509,6 +568,7 @@ pub mod system {
             }
         };
         things.debug.children.remove(&child);
+        let Some(ended) = ended else { return -1 };
         // SAFETY: per the contract of the real one there is room for it.
         unsafe { status.write(ended) };
         child
@@ -520,7 +580,7 @@ pub mod system {
         let android = android();
         let mut things = android.things();
         match things.debug.children.get_mut(&child) {
-            Some(there) if signal == SIGKILL => *there = Child { looks: 0, status: signal, hangs: false },
+            Some(there) if signal == SIGKILL => *there = Child { looks: 0, status: Some(signal), hangs: false },
             _ => things.fault(format!("kill: {child} with {signal}")),
         }
         0
@@ -528,5 +588,10 @@ pub mod system {
 
     pub fn library() -> Range<usize> {
         LIBRARY
+    }
+
+    /// As on a phone whose addresses have 39 bits. (Others have 48, or 52.)
+    pub fn without_signature(address: u64) -> u64 {
+        address & ((1 << 39) - 1)
     }
 }

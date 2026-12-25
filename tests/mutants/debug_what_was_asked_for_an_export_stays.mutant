@@ -1,0 +1,8 @@
+# Nobody would ever take it away, and the next start would not know from when it is.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_all_that_is_known
+--- find
+    let _ = remove_file(&now);
+--- replace
+
+--- end

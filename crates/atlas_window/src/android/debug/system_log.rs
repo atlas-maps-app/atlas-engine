@@ -49,8 +49,11 @@ pub(super) fn ask(into: &Path) -> Result<(), String> {
     loop {
         // SAFETY: the process that was started here, and room for the answer.
         let ended = unsafe { waitpid(child, &mut status, WNOHANG) };
-        if ended != 0 {
+        if ended == child {
             break;
+        }
+        if ended != 0 {
+            return Err("nobody knows how it has ended".into());
         }
         if begun.elapsed() > AT_MOST {
             // SAFETY: as above, and it is still there: what has ended keeps its number until somebody has asked for it.

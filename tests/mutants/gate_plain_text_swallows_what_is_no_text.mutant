@@ -1,0 +1,8 @@
+# Nobody would see that something was there.
+file: crates/atlas_gate/src/plain.rs
+killed-by: -p atlas_gate --test plain e2e_gate_plain_text_is_only_what_one_can_see
+--- find
+        if !chunk.invalid().is_empty() {
+--- replace
+        if false {
+--- end

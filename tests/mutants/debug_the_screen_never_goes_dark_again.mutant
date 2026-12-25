@@ -1,0 +1,8 @@
+# Somebody measures once with a finger, goes on, and puts the phone away. In the evening it is empty.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --features debug --test debug e2e_debug_the_screen_may_go_dark_again
+--- find
+        unsafe { ANativeActivity_setWindowFlags(self.shared.activity, 0, AWINDOW_FLAG_KEEP_SCREEN_ON) };
+--- replace
+        unsafe { ANativeActivity_setWindowFlags(self.shared.activity, 0, 0) };
+--- end

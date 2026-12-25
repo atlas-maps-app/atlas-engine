@@ -70,7 +70,9 @@ impl Crash {
     pub fn watch() {
         // (What a thread had in its registers is known only of these processors. There is no package for others.)
         if cfg!(any(target_arch = "aarch64", feature = "stand-in")) {
-            let flags = SA_SIGINFO | SA_ONSTACK;
+            // (An address may have a tag in its upper bits, which says to which piece of memory it belongs. Whoever does not ask for
+            // that gets it without, and could not hand it on.)
+            let flags = SA_SIGINFO | SA_ONSTACK | SA_EXPOSE_TAGBITS;
             let ours = Action { sa_flags: flags, sa_sigaction: Some(on_crash), sa_mask: sigset_t { sig: [0] }, sa_restorer: None };
             for (signal, _) in SIGNALS {
                 // SAFETY: a function of this kind, which is there as long as the process.
@@ -146,8 +148,8 @@ unsafe fn say(kept: &Kept, signal: c_int, info: *const c_void, thread: *const c_
     text.say(b", in thread ");
     text.decimal(number);
     text.say(b"\n");
-    let library = library();
-    for (name, address) in [(b"pc  ", instruction), (b"lr  ", registers[30]), (b"sp  ", stack)] {
+    let (library, back) = (library(), without_signature(registers[30]));
+    for (name, address) in [(b"pc  ", instruction), (b"lr  ", back), (b"sp  ", stack)] {
         text.say(name);
         text.address(address);
         if library.contains(&(address as usize)) {
@@ -165,7 +167,7 @@ unsafe fn say(kept: &Kept, signal: c_int, info: *const c_void, thread: *const c_
     }
     let _ = kept.file.add(&text.room[..text.long]);
     if let Some(maps) = &kept.crash.maps {
-        copy_lines_of([instruction, registers[30]], maps, room, &kept.file);
+        copy_lines_of([instruction, back], maps, room, &kept.file);
     }
 }
 
@@ -249,9 +251,10 @@ impl Text<'_> {
 
     /// The time of day, as it stands in front of each line.
     fn time(&mut self, ahead: i64) {
-        let now = (unix_time() * 1.0e3) as u64 + (ahead * 1000) as u64;
+        // (`ahead` is below 0 west of Greenwich.)
+        let now = (unix_time() * 1.0e3) as i64 + ahead * 1000;
         for (one, of, least, after) in [(3_600_000, 24, 2, b":"), (60_000, 60, 2, b":"), (1000, 60, 2, b"."), (1, 1000, 3, b" ")] {
-            self.digits(now / one % of, 10, least);
+            self.digits(now.div_euclid(one).rem_euclid(of) as u64, 10, least);
             self.say(after);
         }
     }

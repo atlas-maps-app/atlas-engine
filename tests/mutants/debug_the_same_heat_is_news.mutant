@@ -1,0 +1,8 @@
+# Android may say the same more than once, and the log would fill with it.
+file: crates/atlas_window/src/android/debug/heat.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_the_phone_says_how_hot_it_is
+--- find
+    if before != step && (before, step)
+--- replace
+    if (before, step)
+--- end

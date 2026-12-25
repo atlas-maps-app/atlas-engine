@@ -1,9 +1,10 @@
 //! Files: what is read and written is what is there, whatever the system does in pieces, and what is wrong
 //! is said in the system's own words, as std says it.
 
-use atlas_sys::{Error, File, Growing, Path, read_file, remove_file, rename_file, replace_file, write_file};
+use atlas_sys::{Error, File, Growing, Path, read_file, remove_file, rename_file, replace_file, write_file, write_to};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::Command;
@@ -214,6 +215,26 @@ fn a_file_grows() {
     assert!(there().len() == 300_003 && !folder.at("elsewhere").0.exists());
     let nowhere = Growing::new(&folder.at("no folder/none").1).map_err(|e| e.to_string());
     assert_eq!(nowhere.err(), Some("No such file or directory (os error 2)".to_string()));
+}
+
+/// What is written to the number of a file goes where whoever has opened it is, and it stays theirs.
+#[test]
+fn a_file_that_somebody_else_has_opened_is_written_to() {
+    let folder = Folder::new("number");
+    let (path, _) = folder.at("theirs");
+    let mut theirs = fs::File::create(&path).expect("a file");
+    theirs.write_all(b"before, ").expect("write");
+    let large = bytes(300_000);
+    for part in [&b"now, "[..], b"", &large] {
+        // SAFETY: it is open until the test is over.
+        assert_eq!(unsafe { write_to(theirs.as_raw_fd(), part) }, Ok(()));
+    }
+    theirs.write_all(b", after").expect("it is still open");
+    assert!(fs::read(&path).expect("read") == [b"before, now, ", &large[..], b", after"].concat());
+    let to_read = fs::File::open(&path).expect("a file");
+    // SAFETY: as above.
+    let refused = unsafe { write_to(to_read.as_raw_fd(), b"no") }.map_err(|why| why.to_string());
+    assert_eq!(refused, Err("Bad file descriptor (os error 9)".to_string()));
 }
 
 /// Several threads add lines of their own, and each is there, whole.

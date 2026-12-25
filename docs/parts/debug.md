@@ -2,8 +2,8 @@
 
 Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)). A
 debug package is to do it with a finger: another program beside the one for everybody, with a panel over the picture, a
-log that is kept, and a way to hand it on. **This is the beginning of it: there is no such package yet, and no phone has
-run any of this.**
+log that is kept, and a way to hand it on. **There is no such package yet, only what will be in it, and no phone has run
+any of this.**
 
 ## Off means absent
 
@@ -21,14 +21,16 @@ Cargo unites the features of all that it builds in one call. So no package asks 
 `tests/debug*.rs`, which cargo leaves out without the feature. `xtask tests` and `xtask ci` build and run them in a
 second call, and clippy looks at both programs, here and for Android.
 
-The library for everybody has as many bytes as it had before any of this, 636,152. With the feature it has 652,320.
+The library for everybody has as many bytes as it had before any of this, 636,152. With the feature it has 664,752, and
+[handing on](#handing-it-on) is not among them yet: what nobody calls is not linked, and the panel is to call it.
 
 ```sh
 cargo test -p atlas_window --features debug --test 'debug*'
 ```
 
 What this package asks of Android beyond what every one does is declared in `ndk/debug.rs` and compared with the NDK's
-headers like all the rest ([android](android.md#sources)); in tests `stand_in/debug.rs` plays it.
+headers like all the rest ([android](android.md#sources)), and what it asks Java for in `ndk/java.rs`
+([below](#without-any-java-of-our-own)). In tests `stand_in/debug.rs` and `stand_in/java.rs` play both.
 
 ## The last lines
 
@@ -74,10 +76,12 @@ something is wrong:
     7b52000000-7b52400000 r-xp 00000000 fe:09 1822    /vendor/lib64/hw/vulkan....so
 
 These are the signal and what the system says of it; where the thread was (`pc`), and where it was to go back to (`lr`),
-which says whom of us the driver was working for; x0 to x30; and the lines of the system's own list (`/proc/self/maps`)
-that say whose code was at these two places. What is said of the library is what `llvm-symbolizer` takes. Then Android
-makes its own report, as ever, and ends the program. (A failure of the program itself has said why before that, in the
-lines above, and ends as signal 6.)
+which says whom of us the driver was working for (a newer processor [signs such an
+address](https://docs.kernel.org/arch/arm64/pointer-authentication.html) in its upper bits, so that nobody can put
+another one in its place, and the signature is taken off here); x0 to x30, as they were; and the lines of the system's
+own list (`/proc/self/maps`) that say whose code was at these two places. What is said of the library is what
+`llvm-symbolizer` takes. Then Android makes its own report, as ever, and ends the program. (A failure of the program
+itself has said why before that, in the lines above, and ends as signal 6.)
 
 This runs on the thread that has crashed, wherever it was, and is written with that in mind:
 
@@ -93,11 +97,13 @@ This runs on the thread that has crashed, wherever it was, and is written with t
   it](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_create.cpp) one of [32
   KB](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_internal.h), and [the first
   one](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/__libc_init_main_thread.cpp) too,
-  so also those of the driver and of Java. That is so in Android 10 as well. The handler takes 576 bytes of it, and what
+  so also those of the driver and of Java. That is so in Android 10 as well. The handler takes 592 bytes of it, and what
   it calls less than 200.
 - **It hands on.** Those who were called for these signals before come back first. To return would then be enough for
   what the processor has found wrong: it comes to the same place again. A signal that somebody has sent, as `abort`
-  does, would be lost. So every one is sent on to the same thread, with all that the system knows of it, as [Android's
+  does, would be lost. So every one is sent on to the same thread, with all that the system knows of it (that is why it
+  is asked for the upper bits of an address as well, which say to what piece of memory it belongs:
+  [`SA_EXPOSE_TAGBITS`](https://man7.org/linux/man-pages/man2/sigaction.2.html)), as [Android's
   own](https://android.googlesource.com/platform/system/core/+/refs/heads/main/debuggerd/handler/debuggerd_handler.cpp)
   does it, and comes there when the handler returns, with the registers as they were.
 - **Android's Java comes before it.** Java uses such signals for its own work, and [asks
@@ -116,8 +122,8 @@ The driver of the GPU says what is wrong in the system's log, and Android's repo
 functions the thread was in, one above the other. A program without any permission gets [the lines of its own user from
 there](https://source.android.com/docs/core/tests/debug/understanding-logging), which has been so in all versions. So
 the start after a crash runs `/system/bin/logcat` once, for the newest 1500 lines of its three parts (`main`, `system`,
-`crash`), and keeps what it says in `system.1`, until there is another crash. A start knows that by the end of the
-file of the one before it.
+`crash`), and keeps what it says in `system.1`, until there is another crash. A start knows that by the end of the file
+of the one before it.
 
 - **Nothing waits for it.** A thread of its own asks and then ends.
 - **It has two seconds.** Then it is ended, and what there is by then stays. Its words go into the file at once, so
@@ -127,14 +133,108 @@ file of the one before it.
   [`posix_spawn`](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/spawn.cpp)**, because
   there are other threads: between the two programs only Android's library does something, and only what may be done
   there.
-- **It may be missing.** Nobody here can say whether every phone lets a program start it. The log says so then, with the
-  reason that the system gives.
+- **It may be missing.** Nobody here can say whether every phone lets a program start it. The log says so then, but not
+  why: Android's library makes a copy of the process first, and only that one learns that there is nothing to run. It
+  ends with 127, which is all that comes back. If the system does not say how it has ended, the log does not say that
+  all is well.
+
+## Why it has ended
+
+If the system ends a program it does not ask it before, and there is nothing in its own log. From Android 11 on [Android
+remembers it](https://developer.android.com/reference/android/app/ApplicationExitInfo): a number for the reason, one
+that goes with it (the signal, for instance), when that was, and sometimes a sentence. The first start in a process has
+the last of these in its log, with the reason in words:
+
+    the last time, process 12345 ended on 2026-12-25 14:05:59: it has crashed (reason 5, status 11): crash
+
+If something went wrong then, the system is asked for its log as after a crash that the program has seen itself. That is
+so for a signal, a crash, a program that did not answer any more, and one that could not begin; not if somebody has
+swept it away or Android needed the memory (which some phones [can only
+say](https://developer.android.com/reference/android/app/ApplicationExitInfo#REASON_LOW_MEMORY) as signal 9). A reason
+that is newer than this list stays a number.
+
+## How hot the phone is
+
+A phone that is hot runs more slowly, and then a slow picture is no fault of the program. From Android 11 on it says so
+in [seven steps](https://developer.android.com/ndk/reference/group/thermal), from `none` to `shutdown`. The program asks
+once to be told, and does not ask again: the step is kept in one number, which `Window::heat` looks at, so a panel may
+do that for each picture. A step that is another one is a line of the log.
+
+## Handing it on
+
+`Window::export` puts all of this into one file of text in the folder `Download/Atlas`, where whoever has the phone
+finds it like any other file, and says how it is called: `atlas-log-20261225-140559.txt`. With `Export::Share` the phone
+then asks whom to give it to, and shows all programs that take a text. **Nothing leaves the phone in any other way**,
+and neither of the two happens unless somebody asks for it. The program cannot send anything itself: it has no
+permission for that.
+
+What was last comes first in the file, for that is what one looks for:
+
+| | at most |
+|---|---|
+| what this is, and what is in it and what not, for whoever hands it on; when it was written, and by which commit | |
+| what the program says of itself and of the GPU | 16 KB |
+| the last eight times that it has ended | |
+| this start | 384 KB |
+| what the system's log has of it now, which is asked for that | 192 KB |
+| what the system's log had after the last time that something went wrong | 192 KB |
+| the starts before this one | 96 KB each |
+
+All of it is a megabyte at most, so that it fits into a mail. Of a piece that is longer the beginning is there and the
+end, in whole lines, and between them a line that says how many bytes are left out.
+
+**There is only what one can see in it.** What the system says, a driver or Java goes through
+[`atlas_gate::plain`](gate.md): letters, digits and signs of ASCII and Latin-1. For everything else stands a `?`, so
+that nothing in a log can tell a terminal to do something, or hide something from whoever looks at it before they hand
+it on.
+
+**It says when it does not work, and why**, on the panel and in the log, and nobody finds half a file: until it is whole
+it is [marked as not done](https://developer.android.com/training/data-storage/shared/media), which others do not get to
+see, and if something goes wrong it is taken away again.
+
+### Without any Java of our own
+
+[No permission is needed](https://developer.android.com/training/data-storage/shared/media) to put a file of one's own
+there from Android 10 on, which is our oldest. But only Java can do it, and there is none in this package. So it is
+asked through the functions that Java has for [programs that are not written in
+it](https://developer.android.com/ndk/guides/jni-tips): each class and each method by its name, and each method with
+what it takes and gives, as a text.
+
+- **A wrong text would be found by a phone only.** So all of them stand in one table, `ndk/java.rs`, with the oldest
+  Android that is asked for each. `xtask abi` looks for every one in Android's own classes, which the SDK has
+  (`android.jar`, read by `javap`), and in its list of what is there since when (`api-versions.xml`). It compares the
+  numbers of the reasons, too, and where in Java's own table each function is with the NDK's `jni.h`. The result is
+  `abi/java.txt`, and a test compares the program with that. Where there is no SDK `xtask abi` says that nobody has
+  looked.
+- **After each call it is asked whether something was thrown.** Then nothing else is asked, and what was thrown becomes
+  a sentence, in Java's own words. If a method gives nothing where there has to be something, that is one, too.
+- **Nothing is kept.** The thread that asks says so before and after, and gives back all that it has got. It says what
+  it is called, too. Else [Java gives it another
+  name](https://android.googlesource.com/platform/art/+/refs/heads/main/runtime/thread.cc), which every report of a
+  crash would have from then on.
+- **Java opens the file and closes it.** In between its number is asked for (`getFd`), and the program writes there
+  itself. `detachFd` would be one call less, but then the one who keeps the files does not hear when it is done ("[You
+  should not detach](https://developer.android.com/reference/android/os/ParcelFileDescriptor) when the original creator
+  of the descriptor is expecting a reliable signal").
+- **Whom to give it to is asked by the application**, not by the activity, which may do that on its own thread only. So
+  it has to say that what begins there [stands for
+  itself](https://developer.android.com/reference/android/content/Context). Whoever is chosen may read this one file.
+
+The stand-in's Java is as strict as Android is when it [looks for such
+mistakes](https://developer.android.com/ndk/guides/jni-tips), and stricter: a reference belongs to the thread and the
+step that got it, there are no more of them than were asked for, every argument is of the class that the text says, and
+nothing may be left at the end. A test has it refuse each of the 167 steps of an export, once by throwing something and
+once by giving nothing: every time there is either a whole file, or none and a sentence.
 
 ## Known flaws
 
-- `Window::export` says "not yet", and `Window::heat` nothing. Nobody can get at the files without a cable so far.
 - **What the stand-in cannot say:** that Android calls the handler as its sources say, that `/proc/self/maps` can be
-  read then, and how long a phone takes for a line. No phone has run this.
+  read then, how long a phone takes for a line, and whether its Java does what its documentation says. No phone has run
+  this.
+- **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, in which time
+  zone, and which places of the map it has shown. Its first lines say so.
+- **An export takes as long as it takes**, and the picture stands still meanwhile: up to two seconds for the system's
+  log alone, if that hangs.
 - **If the system ends the program without a signal that can be caught**, because it needs the memory or because
   somebody has swept it away, the file just ends.
 - **Nothing is written of what happens before the first line**: if Android cannot load the library, only its own log

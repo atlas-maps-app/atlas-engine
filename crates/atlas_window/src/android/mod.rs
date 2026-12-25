@@ -71,6 +71,8 @@ const MOST_KEPT: usize = u8::MAX as usize;
 /// The stack of the program's thread. It is as large as that of a main thread elsewhere; only
 /// what is used of it takes memory.
 const STACK: usize = 8 << 20;
+/// What that thread is called, wherever Android names it.
+const THREAD: &CStr = c"atlas";
 
 /// What the system has said, for the program, and what the program has done, for the system.
 struct State {
@@ -253,7 +255,8 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
     note(format_args!("starts on API level {android}, {density} pixels to a point, options \"{options}\""));
     #[cfg(feature = "debug")]
     if first {
-        debug::look_back();
+        // SAFETY: per the contract above.
+        unsafe { debug::look_around(activity, android) };
     }
     let state = State {
         window: None,
@@ -281,7 +284,7 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
     // (Whoever fails ends the whole process, and nothing is left. In a test it is the thread alone.)
     #[cfg(feature = "stand-in")]
     let run = stand_in::which_may_fail(run);
-    let thread = Thread::start(c"atlas", STACK, run);
+    let thread = Thread::start(THREAD, STACK, run);
     if let Err(why) = &thread {
         note(format_args!("no thread: {why}"));
         shared.state.lock().over = true;
@@ -934,13 +937,27 @@ impl Window {
     /// the phone then asks whom to give it to. Returns the file's name, or why there is none.
     ///
     /// `about` comes first in it: what the program says of itself and of the GPU.
-    pub fn export(&self, _: crate::debug::Export, _: &str) -> Result<String, String> {
-        Err("not yet".into())
+    /// This takes as long as it takes: most of it is Android's, which is asked for its own log.
+    pub fn export(&self, how: crate::debug::Export, about: &str) -> Result<String, String> {
+        // SAFETY: the activity is there as long as this thread is.
+        let result = unsafe { debug::export(self.shared.activity, self.shared.level, how, about) };
+        match &result {
+            Ok(name) => note(format_args!("all of the log is in Download/Atlas/{name}")),
+            Err(why) => note(format_args!("{why}")),
+        }
+        result
     }
 
-    /// How hot the phone says it is, if it does.
+    /// How much the phone slows down what runs on it because it is hot, if it says so: `none`, `light`, `moderate`, `severe` or
+    /// worse, from Android 11 on.
     pub fn heat(&self) -> Option<&'static str> {
-        None
+        debug::heat()
+    }
+
+    /// Takes [`keep_screen_on`](Self::keep_screen_on) back. (Only the debug package goes on after it has measured everything.)
+    pub fn let_screen_go_dark(&self) {
+        // SAFETY: as there.
+        unsafe { ANativeActivity_setWindowFlags(self.shared.activity, 0, AWINDOW_FLAG_KEEP_SCREEN_ON) };
     }
 }
 

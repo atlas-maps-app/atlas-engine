@@ -263,8 +263,15 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
     // On Android, in the debug package only: the log of each start, in a folder that nobody else sees, what is written
-    // there when a thread has crashed, and the one program that is started, which says what the system's log has of it...
+    // there when a thread has crashed, the one program that is started, which says what the system's log has of it, and all
+    // of that put together in a file that Java makes when somebody asks for it...
     ("crates/atlas_window/src/android/debug/crash.rs", CRASH_ON_ANDROID),
+    (
+        "crates/atlas_window/src/android/debug/export.rs",
+        &[("Path::is_file", 3), ("atlas_sys::File", 1), ("atlas_sys::remove_file", 1), ("atlas_sys::write_to", 1)],
+    ),
+    // (Whether this Android says how hot it is.)
+    ("crates/atlas_window/src/android/debug/heat.rs", &[("dlsym", 1)]),
     (
         "crates/atlas_window/src/android/debug/kept.rs",
         &[
@@ -304,12 +311,13 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("posix_spawn_file_actions_destroy", 1),
             ("posix_spawn_file_actions_init", 1),
             ("sigaction", 1),
-            ("std", 3),
+            ("std", 4),
             ("std::fs", 2),
             ("syscall", 1),
             ("waitpid", 1),
         ],
     ),
+    ("crates/atlas_window/src/android/stand_in/java.rs", &[("Path::metadata", 1), ("std", 5), ("std::fs", 2)]),
     ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
@@ -348,12 +356,13 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
     // What there is of Android for the program, declared once each.
     ("crates/atlas_window/src/ndk.rs", NDK),
-    // The same for the debug package only.
+    // The same for the debug package only. (`asm!`: what takes the signature off an address.)
     (
         "crates/atlas_window/src/ndk/debug.rs",
         &[
             ("__ehdr_start", 2),
             ("_end", 2),
+            ("asm!", 1),
             ("getpid", 1),
             ("gettid", 1),
             ("kill", 1),
@@ -369,6 +378,18 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("waitpid", 1),
         ],
     ),
+    // And what that asks of Java: a file where others see it, whom to give it to, and why the program has ended.
+    ("crates/atlas_window/src/ndk/java.rs", JAVA),
+];
+
+/// (What exactly is in `abi/java.txt`, which is compared with Android's own classes.)
+#[rustfmt::skip]
+const JAVA: &[(&str, usize)] = &[
+    ("Java's android/app/ActivityManager", 1), ("Java's android/app/ApplicationExitInfo", 2),
+    ("Java's android/content/ContentResolver", 1), ("Java's android/content/ContentValues", 1), ("Java's android/content/Context", 2),
+    ("Java's android/content/Intent", 2), ("Java's android/os/ParcelFileDescriptor", 1), ("Java's android/provider/MediaStore$Downloads", 1),
+    ("Java's android/provider/MediaStore$MediaColumns", 1), ("Java's java/lang/Integer", 1), ("Java's java/lang/Throwable", 1),
+    ("Java's java/util/List", 1),
 ];
 
 /// (Where in memory whose code is, and the file of this start, are opened before.)
@@ -397,7 +418,7 @@ const INPUT_OF_ANDROID: &[(&str, usize)] = &[
 const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
     ("AChoreographer_getInstance", 1), ("AConfiguration_delete", 1), ("AConfiguration_fromAssetManager", 1),
     ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
-    ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1),
+    ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 2), ("ANativeWindow_acquire", 1),
     ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
     ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
 ];
@@ -507,6 +528,16 @@ fn system_names(text: &str) -> BTreeSet<String> {
     out
 }
 
+/// A class of Java's, if a text is the name of one, as a program asks for it that has no Java itself: `c"java/net/Socket"`. (Each
+/// of them is in a package, and that in another one.)
+fn java_class(t: &Token) -> Option<String> {
+    let name = t.text.trim_start_matches(['b', 'c', 'r', '#']).strip_prefix('"')?.trim_end_matches('#').strip_suffix('"')?;
+    let name = name.strip_suffix("\\0").unwrap_or(name);
+    let is_word = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "_$".contains(c));
+    let ends = t.kind == Kind::Literal && !t.text.starts_with(['"', 'r']);
+    (ends && name.split('/').count() > 2 && name.split('/').all(is_word)).then(|| name.to_string())
+}
+
 /// What a file reaches for, and how often it says so. `system` are the functions
 /// and variables of the system that this file or another one declares.
 fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
@@ -517,7 +548,9 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
         let after = |n: usize| tokens.get(i + n);
         let name = name_of(Some(t));
         // (`env!` is replaced when the program is built.)
-        if MODULES.contains(&name) && !after(1).is_some_and(|t| t.is("!")) {
+        if let Some(class) = java_class(t) {
+            add(format!("Java's {class}"));
+        } else if MODULES.contains(&name) && !after(1).is_some_and(|t| t.is("!")) {
             add(format!("std::{name}"));
         } else if LOOKS.contains(&name) {
             add(format!("Path::{name}"));
@@ -651,6 +684,12 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
     assert_eq!(found("extern \"C\" { declare!(socket); }"), ["something of the system that a macro names"]);
     assert_eq!(found("extern \"C\" { $(fn $name();)* }"), ["something of the system that a macro names"]);
     assert_eq!(found("fn class(name: &CStr) {} fn f() { class(SESSION) }"), ["a class whose name is not written there"]);
+    // A class of Java's, however the text ends, and what is none.
+    assert_eq!(
+        found("fn f() { a(c\"java/net/Socket\"); b(b\"java/net/URL\\0\"); c(cr#\"dalvik/system/A$b\"#); }"),
+        ["Java's dalvik/system/A$b", "Java's java/net/Socket", "Java's java/net/URL"]
+    );
+    assert_eq!(found("fn f() { a(c\"text/plain\"); b(c\"/proc/self/maps\"); c(c\"(Ljava/net/URL;)V\"); d(\"a/b/c\"); }"), [""; 0]);
     // What `atlas_sys` has: by its path, and where names are taken out of it.
     assert_eq!(found("fn f() { atlas_sys::read_file(a, 1); atlas_sys::Path::from(b); atlas_sys::println!(); }"), ["atlas_sys::read_file"]);
     assert_eq!(found("use atlas_sys::{Path, File, args}; use atlas_sys::*;"), ["atlas_sys::*", "atlas_sys::File", "atlas_sys::args"]);
@@ -758,6 +797,11 @@ const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
 const OF_A_PHONE: [&str; 4] = ["ro.board.platform", "ro.build.version.release", "ro.product.manufacturer", "ro.product.model"];
 const ASKS_THE_PHONE: &str = "crates/atlas_window/src/android/";
 
+/// What Android calls it if something is to be handed on, and what that is. They are names within the phone, too, compared with
+/// Android's own, and stand whole in the one file with all that Java is asked for.
+const HANDED_ON: [&str; 2] = ["android.intent.action.SEND", "android.intent.extra.STREAM"];
+const ASKS_JAVA: &str = "crates/atlas_window/src/ndk/java.rs";
+
 /// Whether a text might lead to somebody else. It does if it has one of these in it: the beginning of an
 /// address; words with points between them, the last of which has two letters or more, as the names of all
 /// servers have (unless it is a known file); four numbers with points between them; HTTP's name, or the line
@@ -811,7 +855,7 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     }
     let root = root();
     let all = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"));
-    let (mut here, mut answers, mut of_a_phone, mut elsewhere) = (0, 0, BTreeSet::new(), Vec::new());
+    let (mut here, mut answers, mut of_a_phone, mut handed_on, mut elsewhere) = (0, 0, BTreeSet::new(), BTreeSet::new(), Vec::new());
     let is_whole = |t: &Token, name: &str| [format!("b\"{name}\""), format!("c\"{name}\"")].iter().any(|whole| whole == t.text);
     for file in &all {
         let asks_the_phone = file.starts_with(ASKS_THE_PHONE);
@@ -824,6 +868,8 @@ fn e2e_nobody_else_knows_whom_to_ask() {
                 answers += 1;
             } else if let Some(name) = OF_A_PHONE.iter().find(|name| asks_the_phone && is_whole(t, name)) {
                 of_a_phone.insert(*name);
+            } else if let Some(name) = HANDED_ON.iter().find(|name| file == ASKS_JAVA && is_whole(t, name)) {
+                handed_on.insert(*name);
             } else {
                 elsewhere.push(format!("{file}:{}: {}", t.line, t.text));
             }
@@ -833,6 +879,7 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     assert!(elsewhere.is_empty(), "CLAUDE.md rule 9: only {ASK} may know whom to ask:\n  {}", elsewhere.join("\n  "));
     assert_eq!(answers, 1, "how an answer begins stands in one place");
     assert_eq!(of_a_phone.len(), OF_A_PHONE.len(), "nobody asks for the others: {of_a_phone:?}");
+    assert_eq!(handed_on.len(), HANDED_ON.len(), "nobody needs the other: {handed_on:?}");
 
     // Nothing of its crate or of another one of ours, and of Rust's libraries only the two that know no system.
     let of_others = |text: &str| -> Vec<String> {
@@ -1433,12 +1480,13 @@ const ON_A_CRASH: (&str, &[&str]) = (
     &[
         // What stands there itself, and where all is that was made ready before.
         "address", "copy_lines_of", "decimal", "digits", "kept", "library", "number", "on_crash", "say", "time",
+        "without_signature",
         // The system: at most a call of its kernel each. (`add` is a `write`, and `read_at` a `pread`.)
         "add", "getpid", "gettid", "nanosleep", "read_at", "sigaction", "syscall", "unix_time",
         // Numbers, bytes that are there, and places in memory.
-        "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "enumerate", "find", "from", "get",
-        "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "store", "swap", "unsigned_abs",
-        "unwrap_or_default", "zip",
+        "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "div_euclid", "enumerate", "find",
+        "from", "get", "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "rem_euclid", "store", "swap",
+        "unsigned_abs", "unwrap_or_default", "zip",
     ],
 );
 

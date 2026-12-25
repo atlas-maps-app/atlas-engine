@@ -1,0 +1,8 @@
+# Half a number is another number.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_never_too_long
+--- find
+    end.drain(..cut);
+--- replace
+    let _ = cut;
+--- end

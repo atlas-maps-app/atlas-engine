@@ -1,0 +1,8 @@
+# The program that is chosen would show an empty file, or an error.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_handed_on_by_the_phone
+--- find
+number(FLAG_GRANT_READ_URI_PERMISSION)
+--- replace
+number(0)
+--- end

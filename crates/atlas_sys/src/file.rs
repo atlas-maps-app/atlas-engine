@@ -227,6 +227,14 @@ impl Growing {
     }
 }
 
+/// Writes this to a file that somebody else has opened, by its number, and leaves it open.
+///
+/// # Safety
+/// The number is that of a file that is open, and stays so until this returns: it may be another one's a moment later.
+pub unsafe fn write_to(number: c_int, bytes: &[u8]) -> Result<(), Error> {
+    write_all(number, bytes)
+}
+
 /// All that is in a file, if that is no more than `most` bytes. (What the system makes up as one reads has no size,
 /// such as the files in Linux's `/proc`. That is empty here, or an error.)
 pub fn read_file(path: &Path, most: usize) -> Result<Vec<u8>, Error> {

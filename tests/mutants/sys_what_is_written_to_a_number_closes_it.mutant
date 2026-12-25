@@ -1,0 +1,9 @@
+# The file belongs to whoever has opened it. Closed by somebody else, its number is that of the next file a moment later, and
+# its owner closes that one.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files a_file_that_somebody_else_has_opened_is_written_to
+--- find
+    write_all(number, bytes)
+--- replace
+    closed(number, write_all(number, bytes))
+--- end

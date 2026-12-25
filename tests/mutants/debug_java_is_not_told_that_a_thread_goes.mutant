@@ -1,0 +1,10 @@
+# Android ends a program of which a thread ends that has not said so.
+file: crates/atlas_window/src/android/debug/java.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_all_that_is_known
+--- find
+            PopLocalFrame.get(self.jni)(self.jni, null_mut());
+            if self.ours {
+--- replace
+            PopLocalFrame.get(self.jni)(self.jni, null_mut());
+            if false {
+--- end
