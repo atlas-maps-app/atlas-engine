@@ -1,0 +1,9 @@
+# The machine sleeps for hours between the moment when it is written down that somebody is asked and the one when the question goes out.
+# So that is written down with a time long ago, and counts for less than it should.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_who_slept_before_the_question_does_not_ask
+--- find
+&|| around.wanted() && in_time());
+--- replace
+&|| around.wanted());
+--- end

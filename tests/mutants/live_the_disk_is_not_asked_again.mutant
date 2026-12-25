@@ -2,9 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_two_copies_of_the_program_share_what_they_know
 --- find
-        let file = self.look(now);
-        // Somebody may
+let found = self.look(around, now);
 --- replace
-        let file = if self.told.asked > 0 { Vec::new() } else { self.look(now) };
-        // Somebody may
+let found = if self.told.asked == 0 { self.look(around, now) } else { Found::Last };
 --- end

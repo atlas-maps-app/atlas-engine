@@ -268,8 +268,9 @@ an Objective-C class fails `e2e_the_program_reaches_outside_in_known_places_only
 file that becomes part of the program or a program that runs while it is built. That keeps habit and
 convenience from making a second way in. It is a check of the text, not a wall: it does not see
 which functions are looked up by name at run time (today only Vulkan's), what a listed class can do,
-or what a macro was made to hide. Nothing in the program opens a connection. What it may ask for
+or what a macro was made to hide. Nothing in the program opens a connection yet. What it may ask for
 once it does is in `atlas_gate::ask`, as a list of which nothing else can be made: a test writes out
 every request there can be, and `atlas --requests` prints them (`docs/parts/ask.md`). When it asks,
-and on which thread, is in `atlas_live`, which the program does not use yet. See `docs/ROADMAP.md`,
-increment 4.
+and on which thread, is in `atlas_live`, and so is the one place from which something can be sent,
+by a connection that `atlas_sys` has on a Mac. The program does not use it yet. See
+`docs/ROADMAP.md`, increment 4.

@@ -1,0 +1,8 @@
+# What is sent is put together where it is sent: whoever reads the list of requests does not see it.
+file: crates/atlas_live/src/wire.rs
+killed-by: -p e2e --test rules e2e_one_place_sends_and_only_what_may_be_asked
+--- find
+ask.text().as_bytes()
+--- replace
+ask.text().trim_end().as_bytes()
+--- end

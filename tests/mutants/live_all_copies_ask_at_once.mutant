@@ -2,9 +2,9 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_of_copies_that_look_at_once_one_asks
 --- find
-Ok(None) => return Some(LOOKS),
-            Err(_) => return self.no_disk(),
+        let [file, lock] = ["kept", "lock"].map(|end| folder.join(&format!("{}.{end}", about.name)));
 --- replace
-Ok(None) => Alone::at(&self.lock.join("..").join(&format!("{chance}-{now}"))).ok()??,
-            Err(_) => return self.no_disk(),
+        static COPY: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+        let copy = COPY.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let [file, lock] = ["kept".to_string(), format!("lock.{copy}")].map(|end| folder.join(&format!("{}.{end}", about.name)));
 --- end

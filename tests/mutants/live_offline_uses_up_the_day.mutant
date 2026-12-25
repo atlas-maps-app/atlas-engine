@@ -1,8 +1,10 @@
-# After half a day without a connection nobody is asked for another one, since there were so many questions.
+# Once without a connection, and all of the day is used up: from then on there is an attempt every two hours, and not every hour.
+# (This was an attempt that took its part of the day though nobody had been reached. That is what is wanted by now, and
+# live_nobody_was_reached_and_nothing_counts is its opposite.)
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_a_machine_without_a_connection_is_no_server_that_fails
 --- find
-used: before.used.max(now), failures: before.failures, ..asked
+Kept { again: after(about.period), failures: before.failures, ..asked }
 --- replace
-failures: before.failures, ..asked
+Kept { again: after(about.period), used: now + i64::from(DAY), failures: before.failures, ..asked }
 --- end

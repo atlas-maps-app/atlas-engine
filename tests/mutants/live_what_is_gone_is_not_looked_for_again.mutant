@@ -1,0 +1,10 @@
+# What was gone is there again by the time that the program has the lock. It does not look, and writes that a day has to go by.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_who_finds_it_gone_looks_once_more
+--- find
+match self.look(around, now) {
+
+--- replace
+match if found == Found::Last { self.look(around, now) } else { found } {
+
+--- end

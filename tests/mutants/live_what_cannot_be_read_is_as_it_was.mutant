@@ -1,0 +1,8 @@
+# The disk fails for a moment, and the program goes by what it remembers. Another copy may have asked since.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test copies e2e_whatever_the_disk_does_no_question_is_forgotten
+--- find
+Err(Error::System(_)) => return Found::Unreadable,
+--- replace
+Err(Error::System(_)) => return Found::Last,
+--- end

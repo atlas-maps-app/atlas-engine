@@ -1,0 +1,8 @@
+# If it is said that nothing was sent, what it took of the day comes back: there is no end to how often it is tried.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_nobody_tries_more_than_24_times_a_day
+--- find
+Kept { again: after(about.period), failures: before.failures, ..asked }
+--- replace
+Kept { again: after(about.period), used: before.used.max(now), failures: before.failures, ..asked }
+--- end

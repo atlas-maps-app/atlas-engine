@@ -1,8 +1,9 @@
 # What the program may ask of others (`atlas_gate::ask`, `atlas_live`)
 
-**So far the program sends nothing.** It has no function of the net in it. This part says what it
-may send once it can: every request that there will ever be, word for word. `atlas --requests`
-prints the same. It will be off unless somebody switches it on.
+**So far the program sends nothing.** There is a connection now, for a Mac, which is tested and which
+nothing uses yet. This part says what the program may send once it does: every request that there
+will ever be, word for word. `atlas --requests` prints the same. It will be off unless somebody
+switches it on.
 
 - **A request is a place in a list.** An `Ask` is a number of 16 bits, and its text follows from
   that number alone. Whatever number it is, its text is one of the list's: a test tries all 65,536.
@@ -64,26 +65,64 @@ Once it asks:
   first bytes of the connection, before anything is secret, and also if the clock is so far off that
   no certificate is valid and nothing is asked after that. Not what is asked for.
 - **Who turns names into addresses** for this machine (DNS: mostly the provider, or whom the user
-  has chosen) is asked for `kp.gfz.de` by the system, and learns that name and when.
-- **Whether the system asks somebody if a certificate was taken back** is not known for certain. It
-  may: that a check of a certificate can go to the net for this is in Apple's `SecTrust.h`, but not
-  when. Whoever is asked, mostly the one who issued the certificate, learns that this machine wants
-  to talk to its owner. The [published
-  source](https://github.com/apple-oss-distributions/Security/blob/main/trust/trustd/SecRevocationServer.c)
-  of the service that does it asks only in special cases, for instance if the list of such
-  certificates that the system fetches for itself says that there is something. That was read and
-  not measured, and the source need not be that of the system in use. It can be forbidden: with
-  `kSecRevocationNetworkAccessDisabled` nothing is fetched for a check, says `SecPolicy.h`. Then a
-  certificate that was taken back may be taken for a good one until the system's own list has it.
+  has chosen) is asked for `kp.gfz.de` by the system, and learns that name and when. So may those who
+  are asked in turn, up to the ones who keep the names of `gfz.de`. That is at each attempt, also if
+  nobody is reached after it or there is no such name any more: at most 24 times in 24 hours, and in the
+  long run twelve times a day, for as long as the program is used, should that name be given up one day.
+- **Nobody is asked about the server's certificate**, neither whether it was taken back nor for a part
+  that the server did not send. Whoever is asked, mostly the one who issued it, would learn that this
+  machine wants to talk to its owner. So the system is told not to
+  (`SecTrustSetNetworkFetchAllowed`), and the tests look whether it still knows that at the moment
+  when it judges. The price: a certificate that was taken back may be taken for a good one until the
+  list has it that the system fetches for itself, for all programs and whether this one runs or not.
   For Android nobody has looked yet.
 - **A mark that comes back** would be a ticket with which a connection can go on from an earlier one
   (TLS has that to be faster): the server knows by it who has asked before, whatever address they
-  have by now. There is none here: every connection begins from nothing. `Wire` in
-  `crates/atlas_live/src/lib.rs` demands that of whoever will make it, and also that nothing is sent
-  before the server has shown its certificate, that no answer leads anywhere else, that nothing is
-  kept, that there is no proxy unless the user has told the system of one, and that not one line is
-  added to the text. Once there is a connection a test has to read what really leaves the machine.
+  have by now. There is none here: every connection begins from nothing.
 - **Where the user is, what they look at, and what else they have switched on is in no request.**
+
+## The connection
+
+`Https` in `crates/atlas_live/src/wire.rs` is the only place in the program from which something is sent
+to somebody. It is 15 lines long, gets an `Ask`, and hands the name of the server and the text to
+[`atlas_sys::https`](sys.md#a-question-by-https). `rules.rs` holds that nobody else calls this,
+that what is handed over comes from the `Ask`, and that nobody else has the system's functions for a
+connection. So far only a Mac has one. What `Wire` in `crates/atlas_live/src/lib.rs` promises, and
+what looks at it (`tests/e2e/tests/wire.rs`):
+
+| what is promised | how it is seen |
+|---|---|
+| the text and nothing else | the server has the 151 bytes; on the line there is one record as long as that, and else only what a connection takes |
+| to nobody but the server: a certificate for its name, valid now, by an authority that the system knows, or not a byte | servers with another name, a certificate that is over, an unknown authority and one that is not shown get nothing of it, by TLS 1.3 and 1.2 |
+| secret enough | a server that speaks nothing newer than TLS 1.1 gets nothing |
+| each question by itself | three in a row: three connections, one after the other, and in what is said openly no ticket, no key and no session from before, and nothing that is sent early |
+| nobody leads it elsewhere | "it has moved to this address" comes back as it is, and nobody comes to that address; nor to a proxy that the environment names |
+| one time for all of it | a server that says nothing at all, one that says nothing after the question, and one that sends a byte now and then |
+| whoever does not want to know any more waits for nobody | it ends, and the line is closed |
+| what is not wanted any more is not sent | whoever asks is held up until the server is there, and by then nobody wants to know: it gets no question |
+| an answer that breaks off is none | what came is handed on, and the gate says that it is not whole |
+| whether the server may have the question | it has it, and then the line fails in six ways that otherwise mean that there is no connection |
+| what is over stays over | "waiting", and right after it the server is there: it gets no question |
+| nobody on the line can end the program | more and more comes, byte after byte, while what came before the end is copied |
+
+**The servers are on the same machine**, and nobody else gets to them: a small program that is made for these
+tests lets the system answer by HTTPS (Network.framework), at 127.0.0.1 and nowhere else, with certificates
+made anew for each run by the system's `openssl`. Each time a server runs, `lsof` is asked where it listens.
+It takes its key into its own memory (`kSecImportToMemoryOnly`, since macOS 15), and a fence keeps it from every
+keychain. (The keys of a run lie as files in `target/e2e-artifacts`, and stay there. They open nothing: no system
+knows who has signed for them.) On an older Mac these tests say what nobody has looked at. (`openssl` could be the
+server as well, but it listens at all addresses that the machine has.) In front of it is a program of ours that keeps
+every byte. The one that speaks nothing newer than TLS 1.1 is all ours, and says no more than its greeting, for the
+system's does not go back that far.
+
+**Whoever asks is behind a fence** (`sandbox-exec`) that lets nothing out of this machine, and asks nobody
+unless the system refuses to begin a connection to port 443 of an address that belongs to nobody. A small
+library that is put into the program leads it to the server here, and lets the certificate be judged as if
+our authority were a known one. (Where a test puts a bad fence, it leads whoever tries it to a closed port,
+so that nothing gets out there either.) The program itself knows nothing of this (`tests/e2e/src/near.rs`).
+
+What is said openly at the beginning of a connection has the name of the server in it, and whoever knows
+how Apple's library greets can tell that this is a Mac.
 
 ## The answer
 
@@ -101,9 +140,9 @@ opening the address above in a browser:
 
 ## When it asks (`atlas_live`)
 
-This is written and tested, and the program does not use it yet: it has no connection, and there is
-no option that switches it on. Whoever starts it brings something that carries a request (`Wire`);
-so far only tests have that, and theirs are functions.
+This is written and tested, and the program does not use it yet: there is no option that switches it
+on. Whoever starts it brings something that carries a request (`Wire`): [the connection](#the-connection),
+or in tests a function.
 
 - **Once it is switched on, and then whenever three hours are over.** Each number is for three hours.
   It is asked for a quarter of an hour after they are over at the earliest and an hour after at the
@@ -119,8 +158,8 @@ so far only tests have that, and theirs are functions.
 - **What is shown** is for hours that began seven hours ago at most, as long as the server answers
   and has its numbers in time.
 - **The number is not there yet**: again after an hour and up to twelve minutes, until it is.
-- **Nobody answers, the connection was cut, or the status is 5xx or 429**: again after 15 minutes,
-  then 30, and so on up to six hours. So also if the answer is for another day than was asked for,
+- **The question went out and there is no whole answer, or the status is 5xx or 429**: again after 15
+  minutes, then 30, and so on up to six hours. So also if the answer is for another day than was asked for,
   or has no number in it: what is known already is shown for as long as it counts. A server that
   says for how many seconds it wants to be left alone (`Retry-After`, with 429 and 503) gets them,
   from its answer on, up to a day. If it says that in another way, with a date for instance, it gets
@@ -128,22 +167,42 @@ so far only tests have that, and theirs are functions.
 - **There is an answer, and it cannot be read**, or its status says that this is not the place (301,
   404): the next one will hardly be another. Again after six hours, then twelve, and so on up to 30
   days, whether the program is started anew or not. One good answer, and that is forgotten.
-- **This machine has no connection**: again after 15 minutes, each time. The server knows nothing of
-  it, and so it counts neither as a failure nor as a question.
-- **At most 24 times in 24 hours, and twelve a day in the long run**, whatever the server does. That
-  is a limit of its own. Every question uses up two hours of a day, which come back as time goes by.
+- **Nothing was sent**, since this machine has no connection, nobody knows the name or answers, or the
+  server does not show a good certificate: again after an hour and up to twelve minutes, each time. That
+  is not counted as if the server had failed, and does not make up for it if it had. Whoever keeps the
+  names may see it all the same ([above](#what-others-see)). Who comes back after hours without a connection may wait that long, or two hours if
+  it was more than a day, for a number that changes every three hours.
+- **At most 24 times in 24 hours, and twelve a day in the long run**, whatever the server does and
+  whatever comes of it. That is a limit of its own. Every attempt uses up two hours of a day, which come
+  back as time goes by, and in no other way. That is written down before anybody is asked, and nobody
+  takes it back after. (Once it came back if nobody had been reached. Whether that was so rested on the
+  number of an error, and with some of them the server had the question.)
 - **An answer has 30 seconds**, and may have 4,096 bytes of content and 8,192 before that.
 - **That it asks is written to the disk before it asks**, as if it had failed already. So a program
   that is started again and again, or that ends each time in the middle of asking, asks no more
   often than one that runs. **If the disk does not take it, nobody is asked.** If it takes that and
-  not the answer, the answer is shown, and nobody is asked again because of it.
+  not the answer, the answer is shown, and nobody is asked again because of it. If the machine goes to
+  sleep after that, also while the server is looked for, the question does not go out when it wakes up: what was
+  written down is too old by then. It is asked soon after.
+- **If the disk has forgotten when somebody was asked, a day goes by without a question.** Whoever looks and finds
+  the file gone, damaged, older than what he remembers, or newer and without what he remembers, writes that
+  down at once, under the lock and after looking once more. It holds for him and for all other copies of the
+  program. What he remembers is not put back, for others may have asked since. So a file that is
+  damaged or taken away costs a day without a new number, and what is known is shown for as long as it counts.
+- **If the file is there and cannot be read at the moment**, nobody is asked, and nothing is written. A quarter of
+  an hour later the program looks again.
+- **The very first start** is told from one that finds the file gone by `kp.lock`: whoever asks makes that first, and
+  nobody takes it away. If it was not there, nobody was ever asked. (If two copies are started for the first time at
+  the same moment, or the first one ends before it has written anything, that costs a day as well.)
 - **If the program runs twice, one of them asks** at a time, and the others see on the disk what
-  came of it.
+  came of it. All copies together ask no more often than one.
 - **A clock that was set back** makes nobody ask: what the disk says still holds. If the clock then
   stays before the time of the last question for a whole day, that time was the wrong one, and an
-  hour later it goes on. So neither does setting the clock bring more questions, nor is it quiet for
-  40 years because a clock stood in 2066 once. One that was set forward does not make it ask twice
-  within 15 minutes, by the clock that nobody can set.
+  hour later it goes on. So setting the clock back brings no more questions, and it is not quiet for
+  40 years because a clock stood in 2066 once. **Setting it forward does bring more**: the program
+  takes it that so much time has gone by. While it runs there are 15 minutes between two questions
+  even so, by the clock that nobody can set. So who sets the clock forward by hours again and again
+  can have each copy that runs ask 96 times a day, and more if they start it anew each time.
 
 **One thread does all of that**, with a stack of 256 KB. It sleeps, and looks at the clock and at
 the disk every five minutes, since the clock by which it sleeps stands still while the machine does.
@@ -154,10 +213,12 @@ ends by itself.
 
 `Told::line` is what `--measure` will say, for instance
 
-    asked 1, answered 0, failed 1, refused 0, offline 0, 151 bytes out, 0 in; the last answer is of
-    7:00 h ago; kp.gfz.de: nobody answers
+    asked 1, answered 0, failed 1, refused 0, not sent 0, 151 bytes out, 0 in; the last answer is
+    of 7:00 h ago; kp.gfz.de: there was no whole answer in time
 
-(Bytes as they are in the requests and answers. What makes them secret on their way is not counted.)
+"Not sent" is how often nobody got the question, and then no bytes went out. (Bytes as they are in the
+requests and answers. What makes them secret on their way is not counted, nor is what it takes to begin a
+connection.)
 
 ### What is kept on the disk
 
@@ -167,10 +228,9 @@ Two files for each who is asked, which only the user may read (0600):
   when the answer was asked for, how much of the day is used up, since when the clock contradicts
   this, how often in a row nobody answered or the answer was of no use, the answer as it came, and a
   checksum. It is described in `crates/atlas_gate/src/kept.rs`. What is in it goes through the gate
-  again, the answer through the same reader as when it came. A file that is damaged is as good as
-  none. It is written beside the old one, as `kp.kept.new`, and takes its place when the disk has
+  again, the answer through the same reader as when it came. It is written beside the old one, as `kp.kept.new`, and takes its place when the disk has
   it, so there is always a whole one.
-- `kp.lock`, which is empty: whoever asks has it locked.
+- `kp.lock`, which is empty: whoever asks has it locked. That it is there says that somebody was asked before.
 
 **It tells when the program last ran** with this switched on, to whoever can read the user's files.
 It stays when it is switched off: otherwise switching it off and on would ask again. It holds
@@ -181,8 +241,9 @@ nothing about the user or what they looked at.
 It is off unless somebody switches it on. Off, there is no thread, no connection and no file, and
 nobody is asked, not even for the address of the server. Whoever switches it off while a question is
 on its way does not wait for it, and its answer is thrown away. The two files stay, and may be
-deleted: then the program does not know any more when it asked, and asks once when it is switched
-on.
+deleted: if both are, and no copy of the program runs, it does not know any more when it asked, and asks at once
+when it is started the next time. So whoever deletes them before each start has it ask each time. (Whoever
+deletes only `kp.kept` has it wait for a day.)
 
 ## What has to be decided before the first question
 
@@ -247,8 +308,20 @@ KB, to be fast with long texts), saved 3,300.
   whatever it likes and two copies of the program end and start at any time; 100 days in which the
   clock is set back and forth; 200 starts in two hours; how long it waits after each kind of answer,
   with a new start each time; six copies that look at the same moment, a hundred times; answers that
-  are late, for another day, or without a number; no connection for three days; disks that keep
-  nothing, or not the answer; files that are damaged.
+  are late, for another day, or without a number; no connection for three days, or now and then, and how
+  often it is tried then; a program that ends in the middle of every second question; disks that keep
+  nothing, or not the answer; files that are damaged, gone, or old ones again; two first starts at once;
+  a machine that sleeps between writing down and asking.
+- `crates/atlas_live/tests/copies.rs`: up to four copies that start and end at any moment, also in the middle of
+  what they do with the disk, in worlds of 20 days, with a server that does whatever it likes. The
+  disk is one of the test's own. Single calls to it fail, or all of them for hours; what is kept is taken away,
+  damaged, or an old one again; the lock is taken away; the machine sleeps. Whatever of that happens, and also
+  if all of it does, there are at most 24 questions in any 24 hours. (There cannot be more: each takes two hours of a
+  day, so between the first and the last record of 25 there are 26 hours at least, and a question is on its way for
+  half a minute at most.)
+  It prints what it has seen. In 60 worlds of each kind: 24 questions in 24 hours at most, 12 a day if nothing is
+  wrong with the disk, and also if only single calls fail or the lock is taken away; 8.2 a day with a good server;
+  and about 3 a day if the disk forgets something every few days, since each time costs a day.
 - `crates/atlas_live/tests/live.rs`: the thread, with a server that hangs.
 - `crates/atlas_gate/tests/kept.rs` and `crates/atlas_sys/tests/{files,alone,unseen}.rs`: the file,
   how it takes the place of the old one, and the lock.
@@ -260,6 +333,8 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
 
 ## Known flaws
 
+- The one who asks and the one who answers in the tests are both the system's. If it does something wrong in the
+  same way on both sides, no test here sees it. What is looked at is on the line between them.
 - **One real answer has been seen, and no more.** It had a number everywhere, so how a missing one is
   written is still not known: [GFZ's description](https://kp.gfz.de/app/format/json.txt) does not say
   it, and [the text files](https://kp.gfz.de/app/format/Kp_ap.txt) have -1. (`-1` and `null` are let
@@ -269,14 +344,30 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
   hours were over. If it is mostly more than a quarter of an hour after that, some questions come too
   early, and there are more than eight a day. Nor is it known how much a first number still changes.
 - Where a number is shown nothing says that its hours are not over yet, only when they began.
+- **What the program cannot know**, and so may ask too often: somebody deletes both files, or puts an older state of
+  them back, and starts it after that. It asks once more than it should. (A copy that has been running all the time
+  finds its own questions missing within five minutes, and then a day goes by for all. If it could never read them so
+  far, it does not.) Or somebody takes away
+  `kp.lock` in the few thousandths of a second between the moment when a copy has locked it and the one when it has
+  written down its question, and starts another copy in that time.
+- During the day that goes by after the disk has forgotten something, a program that is started says nothing of the
+  reason, only that there is no number.
 - The list ends with the year 2100.
 - **That nobody else in the program knows a server is found by looking at the texts in its source
   code**: for `://`, `HTTP/`, `Host:`, four numbers with points between them, and any word with a
   point in it that is not the name of a file of the program's own. A name that is put together out
   of pieces, or written as numbers, or an address of IPv6, is not found. Who wants to hide one can.
   What the program could do with it is in another list: the functions of the system that it has.
-- What `Wire` demands is in words so far: there is no connection, and so nothing that could be
-  tested.
+- That a proxy is used if the user has told the system of one is not tested, since that is a setting of the
+  whole machine. It is the system that does it, and nothing here says otherwise.
+- Should the system have been told of a proxy that listens on this very machine, it would be inside of the
+  tests' fence, and hear from two of them of an address that belongs to nobody and of a name that nobody has.
+- The system may try more than one address of a server at the same time, and then there is more than one
+  connection for a moment, of which one gets the question. On this machine there is only one address.
+- Which names the system looks up, and what it may ask besides, has not been seen: behind the fence no
+  name can be looked up. That nobody is asked about a certificate rests on what the system was told. A
+  server of a test does name somebody who could be asked, and nobody comes, but nobody came either
+  when the system was free to ask.
 - A copy of the program that looks while another one asks shows the new number up to five minutes
   after that one.
 - Whoever switches it off while a question is on its way, and on again, waits for 15 minutes for the

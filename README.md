@@ -102,8 +102,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**1861 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3770 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1892 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3814 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

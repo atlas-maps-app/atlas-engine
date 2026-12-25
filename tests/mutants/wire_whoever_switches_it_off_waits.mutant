@@ -1,0 +1,8 @@
+# Nobody wants the answer any more, and it is waited for all the same.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_nobody_waits_for_an_answer_that_is_not_wanted
+--- find
+if !wanted() {
+--- replace
+if wanted() && false {
+--- end
