@@ -1,0 +1,8 @@
+# Beside its picture a part is as high as the sea.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_heights_of_a_part_are_those_of_its_picture
+--- find
+own.map_or_else(|| around(s), Ok)?
+--- replace
+own.map_or_else(|| around(s).map(|_| 0.0), Ok)?
+--- end

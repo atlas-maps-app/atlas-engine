@@ -1,0 +1,8 @@
+# Where there is nothing of its picture a part has averages of what the other file says.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test part e2e_beside_its_picture_a_part_is_what_the_other_file_says
+--- find
+.contains(&true))
+--- replace
+.len() > 0)
+--- end

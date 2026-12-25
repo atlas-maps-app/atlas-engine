@@ -1,8 +1,0 @@
-# Whoever has all sheets of the Earth can say that there is sea where none is.
-file: xtask/src/cover.rs
-killed-by: -p xtask cover::
---- find
-"--sea" => options.beyond = WATER,
---- replace
-"--sea" => options.beyond = UNKNOWN,
---- end

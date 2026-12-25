@@ -183,22 +183,29 @@ cargo run --release -p xtask -- heights --levels 8 --step 2 --to everest.heights
   cell on the whole degree.
 - **The levels** are those from 4 on, the one after the last that ships, up to `--levels`. Each has the tiles that the picture touches, a
   rectangle of them on one face of the cube. A picture on two faces is refused.
-- **Beside the picture**, in a tile that it only touches, the ground is the one that ships. So whoever draws both sees the same
-  ground there, and between it and the picture's is a wall, one cell wide.
-- **The steps** double from the last level (`--step`, in metres) to the first. With 2 m no height is off by more than 1 m on the finest level.
+- **Beside the picture**, in a tile that it only touches, the ground is the one that ships, on every level: at each place what
+  `Grid::ground` says there, and no average of it. So whoever draws both sees the same ground there, to half a step, and between it and
+  the picture's is a wall, one cell wide. (Averages of the ground that ships were up to 196 m off it, in the mountains around Everest.)
+- **The steps** double from the last level (`--step`, in metres) to the first, but none is longer than 16 m. With 2 m no height is off by more
+  than 1 m on the finest level. A tile of the first level is as wide as a whole country, and it is what is drawn from far above.
+  With steps up to 256 m, as this was at first, a tile around Mount Everest had a lake of 26,000 km2 in the plain of the
+  Ganges. That costs 20 KB of the 2.76 MB below. (No longer than 8 m would be 45 KB, 4 m 111 and 2 m 331.)
+- **Land stays land and water stays water**, on every level: what is higher than 0 is told as something higher than 0, and nothing else
+  is. Where the nearest step would say otherwise the next one is taken. So a height that is less than half a step from 0 can be off by
+  up to a whole step, and all others by half a step at most. Whoever makes a file checks that for all its heights.
 - **The file** is that of the whole Earth with a little more at its beginning: which tiles there are, and a notice, which has to be
   shown to whoever sees something of it. A tile is told in the same way. On the first level there is nothing above, and it is told as
   a whole face is. So the file can be read without the other one.
 - **`--check` is not for these files.** They do not ship. What is written is read back and held against what it was made of
   in any case.
 
-**Mount Everest's degree** (43,039,634 bytes, 3,600 x 3,600 cells of 31 x 27 m) becomes a file of 2,743,681 bytes in 5 s, with steps of 2 m on level 11.
+**Mount Everest's degree** (43,039,634 bytes, 3,600 x 3,600 cells of 31 x 27 m) becomes a file of 2,763,877 bytes in 5 s, with steps of 2 m on level 11.
 The highest place of the picture has 8,737.8 m, 111 m less than the [8,848.86 m](https://en.wikipedia.org/wiki/Mount_Everest) that were
 surveyed: that is the satellites', not ours. It is at 27.9892 N 86.9256 E, and there the levels say:
 
 | level | 11 | 10 | 9 | 8 | 7 | 6 | 5 | 4 | 3, which ships |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| m | 8,733.5 | 8,715.4 | 8,680.3 | 8,617.2 | 8,405.2 | 8,025.7 | 7,252.2 | 6,815.3 | 5,970 |
+| m | 8,732.6 | 8,717.0 | 8,685.0 | 8,612.8 | 8,399.4 | 8,032.9 | 7,275.4 | 6,805.3 | 5,970 |
 
 Drawn by [the ground](ground.md) and held against rays in `f64` through the picture that it was made of, not through the file: from 27.85 N 86.80 E in
 6,500 m, through a lens of 40 degrees, the skyline is in the same row of 900 in every column, or in the next one. The summit is in row 356, and
@@ -554,6 +561,9 @@ ellipsoid can never be taken for these.
   alone: none was farther off than half a step and 0.2 mm.
 - **NOAA's authors** [compared their picture](https://essd.copernicus.org/articles/17/1835/2025/) with a
   satellite's laser: 7.2 m rms on land, for its cells of 15 seconds.
+
+- **A part of the Earth** (`assembler/tests/part.rs`): its heights are held against averages of the picture in `f64`, those beside it against what is
+  said to be there, and on all levels from 4 to 11 land is land and water is water in a plain with a coast.
 
 ## What drawing them will need
 

@@ -1,8 +1,0 @@
-# The four corners of a hem are cells of the tiles that touch there, like the rest of it.
-file: assembler/src/cover.rs
-killed-by: -p atlas_assembler --test cover
---- find
-if over(tile.face, along(tile.level), [start[0] + x as i64, start[1] + y as i64]).is_none() {
---- replace
-if x < start.len() * SIDE + y {
---- end

@@ -1,5 +1,5 @@
-# Whether a patch is small is known only if enough is known around it. With less a tile depends on who makes it: a patch
-# that goes on in its neighbour is large there and small here.
+# Whether a patch is small is known only if enough is known around it. With less two neighbours do not agree
+# about the cells on their border.
 file: assembler/src/cover/merge.rs
 killed-by: -p atlas_assembler --lib cover
 --- find

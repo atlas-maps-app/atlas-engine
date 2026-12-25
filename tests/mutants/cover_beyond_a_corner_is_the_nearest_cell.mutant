@@ -1,8 +1,0 @@
-# Beyond a corner of the cube is nothing. A cell that stands there many times makes a patch of itself that is large enough.
-file: assembler/src/cover.rs
-killed-by: -p atlas_assembler --test cover
---- find
-        _ => return None,
---- replace
-        _ => return over(face, n, [at[0], at[1].clamp(0, n - 1)]),
---- end

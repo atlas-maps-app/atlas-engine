@@ -1,8 +1,0 @@
-# What is made is proved before it is written, the corners of the hems too.
-file: xtask/src/cover.rs
-killed-by: -p xtask cover::
---- find
-if theirs != Some(hem) {
---- replace
-if theirs.is_none() {
---- end

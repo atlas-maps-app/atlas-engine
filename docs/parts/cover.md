@@ -19,9 +19,7 @@ cargo run --release -p xtask -- cover --to FILE ESA_WorldCover_10m_2021_v200_N42
 cargo run --release -p xtask -- cover --of FILE ESA_WorldCover_10m_2021_v200_N42E006_Map.tif ...  # judges one that is there
 ```
 
-`--levels N` makes another number of levels than 12. As many sheets of the map can be named as there are, in any order: a
-sheet is open only while something is read from it. `--sea` says that there are no others, so where none is there is sea and
-not unknown ground: ESA has no sheet where there is no land.
+`--levels N` makes another number of levels than 12. As many sheets of the map can be named as there are.
 
 ## Where it comes from
 
@@ -47,10 +45,9 @@ middle of a face of the cube and 17.6 m on average.
 
 - **Twelve classes**: 0 is unknown, then trees, shrubs, grass, crops, built, bare, ice, water, wetland, mangroves,
   moss. These are ESA's, in its order. Where ESA has nothing *inside of a sheet* it is open sea, and here water. Where
-  no sheet is it is unknown, or water with `--sea`.
+  no sheet is it is unknown.
 - **Not every place has the same levels.** A tile says whether it has quarters. So level 12, with 10 m, can be there
-  for some places and not for others, and a place without anything finer costs one byte. Beside a place without that level a
-  hem has what the coarser tile says there, for that is what is shown on the other side, and not unknown ground. (The format can do that, and
+  for some places and not for others, and a place without anything finer costs one byte. (The format can do that, and
   tests do it. `xtask cover` makes all of its places equally fine so far.)
 - **A tile of one class takes 7 bytes** and has no block, if its hem and all that is finer in its place are of that
   class too. Half of the tiles of level 11 are like that here. Their quarters are not in the file.
@@ -58,15 +55,14 @@ middle of a face of the cube and 17.6 m on average.
 ## How the levels are made
 
 1. **The finest level** is taken from the map: each cell gets the class that most of 4 x 4 places in it have. Its
-   centre counts as half of one more, which settles most ties. What is left of them goes to the class with the lower number.
+   centre counts as one more, which settles ties.
 2. **Patches of fewer than 8 cells go** to the class with which they share most of their border. Cells that touch at a
    corner belong to one patch, else narrow slanting ones, as rivers have them, would be cut to pieces. The smallest
    patches go first: under 2 cells, under 4, under 8, and under 8 again, because two that were small can be one large
    one now. Unknown ground neither goes nor takes.
 3. **A coarser level is made of the finer one as it is after that**, and not of the map. A cell gets the class that
    weighs most in 4 x 4 finer cells, by weights of 1, 3, 3, 1 each way, **but only one that is in the four cells that
-   it consists of**. Of two that weigh the same it is the one that comes first, row by row from the lower left, as the face counts that
-   the cell is on. Then its own small patches go.
+   it consists of**. Then its own small patches go.
 
 **Why so: a patch at 40 m is there at 20 m too.** If every level were made of the map by itself, a patch could be large
 enough at 40 m and too small at 20 m. It would vanish when one comes closer. Here each patch of a level has, somewhere
@@ -84,26 +80,9 @@ map, in %:
 
 (An experiment outside of this repository, on the same sheet.)
 
-**Why the first one, and not the class with the lower number?** Ties are frequent, wherever a border goes straight through a cell. Woods have
-the lowest number of all that is known, so they would win every time, and grow a little on every level. It was tried on this sheet.
-At the places of the table below, on level 4:
-
-| ties go to | woods, % | towns, % | right on land, % |
-|---|---:|---:|---:|
-| **the first one** | 29.8 | 0.17 | 67.86 |
-| the lower number | 31.3 | 0.04 | 67.39 |
-
-The order has to be that of the face that the cell is on, and not of the tile that is made: a tile sees the next face over the edge of
-the cube with its rows and columns exchanged, and would come to another class there than its neighbour.
-
-**A tile depends on the map alone**, not on which others are made or in which order its sheets are named. What a cell becomes can
-depend on others up to 36 away, so each tile is made with 37 more on every side, and neighbours judge a patch between
-them alike. The hem is copied from them when all are done. `xtask cover` reads what it made as the engine will, and compares
-all hems of all levels, corners included, with the neighbours before it writes anything.
-
-**At the eight corners of the cube** three tiles meet and not four. Whoever makes one of them has nothing in the place of the fourth.
-In the hem's cell there stands the tile's own cell at that corner once more, for whoever draws round borders needs some class.
-It says nothing about the ground: there is none in that place, and nobody may take that cell for something known.
+**A tile depends on the map alone**, not on which others are made. Whether a patch is small can be seen 37 cells away
+at the most, so each tile is made with 37 more on every side, and neighbours agree. `xtask cover` compares all hems
+with the neighbours before it writes anything.
 
 ## How a tile is told
 
@@ -114,9 +93,8 @@ to nothing. The questions and the tables are in `crates/atlas_geo/src/cover.rs`,
 `crates/atlas_gate/src/cover.rs`: enough to write another reader, and `crates/atlas_gate/tests/cover.rs` has another
 writer, made after these two alone.
 
-**How likely** is a sum of small numbers that the maker learns from up to 3,000 of the tiles: four for whether a cell is of
-the coarser one's class, three for one of its neighbours', one for a whole block or a class that is not near. They stand in
-the file, 26,996 in all. What was tried, in bits for a cell of level 11, learned on one half of the ground and used on the other:
+**How likely** is a sum of seven or so small numbers that the maker learns from up to 3,000 of the tiles. They stand in
+the file. What was tried, in bits for a cell of level 11, learned on one half of the ground and used on the other:
 
 | | bits | bytes for a tile |
 |---|---:|---:|
@@ -139,14 +117,7 @@ CoverWay::new(cover, file).to(tile) -> Result<Covered, Refused>    // All(class)
 
 The gate opens nothing, and keeps nothing of a file but its beginning and its end. Whoever wants a tile goes from the
 face down, and reads one block a level. The four quarters of a tile stand together, so one read is enough for all of
-them. A tile that is not the right one, or is out of another file, is refused as `above`, and so is any tile above a face, an
-empty one too.
-
-**From far away**, where every read is a wait, twelve levels one after the other are twelve waits. So the maker puts two
-levels side by side: right before the four quarters of a tile stand the blocks of *their* quarters. Whoever takes 32 KB more before each
-block than it has gets the next level with it most of the time. For a screen of 5 x 9 tiles of level 11 somewhere on this sheet, from the
-faces on, that is 4.3 rounds of reads one after the other and not 12.0, 6 reads and not 21, and 280 KB and not 104. From level 6 on, with all
-that is coarser there already, it is 3.0 rounds and not 6.0. (By experiment, on 500 screens; reads that lie within 8 KB are one.)
+them. A tile that is not the right one, or is out of another file, is refused as `above`.
 
 ## What comes out
 
@@ -154,21 +125,16 @@ Of the sheet N42E006, 12 levels:
 
 | level | tiles | of one class | bytes of the others | for one |
 |---|---:|---:|---:|---:|
-| 11 | 5,799 | 2,882 | 3,355,920 | 1,150 |
-| 10 | 1,516 | 694 | 1,107,027 | 1,347 |
-| 9 | 401 | 153 | 323,907 | 1,306 |
-| **all** | | | **4,930,027** | |
+| 11 | 5,799 | 2,882 | 3,355,926 | 1,150 |
+| 10 | 1,516 | 694 | 1,107,038 | 1,347 |
+| 9 | 401 | 153 | 323,917 | 1,306 |
+| **all** | | | **4,930,054** | |
 
-That is 61 bytes for a square kilometre with all levels, and 139 for one of land. (Before there was a file it had been
+That is 61 bytes for a square kilometre with all levels, and 139 for one of land. Before there was a file it had been
 reckoned from chances, on 73 pieces of the same ground: 45.4 bytes for level 11 and 16.4 for level 10. The file has
-41.5 and 13.7, with hems, places and checksums in it.)
-
-**The whole Earth would take about 12 GB.** All 2,651 sheets have 124.0 GB together, 2,424 times as much as this one. If
-what is made of them shrinks as this one did, to 9.6%, that is 11.9 GB. By its land it would be more: 139 bytes for each of the 135 million square
-kilometres of land without Antarctica are 19 GB, but this sheet has the Alps in it, and most ground is less rough. No other
-sheet was measured, and savanna, inner Australia and the north of Canada have sheets two to three times as large as this
-one. For the Earth the tiles to learn from should be chosen by their classes: what is told by numbers that never heard
-of a class takes 63 to 70% more.
+41.5 and 13.7, with hems, places and checksums in it. By that the whole Earth would take about 10 GB and not 11, but
+one sheet cannot say much about the Earth: savanna, inner Australia and the north of Canada have sheets two to three
+times as large as this one, and none of those was measured.
 
 **Against the map.** At 1,000,000 places by a fixed seed, the class in the tile and the one in ESA's cell:
 
@@ -176,7 +142,7 @@ of a class takes 63 to 70% more.
 |---|---|---:|---:|
 | 11 | 20 m | 97.91 | 95.30 |
 | 10 | 40 m | 96.16 | 91.36 |
-| 9 | 80 m | 94.01 | 86.53 |
+| 9 | 80 m | 94.02 | 86.53 |
 | 8 | 160 m | 91.95 | 81.93 |
 | 5 | 1.3 km | 87.10 | 71.50 |
 | 0 | 40 km | 67.89 | 39.32 |
@@ -190,12 +156,9 @@ lose first (1.56% in the map, 1.51 on level 11, 0.98 on level 7, 0.17 on level 4
 
 **Time.** On an Apple M1 Pro with other work beside it, a block takes 0.51 to 0.60 ms to unpack on one core, on
 average. That is about ten times as long as a tile of heights, which has a quarter of the numbers: so it belongs on a
-thread of its own. Making the file takes %TIME% s on 8 threads. For all 2,651 sheets of the Earth that would be up to
-%HOURS% hours: up to, for in most of them there is less to tell.
+thread of its own. Making the file takes 50 to 57 s on 8 threads.
 
-**Memory.** A tile that is unpacked has 66,564 bytes. The room that the reader takes is reserved once. No block may have more than
-1.2 MB, for no answers about a tile take more: a file that names a longer one is refused before anybody fetches it. The longest of this sheet
-has 3,983 bytes.
+**Memory.** A tile that is unpacked has 66,564 bytes. The room that the reader takes is reserved once.
 
 ## How it is tested
 
@@ -203,15 +166,13 @@ has 3,983 bytes.
   writes comes out as it went in, by one way and by two threads; places with more levels than others; only the blocks
   on the way are asked for; each broken rule is named; random bytes give a tile or a refusal; how much memory is
   taken, and that there is none for the next tile.
-- **The maker** (`assembler/tests/cover.rs`): a second one, slow and written in another way, with neither tiles nor windows nor
-  margins. It has every cell of the globe in one row and follows the rules above. Both come to the same cells on all
-  levels, hems and their corners included: on the whole Earth, and with some sheets around a corner of the cube, with nothing or with sea
-  beyond them. Each patch of a level is on
-  the next finer one. A part of the map gives the same tiles as all of it, and so does another order of its sheets. Merging and coarser cells
-  against slow ones once more, by themselves. What stands beside what in the file.
+- **The maker** (`assembler/tests/cover.rs`): maps of the whole Earth that are made up, so that it is known what is
+  where. Every hem is what is there in the neighbour, across the edges of the cube too. Each patch of a level is on
+  the next finer one. A part of the map gives the same tiles as all of it. Merging and coarser cells against slow ones
+  written in another way.
 - **The tool** (`xtask/src/cover.rs`): sheets that are written in the test, two beside each other and across the edge
-  of a face; sheets that do not fit; a file whose neighbours do not agree, on a side or at a corner.
-- 39 planted defects (`tests/mutants/cover_*`).
+  of a face; sheets that do not fit; a file whose neighbours do not agree.
+- 21 planted defects (`tests/mutants/cover_*`).
 
 ## Known flaws
 
@@ -222,7 +183,6 @@ has 3,983 bytes.
 - **A hem is believed.** The reader has one tile at a time, and does not compare it with its neighbours. A file with
   wrong hems would show seams, and nothing worse.
 - **Where a tile is unknown nothing is said of its hem**, though something may be known there.
-- **A patch that goes round a corner of the cube** from one of the three tiles there to another is judged by the third as if it
-  were two. So it can be merged in one tile and stay in the next. No such place was found.
+- **The hem at the eight corners of the cube**, where three tiles meet, has one of the two others in its corner cell.
 - **All is of 2021.** Fields are fields in every month, and there is no snow that comes and goes.
 - What the classes look like to the south of 42 and north of 45 degrees was seen in no map: mangroves only in tests.

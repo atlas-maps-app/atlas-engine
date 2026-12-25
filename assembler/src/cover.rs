@@ -11,10 +11,6 @@
 //!
 //! What a tile is depends on the map and on nothing else: not on which other tiles are made, nor in which order. Every step looks a
 //! little beyond the tile, by [`merge::MARGIN`] cells. So neighbours agree about the hem.
-//!
-//! Three faces of the cube meet at each of its eight corners, where four would meet anywhere else. A window has nothing in the place
-//! of the fourth: nobody knows what is there. So a patch that goes round a corner from one neighbour to the other is two patches for
-//! the tile between them, and there, within that margin, two tiles can judge a patch differently.
 
 mod learn;
 mod merge;
@@ -25,7 +21,6 @@ use atlas_geo::cover::{CELLS, Cells, MAX_LEVELS, SIDE, UNKNOWN};
 use atlas_geo::cube::{Tile, axes};
 pub use merge::LEAST;
 use merge::{MARGIN, WINDOW, merged};
-use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -46,8 +41,6 @@ pub struct ClassMap<'a> {
     pub cells: u32,
     pub side: u32,
     pub sheets: &'a [Sheet],
-    /// What there is where no sheet is: [`UNKNOWN`], or water if these are all sheets that there are.
-    pub beyond: u8,
     /// Reads a part of a sheet, by the numbers of both: classes row by row, from the north-west on. A part may be asked for again,
     /// and by several threads at once.
     pub part: &'a (dyn Fn(usize, usize) -> Result<Vec<u8>, String> + Sync),
@@ -72,11 +65,8 @@ pub(crate) enum Kept {
     Cells(Vec<u8>),
 }
 
-/// The tiles of a level that are made. All others are of the class that there is beyond the sheets, with their hems.
-pub(crate) struct Level {
-    pub tiles: HashMap<Tile, Kept>,
-    pub beyond: u8,
-}
+/// The tiles of a level of which something is known.
+pub(crate) type Level = HashMap<Tile, Kept>;
 
 impl Kept {
     fn new(cells: &[u8]) -> Self {
@@ -100,23 +90,22 @@ impl Kept {
 }
 
 /// Which cell of which face it is that is so many cells across and up from the corner of a face with `n` x `n`, if
-/// that is up to a face beyond one of its edges. Beyond a corner of the cube there is none.
-pub(crate) fn over(face: u8, n: i64, at: [i64; 2]) -> Option<(u8, [i64; 2])> {
+/// that is up to a face beyond one of its edges. Beyond a corner of the cube there is none, and the nearest one stands for it.
+pub(crate) fn over(face: u8, n: i64, at: [i64; 2]) -> (u8, [i64; 2]) {
     let inside = |i: i64| (0..n).contains(&i);
     let axis = match at.map(inside) {
-        [true, true] => return Some((face, at)),
-        [false, true] => 0,
-        [true, false] => 1,
-        _ => return None,
+        [true, true] => return (face, at),
+        [false, _] => 0,
+        _ => 1,
     };
     let on = at[axis] >= n;
     let depth = if on { at[axis] - n } else { -1 - at[axis] };
-    let along = at[1 - axis];
+    let along = at[1 - axis].clamp(0, n - 1);
     let [across, up, out] = axes(face);
     let beside = 2 * [across, up][axis] as u8 + u8::from(!on);
     // As in `Tile::beside`: along the edge both faces count the same.
     let edge = if face % 2 == 0 { n - 1 - depth } else { depth };
-    Some((beside, if axes(beside)[0] == out { [edge, along] } else { [along, edge] }))
+    (beside, if axes(beside)[0] == out { [edge, along] } else { [along, edge] })
 }
 
 /// Cells along a side of a face.
@@ -124,22 +113,21 @@ pub(crate) fn along(level: u8) -> i64 {
     (CELLS as i64) << level
 }
 
-/// The classes of `side` x `side` cells of a face from one on, row by row. Cells beyond its edge are those of the face there, and
-/// beyond a corner of the cube nothing is known.
+/// The classes of `side` x `side` cells of a face from one on, row by row. Cells beyond its edge are those of the face there.
 fn window(level: &Level, of: u8, face: u8, [left, below]: [i64; 2], side: usize) -> Vec<u8> {
     let cells = CELLS as i64;
     let mut out = vec![UNKNOWN; side * side];
     let mut last: Option<(Tile, Option<&Kept>)> = None;
     for (y, row) in out.chunks_exact_mut(side).enumerate() {
         for (x, class) in row.iter_mut().enumerate() {
-            let Some((face, [column, row])) = over(face, along(of), [left + x as i64, below + y as i64]) else { continue };
+            let (face, [column, row]) = over(face, along(of), [left + x as i64, below + y as i64]);
             let tile = Tile { level: of, face, x: (column / cells) as u32, y: (row / cells) as u32 };
             let kept = match last {
                 Some((before, kept)) if before == tile => kept,
-                _ => level.tiles.get(&tile),
+                _ => level.get(&tile),
             };
             last = Some((tile, kept));
-            *class = kept.map_or(level.beyond, |kept| kept.at((column % cells) as usize, (row % cells) as usize));
+            *class = kept.map_or(UNKNOWN, |kept| kept.at((column % cells) as usize, (row % cells) as usize));
         }
     }
     out
@@ -152,14 +140,7 @@ fn corner(tile: Tile, around: usize) -> [i64; 2] {
 
 /// The tile with its hem.
 fn hemmed(level: &Level, tile: Tile) -> Cells {
-    let start = corner(tile, 1);
-    let mut classes = window(level, tile.level, tile.face, start, SIDE);
-    // Beyond a corner of the cube its own cell there stands once more: whoever draws round borders needs some class.
-    for (x, y) in [(0, 0), (CELLS + 1, 0), (0, CELLS + 1), (CELLS + 1, CELLS + 1)] {
-        if over(tile.face, along(tile.level), [start[0] + x as i64, start[1] + y as i64]).is_none() {
-            classes[y * SIDE + x] = classes[y.clamp(1, CELLS) * SIDE + x.clamp(1, CELLS)];
-        }
-    }
+    let classes = window(level, tile.level, tile.face, corner(tile, 1), SIDE);
     Cells::of(&classes).unwrap_or_else(|| Cells::all(UNKNOWN))
 }
 
@@ -180,16 +161,13 @@ fn coarser(finer: &Level, tile: Tile) -> Vec<u8> {
                     weights[usize::from(*class)] += weight * across * 16 + u32::from(weight * across == 9);
                 }
             }
-            let own = |i: usize| [2 * x + 1 + i % 2, 2 * y + 1 + i / 2];
-            let class = |i: usize| fine[own(i)[1] * side + own(i)[0]];
-            // If that is the same too, the first one, from the lower left on, as the face counts that the cell is on: over an edge of the cube
-            // that is not always the order in which they stand here. (By their numbers woods would grow at the cost of towns.)
-            let place = |i: usize| {
-                let [column, row] = [0, 1].map(|axis| start[axis] + own(i)[axis] as i64);
-                over(tile.face, along(tile.level + 1), [column, row]).map(|(_, [column, row])| [row, column])
-            };
-            let most = (0..4).min_by_key(|i| (Reverse(weights[usize::from(class(*i))]), place(*i)));
-            out.push(most.map_or(UNKNOWN, class));
+            let own = |i: usize| fine[(2 * y + 1 + i / 2) * side + 2 * x + 1 + i % 2];
+            // If that is the same too, the first one.
+            out.push(
+                (1..4)
+                    .map(own)
+                    .fold(own(0), |most, class| if weights[usize::from(class)] > weights[usize::from(most)] { class } else { most }),
+            );
         }
     }
     out
@@ -254,19 +232,11 @@ fn levels(map: &ClassMap<'_>, count: u8) -> Result<Vec<Level>, String> {
             Ok(middle(&window))
         },
     )?;
-    let beyond = map.beyond;
-    // Those that are what there is beyond the sheets anyway need not be there.
-    let known = |(_, kept): &(Tile, Kept)| !matches!(kept, Kept::All(class) if *class == beyond);
-    let mut tiles: HashMap<Tile, Kept> = tiles.into_iter().zip(made).filter(known).collect();
-    // But where that is water some of it has land in its hem. (Where it is unknown nobody asks for more.)
-    if beyond != UNKNOWN {
-        let beside: HashSet<Tile> = tiles.keys().flat_map(|tile| sample::around(*tile)).collect();
-        beside.into_iter().for_each(|tile| _ = tiles.entry(tile).or_insert(Kept::All(beyond)));
-    }
-    let mut levels = vec![Level { tiles, beyond }];
+    let known = |(_, kept): &(Tile, Kept)| !matches!(kept, Kept::All(UNKNOWN));
+    let mut levels: Vec<Level> = vec![tiles.into_iter().zip(made).filter(known).collect()];
     for _ in 0..finest {
         let finer = &levels[levels.len() - 1];
-        let tiles = in_order(finer.tiles.keys().filter_map(|tile| tile.within()).map(|(tile, _)| tile).collect());
+        let tiles = in_order(finer.keys().filter_map(|tile| tile.within()).map(|(tile, _)| tile).collect());
         let made = each(
             &tiles,
             map.threads,
@@ -278,7 +248,8 @@ fn levels(map: &ClassMap<'_>, count: u8) -> Result<Vec<Level>, String> {
             },
         )?;
         // At the border of the map one may be of which nothing is known, but something of its quarters is.
-        levels.push(Level { tiles: tiles.into_iter().zip(made).collect(), beyond });
+        let level = tiles.into_iter().zip(made).collect();
+        levels.push(level);
     }
     levels.reverse();
     Ok(levels)
@@ -301,7 +272,7 @@ pub fn cover(map: &ClassMap<'_>, count: u8, notice: &str) -> Result<(Vec<u8>, Ve
         return Err("a text about whose data it is that is none".into());
     }
     let levels = levels(map, count)?;
-    if levels[0].tiles.is_empty() {
+    if levels[0].is_empty() {
         return Err("a map on which nothing is known".into());
     }
     let weights = learn::learned(&levels)?;
@@ -337,7 +308,7 @@ mod tests {
             let rows = (below..below + CELLS).flat_map(|y| face[y * side + left..][..CELLS].iter().copied());
             (whole.quarter(i), Kept::new(&rows.collect::<Vec<u8>>()))
         };
-        let level = Level { tiles: (0..4).map(quarter).collect(), beyond: UNKNOWN };
+        let level: Level = (0..4).map(quarter).collect();
         let made = coarser(&level, whole);
         let mut beside = 0;
         for (x, y) in (1..CELLS - 1).flat_map(|y| (1..CELLS - 1).map(move |x| (x, y))) {
@@ -353,9 +324,6 @@ mod tests {
             for other in own {
                 assert!((heavy(class), in_it(class)) >= (heavy(other), in_it(other)), "({x}, {y}) is {class}, and {other} weighs more");
             }
-            // The first of those that weigh as much.
-            let first = own.iter().position(|other| *other == class).unwrap();
-            assert!(own[..first].iter().all(|other| (heavy(*other), in_it(*other)) < (heavy(class), in_it(class))), "({x}, {y})");
             beside += usize::from((1..6).any(|other| heavy(other) > heavy(class)));
         }
         assert!(beside > 50, "only {beside} cells have a heavier class beside them");

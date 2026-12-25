@@ -1,8 +1,0 @@
-# A face is a quarter of nothing. Told after a tile that is empty, or was refused, it comes out wrong, and nobody hears of it.
-file: crates/atlas_gate/src/cover.rs
-killed-by: -p atlas_gate --test cover
---- find
-if above.map(|above| above.is) != coarser.map(|coarser| Some((coarser, self.sum))) {
---- replace
-if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
---- end

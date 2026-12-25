@@ -144,3 +144,66 @@ fn e2e_finer_ground_comes_out_of_a_file_that_somebody_names() {
     }
     std::fs::remove_dir_all(&home).expect("clean up");
 }
+
+fn crc32(data: &[u8]) -> u32 {
+    !data.iter().fold(!0, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), |sum, _| (sum >> 1) ^ (0xedb8_8320 * (sum & 1))))
+}
+
+/// A file about flat ground on the levels 4 to 6 of a face, with so many columns and rows of tiles on each.
+fn flat(face: u8, sizes: [[u16; 2]; 3]) -> Vec<u8> {
+    let part = Cutout { first: [80.0, 20.0], per_degree: [60, 60], columns: 31, heights: vec![10.0; 31 * 31] };
+    let (small, _) = heights_of_a_part(&part, &mut |_| Ok(10.0), [4, 6], 1.0, "flat").expect("a part");
+    // That one has few tiles, and those of a level are all the same. So each can be there as often as one likes. (The format is in
+    // crates/atlas_gate/src/heights.rs.)
+    const AREAS: usize = 14;
+    const TILE: usize = 12;
+    let number = |at: usize| usize::from(u16::from_le_bytes([small[at], small[at + 1]]));
+    let counts = [0, 1, 2].map(|level| number(AREAS + 8 * level + 4) * number(AREAS + 8 * level + 6));
+    let numbers = AREAS + 3 * 8;
+    let mut entry = numbers + "flat".len() + 2 * (3 + 13 * 63);
+    let mut tile = entry + TILE * counts.iter().sum::<usize>() + 4;
+    let mut out = small[..AREAS].to_vec();
+    out[11] = face;
+    for [columns, rows] in sizes {
+        out.extend([0, 0, columns, rows].iter().flat_map(|number| number.to_le_bytes()));
+    }
+    out.extend(&small[numbers..entry]);
+    let mut tiles = Vec::new();
+    for (count, [columns, rows]) in counts.into_iter().zip(sizes) {
+        let (many, long) = (usize::from(columns) * usize::from(rows), number(entry));
+        assert!((0..count).all(|i| small[entry + TILE * i..][..TILE] == small[entry..][..TILE]));
+        out.extend(small[entry..][..TILE].repeat(many));
+        tiles.extend(small[tile..][..long].repeat(many));
+        (entry, tile) = (entry + TILE * count, tile + long * count);
+    }
+    out.extend(crc32(&out).to_le_bytes());
+    out.extend(tiles);
+    out
+}
+
+/// A small file can say that it has very many tiles of flat ground, and each of them takes as much memory as one with mountains. So
+/// it is refused before any of them is read if there are more than 4,096.
+#[test]
+fn e2e_no_file_of_finer_ground_takes_all_memory() {
+    let _gpu = gpu_lock();
+    let home = e2e::source::artefacts("much finer ground");
+    std::fs::create_dir_all(&home).expect("a folder");
+    let ships = e2e::source::root().join("assets/ground.heights");
+    let ships = ships.to_str().expect("a path of letters");
+    let named = home.join("flat.heights");
+    // (On a face that the viewer does not see.)
+    for (sizes, tiles) in [([[16, 16], [32, 32], [44, 64]], 4096), ([[16, 16], [31, 31], [48, 60]], 4097)] {
+        let file = flat(5, sizes);
+        let heights = Heights::new(&file, file.len() as u64, 4 << 20).expect("a file with nothing wrong in it");
+        assert_eq!((4..7).map(|level| heights.tiles(level).count()).sum::<usize>(), tiles);
+        assert!(file.len() < 60 * tiles, "{} bytes", file.len());
+        std::fs::write(&named, &file).expect("write");
+        let (ended_well, _, [said, complaint]) = draw(&home, &["--finer", named.to_str().expect("a path of letters"), "--heights", ships]);
+        if tiles > 4096 {
+            assert!(!ended_well && complaint.contains("flat.heights: 4097 tiles, and no more than 4096 are taken"), "{complaint}");
+        } else {
+            assert!(ended_well && complaint.is_empty() && said.starts_with("ground: flat\n"), "{said}{complaint}");
+        }
+    }
+    std::fs::remove_dir_all(&home).expect("clean up");
+}

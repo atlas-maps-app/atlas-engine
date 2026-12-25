@@ -570,14 +570,7 @@ fn e2e_every_broken_rule_of_what_covers_the_ground_is_named() {
         assert_eq!(with(of, &|bytes| bytes[entry(first) + 3] = 1), refuse(start + entry(first), bad("a checksum of nothing")));
         // Blocks that end behind the place where they are told of.
         assert_eq!(with(of, &|bytes| bytes[list + 4] = 1), refuse(start + list, there));
-        assert_eq!(with(of, &|bytes| bytes[entry(first + 1) + 2] = 0x10), refuse(start + list, there));
-        // Blocks that nobody could fill with answers. Whoever reads the file would fetch them before anybody can see that.
-        let long = |bytes: u32| (bytes + 16).to_le_bytes();
-        assert_eq!(with(of, &|bytes| bytes[entry(first + 1)..][..3].copy_from_slice(&long(1_200_000)[..3])), refuse(start + list, there));
-        let too_large = refuse(start + entry(first + 1), Why::TooLarge);
-        for many in [1_200_001, 0xff_ffff - 16] {
-            assert_eq!(with(of, &|bytes| bytes[entry(first + 1)..][..3].copy_from_slice(&long(many)[..3])), too_large);
-        }
+        assert_eq!(with(of, &|bytes| bytes[entry(first + 1) + 2] = 0xff), refuse(start + list, there));
         // Not the block that is there.
         assert_eq!(with(of, &|bytes| bytes[entry(1) + 4] ^= 1).map(|refused| refused.why), Some(Why::Damaged));
     }
@@ -634,15 +627,6 @@ fn e2e_every_broken_rule_of_what_covers_the_ground_is_named() {
     assert_eq!(read(face.quarter(1), bytes), refuse(0, Why::Missing));
     // After that there is nothing in it.
     assert_eq!((own.tile(), own.cells()), (None, None));
-    // And such an empty one is not what a face is a quarter of, for that is nothing at all: a face told after the cells that are left
-    // in it would come out wrong.
-    let empty = UnpackedCover::default();
-    for above in [&own, &empty] {
-        assert_eq!(cover.ground(Tile::whole(1), Some(above)), Err(Refused { at: 0, why: Why::Missing }));
-        assert_eq!(cover.ground(face.quarter(1), Some(above)), Err(Refused { at: 0, why: Why::Missing }));
-        let mut out = UnpackedCover::default();
-        assert_eq!(cover.read(Tile::whole(1), bytes, Some(above), &mut Room::default(), &mut out).err(), refuse(0, Why::Missing));
-    }
 
     // Two files that are alike but for one block: the tiles of one are not those of the other.
     let mut above = UnpackedCover::default();

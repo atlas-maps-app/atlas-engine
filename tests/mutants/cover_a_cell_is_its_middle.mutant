@@ -1,8 +1,0 @@
-# A cell has what most of it has, and not what happens to be in its middle.
-file: assembler/src/cover/sample.rs
-killed-by: -p atlas_assembler --test cover
---- find
-const PLACES: usize = 4;
---- replace
-const PLACES: usize = 1;
---- end

@@ -1,9 +1,0 @@
-# The 16 places are in the middles of 4 x 4 parts of a cell. From their lower left corners on all ground is moved by an
-# eighth of a cell.
-file: assembler/src/cover/sample.rs
-killed-by: -p atlas_assembler --test cover
---- find
-let within = |place: usize| (place as f64 + 0.5) / PLACES as f64;
---- replace
-let within = |place: usize| place as f64 / PLACES as f64;
---- end

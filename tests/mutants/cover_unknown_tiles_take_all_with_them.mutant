@@ -3,7 +3,7 @@
 file: assembler/src/cover.rs
 killed-by: -p atlas_assembler --test cover
 --- find
-levels.push(Level { tiles: tiles.into_iter().zip(made).collect(), beyond });
+let level = tiles.into_iter().zip(made).collect();
 --- replace
-levels.push(Level { tiles: tiles.into_iter().zip(made).filter(known).collect(), beyond });
+let level = tiles.into_iter().zip(made).filter(known).collect();
 --- end

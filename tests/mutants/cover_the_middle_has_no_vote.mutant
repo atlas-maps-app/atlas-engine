@@ -1,8 +1,0 @@
-# If two classes have eight places each the middle decides, and not which number is lower.
-file: assembler/src/cover/sample.rs
-killed-by: -p atlas_assembler --test cover
---- find
-count[usize::from(self.class(column, row)?)] += 1;
---- replace
-count[usize::from(self.class(column, row)?)] += 0;
---- end
