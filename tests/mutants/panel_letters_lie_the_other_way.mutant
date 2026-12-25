@@ -1,0 +1,8 @@
+# The panel is in the right place on a display that is turned, and what it says is upside down.
+file: shaders/panel.frag
+killed-by: -p e2e --features debug --test debug_panel_turned e2e_every_dot_of_a_panel_is_where_it_was_asked_for
+--- find
+if (QUARTERS == 2u) return size - gl_FragCoord.xy;
+--- replace
+if (QUARTERS == 2u) return gl_FragCoord.xy;
+--- end

@@ -1,0 +1,12 @@
+# A finger on the panel moves the camera as well: whoever moves the log turns the Earth.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_finger_belongs
+--- find
+        if panel::takes(self, id, phase, (x, y)) {
+            return;
+        }
+
+--- replace
+        panel::takes(self, id, phase, (x, y));
+
+--- end

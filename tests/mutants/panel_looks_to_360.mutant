@@ -1,0 +1,8 @@
+# Whoever looks a hair west of north looks to 360 degrees.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel nothing_on_a_page_is_cut_off
+--- find
+(heading + 0.5) as u32 % 360
+--- replace
+(heading + 0.5) as u32
+--- end

@@ -403,8 +403,8 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 652,184 |
-| gaps, the directory, the signature | 22,617 |
+| `lib/arm64-v8a/libatlas_android.so` | 655,048 |
+| gaps, the directory, the signature | 19,753 |
 | all of it (budget: 10,262,000, of which the library 656,000) | 10,261,428 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
@@ -418,7 +418,8 @@ were 616,000 and 10,210,000 once [the ground had a surface](ground.md) if somebo
 levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a phone what all that costs takes 4,536 here, and the library may have
 640,000 since then. The slopes of its corners take 2,840 of them. Both budgets are 656,000 and
 10,262,000 since [fingers hold that ground and the camera stays above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. That [names
-stand on it](names.md) takes 1,600 more.
+stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
+can ask yet: it is refused, and a number out of a file says more of itself than before.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
 library begins at a multiple of that.
 
@@ -474,6 +475,9 @@ Android 10 does not have (the NDK has a list for every version). Large pages, bo
 that no path of this machine is in there, are looked at as well. A test makes a
 package with each of these mistakes, 21 of them in the manifest. `apk --check FILE` does the same
 with a package that is there, and `xtask ci` makes and checks the real one.
+
+**For finding out what is wrong on a phone** `apk --debug` makes [another one](debug.md#the-package) in the
+same way, which can be there beside this one, and has a key that is the same everywhere.
 
 `target/apk/symbols` has the library with the names of its functions. In the report of a crash there
 are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.

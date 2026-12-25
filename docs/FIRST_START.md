@@ -3,6 +3,11 @@
 Two phones have run Atlas so far, and [what they said](PHONES.md#what-the-first-phone-said) has changed the program. So whatever happens is news, and
 the log is worth having even if nothing is seen.
 
+**No cable at hand?** Then take the other package, [Atlas Debug](parts/debug.md#how-to-get-one): the phone's browser can fetch it, and it can be on
+the phone beside the first one. Steps 2 to 4 are the same with it. In the place of step 5 tap the button in the upper left corner, DO, and "measure it".
+When Atlas is back where it was, tap DO again and "share the log". That one file has all of it but the picture, and is in the folder Download/Atlas as
+well. Whatever looks wrong on the way can be marked there at once: the log has all numbers of that moment then. (No phone has run this one yet.)
+
 **Which phone?** One with Android 10 or later that is not older than about 2021. Best is a GPU called Mali-G57 or later, or Adreno 660 or
 later. A phone with a "PowerVR" should not be the first one: other programs have had to give up on those.
 

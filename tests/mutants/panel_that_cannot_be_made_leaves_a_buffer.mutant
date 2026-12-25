@@ -1,0 +1,9 @@
+# If there is no memory for its letters what was made before is never given back.
+file: crates/atlas_engine/src/panel.rs
+killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_that_fails
+--- find
+            layer.destroy(gpu);
+
+--- replace
+
+--- end

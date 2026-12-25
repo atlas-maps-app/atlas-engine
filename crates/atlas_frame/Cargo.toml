@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# A grid of characters over a picture, for the program that helps to find faults (docs/parts/panel.md). Nothing for
+# everybody switches it on.
+panel = []
+
 [dependencies]
 atlas_math.workspace = true
 atlas_camera.workspace = true

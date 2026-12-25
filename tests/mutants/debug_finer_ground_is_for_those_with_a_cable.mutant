@@ -1,0 +1,8 @@
+# Whoever switches the surface on with a finger has it as coarse as ever: only that of --ground is as fine as the package has it.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_finer e2e_debug_a_tap_shows_the_finer_ground
+--- find
+    let finer = &finer.clone().or_else(of_the_package);
+--- replace
+    let finer = &finer.clone().or_else(|| args.features.contains(Features::GROUND).then(of_the_package).flatten());
+--- end

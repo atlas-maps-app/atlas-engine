@@ -1,0 +1,8 @@
+# The finer ground is damaged. Whoever taps on the mountains has no surface then, and no land any more either.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_finer e2e_debug_finer_ground_that_is_damaged
+--- find
+    if app.ground.is_none() && app.wanted.contains(Features::LAND) && !app.features.contains(Features::LAND) {
+--- replace
+    if done.is_ok() && app.ground.is_none() && app.wanted.contains(Features::LAND) && !app.features.contains(Features::LAND) {
+--- end

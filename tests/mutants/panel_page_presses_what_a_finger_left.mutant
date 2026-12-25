@@ -1,0 +1,8 @@
+# A finger that has left a button of the page after a failed start presses it all the same.
+file: crates/atlas_app/src/fly/panel/failed.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_page_after_a_failed_start_has_buttons
+--- find
+phase == Phase::Up && *held == id && does == Some(*on)
+--- replace
+phase == Phase::Up && *held == id && does.is_some()
+--- end

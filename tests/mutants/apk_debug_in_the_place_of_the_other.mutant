@@ -1,0 +1,9 @@
+# A phone takes no package in the place of one that somebody else has signed. So whoever wants this one has to throw the
+# other away first, and what it knows.
+file: xtask/src/apk/debug.rs
+killed-by: -p xtask the_debug_package_is_another_program_out_of_the_same_files
+--- find
+"package=\"io.github.atlas_maps_app.atlas.debug\""),
+--- replace
+"package=\"io.github.atlas_maps_app.atlas\""),
+--- end

@@ -1,0 +1,23 @@
+# Names are written over the panel.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --features debug --test debug_panel_turned e2e_every_dot_of_a_panel_is_where_it_was_asked_for
+--- find
+            if let Some(names) = self.names.as_ref().filter(|_| !frame.drawn_names().is_empty()) {
+                names.record(d, cmd, self.last_part(frame), frame, stats);
+            }
+            // And the panel is over those.
+            #[cfg(feature = "panel")]
+            if let Some(panel) = self.panel.as_ref().filter(|_| !frame.panel.drawn().is_empty()) {
+                panel.record(d, cmd, self.last_part(frame), self.size(), &frame.panel, stats);
+            }
+
+--- replace
+            #[cfg(feature = "panel")]
+            if let Some(panel) = self.panel.as_ref().filter(|_| !frame.panel.drawn().is_empty()) {
+                panel.record(d, cmd, self.last_part(frame), self.size(), &frame.panel, stats);
+            }
+            if let Some(names) = self.names.as_ref().filter(|_| !frame.drawn_names().is_empty()) {
+                names.record(d, cmd, self.last_part(frame), frame, stats);
+            }
+
+--- end

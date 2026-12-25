@@ -11,13 +11,13 @@
 //! DRIVER the library of a Vulkan driver, a NAME a part of the name of a test file, or `devices`,
 //! and K/N every Nth file from the Kth on, for several runs side by side.
 
-use super::ledger::{Binary, binaries};
+use super::ledger::{self, Binary};
 use super::libtest::{self, Outcome};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 use std::thread;
 
 /// The crates whose tests make Vulkan objects.
@@ -37,9 +37,11 @@ const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 17] = [
+const EXPECTED: [(&str, &str, &str, &str); 19] = [
     ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("tests/e2e/tests/debug_panel_turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("tests/e2e/tests/debug_panel.rs", "e2e_a_panel_comes_through_all_that_changes_under_it", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/air_life.rs", "e2e_a_table_stays_on_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/depth.rs", "e2e_depth_moves_to_other_sizes_and_formats", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
@@ -135,14 +137,11 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     let settings = own.0.join("settings.txt");
     write(&settings, &watch.settings())?;
 
-    let mut build = super::cargo(root);
-    build.args(["test", "--no-run", "--message-format=json-render-diagnostics"]);
-    build.args(PACKAGES.iter().flat_map(|p| ["-p", p]));
-    let built = build.stderr(Stdio::inherit()).output().map_err(|e| format!("cannot start cargo: {e}"))?;
-    if !built.status.success() {
-        return Err("validate: the tests do not build".into());
+    let mut built = Vec::new();
+    for call in calls() {
+        built.extend(ledger::built(root, &call)?);
     }
-    let (files, devices) = chosen(binaries(&String::from_utf8_lossy(&built.stdout), root)?, choice)?;
+    let (files, devices) = chosen(built, choice)?;
     let (mut broken, mut tests, mut engines, mut messages) = (Vec::new(), 0, 0, 0);
     for file in &files {
         let (wrong, said) = one_file(file, &watch, &settings)?;
@@ -164,6 +163,11 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         return Ok(());
     }
     Err(format!("validate: {}", broken.join("\nvalidate: ")))
+}
+
+/// What cargo is asked for: the tests of these crates, and in a call of their own those of the debug package, as in `ci`.
+fn calls() -> [Vec<&'static str>; 2] {
+    [PACKAGES.iter().flat_map(|package| ["-p", package]).collect(), super::debug_tests()]
 }
 
 /// Runs the tests of a file: all at once, or each by itself if something is expected of one of
@@ -607,6 +611,36 @@ vkCmdDraw(): once more, from a program that did not wait for the one before.
         let drawing = all.filter(|folder| draws(&folder.join("tests")) || draws(&folder.join("src")));
         let names: Vec<String> = drawing.map(|folder| folder.file_name().expect("a name").to_string_lossy().into_owned()).collect();
         assert!(names.len() > 1 && names.iter().all(|name| PACKAGES.contains(&name.as_str())), "{names:?}");
+    }
+
+    /// Cargo leaves out a test file that asks for a feature which nobody has switched on, and says nothing.
+    #[test]
+    fn no_test_file_is_left_out_for_its_features() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the workspace");
+        let mut asking = 0;
+        for package in PACKAGES {
+            let folder = if package == "e2e" { "tests/e2e".into() } else { format!("crates/{package}") };
+            let manifest = fs::read_to_string(root.join(folder).join("Cargo.toml")).expect("a manifest");
+            for test in manifest.split("[[test]]").skip(1) {
+                let value = |key: &str| {
+                    let line = test.lines().take_while(|line| !line.starts_with('[')).find(|line| line.split(' ').next() == Some(key))?;
+                    Some(line.split_once('=')?.1.replace(['"', '[', ']', ' '], ""))
+                };
+                let (name, Some(features)) = (value("name").expect("a name"), value("required-features")) else { continue };
+                asking += 1;
+                let named = |words: &[&str]| {
+                    let begins = |word: &&str| word.strip_suffix('*').is_some_and(|begin| name.starts_with(begin));
+                    words.windows(2).any(|two| two[0] == "--test" && (two[1] == name || begins(&two[1])))
+                };
+                let on = |words: &[&str], feature: &str| words.iter().flat_map(|word| word.split(',')).any(|word| word == feature);
+                let built = calls().iter().any(|words| {
+                    let all = features.split(',').all(|feature| on(words, &format!("{package}/{feature}")));
+                    all && words.windows(2).any(|two| two == ["-p", package]) && named(words)
+                });
+                assert!(built, "{name} of {package} needs {features}");
+            }
+        }
+        assert!(asking > 1, "{asking}");
     }
 
     /// The programs that a test starts write to the same pipe, whatever becomes of what they print.

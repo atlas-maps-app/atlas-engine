@@ -1,0 +1,9 @@
+# The page could not be painted, but the window is the processor's by then, and Vulkan cannot have it.
+# If that counts as a failure the next start tries the page again, and nobody ever sees the globe.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_without_a_page_a_start_is_like_any_other
+--- find
+    start.failed = None;
+--- replace
+    (start.failed, start.file) = (None, Growing::new(&kept.folder.join(FILE)).ok());
+--- end

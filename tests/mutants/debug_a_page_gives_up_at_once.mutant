@@ -1,0 +1,10 @@
+# The phone has no memory for one picture, and the page with what somebody was about to hand on is gone.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_that_was_there_is_tried_again
+--- find
+                if self.surface_lost(format_args!("{why}")) {
+                    Ok(true)
+--- replace
+                if !self.surface_lost(format_args!("{why}")) {
+                    Ok(true)
+--- end

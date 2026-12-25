@@ -98,14 +98,15 @@ impl Lights {
     /// wants to see them. As long as nobody does, nobody is asked. This waits for nothing.
     pub fn look(&mut self, wanted: bool, moment: f64, seconds: f64) -> f32 {
         self.wanted = wanted;
-        if !self.may_ask {
+        // (Where there is no connection the compiler sees that nothing of what follows is ever needed, and leaves it out.)
+        if !CONNECTS || !self.may_ask {
             return self.given;
         }
         if wanted != self.live.is_some() {
             self.live = if wanted { self.start() } else { None };
             self.news = 0;
         }
-        let Some(live) = &self.live else { return self.glide.strength(seconds) };
+        let Some(live) = self.live() else { return self.glide.strength(seconds) };
         let news = live.news();
         if news != self.news {
             (self.news, self.told) = (news, live.told());
@@ -128,7 +129,7 @@ impl Lights {
     /// to do.
     pub fn wait(&mut self, wanted: bool, moment: f64, seconds: f64) -> f32 {
         self.look(wanted, moment, seconds);
-        let Some(live) = &self.live else { return self.given };
+        let Some(live) = self.live() else { return self.given };
         live.settle(PATIENCE);
         let strength = self.look(wanted, moment, seconds);
         if self.kp.is_none() {
@@ -138,6 +139,11 @@ impl Lights {
             self.tell();
         }
         strength
+    }
+
+    /// Whoever asks, while somebody is asked: nobody, and nothing of it in the program, where there is no connection.
+    fn live(&self) -> Option<&Live> {
+        if CONNECTS { self.live.as_ref() } else { None }
     }
 
     /// What somebody has measured of what is on show, if anybody has.
@@ -155,14 +161,11 @@ impl Lights {
 
     /// Whether something was told that no picture has seen yet.
     pub fn has_news(&self) -> bool {
-        self.live.as_ref().is_some_and(|live| live.news() != self.news)
+        self.live().is_some_and(|live| live.news() != self.news)
     }
 
-    /// The one place of the program that has somebody asked. (Where there is no connection nothing of it is in the program.)
+    /// The one place of the program that has somebody asked. (Nobody gets here where there is no connection.)
     fn start(&mut self) -> Option<Live> {
-        if !CONNECTS {
-            return None;
-        }
         let started = self.folder().and_then(|folder| Live::start(KP, &folder, Https));
         // (It would hardly go better in the next picture.)
         self.may_ask = started.is_ok();
@@ -207,7 +210,7 @@ impl Lights {
 
     /// For `--measure`: what was asked, and what came of it. Nothing if nobody was to be asked.
     pub fn line(&self) -> Option<String> {
-        self.live.as_ref().map(|_| self.told.line(KP, now() as i64))
+        self.live().map(|_| self.told.line(KP, now() as i64))
     }
 }
 

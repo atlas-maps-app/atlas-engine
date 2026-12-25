@@ -1,0 +1,8 @@
+# A tap on the mountains leads to where they would be on a smooth globe.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_tap_shows_the_mountains
+--- find
+if place.name != MOUNTAINS.name || app
+--- replace
+if place.name == MOUNTAINS.name || app
+--- end

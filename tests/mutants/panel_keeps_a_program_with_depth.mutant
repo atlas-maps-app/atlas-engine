@@ -1,0 +1,9 @@
+# Depth goes, and what drew the panel in passes with it stays.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_leaves_nothing_in_passes_that_are_gone
+--- find
+            panel.flatten(&mut self.gpu);
+
+--- replace
+
+--- end

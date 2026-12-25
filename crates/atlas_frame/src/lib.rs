@@ -8,6 +8,8 @@
 #![forbid(unsafe_code)]
 
 pub mod adaptive;
+#[cfg(feature = "panel")]
+pub mod panel;
 pub mod queue;
 
 use atlas_camera::Camera;
@@ -486,6 +488,9 @@ pub struct Frame {
     /// numbers of names are the same however far, since those stand upright in the picture that people
     /// see. All others were made for a view that is turned ([`View::turned`]).
     pub turned: u32,
+    /// Over all else, and upright as names are. The engine has to have what it takes (`Engine::set_panel`).
+    #[cfg(feature = "panel")]
+    pub panel: panel::Panel,
 }
 
 impl Default for Frame {
@@ -522,6 +527,8 @@ impl Frame {
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             may_come: Features::NONE,
             turned: 0,
+            #[cfg(feature = "panel")]
+            panel: panel::Panel::NONE,
         }
     }
     #[inline]
@@ -533,6 +540,10 @@ impl Frame {
         (self.air, self.moon_air, self.aurora) = (None, None, None);
         (self.standing_len, self.houses, self.deep) = (0, HousesDraw::EMPTY, false);
         (self.pieces_len, self.ground) = (0, GroundDraw::EMPTY);
+        #[cfg(feature = "panel")]
+        {
+            (self.panel.columns, self.panel.rows) = (0, 0);
+        }
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -670,6 +681,9 @@ impl Frame {
         let draws = self.standing_len + self.drawn_houses().iter().filter(|house| house.curved).count();
         let houses = if draws == 0 { 0 } else { 4 * (HOUSES_WORDS + draws * HOUSE_WORDS) };
         let ground = 4 * (self.face_changes() * FACE_WORDS + self.pieces_len * PIECE_WORDS);
+        // (And of the panel.)
+        #[cfg(feature = "panel")]
+        let ground = ground + if self.panel.drawn().is_empty() { 0 } else { 4 * panel::PANEL_WORDS };
         self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses + ground) as u32
     }
 }

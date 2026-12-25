@@ -1,0 +1,8 @@
+# What everybody gets keeps a log of what they do, and nobody notices.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_debug_package_that_is_not_right_is_refused
+--- find
+            if let Some(word) = ONLY_FOR_DEBUG.iter().find(|word| says(word)) {
+--- replace
+            if let Some(word) = ONLY_FOR_DEBUG[..0].iter().find(|word| says(word)) {
+--- end

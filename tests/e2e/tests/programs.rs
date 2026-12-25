@@ -22,6 +22,7 @@ use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NA
 use e2e::land::World;
 use e2e::life::{few_hills, few_names, norway};
 use e2e::northern_lights::{NIGHT, PHONE, Place};
+use e2e::panel_gen::{PANEL_FRAG, PANEL_VERT};
 use e2e::sky::stars_of;
 use e2e::spirv::{Module, op};
 use e2e::{Rng, SUN, gpu_lock};
@@ -604,7 +605,7 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
 /// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
 #[test]
 fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 17] = [
+    let programs: [(&str, &[u32]); 19] = [
         ("globe.vert", &GLOBE_VERT),
         ("globe.frag", &GLOBE_FRAG),
         ("air_table.vert", &AIR_TABLE_VERT),
@@ -614,6 +615,8 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         ("cover.frag", &COVER_FRAG),
         ("line.vert", &LINE_VERT),
         ("line.frag", &LINE_FRAG),
+        ("panel.vert", &PANEL_VERT),
+        ("panel.frag", &PANEL_FRAG),
         ("name.vert", &NAME_VERT),
         ("name.frag", &NAME_FRAG),
         ("name.vert, turned", &NAME_TURNED_VERT),

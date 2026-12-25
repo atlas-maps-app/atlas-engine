@@ -1,0 +1,8 @@
+# A GPU that does not say how long it takes is said not to be what holds it up.
+file: crates/atlas_app/src/fly/panel/numbers.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel it_says_what_holds_it_up
+--- find
+_ if sum.gpu.is_none() =>
+--- replace
+_ if sum.gpu.is_none() && sum.pictures == 0 =>
+--- end

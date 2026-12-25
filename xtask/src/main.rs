@@ -11,6 +11,7 @@
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
+//!   cargo run -p xtask -- apk --debug       the same with a log that can be handed on (docs/parts/debug.md)
 //!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
@@ -98,7 +99,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
             );
             std::process::exit(2);
         }
@@ -340,6 +341,9 @@ const SHADERS: &[Shader] = &[
     // would be another one also where no display ever is.)
     ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
     ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
+    // For the program that helps to find faults only, and for a display that is turned in any way or in none.
+    ("panel.vert", "PANEL_VERT", "crates/atlas_engine/src/panel/shaders_gen.rs", &[&[0, 1, 2, 3]]),
+    ("panel.frag", "PANEL_FRAG", "crates/atlas_engine/src/panel/shaders_gen.rs", &[&[0, 1, 2, 3]]),
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
@@ -932,10 +936,14 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// These tests, which `cargo test --workspace` leaves out.
+/// What cargo is asked for to build these tests, which `cargo test --workspace` leaves out.
+fn debug_tests() -> Vec<&'static str> {
+    [&DEBUG[..], &["--test", "debug*"]].concat()
+}
+
 fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
     let mut runs = Vec::new();
-    for file in ledger::built(root, &[&DEBUG[..], &["--test", "debug*"]].concat())? {
+    for file in ledger::built(root, &debug_tests())? {
         runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
     }
     Ok(runs)

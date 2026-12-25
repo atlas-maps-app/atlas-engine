@@ -8,6 +8,9 @@ extern crate alloc;
 
 mod buildings;
 mod fly;
+/// What only the debug package has, for its tests.
+#[cfg(feature = "debug")]
+pub use fly::panel;
 mod ground;
 mod kp;
 mod land;
@@ -760,6 +763,8 @@ pub fn activity(options: &str) {
     const USUAL: &str = "--window --fov 35 --alt 17000000";
     /// (On a desk that is for pictures without a window.)
     const MEASURE: &str = "--measure";
+    #[cfg(feature = "debug")]
+    ground::tell_of_the_package();
     let measure = options.split_whitespace().any(|option| option == MEASURE);
     let given = USUAL.split(' ').chain(options.split_whitespace().filter(|option| *option != MEASURE)).map(String::from);
     let ran = parse_args(given, false).and_then(|args| {

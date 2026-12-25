@@ -1,0 +1,9 @@
+# The program finds no GPU that could do it, says so, and ends by itself. The next start does not know
+# that, and does the same.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_what_a_start_has_ended_with_is_known_to_the_next_one
+--- find
+        kept.start.lock().was_wrong = true;
+--- replace
+        kept.start.lock().was_wrong = false;
+--- end

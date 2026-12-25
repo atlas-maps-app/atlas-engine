@@ -1,0 +1,10 @@
+# Whoever goes away while the page gets the log ready is not noticed.
+file: crates/atlas_app/src/fly/panel/failed.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_second_tap
+--- find
+            window.poll(|event| leaves |= matches!(event, Event::CloseRequested));
+
+--- replace
+            window.poll(|_| {});
+
+--- end
