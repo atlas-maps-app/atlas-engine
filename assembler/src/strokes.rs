@@ -280,7 +280,10 @@ pub fn tiles_near(lines: &Lines, level: u8, levels: u8) -> Result<Vec<Vec<Tile>>
         check_edges(edges())?;
         let mut segments = Vec::new();
         edges().for_each(|[from, to]| go(from, to, &mut segments));
-        Ok(near(&segments, level, last))
+        // Where a course ends it counts, also if there is nothing of it in whole units: two others that end
+        // there, too, are one with it, or not one because of it.
+        let ends: Vec<Place> = lines.courses_of(line).flat_map(|course| [course[0], course[course.len() - 1]]).collect();
+        near(&segments, &ends, level, last)
     };
     (0..lines.len()).map(near).collect()
 }

@@ -1,0 +1,11 @@
+# What lies in an area is told tile by tile: for all that is north of 60 degrees those are 4.4 million on level 12.
+file: assembler/src/mosaic.rs
+killed-by: -p atlas_assembler --test alone for_what_is_large
+--- find
+tiles.extend(away.filter(|tile| is_inside(*tile)));
+--- replace
+for tile in away.filter(|tile| is_inside(*tile)) {
+            let (number, below) = (tile.number(), 2 * (level - tile.level));
+            tiles.extend((number << below..(number + 1) << below).map(|number| numbered(level, number)));
+        }
+--- end

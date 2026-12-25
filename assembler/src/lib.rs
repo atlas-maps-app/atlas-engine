@@ -150,7 +150,8 @@ fn in_order(ids: &[u64], things: usize) -> Result<Vec<usize>, String> {
 }
 
 /// For each area the tiles of a level for which somebody has to know it, if they are made alone
-/// ([`mosaic_of`]) and have finer ones up to so many levels.
+/// ([`mosaic_of`]) and have finer ones up to so many levels. What lies in the area as a whole is told by tiles
+/// of coarser levels: each of them stands for all of `level` that are in it.
 pub fn tiles_near_areas(areas: &Areas, level: u8, levels: u8) -> Result<Vec<Vec<Tile>>, String> {
     mosaic::tiles_near(areas, level, levels)
 }

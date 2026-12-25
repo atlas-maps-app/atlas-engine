@@ -257,7 +257,10 @@ says nothing.
 **What somebody needs for a tile** is one number: all that comes closer to it than a 64th of its side, or
 than one tile of the last level if that is more, and what holds all of it. The rim goes on over the edges of
 the cube (`rim.rs`). `tiles_near_areas` and `tiles_near_lines` say for each thing for which tiles it is
-needed.
+needed. What lies in an area as a whole they say by tiles of coarser levels, however many of the level it holds:
+of all that is north of 60 degrees those are 4.4 million on level 12 of 16, told by 28,288. A line counts where
+each of its courses ends, also if nothing of it is left in whole units: two others that end there are one because
+of it, or are not.
 
 Why that is enough: an outline that goes round less than 19.2 square steps is left out, and how much it goes
 round only those can say who have all of it. If all of it is in the tile, whoever makes that has it. One that
@@ -471,12 +474,21 @@ what is beyond them is refused, within some seconds:
 | 10,000,000 points on curves | 1.6 million | 250 such lines, once they are to be tiles |
 | 2,000,000 borders of tiles that outlines or lines pass on the last level | 8,000 | 8,000 strips from pole to pole |
 | 500,000 dashes | none, and 3,224 for its borders | a line that goes 200 times to and fro over 80 degrees, on 10 levels |
-| 4 units, 5 cm, to the nearest outline from all of 64 places on a face | in none | no map |
+| 4 units, 5 cm, to the nearest outline from all of 64 places on a face, or on what is looked at of it for one tile | in none | no map; for one tile alone 64 islands 20 cm wide, one at each of these places |
+
+The last one goes by what is looked at, and for one tile those are other places than for the whole Earth. So one tile
+can be refused where the Earth is not, if somebody puts islands there. By chance that does not happen.
 
 Within all of these, and with a file as large as `xtask` reads (64 MiB), the most memory that
 was found is 1.3 GB, for a million houses, one every 20 m, on 11 levels. That is 13 s of work.
 760,000 short lines take 820 MB and 5 s, and one line that goes to and fro 4.19 million times
 460 MB and 2 s.
+
+Where edges cross in tiles is looked for in each cell by itself, but counted over all of them. So a small file cannot
+take more than one at that limit does. Two combs across each other with 990 sides each, in one cell, cross 980,100
+times: a file of 32 KB, 1.1 s and 208 MB on 10 levels. With 300 sides each and in eleven cells they cross 990,000
+times: 108 KB, 1.1 s and 184 MB. In twelve cells they are refused after 0.7 s, and in 512, a file of 5 MB, after 2 s
+and with 327 MB.
 
 ## How it is judged
 
@@ -566,6 +578,14 @@ was found is 1.3 GB, for a million houses, one every 20 m, on 11 levels. That is
   given, in another order. The same for all coasts of the Earth at 1:110 million, as areas and as lines, in every
   tile of three levels. (Once it was done with the sources of all that ships, on the levels 0, 1, 3 and, but
   for the land, 5: 96,740 tiles, and none is another one.)
+- **Where such a tile could go wrong**: 107 areas whose outline lies on the side of what is looked at, to the unit,
+  or passes the corner of a cell there within four, and 216 walls ten centimetres wide that end behind the rim or
+  before it, straight or round a corner, with a bar on their end in the tile. Holes, islands and lines of some
+  millimetres, of which nothing is left in whole units, at the places at which the map is asked, and between two
+  other lines. And islands and lakes that meet in a point: the islands have one outline together, and the lakes two.
+- **For which tiles a thing is needed**: what comes closer than a 64th of their side, at sides and corners of tiles
+  and faces, and not what does not. For all that is north of 60 degrees as many as a circle of that size
+  passes and holds, told by few. It takes no longer for each tile if there are more than 65,536 of them.
 - **A road that is made alone** is in the same tiles as any other line there that is seen from as far, in 100 of
   these worlds.
 - **A place is inside if, and only if, an area holds it**, asked in whole numbers on the map: more than 9,500
@@ -695,19 +715,10 @@ was found is 1.3 GB, for a million houses, one every 20 m, on 11 levels. That is
   unit beside it. They are too narrow to be drawn in most places, and long enough not to be left out. Areas
   that became one in `union` before have none. Sources whose neighbours have the same corners, as OpenStreetMap
   has, have none either.
-- **Two cases are known in which a tile that is made by itself is another one**, both with things so small that all
-  their corners come to one unit. A line of one step of the map, 7 mm long at 50 degrees north, is not named for
-  any tile by `tiles_near_lines`, but in the whole it still joins the two lines that end there: so alone there are
-  two lines, and in the whole there is one. And a hole or an area of a few millimetres that lies exactly where the
-  map is asked what holds a tile makes that tile sea, or land. By chance that does not happen, but a file can be
-  made for it. An independent reviewer found both, and they are to be mended next.
-- **`tiles_near_areas` and `tiles_near_lines` take long for long outlines on fine levels**: a strip around the Earth
-  0.3 s for level 13 of 16, and more than a minute for level 14. And for an area every tile inside of it is named,
-  17.7 million of them on level 13 for all that is north of 60 degrees.
-- **A tile by itself can be refused where the whole is not**: if one of 64 places in it is not more than 5 cm away from
-  every outline. 64 islands of 20 cm at just these places do that.
 - **For which tiles a thing is needed** is told by the thing alone: of an area all of its outline counts, also
-  where another area hides it.
+  where another area hides it. Those along its outline are told one by one: for a strip 11 m wide once round the
+  Earth 154,144 on level 14 of 16, which are 1.8 MB. What passes more than 2,000,000 borders of tiles by itself is
+  refused, as whoever makes a tile of it would. But many things that pass fewer have no limit together.
 - **A tile costs all corners of the things that it needs**, also those on the other side of a continent. Of what
   is far away nobody needs more than whether it holds one place in the tile.
 
@@ -763,3 +774,17 @@ wrong was what other maps would have become:
 | Gaps were closed without asking whether that can be refused: `xtask` came to a halt at an area with 6,000 narrow holes. | it says why |
 | Two gaps that touch in a corner on the 180th meridian were one, and too large to be closed. | two, as everywhere |
 | This document gave 480 MB as the most that lines and outlines may take. | see [above](#what-it-refuses) |
+
+A fourth one read how [a tile is made by itself](#a-tile-by-itself), and held some 35,000 tiles that were made alone
+against the whole Earth, with worlds by chance, with outlines aimed at the rules, and with the sources of land, lakes
+and ice. Where anything of a thing is left in whole units none was another one. Two things that come to one unit made
+a difference, and five planted defects passed all tests:
+
+| what happened | now |
+|---|---|
+| A line of some millimetres was needed for no tile. But two others that end there are one because of it, or are not. Whoever made that tile had one line in two parts, or two as one. | it is needed where its courses end |
+| A hole of some millimetres, around the one place at which the map is asked about a tile, made all of that tile sea, and an island land. Nobody has such a hole by chance, but somebody can make one. | what comes to one unit holds nothing |
+| Outlines exactly on the side of what is looked at, and what is on the end of a wall that goes out of the tile, were right. If they had not been, no test would have noticed. The same for outlines that meet in a point. | [tests](#how-it-is-judged), and planted defects |
+| Where edges cross was counted in each cell, and not in all of them: 80 KB took 127 MB, and twice as many twice as much, without end. | [counted together](#what-it-refuses) |
+| To say for which tiles a strip once round the Earth is needed took more than a minute on level 14 of 16, for all of them were sorted again after each cell. What lies in a ring around the pole was told one by one, 17.7 million tiles on level 13, which took 223 MB. | 0.25 s; 61,398 tiles, 11 MB |
+| One tile can be refused where the whole Earth is not. This document did not say so. | see [above](#what-it-refuses) |

@@ -254,14 +254,37 @@ fn hold<T: PartialEq + std::fmt::Debug>(
     met
 }
 
+/// For each of the areas all tiles of a level for which somebody has to know it, one by one: what lies in an
+/// area as a whole is told by coarser ones.
+fn near_areas(areas: &Areas, level: u8, levels: u8) -> Vec<Vec<Tile>> {
+    fn all_in(tile: Tile, level: u8) -> Vec<Tile> {
+        if tile.level == level { vec![tile] } else { (0..4).flat_map(|i| all_in(tile.quarter(i), level)).collect() }
+    }
+    let near = tiles_near_areas(areas, level, levels).unwrap();
+    near.into_iter().map(|tiles| tiles.into_iter().flat_map(|tile| all_in(tile, level)).collect()).collect()
+}
+
 fn hold_areas(whole: &Of<Drawn>, world: &World, ids: &[u64], [level, levels]: [u8; 2], most: usize, random: &mut Random) -> [usize; 2] {
-    let near = tiles_near_areas(&areas_of(world.iter()), level, levels).unwrap();
+    let near = near_areas(&areas_of(world.iter()), level, levels);
     let made = |tile: Tile, things: &[usize]| {
         let ids: Vec<u64> = things.iter().map(|i| ids[*i]).collect();
         let alone = mosaic_of(Some(tile), &areas_of(things.iter().map(|i| &world[*i])), &ids, levels);
         drawn(&alone.unwrap_or_else(|why| panic!("{tile:?}: {why}")))
     };
     hold(whole, level, &near, most, random, made, |(cover, _)| (*cover, Vec::new()))
+}
+
+/// Holds one tile that is made alone, of one area, against the whole Earth. Says whether something is drawn
+/// in it, or `None` if nobody needs the area there.
+fn hold_tile(area: &[Vec<Place>], tile: Tile, levels: u8) -> Option<bool> {
+    let areas = areas_of([area.to_vec()].iter());
+    if !near_areas(&areas, tile.level, levels)[0].contains(&tile) {
+        return None;
+    }
+    let mut whole = drawn(&mosaic_of(None, &areas, &[1], levels).unwrap());
+    whole.retain(|other, _| other.level <= tile.level || above(*other, tile.level) == tile);
+    let made = |_: Tile, _: &[usize]| drawn(&mosaic_of(Some(tile), &areas, &[1], levels).unwrap_or_else(|why| panic!("{area:?}: {why}")));
+    Some(hold(&whole, tile.level, &[vec![tile]], 1, &mut Random(0), made, |(cover, _)| (*cover, Vec::new()))[1] > 0)
 }
 
 /// Everybody who makes a tile gets the same one, whatever else he knows, and in whatever order. Its
@@ -521,13 +544,271 @@ fn a_tile_needs_what_comes_closer_than_a_64th_of_its_side() {
     let around = [[-1.5, -1.5], [2.5, -1.5], [2.5, 2.5], [-1.5, 2.5]].map(|[x, y]| place(tile.at(x, y))).to_vec();
     let through = vec![place(tile.at(-2.5, 0.4)), place(tile.at(3.5, 0.7))];
     let around = areas_of([vec![around]].iter());
-    let near = tiles_near_areas(&around, 4, 10).unwrap();
+    let near = near_areas(&around, 4, 10);
     assert!(near[0].contains(&tile) && near[0].len() == 25, "{} tiles", near[0].len());
     // And of a level that is six times finer it holds all 4^6 in there.
-    let near = tiles_near_areas(&around, 10, 16).unwrap();
+    let near = near_areas(&around, 10, 16);
     assert_eq!(near[0].iter().filter(|finer| above(**finer, 4) == tile).count(), 4096);
     let near = tiles_near_lines(&lines_of([(None, vec![through])].iter()).0, 4, 10).unwrap();
     assert!(near[0].contains(&tile) && near[0].len() == 7, "{} tiles", near[0].len());
+}
+
+/// Units from the middle of a face to its edge. In whole ones all places are that anything is made of.
+const HALF: i64 = 1 << 29;
+
+/// On which face a place of the map is, and where, in units and parts of them.
+fn units(place: Place) -> (u8, [f64; 2]) {
+    let s = cube::to_unit(position([place.lat(), place.lon()].map(|steps| f64::from(steps) / f64::from(Place::DEGREE))));
+    let face = cube::face_of(s);
+    let q = cube::to_face(face, s);
+    (face, [q.x / q.z, q.y / q.z].map(|at| at * HALF as f64))
+}
+
+/// The place of the map that is nearest to a unit of a face. Whether it is that unit, and nothing beside it,
+/// is said, too. (Not every unit has one: at the corners of the cube they are smaller than the steps of the
+/// map.)
+fn aim(face: u8, at: [i64; 2]) -> (Place, bool) {
+    let [x, y] = at.map(|at| at as f64 / HALF as f64);
+    let [lat, lon] = on_the_map(cube::from_face(face, DVec3::new(x, y, 1.0)).normalize());
+    let there = Place::from_degrees(lat, lon).unwrap();
+    let far = |place: &Place| {
+        let (other, is) = units(*place);
+        if other == face { (is[0] - at[0] as f64).abs().max((is[1] - at[1] as f64).abs()) } else { f64::INFINITY }
+    };
+    let around = (0..49).filter_map(|i| Place::new(there.lat() + i % 7 - 3, there.lon() + i / 7 - 3));
+    let nearest = around.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+    (nearest, far(&nearest) < 0.499)
+}
+
+/// A tile by chance that touches no edge of its face, and where it begins there, in units.
+fn tile_by_chance(random: &mut Random, level: u8, face: u8) -> (Tile, [i64; 2]) {
+    let [x, y] = [0, 1].map(|_| 1 + random.below((1 << level) - 2) as u32);
+    (Tile { level, face, x, y }, [x, y].map(|at| (i64::from(at) << (30 - level)) - HALF))
+}
+
+/// What is looked at for a tile ends one rim beside it. An outline exactly on the left side of that, or past
+/// the corner of a cell there within some units, is counted once, as elsewhere. (By chance one is hardly ever
+/// there.)
+#[test]
+fn an_outline_on_the_side_of_what_is_looked_at_counts_once() {
+    let mut met = [0; 2];
+    for seed in 0..160 {
+        let mut random = Random(9000 + seed);
+        let (level, face) = (2 + random.below(5) as u8, random.below(6) as u8);
+        let last = level + 1 + random.below(6) as u8;
+        let (tile, [x, y]) = tile_by_chance(&mut random, level, face);
+        let [side, cell] = [level, last].map(|level| 1i64 << (30 - level));
+        let wide = ((64i64 << (last - level)) / 4096).max(1) * cell;
+        let left = x - wide;
+        let mut some = |from: i64, to: i64| from + random.below((to - from) as usize) as i64;
+        let corners: Vec<[i64; 2]> = if seed % 2 == 0 {
+            // With corners all along that side, for on the map it is bent.
+            let [low, high] = [y - wide - 1000, y + side + wide + 1000];
+            let along = (0..200).map(|i| [left, high - (high - low) * i / 200]);
+            [[left, low], [x + some(side / 8, side), low], [x + some(side / 8, side), high]].into_iter().chain(along).collect()
+        } else {
+            let corner = y - wide + cell * some(1, (side + 2 * wide) / cell);
+            let [a, b, c, d] = [0; 4].map(|_: i64| some(0, 5));
+            let (sign, far) = (1 - 2 * some(0, 2), side / 3);
+            let beside = [[left - a, corner + sign * b], [left + 1 + c, corner - sign * d]];
+            beside.into_iter().chain([[left + far, corner - sign * far], [left + far, corner + sign * far]]).collect()
+        };
+        let places: Vec<(Place, bool)> = corners.into_iter().map(|at| aim(face, at)).collect();
+        if seed % 2 == 0 || places.iter().all(|(_, is_there)| *is_there) {
+            let mut ring: Vec<Place> = places.into_iter().map(|(place, _)| place).collect();
+            ring.dedup();
+            met[seed as usize % 2] += usize::from(hold_tile(&[ring], tile, last + 1).unwrap());
+        }
+    }
+    assert!(met[0] > 70 && met[1] > 25, "{met:?}");
+}
+
+/// A bar on the end of a wall that is ten centimetres wide and goes out of the tile: straight, or round a
+/// corner. It is drawn, or not, as whoever sees all of the wall has it, wherever that ends: a little behind
+/// the rim, or before it.
+#[test]
+fn what_is_on_a_wall_that_goes_out_of_a_tile_is_drawn_as_by_who_sees_all_of_it() {
+    let mut met = [0; 2];
+    for (level, face) in [3, 5, 7].into_iter().flat_map(|level| (0..6).map(move |face| (level, face))) {
+        let mut random = Random(u64::from(face) * 31 + u64::from(level));
+        for i in 0..12 {
+            // Steps of the quarters of the tile.
+            let step = 1i64 << (30 - 13 - level);
+            let (tile, [x, y]) = tile_by_chance(&mut random, level, face);
+            let mut some = |from: usize, to: usize| (from + random.below(to - from)) as i64;
+            let (wide, bar) = (9, 9 * step);
+            let (x, top) = (x + step * some(4096, 5120), y + step * some(5, 60));
+            let mut ring = if i % 2 == 0 {
+                let end = y - step * some(20, 700);
+                vec![[x, end], [x + wide, end]]
+            } else {
+                let (end, aside) = (y - step * some(140, 400), x + step * some(20, 700));
+                vec![[x, end], [aside, end], [aside, end + wide], [x + wide, end + wide]]
+            };
+            ring.extend([[x + wide, top], [x + bar, top], [x + bar, top + step / 3], [x - bar, top + step / 3], [x - bar, top], [x, top]]);
+            let ring: Vec<Place> = ring.into_iter().map(|at| aim(face, at).0).collect();
+            met[usize::from(hold_tile(&[ring], tile, level + 8).unwrap())] += 1;
+        }
+    }
+    assert!(met[1] > 100, "{met:?}");
+}
+
+/// What comes to one unit has no outline. So it holds nothing, also not a place at which the map is asked
+/// what is there: a hole of some millimetres makes no sea of a whole tile, nor an island land.
+#[test]
+fn what_is_no_larger_than_a_unit_holds_no_place() {
+    // Three places around one, as close as they can be, if all of them come to one unit.
+    let smallest = |p: Place| {
+        let unit = |place: &Place| (units(*place).0, units(*place).1.map(f64::round));
+        let around =
+            |[west, east, top]: [i32; 3]| [[0, west], [0, east], [1, top]].map(|[y, x]| Place::new(p.lat() + y, p.lon() + x).unwrap());
+        let all = [[-1, 1, 0], [0, 1, 0], [0, 1, 1], [0, 2, 1], [-1, 1, 1], [-1, 1, -1], [0, 1, -1], [0, 3, 1], [-2, 1, 0]].map(around);
+        all.into_iter().find(|three| three.iter().all(|place| unit(place) == unit(&three[0]))).map(Vec::from)
+    };
+    let (levels, mut met) = (13, [0; 3]);
+    for i in 0..16_800 {
+        let level = 3 + (i % 7) as u8;
+        let (tile, _) = tile_by_chance(&mut Random(i), level, (i / 7 % 6) as u8);
+        let on = |[x, y]: [f64; 2]| {
+            let [lat, lon] = on_the_map(tile.at(x, y));
+            Place::from_degrees(lat, lon).unwrap()
+        };
+        // Where it is asked first what is in a tile and its rim.
+        let rim = (1.0 / 64.0f64).max(0.5f64.powi(i32::from(levels - 1 - level)));
+        if let Some(three) = smallest(on([0.37, 0.61].map(|part| part * (1.0 + 2.0 * rim) - rim))) {
+            // As a hole in land that holds the tile. (Not where a map ends or at a pole: there it does not.)
+            let land = [[-0.4, -0.4], [1.4, -0.4], [1.4, 1.4], [-0.4, 1.4]].map(on).to_vec();
+            met[0] += usize::from(hold_tile(&[land, three.clone()], tile, levels).is_some());
+            // As an island in the sea.
+            let alone = drawn(&mosaic_of(Some(tile), &areas_of([vec![three.clone()]].iter()), &[1], levels).unwrap());
+            assert!(alone.values().all(|((cover, _), _)| *cover == Cover::None), "{three:?} in {tile:?}");
+            met[1] += 1;
+        }
+        // Where it is asked whether a tile lies in an area, if that has something in the tile beside it.
+        if let Some(three) = smallest(on([0.4, 0.3])) {
+            let beside = Tile { x: tile.x ^ 1, ..tile };
+            let to_there = f64::from(beside.x) - f64::from(tile.x);
+            let island = [[0.3, 0.3], [0.7, 0.3], [0.5, 0.7]].map(|[x, y]| on([x + to_there, y])).to_vec();
+            let near = |rings: &[Vec<Place>]| near_areas(&areas_of([rings.to_vec()].iter()), level, levels);
+            assert_eq!(near(&[island.clone(), three.clone()]), near(&[island]), "{three:?}");
+            met[2] += 1;
+        }
+    }
+    assert!(met.iter().all(|met| *met > 15), "{met:?}");
+}
+
+/// A thing of four corners may be needed for very many tiles. Those that lie in it are said by few, however
+/// fine the level. Those along its outline are said one by one, which takes as long as there are of them.
+/// (All were sorted again for every cell, once there were 65,536.) And what is too much for whoever makes a
+/// tile is so here.
+#[test]
+fn for_what_is_large_the_tiles_are_told_in_few_words() {
+    let all = |corners: &[Degrees]| areas_of([vec![ring_of(corners.to_vec())]].iter());
+    // All that is north of 60 degrees: a circle on the face around the pole, of whose half side it takes this part.
+    let cap = all(&[[60.0, -180.0], [60.0, 180.0], [90.0, 180.0], [90.0, -180.0]]);
+    let part = WGS84_A / WGS84_B / 60.0f64.to_radians().tan();
+    for level in [6, 8, 10] {
+        let side = f64::from(1u32 << level);
+        let near = tiles_near_areas(&cap, level, level + 6).unwrap().remove(0);
+        let count: u64 = near.iter().map(|tile| 1u64 << (2 * (level - tile.level))).sum();
+        // It passes 8 borders of tiles for each one along its radius. Half of the tiles there are more than
+        // what is in it, and some are only near it.
+        let (inside, along) = (std::f64::consts::PI / 4.0 * (part * side).powi(2), 4.0 * part * side);
+        let more = (count as f64 - inside) / along;
+        assert!((0.45..0.6).contains(&more), "{more} of the {along} tiles along it are more than the {inside} in it on level {level}");
+        assert!((near.len() as f64) < 4.0 * along, "{} tiles for {count} on level {level}", near.len());
+    }
+    // 11 m wide, and so many degrees long.
+    let strip = |far: f64| all(&[[40.0, -180.0], [40.0, far - 180.0], [40.0001, far - 180.0], [40.0001, -180.0]]);
+    let time = |far: f64| {
+        // The least of three: a machine that has much else to do may let this one wait.
+        let once = || {
+            let begin = std::time::Instant::now();
+            let near = tiles_near_areas(&strip(far), 14, 16).unwrap();
+            (begin.elapsed().as_secs_f64(), near[0].len())
+        };
+        (0..3).map(|_| once()).reduce(|a, b| (a.0.min(b.0), a.1)).unwrap()
+    };
+    let [(short, few), (long, many)] = [80.0, 154.0].map(time);
+    assert!(few < 65_536 && many > 66_000 && long < 10.0 * short + 1.0, "{few} tiles in {short:.2} s, and {many} in {long:.2} s");
+    // From pole to pole and back.
+    let to_and_fro = |n: i32| (0..n).map(|k| [f64::from(k % 2 * 178 - 89), f64::from(k) * 0.001]).collect::<Vec<Degrees>>();
+    let why = "one thing that passes more than 2000000 borders of tiles";
+    assert_eq!(tiles_near_areas(&all(&to_and_fro(40)), 0, 16).unwrap_err(), why);
+    assert_eq!(tiles_near_lines(&lines_of([(None, vec![ring_of(to_and_fro(40))])].iter()).0, 0, 16).unwrap_err(), why);
+}
+
+/// Nothing is drawn of a line that comes to one unit. But two others are one because of it, if it goes from
+/// where one of them ends to where the other one begins. And two that end in one place are not, if it ends
+/// there, too. So whoever makes a tile there has to know it.
+#[test]
+fn a_line_that_is_no_larger_than_a_unit_joins_others_and_parts_them() {
+    let kind = Some(Kind { dashed: false, rank: 0 });
+    let (mut random, mut met) = (Random(12), [0; 2]);
+    for i in 0..160 {
+        // Somewhere, and on borders of tiles: the equator and three meridians.
+        let place = |lat: f64, lon: f64| Place::from_degrees(lat, lon).unwrap();
+        let [lat, lon] = [random.between(-75.0, 75.0), random.between(-175.0, 175.0)];
+        let a = match i % 4 {
+            0 => place(0.0, lon),
+            1 => place(lat, f64::from(i % 3) * 90.0 - 90.0),
+            _ => place(lat, lon),
+        };
+        let b = Place::new(a.lat(), a.lon() + 1).unwrap();
+        let [one, other] = [a, b].map(units);
+        if (one.0, one.1.map(f64::round)) != (other.0, other.1.map(f64::round)) {
+            continue;
+        }
+        let far = |from: Place, north: i32, east: i32| Place::new(from.lat() + north, from.lon() + east).unwrap();
+        let first = vec![far(a, -5_000_000, -7_000_000), a];
+        for (parted, last) in [vec![b, far(b, 4_000_000, 8_000_000)], vec![a, far(a, 4_000_000, 8_000_000)]].into_iter().enumerate() {
+            let lines: LinesByChance = [first.clone(), vec![a, b], last].map(|course| (kind, vec![course])).to_vec();
+            let (all, kinds) = lines_of(lines.iter());
+            let ids = ids(3);
+            let whole = drawn_strokes(&strokes_of(None, &all, &kinds, &ids, 9, seen_from).unwrap());
+            for level in [2, 4, 6] {
+                met[parted] += hold_lines(&whole, &lines, &ids, [level, 9], usize::MAX, &mut random)[1];
+            }
+        }
+    }
+    assert!(met.iter().all(|met| *met > 500), "{met:?}");
+}
+
+/// Where outlines meet in a point each goes on with the one that has the same part of what is outside on its
+/// right. So two islands that touch there have one outline, and two lakes two. It is told by their size: on a
+/// level on which one of them is too small to be drawn, and both together are not.
+#[test]
+fn outlines_that_meet_in_a_point_go_on_along_the_same_sea() {
+    let level = 6;
+    let steps = f64::from(STEPS) * f64::from(1u32 << level);
+    for face in 0..6 {
+        // In the middle of a tile, where four cells meet, somewhere in it, and on the edge between two faces.
+        for [x, y] in [[20.5, 33.5], [20.5001, 33.5003], [64.0, 21.5], [64.0, 21.5003], [40.5, 0.0]].map(|at| at.map(|at| at / 64.0)) {
+            // A square from so many steps to so many, up and to the right.
+            let square = |from: f64, to: f64| {
+                let on = |[a, b]: [f64; 2]| on_the_map(Tile::whole(face).at(x + a / steps, y + b / steps));
+                ring_of([[from, from], [to, from], [to, to], [from, to]].map(on).to_vec())
+            };
+            // Two of these go round 13 square steps each. (What goes round 19.2 is drawn.)
+            let [one, other, around] = [square(-3.6, 0.0), square(0.0, 3.6), square(-90.0, 90.0)];
+            assert_eq!(one.iter().filter(|place| other.contains(place)).count(), 1);
+            // How many corners are drawn there on that level.
+            let there = |world: World| {
+                let mosaic = mosaic_of(None, &areas_of(world.iter()), &ids(world.len()), level + 3).unwrap();
+                let pieces = mosaic.pieces().iter().enumerate().filter(|(_, piece)| piece.tile.level == level);
+                let corners = pieces.flat_map(|(i, piece)| mosaic.chains(i).flatten().map(|corner| (piece.tile, *corner)));
+                let far = |(tile, [a, b]): (Tile, Corner)| {
+                    let at = tile.at(f64::from(a) / f64::from(STEPS), f64::from(b) / f64::from(STEPS));
+                    (at - Tile::whole(face).at(x, y)).length() * steps / 2.0
+                };
+                corners.map(far).filter(|far| *far < 10.0).count()
+            };
+            let at = format!("{x} {y} of face {face}");
+            assert_eq!(there(vec![vec![one.clone()]]), 0, "an island at {at}");
+            assert!(there(vec![vec![one.clone()], vec![other.clone()]]) > 0, "two islands at {at}");
+            assert_eq!(there(vec![vec![around.clone(), one.clone(), other.clone()]]), 0, "two lakes at {at}");
+        }
+    }
 }
 
 /// An id says for everybody who comes first. So each is there once, for every thing.

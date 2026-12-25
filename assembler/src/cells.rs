@@ -19,9 +19,10 @@ use atlas_geo::cube::{BELOW, FACES, RIGHT, Tile};
 
 /// No segment.
 const NONE: u32 = u32::MAX;
-/// How far a place has to be from every outline, in units, if the map is asked what is there. On the globe
-/// an outline is 5 mm at most beside where the map has it, and all its places are on whole units, as is
-/// that place: less than two units together.
+/// How far a place has to be from every outline, in units, if the map is asked what is there. On the globe an
+/// outline is 5 mm at most beside where the map has it: 1.3 units at a corner of the cube, where they are
+/// smallest, 3.9 mm. And all its places are on whole units, as is that place, each up to 0.71 units beside
+/// where it was. That is 2.7 together.
 const CLEAR: i64 = 4;
 /// So many places are tried. (If half of what is looked at is close to outlines, one time in 10^19 none
 /// of them is clear.)
