@@ -2902,7 +2902,7 @@ tests/e2e/tests/houses_life.rs::e2e_buildings_are_drawn_before_all_else @ e2ba27
 tests/e2e/tests/houses_life.rs::e2e_buildings_cost_what_they_say @ f157e00ba7b0c194
 tests/e2e/tests/houses_life.rs::e2e_buildings_count_with_the_corners_of_the_land @ 4f82d1069afdd2aa
 tests/e2e/tests/houses_life.rs::e2e_buildings_land_and_names_come_and_go_in_any_order @ 88989d8a0c61fd3f
-tests/e2e/tests/houses_life.rs::e2e_buildings_stand_before_air_out_of_a_table @ b28b9c4d1211adfc
+tests/e2e/tests/houses_life.rs::e2e_buildings_stand_before_air_out_of_a_table @ d071c80258589b19
 tests/e2e/tests/houses_life.rs::e2e_buildings_stand_before_northern_lights_out_of_an_image @ a4ab4e5c5cecff16
 tests/e2e/tests/houses_life.rs::e2e_buildings_that_are_not_in_the_picture_are_not_there @ afc42e533fe91073
 tests/e2e/tests/houses_life.rs::e2e_buildings_that_fail_anywhere_leave_nothing_behind @ 91d4a6ae946b59b5

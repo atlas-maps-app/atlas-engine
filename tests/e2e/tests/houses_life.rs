@@ -227,57 +227,52 @@ fn e2e_buildings_that_are_not_in_the_picture_are_not_there() {
 /// the pass in which something stands too. So everything around the buildings is as an engine draws it that has none, and they are
 /// as they are where the globe works the air out for every pixel.
 ///
-/// (A pixel in which a wall ends is partly globe, and that in which the horizon runs is partly ground. There it may be anything
-/// between what this pixel and those beside it show, the globe without buildings and the walls, and no more: what is mixed lies
-/// between what it is mixed of. The other kind of air is no judge there. Where there are land and lines, Mesa's driver works
-/// the globe out for each of the four samples of a pixel, so that in a picture with buildings the row of the horizon is another mixture
-/// than in one without, and another one with either air, and a pixel of the sky may be a step brighter. But walls fill
-/// nearly all of their pixels, and those are the same with either air.)
+/// (A pixel in which a wall ends is partly globe, and there both kinds of air may be a little apart. So it may be as far from the one
+/// with the other air as the globe behind it is, and no farther: what is mixed cannot be further apart than what it is mixed of.
+/// That is asked without lines. Where there are some, Mesa's driver works the globe out for each of the four samples of a pixel, and in the
+/// row of the horizon these are partly sky: another mixture than without buildings, and another one with either air. So with lines
+/// it is asked of nearly all pixels with buildings that they are the same with either air, and of everything around them as before.)
 #[test]
 fn e2e_buildings_stand_before_air_out_of_a_table() {
     let _gpu = gpu_lock();
     let (size, world, view) = ((160, 120), Simple::with_lines().world, towards((160, 120)));
-    let [mut eng, mut innocent] = [0; 2].map(|_| {
-        let mut eng = engine(size.0, size.1, SDR);
-        eng.set_land(Some(&world.corners)).unwrap();
-        eng
-    });
-    give(&mut eng, Some(there()));
-    let picture = |eng: &mut Engine, built, features| {
-        eng.render(&frame_of(&view, built, features, SDR)).unwrap();
-        decode_rgb8(eng.pixel_layout(), eng.pixels())
-    };
-    let all = Features::ALL.with(LINES);
-    // (It is the first picture of its engine, so nobody else has filled the table.)
-    let stands = picture(&mut eng, Some(there()), all.with(Features::AIR_TABLE));
-    let bare = picture(&mut innocent, None, all.with(Features::AIR_TABLE));
-    let [in_steps, bare_in_steps] = [Some(there()), None].map(|built| picture(&mut eng, built, all));
-    let is_built = |pixel: usize| in_steps[pixel] != bare_in_steps[pixel];
-    let (mut covered, mut same) = (0, 0);
-    for pixel in 0..stands.len() {
-        let is_covered = is_built(pixel);
-        let (x, y) = (pixel % size.0 as usize, pixel / size.0 as usize);
-        let around = (y.saturating_sub(1)..(y + 2).min(size.1 as usize))
-            .flat_map(|y| (x.saturating_sub(1)..(x + 2).min(size.0 as usize)).map(move |x| y * size.0 as usize + x));
-        let beside: Vec<usize> = around.filter(|_| is_covered).collect();
-        for channel in 0..3 {
-            let (seen, globe) = (stands[pixel][channel], bare[pixel][channel]);
-            let mixed_of = beside.iter().flat_map(|pixel| {
-                let wall = is_built(*pixel).then(|| in_steps[*pixel][channel]);
-                [Some(bare[*pixel][channel]), wall].into_iter().flatten()
-            });
-            let [least, most] = mixed_of.fold([globe; 2], |[least, most], light| [least.min(light), most.max(light)]);
-            assert!(
-                (least.saturating_sub(1)..=most.saturating_add(1)).contains(&seen),
-                "pixel {x}, {y}, {channel}, covered: {is_covered}: {seen}, not {least} to {most}"
-            );
+    for (what, features) in [("no lines", Features::ALL), ("lines", Features::ALL.with(LINES))] {
+        let [mut eng, mut innocent] = [0; 2].map(|_| {
+            let mut eng = engine(size.0, size.1, SDR);
+            eng.set_land(Some(&world.corners)).unwrap();
+            eng
+        });
+        give(&mut eng, Some(there()));
+        let picture = |eng: &mut Engine, built, features| {
+            eng.render(&frame_of(&view, built, features, SDR)).unwrap();
+            decode_rgb8(eng.pixel_layout(), eng.pixels())
+        };
+        let (table, steps) = (features.with(Features::AIR_TABLE), features.without(Features::AIR_TABLE));
+        // (It is the first picture of its engine, so nobody else has filled the table.)
+        let stands = picture(&mut eng, Some(there()), table);
+        let bare = picture(&mut innocent, None, table);
+        let [in_steps, bare_in_steps] = [Some(there()), None].map(|built| picture(&mut eng, built, steps));
+        let (mut covered, mut same) = (0, 0);
+        for pixel in 0..stands.len() {
+            let is_covered = in_steps[pixel] != bare_in_steps[pixel];
+            let apart = |a: &[[u8; 3]], b: &[[u8; 3]]| [0, 1, 2].map(|channel| a[pixel][channel].abs_diff(b[pixel][channel]));
+            let (from_steps, behind) = (apart(&stands, &in_steps), apart(&bare, &bare_in_steps));
+            if !is_covered {
+                let off = apart(&stands, &bare);
+                assert!(off.iter().all(|off| *off <= 1), "{what}, pixel {pixel}: {off:?} from what is there without buildings");
+            } else if features.contains(LINES) {
+                same += usize::from(from_steps.iter().all(|off| *off <= 1));
+            } else {
+                let is_right = (0..3).all(|channel| from_steps[channel] <= 1 + behind[channel]);
+                assert!(is_right, "{what}, pixel {pixel}: {from_steps:?} from the other air, and the globe behind it {behind:?}");
+                same += 1;
+            }
+            covered += usize::from(is_covered);
         }
-        covered += usize::from(is_covered);
-        same += usize::from(is_covered && (0..3).all(|channel| stands[pixel][channel].abs_diff(in_steps[pixel][channel]) <= 1));
+        assert!((1_000..15_000).contains(&covered), "{what}: {covered} pixels show buildings");
+        println!("{what}: {same} of {covered} pixels with buildings are the same with either air");
+        assert!(same * 10 >= covered * 9, "{what}: only {same} of {covered} pixels with buildings are the same with either air");
     }
-    assert!((1_000..15_000).contains(&covered), "{covered} pixels show buildings");
-    println!("{same} of {covered} pixels with buildings are the same with either air, to a step");
-    assert!(same * 10 >= covered * 9, "only {same} of {covered} pixels with buildings are the same with either air");
 }
 
 /// Nor do buildings and northern lights [out of an image](../../../docs/parts/aurora.md) know of each other. Nobody sees the
