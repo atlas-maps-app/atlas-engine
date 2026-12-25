@@ -1,9 +1,0 @@
-# Depth is switched off, on, and has another pass then: the panel is drawn by the program for the old one.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_comes_through
---- find
-            panel.flatten(&mut self.gpu);
-
---- replace
-
---- end

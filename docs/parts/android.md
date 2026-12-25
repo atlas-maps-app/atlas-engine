@@ -401,9 +401,9 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 638,992 |
-| gaps, the directory, the signature | 23,521 |
-| all of it (budget: 10,250,000, of which the library 640,000) | 10,249,140 |
+| `lib/arm64-v8a/libatlas_android.so` | 680,536 |
+| gaps, the directory, the signature | 22,937 |
+| all of it (budget: 10,295,000, of which the library 684,000) | 10,290,100 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -416,7 +416,8 @@ were 616,000 and 10,210,000 once [the ground had a surface](ground.md) if somebo
 levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a phone what all that costs takes 4,536 here, and the library may have
 640,000 since then. The slopes of its corners take 2,840 of them.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
-library begins at a multiple of that.
+library begins at a multiple of that. They were 640,000 and 10,250,000 before the program could show [what covers the ground](cover.md),
+which takes 44,384 here, and 38,900 on a Mac, though no map of it comes with it either.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
@@ -492,7 +493,7 @@ are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
 As for Vulkan ([vk](vk.md)), nothing is trusted to memory. `cargo run -p xtask -- abi` has
 the NDK's own C compiler compare every function, field, callback and constant with the
 headers, for the oldest Android that the program is for (API level 29), and writes down what
-it accepted (`crates/atlas_window/abi/ndk.txt`). It also has to reject fourteen tables with one
+it accepted (`crates/atlas_window/abi/ndk.txt`). It also has to reject twelve tables with one
 mistake each. A test requires that the declarations are, line for line, what was accepted.
 
 That compiler also knows from which version on each function is there. What is not in the

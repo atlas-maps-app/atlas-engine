@@ -71,7 +71,6 @@ mod own {
     pub type Clock = c_uint;
     pub type ThreadKey = core::ffi::c_ulong;
 
-    pub const O_APPEND: c_int = 0x8;
     pub const O_CREAT: c_int = 0x200;
     pub const O_TRUNC: c_int = 0x400;
     pub const O_EXCL: c_int = 0x800;
@@ -129,7 +128,6 @@ mod own {
     pub const O_CREAT: c_int = 0x40;
     pub const O_EXCL: c_int = 0x80;
     pub const O_TRUNC: c_int = 0x200;
-    pub const O_APPEND: c_int = 0x400;
     pub const O_CLOEXEC: c_int = 0x8_0000;
     pub const EWOULDBLOCK: c_int = 11;
     pub const ETIMEDOUT: c_int = 110;

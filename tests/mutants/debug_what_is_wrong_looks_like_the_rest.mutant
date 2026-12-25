@@ -1,9 +1,0 @@
-# A line that says that something is wrong has an `E` in front of it. Android shows them in red, but in a file they look like
-# all others.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_start_has_a_file_with_all_that_was_said
---- find
-text.push(if wrong { b"E " } else { b"" });
---- replace
-text.push(if wrong { b"" } else { b"" });
---- end

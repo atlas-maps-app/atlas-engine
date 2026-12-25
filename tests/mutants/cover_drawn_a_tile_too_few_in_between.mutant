@@ -1,0 +1,8 @@
+# What is mixed in shortly before the next level begins is not asked for.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test choice a_picture_gets_every_tile_that_it_reads
+--- find
+const BLENDS: f64 = 0.25;
+--- replace
+const BLENDS: f64 = 0.0;
+--- end

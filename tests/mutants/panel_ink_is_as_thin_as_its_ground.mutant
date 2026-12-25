@@ -1,8 +1,0 @@
-# Letters let as much of the picture through as the ground they stand on, and are hard to read over ice.
-file: shaders/panel.frag
-killed-by: -p e2e --features debug --test debug_panel_turned
---- find
-float hides = ink ? 1.0 : float(
---- replace
-float hides = float(
---- end

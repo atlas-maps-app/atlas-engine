@@ -1,8 +1,0 @@
-# The folder is for the program alone, and so is every file in it, whatever becomes of the folder.
-file: crates/atlas_window/src/android/debug/system_log.rs
-killed-by: -p atlas_window --features debug --test debug_system e2e_debug_after_a_crash_the_system_is_asked_for_its_log
---- find
-O_WRONLY | O_CREAT | O_TRUNC, 0o600)
---- replace
-O_WRONLY | O_CREAT | O_TRUNC, 0o644)
---- end

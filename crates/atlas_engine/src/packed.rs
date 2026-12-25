@@ -35,9 +35,3 @@ packed! {
     HOUSE_VERT = atlas_houses::shaders_gen::HOUSE_VERT;
     HOUSE_FRAG = atlas_houses::shaders_gen::HOUSE_FRAG;
 }
-
-#[cfg(feature = "panel")]
-packed! {
-    PANEL_VERT = crate::panel::shaders_gen::PANEL_VERT;
-    PANEL_FRAG = crate::panel::shaders_gen::PANEL_FRAG;
-}

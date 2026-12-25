@@ -1,9 +1,0 @@
-# What the system says of the activity is written on the main thread, and belongs to the last lines as well: that the window is
-# gone may be the only word of why nothing is drawn.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features debug --test debug e2e_debug_has_the_last_lines_of_the_log
---- find
-            if !self.in_passing {
---- replace
-            if !self.in_passing && is_here() {
---- end

@@ -1,8 +1,0 @@
-# A file that is to grow is made anew. What has the name already may lead to a place where nobody wants a log.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test files a_file_grows
---- find
-        let how = c::O_WRONLY | c::O_CREAT | c::O_EXCL | c::O_APPEND;
---- replace
-        let how = c::O_WRONLY | c::O_CREAT | c::O_APPEND;
---- end

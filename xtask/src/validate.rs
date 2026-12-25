@@ -37,13 +37,12 @@ const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 19] = [
+const EXPECTED: [(&str, &str, &str, &str); 18] = [
     ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
-    ("tests/e2e/tests/debug_panel_turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
-    ("tests/e2e/tests/debug_panel.rs", "e2e_a_panel_comes_through_all_that_changes_under_it", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/air_life.rs", "e2e_a_table_stays_on_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/depth.rs", "e2e_depth_moves_to_other_sizes_and_formats", OTHER_FORMAT, MOVES),
+    ("tests/e2e/tests/cover_life.rs", "e2e_cover_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/land_life.rs", "e2e_land_with_ice_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/lines_life.rs", "e2e_land_with_lines_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),

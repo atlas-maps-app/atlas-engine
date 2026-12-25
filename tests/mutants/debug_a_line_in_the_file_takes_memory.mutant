@@ -1,8 +1,0 @@
-# Lines are written while people fly, and a steady picture asks for no memory.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_file_takes_no_memory
---- find
-    let mut text = kept.text(wrong, line);
---- replace
-    let mut text = kept.text(wrong, &line.to_vec());
---- end

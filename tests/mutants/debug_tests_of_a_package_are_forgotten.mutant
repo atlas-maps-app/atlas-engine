@@ -1,9 +1,0 @@
-# The tests of the debug package are built in a call of their own, which names the packages. One that is missing there would have
-# tests that never run.
-file: xtask/src/main.rs
-killed-by: -p e2e --test rules e2e_what_only_the_debug_package_has_is_asked_for_by_name
---- find
-"-p", "atlas_window", "-p", "atlas_app",
---- replace
-"-p", "atlas_window",
---- end

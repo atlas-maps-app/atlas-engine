@@ -19,9 +19,10 @@ use std::{env, fmt};
 /// 10,120,000 until there were buildings. What reads and draws them takes 70,616 of the library. It was 592,000 and
 /// 10,190,000 until the ground had a surface, which takes 27,440, and 616,000 and 10,210,000 until that had finer levels for a part
 /// of the Earth, which take 20,320. 4,536 more are for asking a phone what all that costs, which made it 640,000. And all of it was
-/// 10,230,000 until all low land was land, which takes 6,984 in the heights, and 16,384 here: the library begins at a multiple of that.)
-pub const LARGEST_LIBRARY: usize = 640_000;
-pub const LARGEST_PACKAGE: usize = 10_250_000;
+/// 10,230,000 until all low land was land, which takes 6,984 in the heights, and 16,384 here: the library begins at a multiple of that.
+/// They were 640,000 and 10,250,000 until the program could show what covers the ground, which takes 44,384.)
+pub const LARGEST_LIBRARY: usize = 684_000;
+pub const LARGEST_PACKAGE: usize = 10_295_000;
 
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
 /// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.

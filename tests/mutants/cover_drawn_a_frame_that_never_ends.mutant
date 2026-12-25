@@ -1,0 +1,8 @@
+# What a frame has copied out of is never free again.
+file: crates/atlas_engine/src/cover.rs
+killed-by: -p e2e --test cover_life e2e_nobody_writes_what_a_picture_on_its_way_reads
+--- find
+reader.take_if(|reader| *reader == slot);
+--- replace
+reader.take_if(|_| slot > FRAMES_IN_FLIGHT);
+--- end

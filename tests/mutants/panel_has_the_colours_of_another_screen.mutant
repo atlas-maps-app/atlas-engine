@@ -1,8 +1,0 @@
-# Where light is stored without a curve all colours are too bright, for they are stored as sRGB has them.
-file: crates/atlas_engine/src/panel.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_the_colours_of_a_panel
---- find
-OutputMode::LinearHdr => said.map(linear),
---- replace
-OutputMode::LinearHdr => said,
---- end

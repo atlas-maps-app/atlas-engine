@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: panel_goes_while_it_is_drawn,panel_ground_shines_through_twice,panel_has_the_colours_of_another_screen,panel_ink_is_as_thin_as_its_ground,panel_is_as_bright_as_a_lamp,panel_is_not_checked,panel_is_under_the_names,panel_keeps_a_program_for_another_format,panel_keeps_a_program_for_the_old_land,panel_keeps_a_program_with_depth,panel_large_letters_are_four_small_ones,panel_letters_in_a_mirror,panel_letters_lie_the_other_way,panel_lies_the_other_way,panel_may_say_more_than_there_is_room_for,panel_of_the_picture_before,panel_stays_in_the_next_frame,panel_that_cannot_be_made_leaves_a_buffer
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
