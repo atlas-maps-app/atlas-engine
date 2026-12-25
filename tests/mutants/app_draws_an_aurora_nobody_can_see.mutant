@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test night
 --- find
- && aurora_in_sight(&view, self.kp, self.engine.output());
+ && aurora_in_sight(&view, self.args.kp, self.engine.output());
 --- replace
 ;
 --- end

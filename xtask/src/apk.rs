@@ -172,7 +172,7 @@ impl Tools {
 
 /// The newest version in a folder of the SDK that has this file. They are called after their
 /// numbers, which do not all have as many digits.
-fn newest(versions: &Path, file: &str) -> Option<PathBuf> {
+pub fn newest(versions: &Path, file: &str) -> Option<PathBuf> {
     let numbers = |path: &PathBuf| -> Vec<u32> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         name.split(|c: char| !c.is_ascii_digit()).filter_map(|number| number.parse().ok()).collect()
@@ -182,7 +182,7 @@ fn newest(versions: &Path, file: &str) -> Option<PathBuf> {
 }
 
 /// Runs a program. Returns what it prints.
-fn run(command: &mut Command) -> Result<String, String> {
+pub fn run(command: &mut Command) -> Result<String, String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let done = command.output().map_err(|e| format!("apk: cannot start {name}: {e}"))?;
     let [out, err] = [&done.stdout, &done.stderr].map(|text| String::from_utf8_lossy(text).trim().to_string());
@@ -190,7 +190,7 @@ fn run(command: &mut Command) -> Result<String, String> {
 }
 
 /// A program that comes with Java.
-fn java(name: &str) -> Command {
+pub fn java(name: &str) -> Command {
     Command::new(env::var_os("JAVA_HOME").map_or(name.into(), |java| Path::new(&java).join("bin").join(name)))
 }
 
@@ -529,7 +529,6 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
         with("more than its budget", &|files| files[last].1.resize(LARGEST_PACKAGE, 0));
         with("more than their budget", &|files| files[last].1.resize(LARGEST_LIBRARY + 1, 0));
         with("a path of this machine", &|files| files[last].1.extend(root.as_os_str().as_encoded_bytes()));
-        with("somebody is in its library who asks others", &|files| files[last].1.extend(b"atlas-live"));
         with("cannot be mapped in pages of 16 KB", &|files| files[last].1.clone_from(&other));
 
         for (why, from, to) in [

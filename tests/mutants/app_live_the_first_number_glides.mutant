@@ -1,8 +1,0 @@
-# What is known already when a window opens comes in slowly, from a strength that nobody has measured.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test live e2e_window_a_new_number_glides_in
---- find
-let from = if self.measured { self.glide.strength(seconds) } else { to };
---- replace
-let from = self.glide.strength(seconds);
---- end

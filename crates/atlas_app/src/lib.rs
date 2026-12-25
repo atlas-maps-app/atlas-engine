@@ -11,7 +11,6 @@ mod fly;
 mod ground;
 mod kp;
 mod land;
-mod live;
 mod names;
 mod numbers;
 mod relief;
@@ -58,9 +57,6 @@ atlas - globe renderer
                          (a window shows them where it is dark enough)   [3]
   --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
                          fetched yourself (--requests says from where)
-  --live kp              as strong as they are now: ask GFZ Potsdam for it, eight times a
-                         day. Without this nobody is ever asked for anything. So far on a
-                         Mac only
   --no-aurora            turn the aurora part off
   --land FILE            the land of the Earth                [land.mosaic, which
                          comes with the program]
@@ -112,7 +108,7 @@ atlas - globe renderer
   --script FILE          window: take the input from a file (for tests). It can
                          write files, too (`capture`): play your own only
   --requests             print every request that the program could ever send to
-                         somebody, which it does with --live only
+                         somebody. So far it sends none
   --vulkan PATH          Vulkan loader or driver (else ATLAS_VK_LIB, else the
                          system's; inside an app bundle always the bundle's)
 ";
@@ -144,8 +140,6 @@ struct Args {
     kp_file: Option<String>,
     /// Who measured it, and when.
     kp_from: Option<String>,
-    /// Somebody may be asked how strong it is now.
-    live: bool,
     frames: u32,
     measure: bool,
     present: bool,
@@ -273,7 +267,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         kp: Sky::default().kp,
         kp_file: None,
         kp_from: None,
-        live: false,
         frames: 1,
         measure: false,
         present: false,
@@ -356,10 +349,6 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
             "--aurora" => (a.kp, a.kp_file, a.features) = (real(0.0, 9.0)? as f32, None, a.features.with(Features::AURORA)),
             "--kp" => (a.kp_file, a.features) = (Some(value("--kp")?), a.features.with(Features::AURORA)),
-            "--live" => {
-                live::check(&value("--live")?)?;
-                (a.live, a.features) = (true, a.features.with(Features::AURORA));
-            }
             "--no-aurora" => no_aurora = true,
             "--land" => a.land = Some(value("--land")?),
             "--lakes" => a.lakes = Some(value("--lakes")?),
@@ -436,8 +425,8 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     Ok(a)
 }
 
-/// `notices`: whose work is in the picture, if somebody asks that to be said.
-fn save_png(path: &str, engine: &Engine, notices: [Option<&str>; 2]) -> Result<(), String> {
+/// `notice`: whose work is in the picture, if somebody asks that to be said.
+fn save_png(path: &str, engine: &Engine, notice: Option<&str>) -> Result<(), String> {
     let (w, h) = engine.size();
     let px = engine.pixels();
     let unsupported = |what: &str| format!("cannot store {what} as PNG");
@@ -451,7 +440,7 @@ fn save_png(path: &str, engine: &Engine, notices: [Option<&str>; 2]) -> Result<(
             })
             .collect()
     };
-    let mut png = match (engine.output(), engine.pixel_layout()) {
+    let png = match (engine.output(), engine.pixel_layout()) {
         (OutputMode::SdrSrgb, PixelLayout::Rgba8) => {
             let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
             atlas_png::encode_rgb8(w, h, &rgb)
@@ -467,9 +456,7 @@ fn save_png(path: &str, engine: &Engine, notices: [Option<&str>; 2]) -> Result<(
         }
         (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
-    for notice in notices.into_iter().flatten() {
-        png = atlas_png::with_copyright(png, notice);
-    }
+    let png = if let Some(notice) = notice { atlas_png::with_copyright(png, notice) } else { png };
     atlas_sys::write_file(&Path::from(path), &png).map_err(|e| e.to_string())
 }
 
@@ -518,8 +505,7 @@ fn run(a: &Args) -> Result<(), String> {
         return Err("the surface has no area".into());
     }
     let time = a.time.unwrap_or_else(now);
-    let mut lights = live::Lights::new(a);
-    let sky = Sky { kp: lights.wait(a.features.contains(Features::AURORA), time, 0.0), seconds: time };
+    let sky = Sky { kp: a.kp, seconds: time };
     let mut earth = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
@@ -602,9 +588,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
 
     if let Some(path) = &a.out {
-        let whose = lights.whose();
-        save_png(path, &engine, [ground.as_ref().and_then(|it| it.notice.as_deref()), whose.as_deref()])
-            .map_err(|e| format!("{path}: {e}"))?;
+        save_png(path, &engine, ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
     }
 
     if a.measure {
@@ -653,11 +637,8 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
             on(Features::LAND.with(Features::ROADS)),
         );
-        if let Some(from) = a.kp_from.as_ref().filter(|_| !a.live && features.contains(Features::AURORA)) {
+        if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {
             println!("kp               {from}");
-        }
-        if let Some(line) = lights.line() {
-            println!("live kp          {line}");
         }
         println!("frames           {}", a.frames);
         println!("first frame      {} ns, not counted below if there are others", interval_ns[0]);
@@ -775,8 +756,7 @@ pub fn activity(options: &str) {
     }
 }
 
-/// The program for a terminal. (It stands alone. As a part of what starts it, it would not be compiled to be small.)
-#[inline(never)]
+/// The program for a terminal.
 pub fn main() -> ExitCode {
     let given = atlas_sys::args().and_then(|words| parse_args(words.iter().skip(1).cloned(), words.len() == 1));
     let mut args = match given {

@@ -333,6 +333,8 @@ fn signature(kind: &str, name: &str, args: &[&str], ret: &str) -> String {
 
 #[cfg(any(feature = "debug", feature = "abi-table"))]
 pub mod debug;
+#[cfg(any(feature = "debug", feature = "abi-table"))]
+pub mod java;
 
 /// Everything that is declared here, a line each: what kind it is, its name, and its type, place
 /// or value. `sig` is a function, `later` one that is looked for at run time, `callback` one that
@@ -344,5 +346,6 @@ pub fn table() -> Vec<String> {
         part(&mut out);
     }
     debug::table(&mut out);
+    java::table(&mut out);
     out
 }

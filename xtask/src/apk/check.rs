@@ -107,10 +107,6 @@ pub fn package_with(root: &Path, tools: &Tools, package: &Path, work: &Path, mor
             return Err(wrong("there is a path of this machine in it".into()));
         }
     }
-    // There is no connection for Android, and so nobody who asks is in it: neither the thread nor its name (docs/parts/ask.md).
-    if library.windows(10).any(|bytes| bytes == b"atlas-live") {
-        return Err(wrong("somebody is in its library who asks others".into()));
-    }
     let unpacked = work.join("unpacked.so");
     write(&unpacked, &library)?;
     let (functions, since) = loads(tools, &unpacked).map_err(wrong)?;

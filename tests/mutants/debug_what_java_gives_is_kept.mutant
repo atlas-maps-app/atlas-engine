@@ -1,0 +1,9 @@
+# There is room for so many things of Java's at a time, and more ends of the program would take more.
+file: crates/atlas_window/src/android/debug/java.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_all_that_is_known
+--- find
+        unsafe { PopLocalFrame.get(jni)(jni, null_mut()) };
+        result
+--- replace
+        result
+--- end

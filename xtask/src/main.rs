@@ -43,6 +43,7 @@ mod claims;
 mod cover;
 mod heights;
 mod history;
+mod java;
 mod lines;
 mod names;
 mod ndk;
@@ -72,7 +73,7 @@ fn main() {
         ["abi"] => {
             abi(&root);
             ndk::check(&root);
-            system::write(&root)
+            java::write(&root).and_then(|()| system::write(&root))
         }
         ["android"] => {
             android(&root);
@@ -946,11 +947,10 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 15] = [
+const STARTING: [&str; 14] = [
     "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/ground.rs",
-    "crates/atlas_app/tests/live.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",

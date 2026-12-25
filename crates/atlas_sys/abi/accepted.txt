@@ -139,12 +139,6 @@ ssize_t (*const p_pread)(int, void *, size_t, off_t) = pread;
 [android-arm64 android-riscv64 android-arm android-x86]
 struct About { uint8_t before[16]; unsigned int mode; uint64_t after[18]; };
 
-[macos-arm64 macos-x86_64 android-arm android-x86]
-int (*const p_mkdir)(char const *, uint16_t) = mkdir;
-
-[android-arm64 android-x86_64 android-riscv64]
-int (*const p_mkdir)(char const *, unsigned int) = mkdir;
-
 [android-riscv64 android-arm android-x86]
 double (*const p_sqrt)(double) = sqrt;
 

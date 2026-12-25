@@ -17,8 +17,6 @@ from the inside. `atlas --help` lists what can be said to it.
   through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
-- **How strong the northern lights are now**, from a server, if somebody says `--live kp`, and never without that: the only thing
-  that the program asks anybody for ([ask](ask.md)). The answer goes through the gate.
 - **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
   ([window](window.md)). It does not go through the gate, for it is no data from outside: it stands
   for the one at the keyboard, and is trusted as the command line is. **It can write files**: its
@@ -40,9 +38,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 589,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 588,304. The file grows in steps of 16 KB, and there is room
-for 5 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 569,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 568,320. The file grows in steps of 16 KB, and there is room
+for 12 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -96,25 +94,7 @@ level for each piece, to make walls where two of them meet, to read such a file,
 1.3 KB of constants. It was 552,000 before [the camera stayed above that ground and fingers took hold of it](ground.md#the-camera). That takes 4.7 KB
 of machine code, and there was 1 KB of room, so it is one step more.
 
-It was 569,000 before the program could [ask how strong the northern lights are](ask.md) (`--live kp`). That is there also if
-nobody switches it on, and takes one step: there was room for 12 KB. It is 21,200 bytes of machine code, 2,300 of
-constants and 400 of texts:
-
-| what asking takes | bytes of machine code |
-|---|---:|
-| when somebody is asked, what is kept of it on the disk and what if that is gone, the thread | 7,300 |
-| the connection (`connection.rs`) | 2,500 |
-| the option, what is said of it and in a picture's file, and a new number that glides in | 2,300 |
-| the answer: a reader for HTTP | 1,300 |
-| the reader of the Kp index, which stands alone now that two need it | 500 |
-| what comes with Rust: memory, texts, parts of them, and who has the last share of something | 7,300 |
-| together | 21,200 |
-
-(It was 28,000 at first. What starts a program and what starts a thread are compiled to be quick, as all of `atlas_sys` is, and
-`main` and the thread that asks had become a part of them, and were compiled so as well. They stand alone now. And
-Rust's `clamp` for numbers of 64 bits brought half a KB along, to say what is wrong with its limits.)
-
-What its machine code consists of, in bytes:
+What its machine code consisted of before that, in bytes:
 
 | | |
 |---|---:|
@@ -128,11 +108,9 @@ What its machine code consists of, in bytes:
 | the globe, the sky, frames, the camera | 12,900 |
 | the window, pictures, the gate | 10,100 |
 | pieces that the compiler found in several of these, and wrote down once | 8,700 |
-| [the ground with a surface](ground.md): its pieces and their levels, its files, its pass, its options | 34,400 |
-| to ask how strong the northern lights are | 21,200 |
-| together | 417,100 |
+| together | 361,500 |
 
-There are 106 KB of constants besides (55 of them are [the GPU's programs](spirv.md#packed)), 11 KB
+There are 99 KB of constants besides (53 of them are [the GPU's programs](spirv.md#packed)), 10 KB
 of texts, 6 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**

@@ -1,0 +1,8 @@
+# There may be four megabytes of logs, and nobody can send that.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_never_too_long
+--- find
+const MOST: usize = 1 << 20;
+--- replace
+const MOST: usize = 1 << 21;
+--- end

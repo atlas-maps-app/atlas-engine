@@ -1,0 +1,8 @@
+# A driver says what it likes, and whoever looks at the log in a terminal has it do what stands there.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_text_that_one_can_see
+--- find
+                self.0.extend(plain(&begin).as_bytes());
+--- replace
+                self.0.extend(&begin);
+--- end

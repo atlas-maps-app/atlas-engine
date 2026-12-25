@@ -1,9 +1,0 @@
-# Whoever waits for the first answer waits as long as they can, also if it has been there for long.
-file: crates/atlas_live/src/lib.rs
-killed-by: -p atlas_live --test live e2e_who_makes_one_picture_waits_for_the_answer
---- find
-        self.settled.store(true, Ordering::Release);
-
---- replace
-
---- end

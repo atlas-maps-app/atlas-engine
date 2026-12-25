@@ -9,7 +9,7 @@ use atlas_sys::{File, Growing, Path, remove_file, rename_file, unix_time};
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 /// So many starts are kept, the one that is on now among them, and so many bytes of all together.
-const STARTS: usize = 8;
+pub(super) const STARTS: usize = 8;
 const ALL: u64 = 4 << 20;
 /// Of these so many are for one start. The last of them are only for what is said of a crash, and what is said again and again
 /// ends earlier than all else: then the rest is for what happens.
@@ -48,12 +48,12 @@ pub(super) fn kept() -> Option<&'static Kept> {
 }
 
 /// The file of a start: 0 is the one that is on now, 1 the one before it.
-fn file_of(folder: &Path, start: usize) -> Path {
+pub(super) fn file_of(folder: &Path, start: usize) -> Path {
     folder.join(&alloc::format!("log.{start}"))
 }
 
 /// What the clocks of this place say at a moment, which is in seconds since the beginning of 1970.
-fn calendar(moment: i64) -> Calendar {
+pub(super) fn calendar(moment: i64) -> Calendar {
     let mut out = Calendar {
         tm_sec: 0,
         tm_min: 0,
@@ -70,6 +70,13 @@ fn calendar(moment: i64) -> Calendar {
     // SAFETY: a moment, and room for what it is called. (If that cannot be said the room stays as it is.)
     unsafe { localtime_r(&moment, &mut out) };
     out
+}
+
+/// The same in one line.
+pub(super) fn at(moment: i64) -> String {
+    let time = calendar(moment);
+    let (day, month, year) = (time.tm_mday, time.tm_mon + 1, time.tm_year + 1900);
+    alloc::format!("{year}-{month:02}-{day:02} {:02}:{:02}:{:02}", time.tm_hour, time.tm_min, time.tm_sec)
 }
 
 /// Begins to keep the log: all that is said from now on. The first activity of a process begins it, for which this is true, and

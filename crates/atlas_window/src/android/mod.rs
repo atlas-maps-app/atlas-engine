@@ -253,7 +253,8 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
     note(format_args!("starts on API level {android}, {density} pixels to a point, options \"{options}\""));
     #[cfg(feature = "debug")]
     if first {
-        debug::look_back();
+        // SAFETY: per the contract above.
+        unsafe { debug::look_around(activity, android) };
     }
     let state = State {
         window: None,
@@ -934,13 +935,21 @@ impl Window {
     /// the phone then asks whom to give it to. Returns the file's name, or why there is none.
     ///
     /// `about` comes first in it: what the program says of itself and of the GPU.
-    pub fn export(&self, _: crate::debug::Export, _: &str) -> Result<String, String> {
-        Err("not yet".into())
+    /// This takes as long as it takes: most of it is Android's, which is asked for its own log.
+    pub fn export(&self, how: crate::debug::Export, about: &str) -> Result<String, String> {
+        // SAFETY: the activity is there as long as this thread is.
+        let result = unsafe { debug::export(self.shared.activity, self.shared.level, how, about) };
+        match &result {
+            Ok(name) => note(format_args!("all of the log is in Download/Atlas/{name}")),
+            Err(why) => note(format_args!("{why}")),
+        }
+        result
     }
 
-    /// How hot the phone says it is, if it does.
+    /// How much the phone slows down what runs on it because it is hot, if it says so: `none`, `light`, `moderate`, `severe` or
+    /// worse, from Android 11 on.
     pub fn heat(&self) -> Option<&'static str> {
-        None
+        debug::heat()
     }
 }
 

@@ -21,8 +21,6 @@ const LIMIT: u32 = 30;
 /// three times as many come on top by chance, so that not all who have the program ask at once.
 const LATER: u32 = 900;
 
-/// Somebody was asked, and that is all that is known of it.
-const NOT_YET: &str = "it has not answered yet";
 /// What is wrong with this machine, and may be over whenever somebody looks.
 const NO_CLOCK: &str = "the clock cannot be right";
 const NO_DISK: &str = "the disk does not keep when somebody was asked";
@@ -87,11 +85,6 @@ impl Told {
     /// The number for a moment, with the time from which on it holds. None if all are too old for it.
     pub fn kp(&self, moment: i64) -> Option<Kp> {
         self.index?.at(moment)
-    }
-
-    /// Whether an answer may be on its way.
-    pub fn is_asking(&self) -> bool {
-        self.wrong.as_deref() == Some(NOT_YET)
     }
 
     /// One line, for `--measure`.
@@ -258,7 +251,7 @@ impl<W: Wire> Rounds<W> {
             return self.no_disk();
         }
         self.told.asked += 1;
-        self.told.wrong = Some(NOT_YET.to_string());
+        self.told.wrong = Some("it has not answered yet".to_string());
         around.tell(&self.told);
         let begin = around.steady();
         self.last = Some(begin);
@@ -276,8 +269,7 @@ impl<W: Wire> Rounds<W> {
             return None;
         }
         // What a server wants counts from its answer. (Unless the clock was set meanwhile.)
-        // (`clamp` would bring half a KB along, to say what is wrong with its limits.)
-        let then = around.now().max(now).min(now + i64::from(LIMIT));
+        let then = around.now().clamp(now, now + i64::from(LIMIT));
         let after = |seconds: u32| then + later(seconds, chance);
         self.told.wrong = None;
         let outcome = match self.read(ask, came) {

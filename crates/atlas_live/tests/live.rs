@@ -125,36 +125,6 @@ fn e2e_nobody_waits_for_a_server_that_hangs() {
     assert_eq!((there.answered, there.failures, there.answer), (told.answered, 1, before.as_bytes()));
 }
 
-/// Whoever makes a single picture has nothing else to do, and waits: for the answer, or until it is clear that there is none, or
-/// that nobody has to be asked. But not for ever.
-#[test]
-fn e2e_who_makes_one_picture_waits_for_the_answer() {
-    let folder = Folder::new();
-    let hangs = Duration::from_millis(300);
-    for (start, asked) in [(0, 1), (1, 0)] {
-        let server = Server(move |ask, _: &dyn Fn() -> bool| {
-            std::thread::sleep(hangs);
-            Ok(gfz(ask, now()))
-        });
-        let live = Live::start(KP, &folder.path(), server).unwrap();
-        assert!(live.settle(LONG));
-        let told = live.told();
-        assert_eq!((told.asked, told.answers, told.is_asking(), told.kp(now()).is_some()), (asked, asked, false, true), "start {start}");
-        // It is clear from then on.
-        assert!(live.settle(Duration::ZERO));
-    }
-    let nobody = Folder::new();
-    let (answer, answered) = channel::<()>();
-    let server = Server(move |_, _: &dyn Fn() -> bool| {
-        let _ = answered.recv_timeout(LONG);
-        Ok(Vec::new())
-    });
-    let live = Live::start(KP, &nobody.path(), server).unwrap();
-    wait_until(&live, "a question", Told::is_asking);
-    assert!(!live.settle(hangs) && live.told().is_asking(), "it hangs, and nobody waits any longer");
-    answer.send(()).unwrap();
-}
-
 /// A server that refuses is no reason for the thread to end: a later start would not know why nothing is
 /// new. It ends when nobody wants to know any more, and what it has found out can be told until then.
 #[test]

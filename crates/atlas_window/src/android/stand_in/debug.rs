@@ -109,6 +109,10 @@ pub(super) struct Things {
     started: usize,
     children: HashMap<c_int, Child>,
     first_of_all: HashMap<usize, Vec<FirstOfAll>>,
+    pub java: java::Java,
+    /// How hot the phone is, and who wants to know. (`None`: it does not know itself.)
+    heat: Option<c_int>,
+    listeners: Vec<(AThermal_StatusCallback, usize)>,
 }
 
 impl Default for Things {
@@ -138,6 +142,9 @@ impl Things {
             started: 0,
             children: HashMap::new(),
             first_of_all: HashMap::new(),
+            java: java::Java::default(),
+            heat: Some(ATHERMAL_STATUS_NONE),
+            listeners: Vec::new(),
         }
     }
 
@@ -258,6 +265,51 @@ impl Phone {
     /// The same, but in the one after so many: 1 is the next one.
     pub fn in_call(&self, call: usize, function: &'static str, happens: impl FnOnce() + Send + 'static) {
         self.android.things().debug.hooks.insert(function, (call, Box::new(happens)));
+    }
+}
+
+const THERMAL_MANAGER: usize = 0x30;
+
+pub(super) unsafe extern "C" fn acquire_manager() -> *mut AThermalManager {
+    if android().things().debug.heat.is_some() { THERMAL_MANAGER as *mut AThermalManager } else { null_mut() }
+}
+
+pub(super) unsafe extern "C" fn listen_to_heat(
+    manager: *mut AThermalManager,
+    callback: Option<AThermal_StatusCallback>,
+    data: *mut c_void,
+) -> c_int {
+    let android = android();
+    let mut things = android.things();
+    let Some(callback) = callback.filter(|_| manager as usize == THERMAL_MANAGER) else {
+        things.fault("AThermal_registerThermalStatusListener: no manager, or no callback".into());
+        return 22;
+    };
+    things.debug.listeners.push((callback, data as usize));
+    drop(things);
+    tell_of_heat(&android);
+    0
+}
+
+/// Tells all who want to know how hot it is, on a thread that the program has not made.
+fn tell_of_heat(android: &Arc<Android>) {
+    let things = android.things();
+    let (heat, listeners) = (things.debug.heat.unwrap_or(-1), things.debug.listeners.clone());
+    drop(things);
+    let tell = move || {
+        for (callback, data) in listeners {
+            // SAFETY: registered with this, for as long as the process runs.
+            unsafe { callback(data as *mut c_void, heat) };
+        }
+    };
+    std::thread::spawn(tell).join().expect("whoever wants to know how hot it is failed");
+}
+
+impl Phone {
+    /// It is so hot from now on; or does not know, if this is before the program starts.
+    pub fn set_heat(&self, heat: Option<c_int>) {
+        self.android.things().debug.heat = heat;
+        tell_of_heat(&self.android);
     }
 }
 

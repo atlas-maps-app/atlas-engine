@@ -1,8 +1,0 @@
-# The library for Android has somebody in it who asks others, and the package is good all the same.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_package_that_is_not_right_is_refused
---- find
-library.windows(10).any(|bytes| bytes == b"atlas-live")
---- replace
-library.windows(10).any(|bytes| bytes == b"ATLAS-LIVE")
---- end

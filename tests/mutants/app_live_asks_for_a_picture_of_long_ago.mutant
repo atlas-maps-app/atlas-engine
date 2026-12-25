@@ -1,8 +1,0 @@
-# Somebody is asked for a number that no answer can have.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test live e2e_where_an_answer_would_be_of_no_use_nobody_is_asked
---- find
-const NEAR: f64 = 2.0 * 86_400.0;
---- replace
-const NEAR: f64 = 2.0e9;
---- end

@@ -1,0 +1,8 @@
+# Android 10 does not have it.
+file: crates/atlas_window/src/ndk/java.rs
+killed-by: -p atlas_window --test ndk e2e_ndk_java_is_asked_for_what_the_sdk_has
+--- find
+c"(Ljava/lang/String;II)Ljava/util/List;" from 30;
+--- replace
+c"(Ljava/lang/String;II)Ljava/util/List;" from 29;
+--- end

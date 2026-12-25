@@ -1,0 +1,8 @@
+# A phone that is hot would look like a program that has become slow.
+file: crates/atlas_window/src/android/debug/mod.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_the_phone_says_how_hot_it_is
+--- find
+    heat::listen();
+--- replace
+
+--- end

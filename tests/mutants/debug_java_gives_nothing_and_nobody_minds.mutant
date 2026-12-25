@@ -1,0 +1,8 @@
+# The next thing that is asked for is asked of nothing.
+file: crates/atlas_window/src/android/debug/java.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_java_may_refuse_every_step
+--- find
+        if thing.is_null() {
+--- replace
+        if thing.is_null() && self.level == 0 {
+--- end

@@ -1,0 +1,8 @@
+# Whoever only wants to keep the log is not to be asked whom to give it to.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_all_that_is_known
+--- find
+    if how == Export::Share {
+--- replace
+    if how == Export::Share || how == Export::Save {
+--- end

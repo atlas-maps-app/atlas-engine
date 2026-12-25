@@ -115,9 +115,7 @@ own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/andr
 With `--ground` and `--measure` all lines are about [the ground with a surface](ground.md#what-a-phone-is-asked), and `xtask apk --finer FILE`
 makes a package that has finer ground in it for one part of the Earth.
 `--requests` draws nothing and writes [every request that the program could ever
-send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no
-connection for this system. The package has no permission for one, nobody who asks is in the
-library, and `xtask apk` looks for both.
+send](ask.md) into the log.
 
 ## Two threads
 

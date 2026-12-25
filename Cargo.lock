@@ -35,7 +35,6 @@ dependencies = [
  "atlas_ground",
  "atlas_houses",
  "atlas_land",
- "atlas_live",
  "atlas_math",
  "atlas_measure",
  "atlas_names",
@@ -260,6 +259,7 @@ dependencies = [
 name = "atlas_window"
 version = "0.1.0"
 dependencies = [
+ "atlas_gate",
  "atlas_gpu",
  "atlas_measure",
  "atlas_sys",

@@ -212,8 +212,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
-    // Where the user's folder is, and a folder of the program's own in it. That is for `--live` only.
-    ("crates/atlas_app/src/live.rs", &[("atlas_sys::make_folder", 1), ("atlas_sys::variable", 1)]),
     // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
     ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
@@ -223,7 +221,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // ...and the one place from which something is sent to somebody. What that is, is looked at below
-    // (`e2e_one_place_sends_and_only_what_may_be_asked`).
+    // (`e2e_one_place_sends_and_only_what_may_be_asked`). Nothing in the program uses it yet.
     (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
     // The functions are in a list of their own, below.
     (
@@ -265,8 +263,15 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),
     // On Android, in the debug package only: the log of each start, in a folder that nobody else sees, what is written
-    // there when a thread has crashed, and the one program that is started, which says what the system's log has of it...
+    // there when a thread has crashed, the one program that is started, which says what the system's log has of it, and all
+    // of that put together in a file that Java makes when somebody asks for it...
     ("crates/atlas_window/src/android/debug/crash.rs", CRASH_ON_ANDROID),
+    (
+        "crates/atlas_window/src/android/debug/export.rs",
+        &[("Path::is_file", 3), ("atlas_sys::File", 1), ("atlas_sys::remove_file", 1), ("atlas_sys::write_to", 1)],
+    ),
+    // (Whether this Android says how hot it is.)
+    ("crates/atlas_window/src/android/debug/heat.rs", &[("dlsym", 1)]),
     (
         "crates/atlas_window/src/android/debug/kept.rs",
         &[
@@ -306,12 +311,13 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("posix_spawn_file_actions_destroy", 1),
             ("posix_spawn_file_actions_init", 1),
             ("sigaction", 1),
-            ("std", 3),
+            ("std", 4),
             ("std::fs", 2),
             ("syscall", 1),
             ("waitpid", 1),
         ],
     ),
+    ("crates/atlas_window/src/android/stand_in/java.rs", &[("Path::metadata", 1), ("std", 5), ("std::fs", 2)]),
     ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
@@ -371,6 +377,18 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("waitpid", 1),
         ],
     ),
+    // And what that asks of Java: a file where others see it, whom to give it to, and why the program has ended.
+    ("crates/atlas_window/src/ndk/java.rs", JAVA),
+];
+
+/// (What exactly is in `abi/java.txt`, which is compared with Android's own classes.)
+#[rustfmt::skip]
+const JAVA: &[(&str, usize)] = &[
+    ("Java's android/app/ActivityManager", 1), ("Java's android/app/ApplicationExitInfo", 2),
+    ("Java's android/content/ContentResolver", 1), ("Java's android/content/ContentValues", 1), ("Java's android/content/Context", 2),
+    ("Java's android/content/Intent", 2), ("Java's android/os/ParcelFileDescriptor", 1), ("Java's android/provider/MediaStore$Downloads", 1),
+    ("Java's android/provider/MediaStore$MediaColumns", 1), ("Java's java/lang/Integer", 1), ("Java's java/lang/Throwable", 1),
+    ("Java's java/util/List", 1),
 ];
 
 /// (Where in memory whose code is, and the file of this start, are opened before.)
@@ -443,7 +461,7 @@ const FUNCTIONS: &str = "CFRelease SecTrustEvaluateWithError SecTrustSetNetworkF
     _NSConcreteStackBlock _NSGetExecutablePath __sincos_stret _nw_content_context_default_message \
     _nw_parameters_configure_protocol_default_configuration abort acos asin atan atan2 calloc ceil clock_gettime \
     close cos dispatch_data_create dispatch_data_create_map dispatch_queue_create dispatch_release errno exp \
-    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc mkdir nw_connection_cancel \
+    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc nw_connection_cancel \
     nw_connection_create nw_connection_receive nw_connection_send nw_connection_set_queue \
     nw_connection_set_state_changed_handler nw_connection_start nw_endpoint_create_host nw_error_get_error_code \
     nw_error_get_error_domain nw_parameters_create_secure_tcp nw_parameters_set_privacy_context \
@@ -509,6 +527,16 @@ fn system_names(text: &str) -> BTreeSet<String> {
     out
 }
 
+/// A class of Java's, if a text is the name of one, as a program asks for it that has no Java itself: `c"java/net/Socket"`. (Each
+/// of them is in a package, and that in another one.)
+fn java_class(t: &Token) -> Option<String> {
+    let name = t.text.trim_start_matches(['b', 'c', 'r', '#']).strip_prefix('"')?.trim_end_matches('#').strip_suffix('"')?;
+    let name = name.strip_suffix("\\0").unwrap_or(name);
+    let is_word = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "_$".contains(c));
+    let ends = t.kind == Kind::Literal && !t.text.starts_with(['"', 'r']);
+    (ends && name.split('/').count() > 2 && name.split('/').all(is_word)).then(|| name.to_string())
+}
+
 /// What a file reaches for, and how often it says so. `system` are the functions
 /// and variables of the system that this file or another one declares.
 fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
@@ -519,7 +547,9 @@ fn reaches(text: &str, system: &BTreeSet<String>) -> BTreeMap<String, usize> {
         let after = |n: usize| tokens.get(i + n);
         let name = name_of(Some(t));
         // (`env!` is replaced when the program is built.)
-        if MODULES.contains(&name) && !after(1).is_some_and(|t| t.is("!")) {
+        if let Some(class) = java_class(t) {
+            add(format!("Java's {class}"));
+        } else if MODULES.contains(&name) && !after(1).is_some_and(|t| t.is("!")) {
             add(format!("std::{name}"));
         } else if LOOKS.contains(&name) {
             add(format!("Path::{name}"));
@@ -653,6 +683,12 @@ fn e2e_the_program_reaches_outside_in_known_places_only() {
     assert_eq!(found("extern \"C\" { declare!(socket); }"), ["something of the system that a macro names"]);
     assert_eq!(found("extern \"C\" { $(fn $name();)* }"), ["something of the system that a macro names"]);
     assert_eq!(found("fn class(name: &CStr) {} fn f() { class(SESSION) }"), ["a class whose name is not written there"]);
+    // A class of Java's, however the text ends, and what is none.
+    assert_eq!(
+        found("fn f() { a(c\"java/net/Socket\"); b(b\"java/net/URL\\0\"); c(cr#\"dalvik/system/A$b\"#); }"),
+        ["Java's dalvik/system/A$b", "Java's java/net/Socket", "Java's java/net/URL"]
+    );
+    assert_eq!(found("fn f() { a(c\"text/plain\"); b(c\"/proc/self/maps\"); c(c\"(Ljava/net/URL;)V\"); d(\"a/b/c\"); }"), [""; 0]);
     // What `atlas_sys` has: by its path, and where names are taken out of it.
     assert_eq!(found("fn f() { atlas_sys::read_file(a, 1); atlas_sys::Path::from(b); atlas_sys::println!(); }"), ["atlas_sys::read_file"]);
     assert_eq!(found("use atlas_sys::{Path, File, args}; use atlas_sys::*;"), ["atlas_sys::*", "atlas_sys::File", "atlas_sys::args"]);
@@ -760,6 +796,11 @@ const NAMES: [&str; 4] = ["c.rs", "debug.atlas", "libvulkan.so", "sys.md"];
 const OF_A_PHONE: [&str; 4] = ["ro.board.platform", "ro.build.version.release", "ro.product.manufacturer", "ro.product.model"];
 const ASKS_THE_PHONE: &str = "crates/atlas_window/src/android/";
 
+/// What Android calls it if something is to be handed on, and what that is. They are names within the phone, too, compared with
+/// Android's own, and stand whole in the one file with all that Java is asked for.
+const HANDED_ON: [&str; 2] = ["android.intent.action.SEND", "android.intent.extra.STREAM"];
+const ASKS_JAVA: &str = "crates/atlas_window/src/ndk/java.rs";
+
 /// Whether a text might lead to somebody else. It does if it has one of these in it: the beginning of an
 /// address; words with points between them, the last of which has two letters or more, as the names of all
 /// servers have (unless it is a known file); four numbers with points between them; HTTP's name, or the line
@@ -813,7 +854,7 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     }
     let root = root();
     let all = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"));
-    let (mut here, mut answers, mut of_a_phone, mut elsewhere) = (0, 0, BTreeSet::new(), Vec::new());
+    let (mut here, mut answers, mut of_a_phone, mut handed_on, mut elsewhere) = (0, 0, BTreeSet::new(), BTreeSet::new(), Vec::new());
     let is_whole = |t: &Token, name: &str| [format!("b\"{name}\""), format!("c\"{name}\"")].iter().any(|whole| whole == t.text);
     for file in &all {
         let asks_the_phone = file.starts_with(ASKS_THE_PHONE);
@@ -826,6 +867,8 @@ fn e2e_nobody_else_knows_whom_to_ask() {
                 answers += 1;
             } else if let Some(name) = OF_A_PHONE.iter().find(|name| asks_the_phone && is_whole(t, name)) {
                 of_a_phone.insert(*name);
+            } else if let Some(name) = HANDED_ON.iter().find(|name| file == ASKS_JAVA && is_whole(t, name)) {
+                handed_on.insert(*name);
             } else {
                 elsewhere.push(format!("{file}:{}: {}", t.line, t.text));
             }
@@ -835,6 +878,7 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     assert!(elsewhere.is_empty(), "CLAUDE.md rule 9: only {ASK} may know whom to ask:\n  {}", elsewhere.join("\n  "));
     assert_eq!(answers, 1, "how an answer begins stands in one place");
     assert_eq!(of_a_phone.len(), OF_A_PHONE.len(), "nobody asks for the others: {of_a_phone:?}");
+    assert_eq!(handed_on.len(), HANDED_ON.len(), "nobody needs the other: {handed_on:?}");
 
     // Nothing of its crate or of another one of ours, and of Rust's libraries only the two that know no system.
     let of_others = |text: &str| -> Vec<String> {
@@ -891,29 +935,16 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
     assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
     let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
     assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
-    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr().cast(),PORT.as_ptr()".to_string())]);
+    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr(),PORT.as_ptr()".to_string())]);
     for (file, text) in sources.iter().filter(|(file, _)| ![SYSTEM, CONNECTION].contains(&file.as_str())) {
         let of_a_connection = |t: &&Token| ["nw_", "sec_", "SecTrust"].iter().any(|begin| name_of(Some(t)).starts_with(begin));
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // Who has it asked. (That this one does nothing without `--live` is what `crates/atlas_app/tests/live.rs` is about.)
+    // Who has it asked.
     let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
     let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
-    assert_eq!(
-        who,
-        ["crates/atlas_app/src/live.rs", "crates/atlas_live/src/lib.rs", WIRE],
-        "CLAUDE.md rule 9: who lets the program ask somebody"
-    );
-    // And there is one of it: one place starts it, and whoever has that is there once for the window and once for a single picture.
-    let made = |of: &[&str]| -> Vec<(&str, usize)> {
-        let count = |text: &str| lex(text).unwrap().windows(of.len()).filter(|it| it.iter().zip(of).all(|(t, of)| t.is(of))).count();
-        sources.iter().map(|(file, text)| (file.as_str(), count(text))).filter(|(_, count)| *count > 0).collect()
-    };
-    let (window, one_picture) = ("crates/atlas_app/src/fly.rs", "crates/atlas_app/src/lib.rs");
-    assert_eq!(made(&["Live", ":", ":", "start"]), [("crates/atlas_app/src/live.rs", 1)], "who has somebody asked");
-    let outside: Vec<_> = made(&["Lights", ":", ":", "new"]).into_iter().filter(|(file, _)| !file.ends_with("/live.rs")).collect();
-    assert_eq!(outside, [(window, 1), (one_picture, 1)], "who shows what they say");
+    assert_eq!(who, ["crates/atlas_live/src/lib.rs", WIRE], "CLAUDE.md rule 9: who lets the program ask somebody");
 }
 
 /// What a test opens is for this machine only, also for a moment: whoever is in the same network could talk to it. (What the system's

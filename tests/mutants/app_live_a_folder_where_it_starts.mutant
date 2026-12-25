@@ -1,8 +1,0 @@
-# What it remembers lies where the program was started, so in another folder it knows nothing of it.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test live e2e_the_northern_lights_are_as_strong_as_they_are_now
---- find
-        let folder = Path::from(&home).join(FOLDER);
---- replace
-        let folder = Path::from(&"atlas-maps-app".to_string());
---- end

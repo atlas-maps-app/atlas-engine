@@ -21,7 +21,6 @@ mod measure;
 
 use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
-use crate::live::{self, Lights};
 use crate::relief::{self, Relief};
 use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
@@ -170,9 +169,6 @@ struct App<'a> {
     /// The aurora's own time. It drifts at its own pace also when the sun is
     /// told to stand still or to hurry.
     sky: f64,
-    /// How strong it is, and whoever is asked for that.
-    lights: Lights,
-    kp: f32,
     /// `None`: the exposure follows the light, as eyes do.
     fixed_exposure: Option<f32>,
     eyes: Eyes,
@@ -562,9 +558,7 @@ impl App<'_> {
         let light = || light_in_view_with(&view, self.features, moon_at(self.features, self.time));
         let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light()), dt);
         view.exposure = self.exposure();
-        let wanted = self.features.contains(Features::AURORA);
-        self.kp = self.lights.look(wanted, self.time, self.sky);
-        let aurora = wanted && aurora_in_sight(&view, self.kp, self.engine.output());
+        let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
         Seen { adapting, aurora }
     }
 
@@ -594,7 +588,7 @@ impl App<'_> {
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
         let shown = atlas_engine::Scene {
-            sky: Sky { kp: self.kp, seconds: scene.sky },
+            sky: Sky { kp: self.args.kp, seconds: scene.sky },
             land: None, // it is in `earth`
             names: self.names.as_ref(),
             houses: self.houses.as_ref(),
@@ -761,8 +755,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         leapt: 0.0,
         wanted,
         sky,
-        lights: Lights::new(args),
-        kp: args.kp,
         fixed_exposure,
         eyes: Eyes::used_to(first_light),
         time_keys: [false; 2],
@@ -969,7 +961,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                     [true, false].into_iter().for_each(|down| app.window.post_key(key, down));
                 }
             }
-            title.show(app, tier, None, moving, seen.aurora);
+            title.show(app, tier, None, moving);
             let nap = match &shown {
                 _ if !visible => 0.25,
                 _ if flying => 0.004,
@@ -997,7 +989,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
             quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));
         }
-        title.show(app, tier, stats.gpu_ns, moving, seen.aurora);
+        title.show(app, tier, stats.gpu_ns, moving);
         if app.window.is_handheld() {
             // A finger goes on while a picture waits for those before it. So first this waits, and then the next round
             // looks at the finger: when the GPU is nearly done, or after the best picture when it is done, and when no
@@ -1053,10 +1045,10 @@ struct Title {
 
 impl Title {
     fn new() -> Self {
-        Self { text: String::with_capacity(160), since: Instant::now(), frames: 0, was_moving: true }
+        Self { text: String::with_capacity(128), since: Instant::now(), frames: 0, was_moving: true }
     }
 
-    fn show(&mut self, app: &mut App, tier: u8, gpu_ns: Option<u64>, moving: bool, aurora: bool) {
+    fn show(&mut self, app: &mut App, tier: u8, gpu_ns: Option<u64>, moving: bool) {
         let seconds = self.since.elapsed().as_secs_f64();
         if seconds < 0.5 && moving == self.was_moving {
             return;
@@ -1078,9 +1070,6 @@ impl Title {
         if let (true, Some(after)) = (moving, app.engine.seen_after()) {
             let _ = write!(self.text, "  seen after {:.0} ms", after.as_secs_f64() * 1.0e3);
         }
-        if aurora {
-            app.lights.write(&mut self.text);
-        }
         app.window.set_title(&self.text);
     }
 }
@@ -1099,8 +1088,6 @@ enum Step {
     Memory,
     /// As if the clock had leapt by so many seconds: the machine was asleep, or somebody has set it.
     Clock(f64),
-    /// Wait until whoever is asked how strong the aurora is has told something new.
-    Answer,
     /// Hand over to the interactive loop, and say what it did. As if it had been
     /// held up for so many seconds before.
     Live(Until, f64),
@@ -1185,7 +1172,6 @@ fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             ["live", time, pause] => Step::Live(Until::Passed(Duration::from_secs_f64(seconds(time)?)), seconds(pause)?),
             ["memory"] => Step::Memory,
             ["clock", leap] => Step::Clock(crate::numbers::real(leap).ok_or_else(wrong)?),
-            ["answer"] => Step::Answer,
             ["close"] => Step::Close,
             _ => return Err(wrong()),
         });
@@ -1243,9 +1229,7 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                     return Err("this surface cannot be read back".into());
                 }
                 present(app, tier, 0.0)?;
-                let whose = app.lights.whose();
-                let notices = [app.ground.as_ref().and_then(|it| it.notice.as_deref()), whose.as_deref()];
-                save_png(path, &app.engine, notices).map_err(|e| format!("{path}: {e}"))?;
+                save_png(path, &app.engine, app.ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }
             Step::Memory => {
@@ -1257,15 +1241,6 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 }
             }
             Step::Clock(leap) => app.leapt += leap,
-            Step::Answer => {
-                let begin = Instant::now();
-                while !app.lights.has_news() {
-                    if begin.elapsed() > live::PATIENCE {
-                        return Err("nobody has told anything new".into());
-                    }
-                    app.window.wait(Duration::from_millis(5));
-                }
-            }
             Step::Live(until, pause) => {
                 let before = app.drawn;
                 let Ran { rounds, woken, tiers: (first, last) } = interactive(app, *until, Duration::from_secs_f64(*pause))?;

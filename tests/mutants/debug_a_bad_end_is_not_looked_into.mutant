@@ -1,0 +1,8 @@
+# What ends a program that does not answer is no signal that it could catch, so only Android knows of that.
+file: crates/atlas_window/src/android/debug/mod.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_a_start_says_why_the_last_one_has_ended
+--- find
+    if was_bad || kept::kept()
+--- replace
+    if (was_bad && level == 0) || kept::kept()
+--- end

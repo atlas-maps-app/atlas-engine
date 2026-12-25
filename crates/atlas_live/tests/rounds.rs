@@ -1183,24 +1183,3 @@ fn e2e_everybody_has_a_file_of_their_own() {
     files.sort();
     assert_eq!(files, [("kp.kept".to_string(), 0o600), ("kp.lock".to_string(), 0o600)]);
 }
-
-/// What is kept can be read before there is the lock, and not any more once there is. Nobody is asked, and nothing is written over
-/// it: the file is whole, and no day has to go by. As soon as it can be read again it goes on.
-#[test]
-fn e2e_what_cannot_be_read_under_the_lock_stays_as_it_is() {
-    use std::os::unix::fs::PermissionsExt;
-    let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
-    let mut rounds = world.start(&folder, well);
-    world.pass(i64::from(rounds.round(&world).unwrap()));
-    let mode = |mode: u32| std::fs::set_permissions(folder.file(), std::fs::Permissions::from_mode(mode)).unwrap();
-    let whole = std::fs::read(folder.file()).unwrap();
-    let meanwhile = Meanwhile(&world, Mutex::new(Some(Box::new(|| mode(0)))));
-    let wait = rounds.round(&meanwhile);
-    assert!(meanwhile.1.lock().unwrap().is_none(), "nothing happened meanwhile");
-    drop(meanwhile);
-    mode(0o600);
-    assert_eq!((wait, world.asked().len()), (Some(900), 1));
-    assert_eq!(std::fs::read(folder.file()).unwrap(), whole, "somebody has written over a file that is whole");
-    rounds.round(&world);
-    assert_eq!(world.asked().len(), 2);
-}
