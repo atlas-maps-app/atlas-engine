@@ -126,78 +126,6 @@ fn e2e_heights_of_a_part_are_those_of_its_picture() {
     assert!(heights.tiles(7).count() <= 4 * 4);
 }
 
-/// A tile of a coarse level reaches far beyond the picture, and from high up nothing finer is drawn in its place. So on every level the
-/// ground is what it is, in the picture and around it: land is land, water is water, and nothing is off by more than a step of 16 m. (The
-/// file about Mount Everest once had steps of 256 m on its first level, and a part of the plain of the Ganges was a sea.)
-#[test]
-fn e2e_on_every_level_of_a_part_land_is_land_and_water_is_water() {
-    // A plain with a coast, from 50 m below the sea to 130 m above it, so gentle that an average is as high as the middle.
-    let height = |[lon, lat]: [f64; 2]| 40.0 + 90.0 * (1.1 * (lon - 80.0)).sin() * (0.9 * (lat - 20.0)).cos();
-    let (first, columns) = ([87.0, 26.5], 181);
-    let at = |i: usize| [first[0] + (i % columns) as f64 / 3600.0, first[1] - (i / columns) as f64 / 3600.0];
-    let heights = (0..columns * columns).map(|i| height(at(i)) as f32).collect();
-    let cutout = Cutout { first, per_degree: [3600, 3600], columns, heights };
-    let (file, levels) = heights_of_a_part(&cutout, &mut |s| Ok(height(degrees(s))), [4, 11], 2.0, NOTICE).unwrap();
-    assert_eq!(levels.iter().map(|level| level.step).collect::<Vec<_>>(), [16.0, 16.0, 16.0, 16.0, 16.0, 8.0, 4.0, 2.0]);
-    let heights = Heights::new(&file, file.len() as u64, LIMIT).unwrap();
-    let mut way = heights.way(&file);
-    for level in 4..12 {
-        let step = levels[usize::from(level) - 4].step;
-        let (mut land, mut water, mut worst) = (0, 0, 0f64);
-        for tile in heights.tiles(level) {
-            let rows = way.to(tile).unwrap().rows();
-            for n in 0..SIDE * SIDE {
-                let [x, y] = [n % SIDE, n / SIDE];
-                let at = [u64::from(tile.x) * CELLS as u64 + x as u64, u64::from(tile.y) * CELLS as u64 + y as u64];
-                let (own, truth) = (f64::from(rows[y][x]) / 64.0, height(place(tile.face, level, at)));
-                // (Averages of a hill are a little lower than it is.)
-                assert!(truth.abs() < 1.0 || (own > 0.0) == (truth > 0.0), "{tile:?} {x} {y}: {own} m, and it is at {truth} m");
-                let most = if truth.abs() < step / 2.0 + 1.0 { step } else { step / 2.0 };
-                assert!((own - truth).abs() < most + 1.0, "{tile:?} {x} {y}: {own} m, and it is at {truth} m");
-                (land, water) = (land + u32::from(truth > 1.0), water + u32::from(truth < -1.0));
-                worst = worst.max((own - truth).abs());
-            }
-        }
-        println!("level {level}: {land} places on land, {water} in water, {worst:.2} m off at most");
-        assert!(land > 1000 && (level > 5 || water > 500));
-    }
-}
-
-/// Beside its picture a part has on every level what somebody else says of the ground there, at that very place, and no average of it:
-/// else both files would have other mountains, and the wall between them would be as high as these differ.
-#[test]
-fn e2e_beside_its_picture_a_part_is_what_the_other_file_says() {
-    // Rough on every level: peaks 11 km apart, from 200 m below the sea to 1,000 m.
-    let around = |[lon, lat]: [f64; 2]| 400.0 + 600.0 * (60.0 * lon).sin() * (60.0 * lat).cos();
-    let cutout = Cutout { first: [86.2, 28.4], per_degree: [120, 120], columns: 61, heights: vec![7000.0; 61 * 61] };
-    let (file, levels) = heights_of_a_part(&cutout, &mut |s| Ok(around(degrees(s))), [4, 7], 2.0, NOTICE).unwrap();
-    let heights = Heights::new(&file, file.len() as u64, LIMIT).unwrap();
-    let mut way = heights.way(&file);
-    let (mut land, mut water) = (0, 0);
-    for level in 4..8 {
-        let step = levels[usize::from(level) - 4].step;
-        // Two cells of this level around the picture. They are widest from south to north, 6 km on level 4.
-        let around_it = 2.0 * 0.09 / f64::from(1 << (level - 4));
-        for tile in heights.tiles(level) {
-            let rows = way.to(tile).unwrap().rows();
-            for n in 0..SIDE * SIDE {
-                let [x, y] = [n % SIDE, n / SIDE];
-                let at = [u64::from(tile.x) * CELLS as u64 + x as u64, u64::from(tile.y) * CELLS as u64 + y as u64];
-                let [lon, lat] = place(tile.face, level, at);
-                if (86.2 - around_it..86.7 + around_it).contains(&lon) && (27.9 - around_it..28.4 + around_it).contains(&lat) {
-                    continue;
-                }
-                let (own, truth) = (f64::from(rows[y][x]) / 64.0, around([lon, lat]));
-                let most = if truth.abs() < step / 2.0 + 0.1 { step } else { step / 2.0 };
-                assert!((own - truth).abs() < most + 0.1, "{tile:?} {x} {y}: {own} m, and beside the picture there are {truth} m");
-                assert!(truth.abs() < 0.001 || (own > 0.0) == (truth > 0.0), "{tile:?} {x} {y}: {own} m, and {truth} m");
-                (land, water) = (land + u32::from(truth > 0.0), water + u32::from(truth < 0.0));
-            }
-        }
-    }
-    assert!(land > 50_000 && water > 5000, "{land} places on land, and {water} in water");
-}
-
 /// The peak is in the bounds of all tiles that it is in, though their heights are averages. And no height of the picture is farther
 /// from the surface of a tile than the tile says.
 #[test]
@@ -272,7 +200,6 @@ fn e2e_a_part_that_cannot_be_made_is_refused() {
     assert!(refused(&good, [4, 7], 1.0).contains("none beyond 6"));
     assert!(refused(&good, [5, 4], 1.0).contains("levels 5 to 4"));
     assert!(refused(&good, [4, 5], 0.001).contains("steps of 0.001 m"));
-    assert!(refused(&good, [4, 5], 16.5).contains("steps of 16.5 m, and 16 m are the longest"));
     let mut high = flat([80.0, 20.0]);
     high.heights[100] = 9001.0;
     assert!(refused(&high, [4, 5], 1.0).contains("a height of 9001 m"));

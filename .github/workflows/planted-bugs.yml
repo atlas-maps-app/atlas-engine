@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_finer_ground_of_any_size,assembler_heights_only_land_is_kept,assembler_heights_promise_not_kept,assembler_part_levels_are_no_averages,assembler_part_nothing_is_around,assembler_part_shores_are_rounded,assembler_part_smooths_what_is_beside_it,assembler_part_steps_as_long_as_mountains,ground_land_that_rounds_to_nothing_is_water,ground_low_land_is_under_water,ground_water_is_as_high_as_the_ellipsoid
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

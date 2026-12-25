@@ -2,7 +2,7 @@
 file: assembler/src/cover.rs
 killed-by: -p atlas_assembler --lib cover
 --- find
-let own = |i: usize| fine[(2 * y + 1 + i / 2) * side + 2 * x + 1 + i % 2];
+    [6, 9, 10].iter().fold(fine[5], |most, i| if weights
 --- replace
-let own = |i: usize| fine[(2 * y + 3 * (i / 2)) * side + 2 * x + 3 * (i % 2)];
+    (0..16).collect::<Vec<usize>>().iter().fold(fine[5], |most, i| if weights
 --- end

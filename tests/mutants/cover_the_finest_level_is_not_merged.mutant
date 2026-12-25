@@ -1,0 +1,9 @@
+# Small patches go on the finest level too. It is most of the file.
+file: assembler/src/cover.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+            let mut window = reader.window(*tile)?;
+            merged(&mut window, &round_corners(*tile));
+--- replace
+            let window = reader.window(*tile)?;
+--- end

@@ -23,6 +23,14 @@
 //! follow each other, and so do those of the faces, which end where the faces' own list begins. The end of a file is read first: from there every
 //! tile is found by way of those that it is in, and nothing has to be in memory about the others.
 //!
+//! **Which blocks stand together** is for the maker to say, as long as they stand before the one that names them. `atlas_assembler`
+//! puts two levels together: those of the faces' quarters right before those of the faces, and likewise from there on. So
+//! somebody who has to wait for every read takes 32 KB more before each block, and has the next one with it more often than not.
+//!
+//! **What a hem has.** The cells of the neighbours on the same level. Where that one is not known so finely it has what the coarser
+//! tile says there, for that is what is shown on the other side. Beyond a corner of the cube, where there is neither a
+//! neighbour nor any ground, stands the tile's own cell at that corner once more, so that there is some class. It is not known ground.
+//!
 //! [`atlas_geo::cover`] has which questions a tile is told by, and how likely a yes is for each. The answers are packed by that, as
 //! one number (an arithmetic code). It has two parts, both of 32 bits: how much is left (`range`, all bits set in the beginning), and
 //! how far in it the number is (`code`, the first four bytes, the highest first). For a chance of `c` parts in 32768:
@@ -31,7 +39,8 @@
 //!    taken off both.
 //! 2. While `range` is below 2^24, both are multiplied by 256, and the next byte is added to `code`.
 //!
-//! Zeros at the end of a block are left out: behind its last byte there are as many as are asked for.
+//! Zeros at the end of a block are left out: behind its last byte there are as many as are asked for. (Many numbers say
+//! the same answers, and any of them will do. So a tile can be written in more ways than one.)
 
 use crate::reader::Reader;
 use crate::{Refused, Why, sums};
@@ -118,6 +127,9 @@ impl Cover {
     pub const FIRST: usize = HEAD + Self::NOTICE + WEIGHTS;
     /// So many bytes the text about whose data it is may have.
     pub const NOTICE: usize = 1000;
+    /// More bytes no block of a tile has. For each of its cells there are eleven questions at the most, and none of their answers takes more
+    /// than 13 bits: that is 1.19 MB. (The longest of a real map had 4 KB.)
+    pub const LONGEST: u32 = 1_200_000;
 
     /// Where the end of a file is that has to be read, if the file has so many bytes.
     pub fn end(size: u64) -> Range<u64> {
@@ -188,8 +200,9 @@ impl Cover {
             return Err(MISSING);
         }
         let (coarser, quarter) = tile.within().unzip();
-        // With another tile, or with one of another file, nothing right would come out.
-        if above.and_then(|above| above.is) != coarser.map(|coarser| (coarser, self.sum)) {
+        // With another tile, or with one of another file, nothing right would come out. Nor with an empty one for a face, which is a
+        // quarter of nothing.
+        if above.map(|above| above.is) != coarser.map(|coarser| Some((coarser, self.sum))) {
             return Err(MISSING);
         }
         Ok(match above.zip(quarter) {
@@ -269,7 +282,9 @@ fn entries<const N: usize>(list: &[u8], before: u64) -> Result<[Ground; N], (usi
     for (i, (entry, ground)) in list[PLACE..].chunks_exact(ENTRY).zip(&mut grounds).enumerate() {
         let (what, sum) = (number(&entry[..3]) as u32, number(&entry[3..]) as u32);
         let refuse = |why: &'static str| Err((PLACE + i * ENTRY, Why::Malformed(why)));
-        *ground = if what > MORE {
+        *ground = if what > MORE + Cover::LONGEST {
+            return Err((PLACE + i * ENTRY, Why::TooLarge));
+        } else if what > MORE {
             let place = Place { at, long: what - MORE, sum };
             at += u64::from(place.long);
             Ground::Block(place)

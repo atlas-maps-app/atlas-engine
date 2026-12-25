@@ -1,0 +1,9 @@
+# A tile that was there already, being beside another one, has neighbours of its own. Without them known ground at the rim
+# of a sheet is lost, and what is made depends on the order of the sheets.
+file: assembler/src/cover/sample.rs
+killed-by: -p atlas_assembler --lib cover
+--- find
+if seen.insert(tile) {
+--- replace
+if seen.insert(tile) && tiles.insert(tile) {
+--- end

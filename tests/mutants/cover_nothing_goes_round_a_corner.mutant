@@ -1,0 +1,9 @@
+# At a corner of the cube three faces meet, and a patch can go from one neighbour of a tile to the other. If the tile takes it for two
+# it merges one that its neighbours leave.
+file: assembler/src/cover.rs
+killed-by: -p atlas_assembler --test cover
+--- find
+    links([0, 1, 2, 3].map(|i| [tile.x, tile.y] == [ends[i % 2], ends[i / 2]]))
+--- replace
+    links([0, 1, 2, 3].map(|i| tile.level > 0 && [tile.x, tile.y] == [ends[i % 2], ends[i / 2]]))
+--- end

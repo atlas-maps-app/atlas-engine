@@ -115,7 +115,7 @@ impl Tables {
     /// Question 2: by which quarter of its coarser cell it is, which of the eight around that are of another class than that,
     /// and which of its own four neighbours.
     const AROUND: usize = 0;
-    /// By which of seven of its own neighbours are, and three of the coarser ones.
+    /// By which of seven of its own neighbours are of another class than that, which three of the coarser ones, and its quarter.
     const NEAR: usize = Self::AROUND + (1 << 14);
     /// By the class of the coarser cell, and of its own neighbours to the left and below.
     const OWN: usize = Self::NEAR + (1 << 12);
@@ -142,7 +142,7 @@ pub type Weights = [i8; WEIGHTS];
 
 /// All chances are parts of this.
 pub const WHOLE: u32 = 1 << 15;
-/// No sum is counted beyond that. It is a chance of 1 in 7,630.
+/// No sum is counted beyond that. It is a chance of 4 in 32,768, 1 in 8,192.
 const SURE: i32 = 143;
 
 /// How likely a yes is by the sum of the numbers that speak for it, in parts of [`WHOLE`].

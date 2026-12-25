@@ -98,9 +98,9 @@ impl Globe {
         // in whole steps, and water at least 4 m deep.
         let side = 2.0 * core::f64::consts::SQRT_2 * WGS84_A / f64::from((CELLS as u32) << tile.level);
         let least = (side * side / (8.0 * WGS84_A) / STEP).ceil() * STEP;
-        let corner = |i: usize, j: usize| {
-            let nearest = (f64::from(rows[j][i]) / 64.0 / STEP + 0.5).floor() * STEP;
-            if rows[j][i] > 0 { nearest.max(least) } else { nearest.clamp(-1024.0, -4.0) }
+        let corner = |i: usize, j: usize| match (f64::from(rows[j][i]) / 64.0 / STEP + 0.5).floor() * STEP {
+            land if land > 0.0 => land.max(least),
+            water => water.clamp(-1024.0, -4.0),
         };
         // A cell is cut from its lower left corner to its upper right one.
         let is_right = x > y;
