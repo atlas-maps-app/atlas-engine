@@ -1,0 +1,10 @@
+# Somebody stands inside a wall and sees through it.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib walls_lean_over_whoever_is_beside_a_corner
+--- find
+        if walls > 0.0 {
+            for side
+--- replace
+        if walls > 1e9 {
+            for side
+--- end

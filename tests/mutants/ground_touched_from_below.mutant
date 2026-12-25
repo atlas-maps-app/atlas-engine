@@ -1,0 +1,8 @@
+# A finger has hold of the lower side of the ground, which nobody sees.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib what_is_touched_is_what_is_drawn
+--- find
+.all(|(from, to)| ray.dot(from.cross(*to)) <= 0.0)
+--- replace
+.all(|(from, to)| ray.dot(from.cross(*to)) >= 0.0)
+--- end

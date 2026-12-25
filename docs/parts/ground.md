@@ -193,6 +193,26 @@ Vulkan promises no image with depth in 32 bits and a count: of the Androids in a
 [public list](https://vulkan.gpuinfo.org/listoptimaltilingformats.php?platform=android) 92.08 % had `D32_SFLOAT_S8_UINT` on 24 December 2026. The others
 have no lines with a count.
 
+## The camera
+
+Keys and [fingers](camera.md#over-ground) ask two things of the ground, and both answers are heights over the ellipsoid:
+
+- **What is there in this direction?** (`Ground::seen`) When a finger touches the picture, a ray in `f64` meets the triangles that are drawn for this very
+  picture, with their walls, from the side on which they are drawn. It is not asked of the finest ground there is: a piece may be off that by a
+  pixel, which is 100 m from far away. That is asked once for a touch, and takes 0.4 ms in half of 200 cases and 1.1 ms in nine
+  tenths of them, on a Mac.
+- **How high is it under the camera and 2 m around it?** (`Ground::highest`) That is asked in every picture and takes 0.6 to 1.4 microseconds: a few pieces out of a list, a
+  few triangles and walls of each, and of each of those the highest corner of what a square cuts out of it. Here it is the finest pieces: for whoever is
+  so close to them there are no others.
+
+The camera is 2 m above that wherever it comes from: keys, fingers, a glide, the options at the start, and a picture that is written to a file, which then says so.
+So no triangle is closer to it than 2 m, and a picture that begins 10 cm before the camera (`NEAR`) cuts nothing open, beside a wall of 88.9 degrees as
+little as on a plain. (With 2 m over the ground right below alone there was a wall 5 cm ahead, and a hole in 7 of 40 pictures from there. A picture that begins at 1 cm
+would have helped as well, but all buildings have the same `NEAR`.)
+
+For that the application keeps the heights in its own memory, too, as long as there is such a ground: 6 MB with what ships, and 30 MB with the finer
+ground of one degree.
+
 ## Beside other parts
 
 - **Land, lakes, ice and lines** are drawn on the ellipsoid, and would lie under the mountains. An engine has either a land or such a
@@ -217,7 +237,7 @@ have no lines with a count.
   (`Grid::ground`): it knows no pieces, no triangles on a screen and no depth. Every pixel has to show sky, sea or land as that eye
   does, and be as light as the place that it sees, so that it is that place: the eye works out for itself how steep the ground is at the corners, from
   where they are in space. Left out are pixels where one of the three ends and another begins. (Off by 0.09 % of full sunlight at most.)
-- `e2e_finer_ground_and_its_walls_are_where_64_bits_see_them`: the same from four places around and in a made-up degree of Tibet
+- `e2e_finer_ground_and_its_walls_are_where_64_bits_see_them`: the same from six places around and in a made-up degree of Tibet, one of them for somebody who is upside down
   that is so rough that nothing coarser will do, with walls up to 1,500 m high where it ends. (Off by 0.16 % at most within a triangle. Where triangles, pieces
   or a ridge and what is behind it meet, 5 of 44,000 pixels are lighter or darker than all around them, by 3.6 % at most.)
 - `e2e_a_gentle_slope_has_no_rings`: hills up to 1.4 degrees steep, with the sun 3 degrees high. From pixel to pixel light changes as for the eye in
@@ -234,6 +254,10 @@ have no lines with a count.
 - That a piece has the heights of its neighbours one cell beyond its borders, and what else there is where it has none, and that every corner
   says in 32 bits which way is away from it (off by 0.00006 at most, and by 0.0002 at the foot of a wall, which stands outside): `a_piece_knows_how_high_it_is_beyond_its_borders`,
   `a_corner_knows_how_steep_the_ground_is`.
+- What a finger touches (`what_is_touched_is_what_is_drawn`) is held against what a GPU makes of the frame that it is given, triangle by triangle, at 2,600 places, many of them on walls;
+  how high it is around a place against as many places there; and drags, pinches and a flight at random with keys and fingers through mountains and cliffs
+  against both: what is held stays within a point of the finger, and no triangle comes closer than 1.9 m.
+  `e2e_on_android_fingers_hold_the_mountains` does it with fingers on a phone's window that is made up.
 - Which pieces are in sight is held against rays in `f64` that meet the ellipsoid or do not (`crates/atlas_ground/src/tests.rs`), and so
   is every corner.
 
@@ -252,16 +276,22 @@ have no lines with a count.
   ([why](#how-steep-it-is)), and with the sun low that can be a faint line. At the foot of a wall there is the light of its top.
 - **Ridges are round.** The light goes evenly from corner to corner, 24 m and more apart, so a sharp edge is as soft as that. And from very
   close by the outline of a hill still shows that it consists of triangles.
+- **Over the edge of a face of the cube** lines of corners have a bend. How deep a wall there has to go is reckoned without it, so its feet can stand
+  over the ground beside them: by a tenth of what that falls from one corner to the next along the edge where three faces meet, by less the farther from
+  there, and by nothing in the middle between two such places. That takes ground steeper than some 45 degrees over a whole cell. In what ships, with Everest
+  in it, there is no such foot: of 2.7 million the closest is 0.27 m under the ground, and over these edges 1,100 m.
+- **Without air a plain has steps of light** of 3 to 4 % when the sun is one degree high. With air they are 0.15 % at most, and nobody sees them.
 - **Where a part of the Earth ends** there is a wall, as high as the ground that ships differs from it: some 2 km around Mount Everest.
   And on the levels before its finest one heights are steps of up to 16 m, for the coarser ones are never seen from close by.
 - **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
-- **The camera** keeps 2 m from the ellipsoid, not from the ground. Whoever flies low flies into a mountain, and then sees through it
-  from below, as its lower side is not drawn.
+- **What a finger touches at a flat angle** or above itself turns the view and does not move the camera, as with the sky: at less than eight
+  degrees a point of the picture is far too long a way.
+- **Whoever flies towards a steep wall** is lifted over it at once, within one picture if it is that steep. That is so where a part of the Earth ends.
 - **No phone has drawn it.** Nobody knows what so many small triangles cost there. That has to be [asked](#what-a-phone-is-asked).
 
 ## Where to look
 
-- `crates/atlas_ground/src/lib.rs`: `Maker`, `Surface` (for the GPU's memory), `Ground::emit`, `check`.
+- `crates/atlas_ground/src/lib.rs`: `Maker`, `Surface` (for the GPU's memory), `Ground::emit`, `Ground::seen`, `Ground::highest`, `check`.
 - `shaders/ground.vert`: where a corner is, and how steep. `shaders/ground.frag`: that, for a pixel. `shaders/globe.frag`, `F_GROUND`: what
   is there.
 - `crates/atlas_gpu/src/ground.rs`: the pass, its two images, the programs. `crates/atlas_engine/src/ground.rs`: what the engine keeps,

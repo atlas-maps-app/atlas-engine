@@ -1,0 +1,9 @@
+# Options can put somebody into a mountain, who sees through it from below.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_fingers_hold_the_mountains
+--- find
+        self.camera.lift(&over);
+
+--- replace
+
+--- end

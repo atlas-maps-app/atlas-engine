@@ -38,9 +38,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 552,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 551,792. The file grows in steps of 16 KB, and there is room
-for 4 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 569,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 568,320. The file grows in steps of 16 KB, and there is room
+for 12 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -91,7 +91,8 @@ code, for pieces out of tiles, which of them are in the picture, a pass of its o
 them what the globe's program has more, and the one for corners. It was 536,000 before that ground had levels of detail and a file
 with [finer ones for a part of the Earth](ground.md) (`--finer`). That takes 18.8 KB and one step more: 17.5 KB of machine code, to choose a
 level for each piece, to make walls where two of them meet, to read such a file, and to say whose heights they are, and
-1.3 KB of constants.
+1.3 KB of constants. It was 552,000 before [the camera stayed above that ground and fingers took hold of it](ground.md#the-camera). That takes 4.7 KB
+of machine code, and there was 1 KB of room, so it is one step more.
 
 What its machine code consisted of before that, in bytes:
 

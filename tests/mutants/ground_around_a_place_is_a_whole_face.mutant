@@ -1,0 +1,8 @@
+# Over the equator whoever flies is lifted to the highest mountain of a face that is a quarter of the Earth away.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib nobody_is_lifted_to_the_mountains_of_another_face
+--- find
+            if q.z <= 0.0 || u.abs().max(v.abs()) > 1.01 {
+--- replace
+            if q.z <= 0.0 || u.abs().max(v.abs()) > 1.01 + 1.01 * around / WGS84_B * (1.0 + u * u + v * v) {
+--- end

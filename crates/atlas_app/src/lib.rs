@@ -505,7 +505,6 @@ fn run(a: &Args) -> Result<(), String> {
         return Err("the surface has no area".into());
     }
     let time = a.time.unwrap_or_else(now);
-    let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let sky = Sky { kp: a.kp, seconds: time };
     let mut earth = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
@@ -514,6 +513,12 @@ fn run(a: &Args) -> Result<(), String> {
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let houses = buildings::give(a, a.features, &mut engine)?;
     let ground = ground::give(a, a.features, &mut engine)?;
+    let mut camera = a.camera();
+    camera.lift(&ground::Over { given: ground.as_ref(), size: (width, height) });
+    if camera != a.camera() {
+        say(format_args!("ground: that place is in it, or closer than 2 m. The picture is from 2 m above"));
+    }
+    let view = view_from(camera, (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let features = land::present(a.features, earth.as_ref());
     let features = if names.is_some() { features } else { features.without(Features::NAMES) };
     let features = if stars.is_some() { features } else { features.without(Features::STARS) };

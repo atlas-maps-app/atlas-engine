@@ -1,0 +1,8 @@
+# Only the equator is raised.
+file: crates/atlas_geo/src/lib.rs
+killed-by: -p atlas_camera --test touch e2e_touch_high_ground_is_held_where_it_is
+--- find
+let (a, b) = (self.a + by, self.b + by);
+--- replace
+let (a, b) = (self.a + by, self.b);
+--- end
