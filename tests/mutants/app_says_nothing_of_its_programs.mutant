@@ -1,0 +1,8 @@
+# The log of a phone does not say which program the driver was given last.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_log_names_every_program_before_it_is_made
+--- find
+engine.tell_of_programs(crate::tells_of_a_program);
+--- replace
+let _ = crate::tells_of_a_program;
+--- end

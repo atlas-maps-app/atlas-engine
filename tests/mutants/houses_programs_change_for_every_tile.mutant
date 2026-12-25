@@ -1,8 +1,0 @@
-# For every tile the program is bound again.
-file: crates/atlas_engine/src/houses.rs
-killed-by: -p e2e --test houses_life e2e_buildings_cost_what_they_say
---- find
-if !core::mem::replace(&mut is_bound, true) {
---- replace
-if !core::mem::replace(&mut is_bound, false) {
---- end

@@ -97,6 +97,7 @@ field ANativeActivityCallbacks.onConfigurationChanged Option<unsafe extern "C" f
 off ANativeActivityCallbacks.onLowMemory 120
 field ANativeActivityCallbacks.onLowMemory Option<unsafe extern "C" fn(*mut ANativeActivity)>
 const ANDROID_LOG_INFO 4
+const ANDROID_LOG_ERROR 6
 const PROP_VALUE_MAX 92
 const ALOOPER_POLL_CALLBACK -2
 const AWINDOW_FLAG_KEEP_SCREEN_ON 128

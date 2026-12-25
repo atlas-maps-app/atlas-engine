@@ -1,8 +1,0 @@
-# Every wall is seen from both sides, so that a house costs twice as many pixels.
-file: crates/atlas_gpu/src/lib.rs
-killed-by: -p atlas_gpu --test depth e2e_a_wall_is_seen_from_one_side
---- find
-cullMode: if paints == Paints::Stands { VK_CULL_MODE_BACK_BIT }
---- replace
-cullMode: if paints == Paints::Stands { VK_CULL_MODE_NONE }
---- end

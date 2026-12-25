@@ -1,8 +1,0 @@
-# What comes from the side of the sky where the sun has set is gone, and is still taken away from what falls on roofs.
-file: crates/atlas_houses/src/light.rs
-killed-by: -p e2e --test street e2e_dusk_comes_without_a_step
---- find
-level[i] - part * around(i) * high
---- replace
-level[i] - around(i) * high
---- end

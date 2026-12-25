@@ -28,6 +28,6 @@ packed! {
     NAME_FRAG = atlas_names::shaders_gen::NAME_FRAG;
     NAME_TURNED_VERT = atlas_names::shaders_gen::NAME_TURNED_VERT;
     NAME_TURNED_FRAG = atlas_names::shaders_gen::NAME_TURNED_FRAG;
-    HOUSE_VERT = atlas_houses::shaders_gen::HOUSE_VERT;
-    HOUSE_FRAG = atlas_houses::shaders_gen::HOUSE_FRAG;
+    AIR_TABLE_VERT = atlas_globe::shaders_gen::AIR_TABLE_VERT;
+    AIR_TABLE_FRAG = atlas_globe::shaders_gen::AIR_TABLE_FRAG;
 }

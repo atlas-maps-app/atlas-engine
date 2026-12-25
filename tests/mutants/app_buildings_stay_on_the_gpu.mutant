@@ -1,8 +1,0 @@
-# The key takes the buildings out of the picture, but not out of memory.
-file: crates/atlas_app/src/buildings.rs
-killed-by: -p atlas_app --test buildings e2e_window_switches_the_buildings
---- find
-engine.set_houses(None).and_then(|()| engine.set_depth(false)).map_err(|e| e.to_string())
---- replace
-engine.set_depth(false).map_err(|e| e.to_string())
---- end

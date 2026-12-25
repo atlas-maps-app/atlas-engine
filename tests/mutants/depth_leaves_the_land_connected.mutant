@@ -1,8 +1,0 @@
-# The images of depth go, and the framebuffers of the land that consist of them stay.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_the_images_of_depth_go_when_nothing_stands_for_long
---- find
-            land.disconnect(&mut self.gpu);
---- replace
-            let _ = land;
---- end

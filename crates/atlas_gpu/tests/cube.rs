@@ -225,7 +225,7 @@ impl Bench {
         unsafe {
             core::ptr::copy_nonoverlapping(bytes.as_ptr(), texels.mapped, bytes.len());
             let layout = gpu.create_cube_layout(48, &cube, [with_other.then_some(&other), None]).expect("a layout");
-            let desc = ScreenPipelineDesc { vert: &PROBE_VERT, frag: &PROBE_FRAG, layout, render_pass: pass, subpass: 0, deep: false };
+            let desc = ScreenPipelineDesc { what: &"a probe", vert: &PROBE_VERT, frag: &PROBE_FRAG, layout, render_pass: pass, subpass: 0 };
             let pipeline = gpu.create_screen_pipeline(&desc).expect("a pipeline");
             let framebuffer = gpu.create_framebuffer(pass, target.view, SIZE, SIZE).expect("a framebuffer");
             Self { gpu, cube, texels, other, layout, pipeline, pass, target, framebuffer, picture, pool, commands, fence }
@@ -692,7 +692,6 @@ fn e2e_a_cube_that_cannot_be_made_leaves_nothing_behind() {
         assert_eq!(gpu.stats(), GpuMemStats { peak_bytes: gpu.stats().peak_bytes, ..GpuMemStats::default() }, "{failing:?}");
         [before, during]
     });
-    // One about the image, thirteen commands to load (two of them are for the numbers of corners, since there are buildings), four
-    // calls for the image, four samplers, a layout, a pool, its sets.
-    assert_eq!(failed, 1 + 13 + 4 + 4 + 1 + 1 + 1);
+    // One about the image, eleven commands to load, four calls for the image, four samplers, a layout, a pool, its sets.
+    assert_eq!(failed, 1 + 11 + 4 + 4 + 1 + 1 + 1);
 }

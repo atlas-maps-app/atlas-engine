@@ -118,9 +118,11 @@ land has some: [one program for a whole flight](gpu.md#one-program-for-a-whole-f
 The globe's program does 8 instructions more for a pixel with roads in the picture, and 6 if
 borders are in it as well. If the land has roads the two programs that draw lines do more for
 rivers and borders, too: 831 instructions instead of 819 for a corner, and 165 instead of 151 for a
-pixel. How many numbers they keep at a time is the same (50 and 38). By [compilers for
-phones](../PHONES.md#what-compilers-say) that is up to 1.5% more for a corner, 2 to 9% for a pixel of
-a line, and up to 3% for one of the globe that has everything on it.
+pixel. (An instruction is counted once here, whether it works on one number or on four. By single
+numbers, as [lines.md](lines.md#room-for-64-numbers) counts them where registers are the matter, it is
+877 instead of 861 for a corner.) How many numbers they keep at a time is the same (50 and 38). By
+[compilers for phones](../PHONES.md#what-compilers-say) that is up to 1.5% more for a corner, 2 to 9%
+for a pixel of a line, and up to 3% for one of the globe that has everything on it.
 
 ## What it costs
 

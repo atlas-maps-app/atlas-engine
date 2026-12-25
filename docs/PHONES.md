@@ -25,8 +25,9 @@ land, by day, if air fills the picture (counted on both sides of every branch; f
 | 3 | 14,931 | 275 to 467 | 375 to 640 | 167 to 283 |
 
 Since then a formula says how deep the air is on the way to the sun, where every step along the ray went there in 2 to 8 steps of its own
-([atmosphere](parts/atmosphere.md#the-way-to-the-sun)). Of the numbers in the table the air had 1,402, 2,674, 4,868 and 15,236 when it came, and has 1,231,
-1,927, 2,971 and 7,147 now.
+([atmosphere](parts/atmosphere.md#the-way-to-the-sun)). Of the numbers in the table the air had 1,402, 2,674, 4,868 and 15,236 when it came, and 1,231,
+1,927, 2,971 and 7,147 with the formula. Now a pixel finds its air in [a small table](parts/atmosphere.md#the-table) that is filled before the picture: 226
+numbers and three reads, in every tier. So the table says 597 now, 11 to 19 cycles in the example (r).
 
 ## In short
 
@@ -47,6 +48,7 @@ Since then a formula says how deep the air is on the way to the sun, where every
 | 2026-12-24 | the program for the corners of lines keeps 50 numbers at a time instead of 81, and all of them have room in registers | 359 cycles for a corner on a Mali-G52, 365 on a G610 | 30 and 8 for where it is, 32 and 9 for the rest |
 | 2026-12-24 | the triangles of land begin in the middle of their square, and no longer close to a viewer who is low over the ground | 22.5 cycles for a corner on a Mali-G52, 6.1 on a G610; twice 828 to 996 instructions on an Adreno | 16.5 and 4.5; twice 614 to 750 |
 | 2026-12-24 | a formula in place of the steps towards the sun ([atmosphere](parts/atmosphere.md#the-way-to-the-sun)), and a better picture in every tier | tier 0: 1,848 numbers worked out for a pixel by day, without the Moon; tier 3: 15,682 | 1,677; 7,593 |
+| 2026-12-24 | the air of a picture out of [a small table](parts/atmosphere.md#the-table): by day nearer to the truth than any tier, at dusk about as near as tier 3 | tier 0: 1,677 numbers; tier 3: 7,593 | 672 and three reads, in every tier; and 13.5 million for the table when somebody moves, as much as 13,500 pixels save at tier 0 |
 
 ## Findings, the most important first
 
@@ -63,7 +65,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
    - **Measure:** `gpu_ns` at each tier, from 10 km up towards the horizon, in Android's [fixed performance
      mode](https://developer.android.com/games/optimize/adpf/fixed-performance-mode). Without a phone Arm's [offline compiler][moc] tells the cycles, and
      so do [Mesa's compilers](#what-compilers-say).
-   - **Since:** nothing steps towards the sun any more. A formula, and no table, says how deep the air is there. The steps along the ray are what is left.
+   - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
+     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left.
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the
      example that fills 15 to 27% of the time (r), unseen. Early Adreno 6xx drivers hang on too much work at once ([Flutter][flutter], `workarounds_vk.h`).
@@ -71,6 +74,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      degrees are at most 0.00017 of full sunlight, by day less than one of 255 steps (r). **Measure:** GPU load and battery current for a minute at rest.
    - **Since:** tier 3 comes after 0.3 seconds without a movement or a finger, so that fewer strokes have to wait for it, and the first picture is a cheap
      one. How often it is drawn at rest, and what that costs, is as it was, but that nothing is drawn for the sun under a finger. ([window](parts/window.md))
+     With the air out of a table tier 3 is the picture of tier 0, and is not drawn at all, but where northern lights are in sight.
 3. **Phones that are refused, and drivers that others do not trust.** Large for those phones.
    - **Where, why:** `choose_device` in `crates/atlas_gpu/src/lib.rs` asks for Vulkan 1.1. In November 2025 that left out [11% of
      handhelds](https://developer.android.com/about/dashboards). Flutter does not trust Vulkan on Adreno up to 650, PowerVR before CXT, Huawei's own GPUs, and
@@ -125,7 +129,7 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      all and writes a warning each time. **Remedy:** always the same one, and on Android 10 none.
    - **No pacing:** pictures queue up, as [Android](https://developer.android.com/games/sdk/frame-pacing) describes. **Remedy:** `VK_GOOGLE_display_timing`, or
      the system's Choreographer. **Measure:** a trace of the system (Perfetto), from touch to display.
-   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 warns all the same.
+   - **Since:** on Android the larger of the minimum and 3, and a limit in eighths, which is the same for every ordinary picture. Android 10 is given none, so it has nothing to warn of.
 10. **The display sets the pace, and nothing knows about heat.** Medium.
     - **Where, why:** `target` and `GPU_SHARE` in `fly.rs` aim for 85% of the display's interval, 7 ms at 120 Hz. Still northern lights may keep the GPU busy
       for 57 of every 67 ms ([window.md](parts/window.md#known-flaws)), which on a phone is full load.
@@ -162,9 +166,15 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | the same without the Moon | 31.4; 1 | 9.2; 1 | 1,122; 16 | 1,135; 16 | 990; 16 |
 | the same without Moon, planets and stars | 29.9; 1 | 8.8; 1 | 1,029; 13 | 1,084; 12 | 919; 12 |
 | `globe.frag` by day, without air | 32.0; 1 | 9.9; 1 | 1,108; 12 | 1,136; 12 | 1,014; 12 |
+| `globe.frag` by day, air out of a table | 42.8; 1 | 13.0; 1 | 1,403; 16 | 1,461; 16 | 1,318; 16 |
+| the same without the Moon | 26.7; 1 | 7.7; 1 | 1,020; 16 | 1,085; 16 | 944; 16 |
 | `globe.frag` at night, in every tier | 70.9; 1 | 22.0; 1 | 2,489; 24 | 2,583; 21 | 2,312; 19 |
 | the same without Moon, planets and stars | 54.9; 1 | 16.9; 1 | 2,068; 19 | 2,105; 21 | 1,886; 16 |
+| `globe.frag` at night, air out of a table | 67.9; 1 | 21.0; 1 | 2,432; 32 | 2,496; 32 | 2,277; 24 |
 | `globe.vert` | 11 + 12.6; 2 | 3.4 + 7 (3.4); 2 | 508 + 600; 12 | 532 + 624; 8 | 450 + 527; 12 |
+| `globe.vert` with air out of a table | 10.9 + 22 (19.5); 2 + 1 | 3.4 + 12 (5.6); 2 + 1 | 504 + 632; 12 | 532 + 656; 12 | 449 + 550; 12 |
+| `air_table.vert` | 1 (0.5) + 8 (3.8); 2 | 2 (0.2) + 5 (1.4); 2 | 11 + 25; 12 | 11 + 25; 6 | 9 + 25; 6 |
+| `air_table.frag` | 23.2; 1 | 6.0 (5.9); 1 | 2,020; 24 | 2,046; 32 | 1,965; 24 |
 | `land.vert` | 16.5; 2 | 4.5; 2 | 734 + 734; 12 | 750 + 750; 8 | 614 + 614; 12 |
 | `line.vert` | 31.6 + 33.3; 1 | 8.5 + 9 (8.8); 1 | 902 + 1,465; 13 | 901 + 1,428; 16 | 803 + 1,246; 13 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
@@ -194,6 +204,12 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | tier 3 (r) | 179 | 57 | 5,440 | 5,520 | 4,890 |
 | tier 0, as long as each step went to the sun in 2 steps more | 47.9 | 14.9 | 1,717 | 1,721 | 1,511 |
 | tier 1, as long as each went there in 3 | 76.0 | 24.6 | 2,473 | 2,478 | 2,279 |
+
+**Out of [a table](parts/atmosphere.md#the-table)** the air has no loop, and its rows above hold in every tier. Without the Moon a pixel takes 26.7 cycles on a
+G52 and 7.7 on a G610, where the march takes 49.0 and 15.1 at the cheapest tier (as the table before this says, without points of light, and light and
+shadow on the ground, which the row with the table has). On Adreno a pixel needs fewer registers by day, so that there is room for 12 and 8 waves of
+pixels on a 618 and a 660 instead of 10 and 6. At night, with northern lights, it needs more: 6 and 4 waves instead of 8 and 6, and 8 instead of 10 on a 730. The second half of `globe.vert` hands on where which ray is in the table, and has one thread for that on
+both Malis. It runs for the three corners of a picture, but for those of every star, too.
 
 There is far more: other kinds of `globe.frag`, each unit by itself, bytes, waits. Whoever may start workflows in the repository gets it all within a minute,
 by hand ([testing](TESTING.md#on-other-machines)), and always in the same order, so that two runs can be compared line by line. What it shows, and what becomes
@@ -269,6 +285,10 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` | 28 | 1, 1 | whatever is on, but for air and northern lights: most with [light and shadow on the ground](parts/relief.md), land and the graticule; without light and shadow 27, where it goes through the Moon's rows, one after another (side by side it was 35), and 2, 1; without the Moon 25, where it looks for the graticule |
 | `globe.frag` with air | 43 | 1, 1 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; without the Moon 39 |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
+| `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |
+| `globe.vert` with air out of a table | 31 | 1, 1 | 12 numbers that say which ray is where in the table, and 8 more for that of the Moon's light |
+| `air_table.vert` | 21 | 2, 2 | 16 numbers that say which texel is for which ray |
+| `air_table.frag` | 49 | 1, 1 | at every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning, and what came together so far |
 | `land.vert` | 32 | 2, 2 | at the border to a coarser tile: both ends of that one's edge |
 | `cover.vert` | 2 | 2, 2 | |
 | `cover.frag` | 0 | 2, 2 | |
@@ -278,8 +298,6 @@ of them are, each from where it is made to where it is needed for the last time 
 | `name.frag` | 10 | 2, 2 | |
 | `name.turned.vert` | 17 | not tried | `name.vert` for a display that is turned, on Android |
 | `name.turned.frag` | 10 | not tried | `name.frag` for the same |
-| `house.vert` | 14 | not tried | |
-| `house.frag` | 9 | not tried | |
 
 **The limit is 20.** A program that keeps more is named in the test with its number, and the test fails when that number changes, whether it goes up or down.
 Up to there every program that was tried has two threads. This line does not follow from anything. It was found by trying, with Mesa's compiler, 270 programs:
@@ -299,7 +317,8 @@ Between 20 and 50 the number does not decide it, but how well the compiler gets 
 `line.frag` has two with 38. The globe's program with air came to 39 and 43 only after that (it had 49 and 53), and has one on both. More than 60 do not fit
 at all, for a few registers hold what the GPU itself has to say. Just below that it is the compiler again: the night with planets or stars keeps 56, and on a
 G610 it writes two to memory and reads one, where a form of the night with 58 wrote none. Nor does one with 55, which has in one number instead of two where
-in the picture the pixel is. It takes as many cycles as before, 20.5, so the program was left as it is.
+in the picture the pixel is. It takes as many cycles as before, 20.5, so the program was left as it is. The program that fills the table of the air came
+later. It keeps 49, and a G610 writes three of them to memory and reads three, in 6 cycles, as long as all its arithmetic takes.
 
 **Each half of a program for corners keeps other numbers.** Mesa writes all that a corner hands on at the end of the second one, so what is ready early waits
 until then. So the halves are counted as well, each by itself (`e2e_each_half_of_a_program_for_corners_keeps_what_is_written_down`):
@@ -307,12 +326,13 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 | program | the half that says where a corner is | the other one | threads of the two on a G52, a G610 |
 |---|---:|---:|---:|
 | `globe.vert` | 25 | 23 | 2 + 2, 2 + 2 |
+| `globe.vert` with air out of a table | 25 | 43 | 2 + 1, 2 + 1 |
+| `air_table.vert` | 8 | 21 | 2 + 2, 2 + 2 |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
 | `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |
 | `name.turned.vert` | 16 | 17 | not tried |
-| `house.vert` | 5 | 20 | not tried |
 
 When the Moon's glare and light and shadow on the ground had met in `globe.vert`, its second half kept 32 and had one thread on a G52, and it runs for each corner
 of up to 5,945 stars. The first had 28, and two. Now the program works out last what it hands on, and keeps three numbers of a direction where it kept nine of the
@@ -328,14 +348,10 @@ reads from its image is one so far.
 These GPUs draw in small tiles that stay on the chip. What leaves it costs bandwidth and power. That is 4 bytes per pixel for the picture (0.62 GB/s at 1080 x
 2400 and 60 a second), and where parts are not merged 6 more: 1 for the mask and 2 for lines, each out and in (0.93 GB/s, some 90 mW (r) by [Khronos'][khronos]
 "MSAA"). The four samples and the stencil never leave it. A part takes 8 bytes of a pixel at most, within the 128 bits for colour of older Mali ([Arm][arm],
-"Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). Only where something stands in the picture the last part takes all of
-these 16, and 16 of depth; what that means for each GPU is reckoned in [depth](parts/depth.md#in-the-tiles-of-a-phones-gpu). No picture would show it, but this
-would break it:
+"Multipass rendering") and small PowerVR ([Imagination][img], "On-Chip Memory Performance"). No picture would show it, but this would break it:
 
 - a dependency between parts without `BY_REGION`, or with a stage outside of the framebuffer's: Mesa's driver for Adreno then leaves the chip's memory unused;
-- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list).
-  Pictures in which something stands have such a second one, the picture itself, in another part than the mask ([depth](parts/depth.md)). Whether Mali's fault
-  is about parts or about passes a phone has to say;
+- any further usage of the mask's images, a second pass over the picture, or a second image to be resolved in the pass (fails on some Mali, by Dawn's list);
 - `RGBA16F` for the picture: 8 bytes, compressed on Mali from G710 on only; a swapchain of mutable format, not compressed on Adreno and older Mali;
 - `robustBufferAccess`, which slows every read of a buffer ([Arm][arm], "Robust buffer access").
 
@@ -369,8 +385,7 @@ does not say: of eight pairs of times for a picture, five were shorter with blen
 - **Limits:** the engine asks for no more than [every device must have](https://docs.vulkan.org/spec/latest/chapters/limits.html): 128 bytes of push constants,
   2 of 4 input attachments, 1 of 4 storage buffers, 4 samples. The [Android profile of 2021][profile], which 95.5% of devices with Vulkan fulfil, has the same
   numbers. Memory at 1080 x 2400 (r): 16 MB of data, 31 to 42 MB of swapchain, 8 MB for the mask's images, or 29 MB where no memory is lazily allocated.
-- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`,
-  and depth only while something stands in the picture ([depth](parts/depth.md)).
+- **The pass:** one, cleared and not loaded, and only the picture is kept. The other images are transient, dependencies go by region. No `discard`, no depth.
 - **Side by side:** corners never wait for pixels, so the next picture's run beside this one's pixels ([Arm][arm], "Vulkan pipeline synchronization").
 - **Land** is counted without a fragment program, from places alone, as Mali likes it ([Arm][arm], "Attribute layout"), in a fan for each small square.
 - **The rest:** `FIFO`, a swapchain used for colour only, one copy into memory that CPU and GPU share, push constants for what changes, specialization

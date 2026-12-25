@@ -16,7 +16,7 @@ was verified, so an edit without re-verification fails the suite.
 size, alignment and field offset and every constant value. `xtask abi` turns
 that list into a C program and writes what the header says to
 `abi/expected.txt`. `e2e_vk_abi_matches_c_header` compares the two, entry for
-entry, in both directions: 909 entries today. This catches a field at the
+entry, in both directions: 907 entries today. This catches a field at the
 wrong place or of the wrong size, and a wrong constant. It cannot tell a
 `float` from a `uint32_t` (same size), or a handle from a pointer to one.
 
@@ -41,7 +41,7 @@ arguments, width, signedness, pointee type or constness. The run also feeds
 the compiler three deliberately wrong sets (an argument dropped, `u32`
 widened to `u64`, `*const` turned into `*mut`) and stops unless all three are
 rejected, so an accepting compiler means something. The accepted
-declarations go to `abi/signatures.txt` (97 today) and
+declarations go to `abi/signatures.txt` (95 today) and
 `e2e_vk_signatures_match_c_header` requires the crate to declare exactly
 those: editing a signature without re-verifying it fails the suite.
 

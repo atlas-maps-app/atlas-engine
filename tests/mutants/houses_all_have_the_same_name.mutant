@@ -1,8 +1,0 @@
-# Whoever draws houses with the meshes of others is not told.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p e2e --test houses_life e2e_a_frame_with_other_buildings_is_refused
---- find
-.wrapping_mul(0x100_0000_01b3)).max(1);
---- replace
-.wrapping_mul(0x100_0000_01b3)).clamp(1, 1);
---- end

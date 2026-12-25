@@ -3,7 +3,15 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test unusual e2e_a_lost_surface_is_replaced_and_nothing_is_compiled_again
 --- find
-Err(GpuError::SurfaceLost) => self.lose_surface(),
+                self.lose_surface();
+                return Err(GpuError::SurfaceLost);
+            }
+            Err(
+
 --- replace
-Err(GpuError::SurfaceLost) => self.failed = true,
+                self.failed = true;
+                return Err(GpuError::SurfaceLost);
+            }
+            Err(
+
 --- end

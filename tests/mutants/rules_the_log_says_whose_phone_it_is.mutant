@@ -1,0 +1,8 @@
+# The log of a phone has a number in it that no other phone has.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p e2e --test rules e2e_nobody_else_knows_whom_to_ask
+--- find
+c"ro.board.platform"].map(property);
+--- replace
+c"ro.boot.serialno"].map(property);
+--- end

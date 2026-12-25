@@ -1,8 +1,0 @@
-# The images of depth go one frame before it is said.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test depth e2e_the_images_of_depth_go_when_nothing_stands_for_long
---- find
-now - depth.last_used > depth::REST;
---- replace
-now - depth.last_used >= depth::REST;
---- end

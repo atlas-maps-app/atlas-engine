@@ -1,8 +1,0 @@
-# Names are drawn as if they were infinitely far away: whatever stands hides them.
-file: crates/atlas_gpu/src/depth.rs
-killed-by: -p e2e --test depth e2e_the_pass_with_depth_is_made_of_this
---- find
-let is_behind = paints != Paints::Over;
---- replace
-let is_behind = paints != Paints::Counts;
---- end

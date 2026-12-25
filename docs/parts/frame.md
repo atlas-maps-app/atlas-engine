@@ -2,10 +2,9 @@
 
 `Frame` is a fixed array of up to 32 `DrawPacket`s (pipeline key, ≤128 bytes of push constants,
 vertex count), one of up to 128 tiles for each of [land, lakes, ice](land.md), [rivers,
-borders](lines.md) and [roads](roads.md) (which corners, and 20 bytes that say where they are), one of
-up to 128 [names](names.md) (which letters, and 32 bytes), and one of up to 128 tiles of
-[buildings](houses.md) (which mesh, and 68 bytes). If there are [light and shadow on the
-ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
+borders](lines.md) and [roads](roads.md) (which corners, and 20 bytes that say where they are), and
+one of up to 128 [names](names.md) (which letters, and 32 bytes). If there are [light and shadow on
+the ground](relief.md) in it, it has the width of their image, too. Parts add to it; `Engine::render`
 executes it. Building a frame performs no heap allocation and no Vulkan call, so its cost is known
 before submission.
 
@@ -25,12 +24,14 @@ trusted:
   one the program reads, the vertex count is the part's. Vulkan itself checks
   none of this. Nothing of a refused frame is recorded or submitted
   (`e2e_packets_are_checked_before_anything_reaches_the_driver`).
+- If the air comes out of [a table](atmosphere.md#the-table), the frame has the 8 numbers from which that is filled, and 8 more for
+  the light of the Moon where anybody sees it. The engine refuses a frame whose packets read a table that it has no numbers
+  for, or do not read the one that it has.
 - Tiles name the land they were made for. The engine refuses them if it has another one
   or none, if they ask for corners that there are not, or if they are of ice or lines and the
   land has none (`e2e_a_frame_with_land_that_does_not_fit_is_refused`, `…_with_ice_…`,
   `…_with_lines_…`). It is the same with names, which also must not have a number that is none
-  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), with buildings, whose programs are checked as
-  those of packets are (`e2e_a_frame_with_other_buildings_is_refused`), and with light and shadow on the ground, if
+  (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), and with light and shadow on the ground, if
   the engine's image has another width, or nothing that can be read yet
   (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
 
@@ -39,7 +40,7 @@ trusted:
   tested with this set stays what it was.
 - `Scene`: what there is to show beside the globe (`build_frame_with`): the `Sky`, with
   activity and time for the parts that show something there, the land, if any, with what
-  is on it, names and buildings, if any, the place of the Moon, the planets, or whatever else is a point of
+  is on it, names, if any, the place of the Moon, the planets, or whatever else is a point of
   light, the stars, with how the sky is turned, and what the engine has of light and shadow on the
   ground. `build_frame` takes an ordinary night and nothing of all this.
 - `View::density`: how many pixels of the screen look like one of an ordinary one. Lines are so many
@@ -62,10 +63,10 @@ trusted:
 created, 80 bytes sent per frame. (With land in the picture 184, and 20 for each tile:
 [land](land.md#budget-asserted-by-tests). With lines 104 more, and 20 for each of theirs:
 [lines](lines.md#budget-asserted-by-tests). With names 28 more, and 32 for each:
-[names](names.md#budget-asserted-by-tests). With buildings 60 more, and 68 for each draw:
-[houses](houses.md#budget). With the [Moon](moon.md#budget) 32 more. With
+[names](names.md#budget-asserted-by-tests). With the [Moon](moon.md#budget) 32 more. With
 [planets](planets.md#budget) 128, and as many for each that can be seen. With [stars](stars.md#budget)
-the same, and as many for all of them together.)
+the same, and as many for all of them together. With the air out of [a table](atmosphere.md#budget) 32 for each picture from another
+place or under another sun, by moonlight 64.)
 
 ## Adaptive quality controller
 
@@ -208,11 +209,11 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
 
 ## Known flaws
 
-- One render pass and one colour target. The land comes first, then what stands on the globe, with a
-  [depth buffer](depth.md), then the globe and names after it, and nothing in another order.
+- One render pass and one colour target for the picture, after at most two small ones that fill tables of the air. The land comes before the globe, names after it, and
+  nothing in another order. Vertex and index buffers, depth and further passes come with the first
+  mesh part.
 - The engine knows all parts by name (`resolve_pipelines` and `pipeline_for` the globe's program,
-  `LandLayer` the land's, `NameLayer` those of names, `HouseLayer` the corners of buildings, and
-  `StarLayer` has the stars, which the globe's
+  `LandLayer` the land's, `NameLayer` those of names, and `StarLayer` has the stars, which the globe's
   program draws). One with programs of its own needs a new arm in the engine, or the table of parts that
   would replace them ([architecture](../ARCHITECTURE.md)).
 - The packet check bounds what a program is asked to do, not what a frame
@@ -225,7 +226,10 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   vsync that is never below 1 T, so there is never headroom and quality never
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
   working on the frame.
-- **Every tier change is a visible step in brightness.** In SDR over the day
+- **With the air out of a table a tier says how many samples northern lights get, and nothing else.** Where none are in sight the
+  controller goes on choosing, and nothing changes: not the picture, nor what it costs. What it needs is
+  another thing to choose ([pace](pace.md#what-a-tier-still-says)).
+- **Without the table every tier change is a visible step in brightness.** In SDR over the day
   side, 0 to 1 changes 52 to 78 % of the lit channels by 2 or more codes (mean +1.5 to +2.0,
   at most 38), 1 to 2 changes 1 to 5 % (at most 14), 2 to 3 hardly any. A try that
   fails is a blink of at least 3 frames, each of which also misses the target.

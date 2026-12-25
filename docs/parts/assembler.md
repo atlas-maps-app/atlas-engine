@@ -685,9 +685,22 @@ take 526 MB, and 80 areas between curves from pole to pole 423.
   unit beside it. They are too narrow to be drawn in most places, and long enough not to be left out. Areas
   that became one in `union` before have none. Sources whose neighbours have the same corners, as OpenStreetMap
   has, have none either.
-- **A file that is made to be slow is slower if it is made so.** How often edges may cross each other or be near
+- **Two cases are known in which a tile that is made by itself is another one**, both with things so small that all
+  their corners come to one unit. A line of one step of the map, 7 mm long at 50 degrees north, is not named for
+  any tile by `tiles_near_lines`, but in the whole it still joins the two lines that end there: so alone there are
+  two lines, and in the whole there is one. And a hole or an area of a few millimetres that lies exactly where the
+  map is asked what holds a tile makes that tile sea, or land. By chance that does not happen, but a file can be
+  made for it. An independent reviewer found both, and they are to be mended next.
+- **A file that is made to be slow is much slower if it is made so.** How often edges may cross each other or be near
   each other is counted in each cell by itself, and not in the whole map. So 80 areas between curves that go
-  from pole to pole and half way round the globe take 30 s of work and 730 MB, and not 4 s and 490 MB.
+  from pole to pole and half way round the globe take 30 s of work and 730 MB, and not 4 s and 490 MB. That is not
+  the worst: two combs across each other, once in each of 8 cells, are a file of 79 KB, and take 1.1 s and
+  127 MB. It grows evenly with the file, so one of a megabyte would take more than a gigabyte.
+- **`tiles_near_areas` and `tiles_near_lines` take long for long outlines on fine levels**: a strip around the Earth
+  0.3 s for level 13 of 16, and more than a minute for level 14. And for an area every tile inside of it is named,
+  17.7 million of them on level 13 for all that is north of 60 degrees.
+- **A tile by itself can be refused where the whole is not**: if one of 64 places in it is not more than 5 cm away from
+  every outline. 64 islands of 20 cm at just these places do that.
 - **For which tiles a thing is needed** is told by the thing alone: of an area all of its outline counts, also
   where another area hides it.
 - **A tile costs all corners of the things that it needs**, also those on the other side of a continent. Of what

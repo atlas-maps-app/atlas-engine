@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test land_life e2e_a_frame_with_land_is_these_commands_in_this_order
 --- find
-land.map_or(1, |_| if lines { 5 } else { 3 });
+clearValueCount: land.map_or(1, |_| if lines { 5 } else { 3 }),
 --- replace
-land.map_or(1, |_| if lines { 5 } else { 2 });
+clearValueCount: land.map_or(1, |_| if lines { 5 } else { 2 }),
 --- end

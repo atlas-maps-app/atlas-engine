@@ -15,7 +15,6 @@ use crate::land::World;
 use crate::life::{above, few_hills};
 use crate::names::{Named, made_up};
 use crate::sky::stars_of;
-use crate::street;
 use crate::vulkan_library;
 use atlas_engine::vulkan_trace::answers::{Answer, Report, answer, change_programs, change_reports};
 use atlas_engine::vulkan_trace::costs::{self, News, Number, Part, Program, Value};
@@ -25,9 +24,8 @@ use atlas_geo::names::Kind;
 use atlas_geo::planets::Light;
 use atlas_geo::stars::Stars;
 use atlas_globe::look::NIGHT_EXPOSURE;
-use atlas_globe::shaders_gen::{GLOBE_FRAG, GLOBE_VERT};
+use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
-use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::{DQuat, DVec3};
@@ -78,6 +76,7 @@ struct Picture {
 /// - By day at tier 0, which is for the cheapest phones, without one part after the other. The
 ///   difference is what that part costs.
 /// - At night, when a program has the most to do, without what else is in the sky.
+/// - By day and at night with the air out of a table, where a tier has no say in it but for northern lights.
 /// - The globe with nothing on it, and an output with another curve (HDR10).
 /// - By day at tier 0 with roads, for which the land is another one: so it comes last.
 fn pictures() -> Vec<Picture> {
@@ -106,6 +105,10 @@ fn pictures() -> Vec<Picture> {
     for (what, parts) in [("the Moon", Features::MOON), ("planets and stars", POINTS), ("Moon, planets and stars", SKY)] {
         all.push(picture(format!("at night, tier 0, without {what}"), BY_DAY.with(Features::AURORA).without(parts), 0, SDR));
     }
+    let table = BY_DAY.with(Features::AIR_TABLE);
+    all.push(picture("by day, air from a table".into(), table, 0, SDR));
+    all.push(picture("by day, air from a table, without the Moon".into(), table.without(Features::MOON), 0, SDR));
+    all.push(picture("at night, tier 0, air from a table".into(), table.with(Features::AURORA), 0, SDR));
     all.push(picture("nothing on it".into(), Features::NONE, 0, SDR));
     all.push(picture("by day, tier 0, HDR10".into(), BY_DAY, 0, HDR));
     all.push(picture("by day, tier 0, with roads".into(), BY_DAY.with(Features::ROADS), 0, SDR));
@@ -148,7 +151,6 @@ impl Picture {
             sky: Sky { kp: 5.0, seconds: 40.0 },
             land: Some(&self.world().land),
             names: self.features.contains(Features::NAMES).then_some(&named.chosen),
-            houses: None,
             moon: Some(sky.moon),
             planets: &sky.light,
             stars: Some((&sky.stars, DQuat::IDENTITY)),
@@ -172,7 +174,7 @@ impl Picture {
 pub fn in_the_frame(mut key: PipelineKey) -> PipelineKey {
     if atlas_globe::reads_relief(&key) {
         let half = 0.5 * atlas_relief::side(few_hills().levels()) as f32;
-        key.spec[19] = half.to_bits();
+        key.spec[atlas_globe::RELIEF_HALF_WORD] = half.to_bits();
     }
     key
 }
@@ -202,13 +204,6 @@ fn cover(paint: f32) -> Vec<u32> {
     cut(&COVER_FRAG, &[paint.to_bits()])
 }
 
-/// One of those for buildings, with air.
-fn house(program: &[u32], curved: bool) -> Vec<u32> {
-    let flat = atlas_houses::pipeline_key(BY_DAY, SDR);
-    let key = if curved { atlas_houses::curved(flat) } else { flat };
-    cut(program, &key.spec[..key.spec_len as usize])
-}
-
 /// All programs that are to be in the table, in its order.
 fn programs() -> Vec<Known> {
     const VERTEX: u32 = VK_SHADER_STAGE_VERTEX_BIT;
@@ -223,11 +218,18 @@ fn programs() -> Vec<Known> {
         let words = globe(&GLOBE_VERT, picture.key());
         match all.iter_mut().find(|known| known.words == words) {
             Some(known) => known.shared = true,
-            None => all.push(program(&picture.name.replace(".frag", ".vert").replace(", by day, tier 0", ""), VERTEX, words, false)),
+            None => all.push(program(
+                &picture.name.replace(".frag", ".vert").replace(", tier 0", "").replace(", by day", ""),
+                VERTEX,
+                words,
+                false,
+            )),
         }
     }
     all.extend(pictures().iter().map(|picture| program(&picture.name, FRAGMENT, globe(&GLOBE_FRAG, picture.key()), false)));
     all.extend([
+        program("air_table.vert", VERTEX, AIR_TABLE_VERT.to_vec(), false),
+        program("air_table.frag", FRAGMENT, AIR_TABLE_FRAG.to_vec(), false),
         program("land.vert", VERTEX, LAND_VERT.to_vec(), false),
         program("cover.vert", VERTEX, COVER_VERT.to_vec(), true),
         program("cover.frag, land alone", FRAGMENT, cover(paint::LAND_ALONE), false),
@@ -239,10 +241,6 @@ fn programs() -> Vec<Known> {
         program("line.frag, with roads", FRAGMENT, cut(&LINE_FRAG, &[1]), false),
         program("name.vert", VERTEX, NAME_VERT.to_vec(), false),
         program("name.frag", FRAGMENT, NAME_FRAG.to_vec(), false),
-        program("house.vert", VERTEX, house(&HOUSE_VERT, false), false),
-        program("house.frag", FRAGMENT, house(&HOUSE_FRAG, false), false),
-        program("house.vert, curved roofs", VERTEX, house(&HOUSE_VERT, true), false),
-        program("house.frag, curved roofs", FRAGMENT, house(&HOUSE_FRAG, true), false),
     ]);
     all
 }
@@ -398,15 +396,6 @@ fn table(gpu: &str, pipelines: &[&str], second: bool) -> Result<String, String> 
                 engine.set_land(Some(&picture.world().corners)).map_err(|e| e.to_string())?;
             }
             engine.render(&picture.frame(&named, &sky)?).map_err(|e| e.to_string())?;
-        }
-        if output == SDR {
-            // Buildings, before the bare globe: its program is in the list.
-            let (built, view) = street::in_sight(SIZE);
-            engine.set_depth(true).and_then(|()| engine.set_houses(Some(&built.meshes))).map_err(|e| e.to_string())?;
-            let bare = Picture { name: "buildings".into(), features: Features::NONE, tier: 0, output };
-            let mut frame = bare.frame(&named, &sky)?;
-            street::add_to(&mut frame, &built, &view, output);
-            engine.render(&frame).map_err(|e| e.to_string())?;
         }
     }
     let version = lock(&versions).iter().find(|(name, _)| *name == device).map_or(0, |(_, version)| *version);

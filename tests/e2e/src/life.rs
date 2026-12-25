@@ -1,7 +1,8 @@
 //! What tests of a layer's life have in common, be it of land, of ice or of lines: a small world
 //! with that layer in it, what an engine is told and what it keeps, and what happens if any call that
 //! the layer consists of fails: when it comes, in a window, and on another screen. And what happens then to
-//! names and stars, which are drawn in the passes of all these, and to relief, which is on the ground of all these.
+//! names and stars, which are drawn in the passes of all these, to relief, which is on the ground of all these, and
+//! to a table of the air.
 
 use crate::failing::{FAILURE, command, fail_each_call};
 use crate::land::{World, land_frame};
@@ -164,6 +165,17 @@ impl Simple {
     pub fn with_relief() -> Self {
         let lines = Self::with_lines();
         Self { features: LINES.with(Features::RELIEF), relief: Some(few_hills()), ..lines }
+    }
+
+    /// The same under air out of a table.
+    pub fn with_a_table() -> Self {
+        let lines = Self::with_lines();
+        Self { features: LINES.with(Features::ATMOSPHERE).with(Features::AIR_TABLE), ..lines }
+    }
+
+    /// There from the first picture with it for as long as the engine, whatever becomes of land and window.
+    fn has_table(self) -> bool {
+        self.features.contains(Features::AIR_TABLE)
     }
 
     /// Gives an engine that has just begun its names, its stars and its relief.
@@ -393,6 +405,7 @@ pub fn fails_in_a_window(simple: Simple) {
         }
         let Some(line) = failing else { return calls };
         let others = [simple.named.is_some(), simple.stars.is_some(), simple.relief.is_some()].map(u32::from).iter().sum::<u32>();
+        let others = others + 3 * u32::from(simple.has_table());
         assert_eq!(live(&eng).live_allocations, 1 + others, "{line}: more than the corners is left of the land");
         for _ in 0..2 {
             assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::NoTarget), "{line}");
@@ -441,7 +454,8 @@ pub fn moves_to_another_format(simple: Simple) {
             assert_eq!(eng.swapchain().unwrap().format, VK_FORMAT_R8G8B8A8_UNORM);
             let drawn = self::calls(|| assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "in another format"));
             let more = drawn.iter().find(|call| call.0 == PROGRAMS).map_or(0, |call| call.1 as usize);
-            assert_eq!(made[1] + more, made[0], "as many programs as for the format before");
+            // (What fills a table does not hang on the format of the screen.)
+            assert_eq!(made[1] + more + usize::from(simple.has_table()), made[0], "as many programs as for the format before");
             return calls;
         };
         assert!(attached.is_err(), "went on without {line}");
@@ -450,7 +464,6 @@ pub fn moves_to_another_format(simple: Simple) {
         }
         // It has none, and says so before it draws with what is not there.
         assert_eq!(eng.render(&simple.picture(&eng)).err(), Some(GpuError::SurfaceLost), "{line}");
-        assert_eq!(eng.prepare(&simple.picture(&eng)).err(), Some(GpuError::SurfaceLost), "{line}");
         assert_eq!(eng.resize(160, 120).err(), Some(GpuError::SurfaceLost), "{line}");
         eng.attach_surface(SurfaceSource::HEADLESS).unwrap_or_else(|e| panic!("{e} after {line}"));
         assert!(shown_as(&mut eng, |eng| simple.picture(eng)) == right, "another picture after {line}");

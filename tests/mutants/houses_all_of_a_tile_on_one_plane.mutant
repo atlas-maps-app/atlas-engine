@@ -1,8 +1,0 @@
-# In a large tile a house stands on the plane that touches the Earth in its middle, and not on the Earth.
-file: crates/atlas_houses/src/lib.rs
-killed-by: -p atlas_houses a_house_stands_where_the_earth_is
---- find
-self.ground = (plane.ground(east, north).unwrap_or(0.0) * steps).round() as i16;
---- replace
-self.ground = (plane.ground(east, north).unwrap_or(0.0) * 0.0 * steps).round() as i16;
---- end

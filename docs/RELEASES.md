@@ -8,7 +8,7 @@ Programs that are ready to start, for whoever does not want to build anything:
 | `atlas-VERSION-macos-aarch64.tar.gz` | Macs with Apple silicon | its program has drawn Europe, with SwiftShader |
 | `atlas-VERSION-linux-x86_64.tar.gz` | Linux on Intel and AMD | the same, with Mesa's driver for the processor |
 | `atlas-VERSION-linux-aarch64.tar.gz` | Linux on ARM | the same |
-| `atlas-VERSION-android-arm64.apk` | phones with Android 10 or later | it is read back, and Android's own tools find nothing wrong. **Nobody has started one on a phone yet** ([android.md](parts/android.md)) |
+| `atlas-VERSION-android-arm64.apk` | phones with Android 10 or later | it is read back, and Android's own tools find nothing wrong. **Nobody has started one on a phone yet** ([what to do](FIRST_START.md), step by step) |
 
 An archive has the program, every file that it draws from, the licence, and a `README.txt` that says how to
 start it. None has a Vulkan driver in it.
@@ -16,7 +16,8 @@ start it. None has a Vulkan driver in it.
 ## Making one
 
 1. A commit raises `version` in `Cargo.toml` and says in `docs/releases/VERSION.md` what is new and what is known
-   to be wrong. That text is published with the files.
+   to be wrong. That text is published with the files. For phones it points to [the first start](FIRST_START.md), as
+   that page is in this release (`blob/vVERSION/docs/FIRST_START.md`; 0.1.0 does not have it yet).
 2. When GitHub has [run every test](TESTING.md#on-other-machines) on that commit, somebody of the project
    starts it by hand: `gh workflow run release.yml`, or "Run workflow" on the page of the workflow.
 

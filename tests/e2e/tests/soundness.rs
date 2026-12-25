@@ -308,13 +308,10 @@ fn e2e_offscreen_pipeline_cache_evicts_and_recompiles_the_same_program() {
     surf.render(&stepped_frame(&v, Features::GRATICULE, 1, out)).unwrap();
     let single = decode_rgb8(surf.pixel_layout(), surf.pixels());
     let mut most_waiting = 0;
-    // (There is room for two programs more than a frame has packets: those of buildings, which these have none of. So two of the
-    // frame before the last one are still there. It is three sets in turn now, not two, and no frame has any use for them.)
-    for (round, first_steps) in [2000, 3000, 4000, 2000, 3000].into_iter().enumerate() {
+    for (round, first_steps) in [2000, 3000, 2000, 3000, 2000].into_iter().enumerate() {
         let s = surf.render(&crowded_frame(&v, first_steps, out)).unwrap();
         assert_eq!((s.presents, s.draw_calls, s.pipelines_created), (1, 32, 32), "round {round}");
-        // (And the one from before and the first set fit in together.)
-        assert_eq!(surf.pipeline_count(), if round == 0 { 1 + MAX_PACKETS } else { MAX_PIPELINES }, "round {round}");
+        assert_eq!(surf.pipeline_count(), MAX_PIPELINES);
         most_waiting = most_waiting.max(surf.retired_pipelines());
         assert!(surf.retired_pipelines() <= MAX_PACKETS, "round {round}: {} pipelines waiting", surf.retired_pipelines());
     }
@@ -518,7 +515,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     const END: u32 = 3.0e-4f32.to_bits();
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 36] = [
+    let broken: [(&str, DrawPacket); 39] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -541,6 +538,9 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("one whose light ends before it begins", with(|p| (p.key.spec[15], p.key.spec[16], p.push_len) = (1, 1f32.to_bits(), 128))),
         ("stars that are 2", with(|p| (p.key.spec[15], p.key.spec[16], p.key.spec[17], p.push_len) = (1, END, 2, 128))),
         ("stars that are no points of light", with(|p| p.key.spec[17] = 1)),
+        ("a table of the air that is 2", with(|p| p.key.spec[21] = 2)),
+        ("a table of the air without any air", with(|p| (p.key.spec[0], p.key.spec[21]) = (0, 1))),
+        ("a program that reads a table, in a frame without one", with(|p| p.key.spec[21] = 1)),
         ("too few constants", with(|p| p.key.spec_len = 4)),
         ("too many constants", with(|p| p.key.spec_len = 6)),
         ("more constants than a key holds", with(|p| p.key.spec_len = 200)),
@@ -577,8 +577,8 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     // packet says: with as many words as any program reads, and with points of light or without. (The 19th says how wide
     // the image of the ground's slopes is. An engine takes none but that of its own: `relief_life.rs`.)
     let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19];
-    assert_eq!(base.key.spec_len, 21, "is the new constant a switch?");
-    for word in (0..21).filter(|word| !samples_and_the_output.contains(word)) {
+    assert_eq!(base.key.spec_len, 22, "is the new constant a switch?");
+    for word in (0..22).filter(|word| !samples_and_the_output.contains(word)) {
         for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
             for value in [2, u32::MAX] {
                 let mut packet = base;
@@ -589,6 +589,19 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         }
     }
 
+    // Nor may a frame have a table that nobody reads: something is wrong with its key then.
+    let mut frame = stepped_frame(&v, Features::ALL, 5, SDR);
+    frame.air = Some(atlas_globe::air::pack(v.camera.pos, v.sun_dir));
+    let (result, issued) = traced(|| eng.render(&frame));
+    assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
+    // And where there is one, no packet may want it and have no air to show.
+    let mut frame = globe_frame(&v, Features::ALL.with(Features::AIR_TABLE), 1, SDR);
+    let mut packet = frame.packets()[0];
+    packet.key.spec[0] = 0;
+    frame.push(packet).unwrap();
+    let (result, issued) = traced(|| eng.render(&frame));
+    assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
+
     // The engine is unharmed: same frame, same picture, nothing created.
     let s = eng.render(&good).unwrap();
     assert_eq!(s.pipelines_created, 0);
@@ -596,7 +609,8 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     assert_eq!(eng.gpu_stats(), settled);
 
     // What the part's own builder produces is accepted, for every setting.
-    for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL] {
+    let table = Features::ALL.with(Features::AIR_TABLE);
+    for features in [Features::NONE, Features::ATMOSPHERE, Features::GRATICULE, Features::ALL, table, Features::AIR_TABLE] {
         for tier in 0..=atlas_globe::MAX_TIER + 2 {
             for output in [OutputMode::LinearHdr, SDR, OutputMode::SdrSrgb10, OutputMode::Hdr10Pq] {
                 let frame = globe_frame(&v, features, tier, output);
@@ -647,17 +661,13 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
                 for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
                     let pass = gpu.create_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
                     assert!(pass.is_err(), "a pass of format {not_a_format}, lines: {lines:?}");
-                    let pass = gpu.create_deep_masked_render_pass(not_a_format, PassEnd::CopySource, lines);
-                    assert!(pass.is_err(), "a pass with depth, of format {not_a_format}, lines: {lines:?}");
                 }
-                assert!(gpu.create_deep_render_pass(not_a_format, PassEnd::CopySource).is_err(), "one of format {not_a_format}");
-                assert!(gpu.create_depth_images(16, 16, not_a_format).is_err(), "samples of format {not_a_format}");
             }
             for (w, h) in [(0, 16), (16, 0), (max + 1, 16), (16, max + 1), (u32::MAX, u32::MAX)] {
                 for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
                     assert!(gpu.create_mask_images(w, h, lines).is_err(), "a mask of {w}x{h}, lines: {lines:?}");
                 }
-                assert!(gpu.create_depth_images(w, h, rgba).is_err(), "samples of {w}x{h}");
+                assert!(gpu.create_tables(w, h).is_err(), "tables of {w}x{h}");
             }
             for bytes in [0, 3, 81, max_push + 4] {
                 for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
@@ -681,12 +691,9 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
         // These need the device's answer: a query, then a refusal. Nothing is created.
         let ((), reached) = traced(|| {
             assert!(gpu.create_color_render_pass(rgba, PassEnd::Present).is_err(), "a presenting pass without a surface");
-            assert!(gpu.create_deep_render_pass(rgba, PassEnd::Present).is_err(), "one with depth");
             for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
                 let pass = gpu.create_masked_render_pass(rgba, PassEnd::Present, lines);
                 assert!(pass.is_err(), "a presenting pass without a surface, lines: {lines:?}");
-                let pass = gpu.create_deep_masked_render_pass(rgba, PassEnd::Present, lines);
-                assert!(pass.is_err(), "one with depth, lines: {lines:?}");
             }
         });
         assert!(reached.iter().all(|(name, _)| name.starts_with("vkGetPhysicalDevice")), "{reached:?}");
@@ -802,9 +809,8 @@ fn handle_types(vk: &str) -> Vec<String> {
 const TRUSTS_ITS_DATA: [&str; 5] =
     ["create_screen_pipeline", "create_count_pipeline", "create_cover_pipeline", "create_line_pipeline", "create_over_pipeline"];
 
-/// The functions that take words which are no program: they copy them. (Whoever draws with the meshes of buildings has to see
-/// to it that the numbers in there are such as there are corners for, and to draw is `unsafe`.)
-const TAKES_WORDS: [&str; 2] = ["create_word_buffer", "create_mesh_buffer"];
+/// The one function that takes words which are no program: it copies them.
+const TAKES_WORDS: &str = "create_word_buffer";
 
 #[test]
 fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
@@ -828,7 +834,7 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
         }
         carriers.extend(more);
     }
-    for expected in ["Image", "HostBuffer", "ScreenPipelineDesc", "MaskImages", "DepthImages", "Bindings"] {
+    for expected in ["Image", "HostBuffer", "ScreenPipelineDesc", "MaskImages", "Bindings"] {
         assert!(carriers.iter().any(|c| c == expected), "structure discovery is broken: {expected} is not seen as carrying handles");
     }
 
@@ -839,7 +845,7 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
             || f.params.contains("*mut")
             || carriers.iter().any(|c| has_word(&f.params, c))
             || TRUSTS_ITS_DATA.contains(&f.name.as_str())
-            || (f.params.contains("&[u32]") && !TAKES_WORDS.contains(&f.name.as_str()));
+            || (f.params.contains("&[u32]") && f.name != TAKES_WORDS);
         assert!(
             !trusts_the_caller || f.is_unsafe,
             "atlas_gpu::{}({}) is a safe function, but Vulkan trusts what it is given: a stale, foreign or doubly \
@@ -857,17 +863,10 @@ fn e2e_raw_handles_enter_the_gpu_crate_only_through_unsafe_functions() {
     for name in TRUSTS_ITS_DATA.iter().chain(&["bind", "destroy_bindings", "destroy_mask_images", "create_masked_framebuffer"]) {
         assert!(fns.iter().any(|f| f.name == *name && f.is_unsafe), "{name} should be found, and unsafe");
     }
-    for name in ["destroy_depth_images", "create_deep_framebuffer", "create_standing_pipeline"] {
-        assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
-    }
-    for name in ["check_depth", "create_depth_images", "create_deep_render_pass", "create_deep_masked_render_pass"] {
-        assert!(fns.iter().any(|f| f.name == name && !f.is_unsafe), "{name} should be found, and safe");
-    }
     for name in ["create_screen_pipeline", "create_swapchain", "swapchain_images", "metal", "android"] {
         assert!(fns.iter().any(|f| f.name == name && f.is_unsafe), "{name} should be found, and unsafe");
     }
-    let [words, meshes] = TAKES_WORDS;
-    for name in [words, meshes, "create_mask_images", "create_masked_render_pass", "create_bindings", "create_word_bindings"] {
+    for name in [TAKES_WORDS, "create_mask_images", "create_masked_render_pass", "create_bindings", "create_word_bindings"] {
         assert!(fns.iter().any(|f| f.name == name && !f.is_unsafe), "{name} should be found, and safe");
     }
     for name in ["create_image", "check_image", "create_host_buffer", "create_push_layout", "wait_idle", "stats"] {

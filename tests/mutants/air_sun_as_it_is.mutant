@@ -1,0 +1,8 @@
+# The sun's direction is not rounded for the table. It is filled for every picture while real time runs.
+file: crates/atlas_globe/src/air.rs
+killed-by: -p atlas_globe the_numbers_are_the_place_and_the_direction_to_the_nearest_step
+--- find
+((x / SUN_STEP + 0.5).floor() * SUN_STEP) as f32
+--- replace
+(x + 0.0 * SUN_STEP) as f32
+--- end

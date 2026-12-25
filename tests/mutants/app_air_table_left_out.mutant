@@ -1,0 +1,9 @@
+# The program does not take the air out of a table by itself.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test options e2e_every_part_has_its_switch_on_the_command_line
+--- find
+            Features::AIR_TABLE,
+            Features::SUN,
+--- replace
+            Features::SUN,
+--- end

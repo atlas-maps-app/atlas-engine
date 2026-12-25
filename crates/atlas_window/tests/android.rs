@@ -686,6 +686,10 @@ fn e2e_activity_ends_when_the_program_does() {
         // Whoever looks for the reason finds it.
         let log = phone.log().join("\n");
         assert_eq!(log.contains("panicked at") && log.contains("as asked"), breaks, "{log}");
+        // So does whoever looks for errors alone, and finds nothing else among them.
+        let errors = phone.errors().join("\n");
+        assert_eq!(errors.contains("panicked at") && errors.contains("as asked"), breaks, "{errors}");
+        assert_eq!(errors.is_empty(), !breaks, "{errors}");
     }
 }
 

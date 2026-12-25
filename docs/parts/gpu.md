@@ -130,9 +130,9 @@ with it there are two for each tier. What is switched off is in none of them.
 **At rest** a desk has the program for exactly what is in sight, and so has a picture that goes to a file.
 A phone keeps the one of its flights. (Until 2026-12-24 it did not, and so made one after the other just
 when a finger had left, and the next stroke waited.) The one for what is there would save at most 34 of
-some 7,500 instructions for a pixel at tier 3, which is 0.5 %: on the weak one of the phones that are only
-computed 1.4 ms of a picture that comes every 3 s. As long as northern lights are in sight there is no rest
-anywhere: they move, and the program is that of a flight.
+some 580 instructions for a pixel, which is 6 %: on the weak one of the phones that are only computed 1.4 ms
+of a picture that comes every 3 s. As long as northern lights are in sight there is no rest anywhere: they
+move, and the program is that of a flight.
 
 **The picture is the same.** Drawn were 54 views both ways, each just before or after something on the
 ground came into sight or left it, 36 of them with light and shadow. At most 61 of 64,000 pixels are
@@ -141,19 +141,20 @@ there takes over. (Where a flight has the best tier already, given with `--tier`
 controller, its last picture stays on show until the sun has moved.)
 
 **What it costs.** So many instructions of `globe.frag` can run for a pixel, all sides of all branches, and
-each counted once (the Moon, the planets and the stars take 215 more in each):
+each counted once (the Moon, the planets and the stars take 247 more in each):
 
 | on the ground is in sight | at rest | in motion |
 |---|---:|---:|
-| land, lakes, ice, rivers and borders | 650 | 650 |
-| land and ice | 640 | 650 |
-| land and borders | 635 | 650 |
-| land | 630 | 650 |
-| nothing, as over an ocean | 616 | 650 |
+| land, lakes, ice, rivers and borders | 578 | 578 |
+| land and ice | 568 | 578 |
+| land and borders | 563 | 578 |
+| land | 558 | 578 |
+| nothing, as over an ocean | 544 | 578 |
 
-That is little beside the air, which the computed phones reckon with 1,231 instructions for a pixel at
-tier 0 and with 7,147 at tier 3 ([pace](pace.md#the-phone)). For the ground they take the same for every
-pixel, whatever is in sight. What is drawn is the same, too, but that the pass has the images for the land
+The air is out of [a table](atmosphere.md#the-table) here. Where a pixel goes through it by itself there are
+72 more in each, and some of them run 6 to 40 times. That is what the phones that are only computed are
+reckoned with, and for the ground they take the same for every pixel, whatever is in sight
+([pace](pace.md#the-phone)). What is drawn is the same, too, but that the pass has the images for the land
 where there is none, and for lines as well, and that no part of it is without something to draw: one
 triangle over the whole picture where no land is in sight, and one that covers nothing
 [where no line is](lines.md#budget-asserted-by-tests). How much time a phone takes for all of that is not
@@ -207,9 +208,6 @@ phone has [one program](#one-program-for-a-whole-flight). And the pictures that 
 85 or more, are drawn as in flight: while they come the controller finds its tier, and the programs up to
 there are made. Whether that is over before people touch the screen nobody has watched.
 
-Whoever knows what will come in sight need not wait for the answer: `Engine::prepare` makes the programs
-for a frame that is not drawn yet, while nobody waits for a picture ([depth](depth.md)).
-
 ## Images on the faces of a cube (`cube.rs`)
 
 For what lies on the whole globe and is read in the direction that a pixel looks in. Made when it is
@@ -237,27 +235,28 @@ written from the specification's table of the six faces and from how it says tex
 directions, across edges and corners, in every mip and between them, also while the image is being
 filled. The limits are the specification's too: a device may find a place and a mip to 1/16.
 
-## What things are drawn with that stand (`depth.rs`)
+## Tables that a pass fills (`table.rs`)
 
-Two images with four samples for a pixel, of colour and of depth, and passes whose last part draws to
-them ([depth](depth.md)). They are the passes above but for that: `make_masked_pass` makes both kinds.
-A pipeline says with `ScreenPipelineDesc::deep` for which kind it is, and `create_standing_pipeline` makes
-one for what stands: it is drawn where nothing is closer, and hides what is farther away.
-`crates/atlas_gpu/tests/depth.rs` draws walls with it. `check_depth` asks the device whether it can draw to depth
-in 32 bits of float. Vulkan promises that or 24 bits in equal steps. With these a depth that begins 10 cm before the
-viewer (`atlas_frame::NEAR`) would be 60 cm coarse at 1 km and 15 m at 5 km.
+The [air](atmosphere.md#the-table) has one, and another one for the light of the Moon: three small images each, which a pass
+of its own draws to, all at once, and which the globe's program then reads between their texels, as the fourth of its
+descriptor sets. They are the only images that one pass draws and another one reads. Two rules of the pass say who waits:
+whoever fills a table for all who still read it, and whoever reads it for who fills it, fragments for fragments. Their
+format, four half floats, is one that every device can draw to and read in this way.
 
-[Buildings](houses.md) are the first that have numbers for the corners of their triangles, so that a
-corner that several of them share is worked out once. `create_mesh_buffer` makes one buffer for corners
-and numbers. It is bound twice, as what the vertex program reads and as the numbers of indexed draws.
-Their pipelines (`create_standing_pipeline`) leave out what is seen from behind, keep the nearest and
-write depth.
+A device has to have room for [four sets](https://docs.vulkan.org/spec/latest/chapters/limits.html#limits-minmax) at a time
+and no more: land, stars, slopes, and these. So both tables are in one set. The second comes while frames are in flight
+that read the first, and a set must not be written then. So there are two: one leads to the first table in both places,
+and one to both of them. Where a program has no land, no stars or no slopes, its layout says that there could be one image,
+and nobody binds one. (A cube's layout says there that there could be another cube. Four times the six images of these sets
+would be more than the 16 that every device can read in one stage.)
+
+The tests' watch over the order of commands knows images that are read with a sampler: nobody may read one that has never
+been written to (`e2e_what_programs_sample_has_been_written_before`).
 
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the ten there are with land, lines, names, stars and relief (whose
-  tiles are all in one image), the two of depth and the one of buildings; a sub-allocator is needed before
-  there are images or buffers that come and go.
+- One `VkDeviceMemory` per resource. Fine for the thirteen there are with land, lines, names, stars, relief (whose
+  tiles are all in one image) and a table of the air, and three more by moonlight; a sub-allocator is needed before there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.
 - The validation layer watches the tests only when somebody asks for it (`xtask validate`,
