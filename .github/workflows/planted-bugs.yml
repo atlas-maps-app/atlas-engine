@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: air_formula_forgets_how_flat_the_earth_is,air_formula_wider_on_one_side,air_haze_as_deep_as_air,air_layer_left_behind_when_it_fails,air_ozone_without_its_middle,air_sun_as_it_is,air_sun_rounded_too_far,air_table_a_way_of_two_metres,air_table_dark_too_early,air_table_filled_by_somebody,air_table_filled_for_every_picture,air_table_filled_while_it_is_read,air_table_finds_the_land_that_was,air_table_finds_the_slopes_that_were,air_table_finds_the_stars_that_were,air_table_half_a_texel_off,air_table_haze_with_airs_phase,air_table_kept_when_the_sun_moves,air_table_left_behind_when_it_fails,air_table_light_from_behind_the_viewer,air_table_light_of_dusk_in_16_bits,air_table_light_without_its_way,air_table_of_light_and_not_of_its_root,air_table_of_the_moon_by_day,air_table_of_the_moon_found_too_late,air_table_of_the_moon_half_made,air_table_of_the_moon_in_the_suns_columns,air_table_of_the_moon_instead_of_the_suns,air_table_of_the_moon_left_behind,air_table_of_the_moon_never_filled,air_table_of_the_moon_under_the_sun,air_table_one_program_for_each_tier,air_table_read_before_it_is_filled,air_table_set_with_nothing_in_it,air_table_shadow_beside_the_seen,air_table_sky_mixed_with_ground,air_table_that_fails_is_the_end,air_table_that_nobody_has_unchecked,air_table_without_air,air_table_without_air_unchecked,air_table_without_the_ground_under_the_sun,air_way_below_the_level_counted_once,air_way_heights_to_first_order,app_air_table_left_out,app_ends_without_a_table_of_the_air,app_no_tier_is_another_picture,app_sun_left_out,app_table_of_the_air_asked_for_once,app_the_end_of_a_flight_is_another_picture,app_the_same_picture_in_another_tier,app_window_ends_without_a_table_of_the_air,atmosphere_length_factor_constant,atmosphere_mie_scattering_tripled,atmosphere_no_ozone,atmosphere_ozone_green_in_shader,atmosphere_rayleigh_scale_height,dither_switch_may_be_anything,doc_flight_counted_before_the_last_change,globe_program_with_a_table_says_no_air,globe_program_with_ice_says_rivers,globe_roads_switch_unchecked,harness_a_test_left_out_of_what_ships,moon_bytes_sent_when_it_is_off,order_an_image_destroyed_was_drawn_to,order_copied_images_are_empty,order_programs_stay_bound,order_what_is_sampled_need_not_be_drawn_to,phone_a_flight_with_relief_begins_anew,phone_a_flight_with_roads_begins_anew,points_glare_from_far_away_through_no_air,registers_a_program_is_left_out,rules_atmosphere_decided_at_run_time,rules_moonlight_can_run_when_it_is_off,shader_blocked_sun_paths_are_marched,stars_switch_unchecked,sun_switch_unchecked,xtask_a_word_for_the_compiler_is_part_of_the_name,xtask_what_a_shader_includes_may_change
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
