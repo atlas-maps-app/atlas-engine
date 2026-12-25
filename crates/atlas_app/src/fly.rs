@@ -28,7 +28,7 @@ use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings};
 use atlas_frame::adaptive::{Adaptive, Target};
-use atlas_frame::{Features, Frame, Sky};
+use atlas_frame::{Features, Frame, OutputMode, Sky};
 use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
@@ -167,6 +167,8 @@ struct App<'a> {
     /// Keys and drags that have arrived, for scripts to wait for.
     input_seen: u64,
     frame: Frame,
+    /// False when the GPU could not make the table that the air comes out of. The key that switches the air asks for it anew.
+    has_table: bool,
     /// When the program did, for its log to say how long people waited for the first picture.
     began: Instant,
     /// Frames shown so far.
@@ -265,7 +267,7 @@ impl App<'_> {
                 self.fixed_tier = Some((tier as u8).min(MAX_TIER));
             }
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
-            Key::T => self.features = toggle(self.features, Features::ATMOSPHERE),
+            Key::T => (self.features, self.has_table) = (toggle(self.features, Features::ATMOSPHERE), true),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
             Key::M => self.features = toggle(self.features, Features::MOON),
@@ -494,9 +496,10 @@ impl App<'_> {
         Seen { adapting, aurora }
     }
 
-    /// The picture to draw: what is on, less an aurora that cannot be seen anyway.
+    /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and a table that cannot be made.
     fn scene(&self, tier: u8, seen: Seen, in_motion: bool) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
+        let features = if self.has_table { features } else { features.without(Features::AIR_TABLE) };
         Scene {
             camera: self.camera,
             size: self.engine.size(),
@@ -553,6 +556,11 @@ impl App<'_> {
                 self.drop_land()?;
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
             }
+            Err(why) if self.has_table && self.engine.lacks_table() => {
+                crate::without_a_table(scene.features, &why);
+                self.has_table = false;
+                return self.draw(&Scene { features: scene.features.without(Features::AIR_TABLE), ..*scene }, is_all);
+            }
             result => result.map_err(|e| e.to_string())?,
         };
         stats.cpu_build_ns = built;
@@ -570,11 +578,15 @@ impl App<'_> {
 
 /// Whether `new` would look like `old`. The sun may move a little: with the
 /// real time running, a still view is redrawn every few seconds. So may an
-/// aurora, for a moment.
+/// aurora, for a moment. And another tier is another picture only if something in it goes by
+/// that: out of a table the air is the same in all of them.
 fn looks_the_same(old: &Scene, new: &Scene) -> bool {
     let sun = |s: &Scene| atlas_geo::sun::sun_direction_ecef(s.time);
-    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, in_motion: false, ..*s };
+    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, tier: 0, in_motion: false, ..*s };
+    // (What a display is like has no say in it, so any will do.)
+    let program = |s: &Scene| atlas_globe::pipeline_key(s.features, s.tier, OutputMode::SdrSrgb);
     but_these(old) == but_these(new)
+        && program(old) == program(new)
         && (old.time == new.time || sun(old).dot(sun(new)) > SAME_SUN)
         && !(new.features.contains(Features::AURORA) && (new.sky - old.sky).abs() >= SKY_INTERVAL)
 }
@@ -661,6 +673,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         events: Vec::with_capacity(64),
         input_seen: 0,
         frame: Frame::new(),
+        has_table: true,
         began,
         drawn: 0,
     };
@@ -1227,6 +1240,19 @@ mod tests {
         for new in &changes {
             assert!(worth_drawing(Some(&old), new, true));
             assert!(!worth_drawing(Some(&old), new, false), "nobody can see it");
+        }
+    }
+
+    /// Out of a table the air is the same in every tier. So the best picture of a day is on show already when a movement
+    /// ends. Northern lights are drawn better at rest, with a table too.
+    #[test]
+    fn another_tier_is_another_picture_only_where_something_goes_by_it() {
+        let by = |tier: u8, features: Features| Scene { tier, features, ..scene() };
+        let table = Features::ALL.with(Features::AIR_TABLE);
+        for (features, is_another) in
+            [(Features::ALL, true), (table, false), (table.with(Features::AURORA), true), (table.without(Features::ATMOSPHERE), false)]
+        {
+            assert_eq!(worth_drawing(Some(&by(0, features)), &by(3, features), true), is_another, "{features:?}");
         }
     }
 

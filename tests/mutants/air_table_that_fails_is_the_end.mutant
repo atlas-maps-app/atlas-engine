@@ -1,0 +1,8 @@
+# A picture without the table of the air can be drawn also when one could not be made.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test air_life e2e_a_table_that_fails_anywhere_leaves_nothing_behind
+--- find
+            Err(e) if self.lacks_table => return Err(e),
+--- replace
+            Err(e) if self.lacks_table && self.failed => return Err(e),
+--- end

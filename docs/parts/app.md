@@ -13,6 +13,8 @@ from the inside. `atlas --help` lists what can be said to it.
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
   well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
+- **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
+  through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
 - **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
@@ -36,9 +38,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 437,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 435,728. The file grows in steps of 16 KB, and there is room
-for 11.0 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 453,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 452,288. The file grows in steps of 16 KB, and there is room
+for 8.1 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -64,22 +66,26 @@ for whoever names files of their own. What both ways need is there once: corners
 the pieces were read from, one walk chooses the tiles of both, and one thread reads out of a file and out of
 [a phone's package](android.md#files).
 
+It was 437,000 before [the air of a picture came out of a table](atmosphere.md#the-table). That takes 19,365 bytes: 7.6 KB of
+machine code, and 11.4 KB of programs for the GPU, the two that fill the table and what the globe's have more. There was
+room for 11.1 KB then, so that is one step.
+
 What its machine code consists of, in bytes:
 
 | | |
 |---|---:|
-| the application: options, files, flying, exposure, and what it gives the engine of heights | 93,100 |
-| the engine, and what is said to the driver | 61,800 |
+| the application: options, files, flying, exposure, and what it gives the engine of heights | 92,600 |
+| the engine, and what is said to the driver | 67,700 |
 | land, lines, names, and what they are read into | 47,300 |
-| what comes with Rust: texts, sorting, memory | 36,100 |
-| and to write and read numbers | 17,000 |
-| [what is asked of the system](sys.md), and the thread that unpacks blocks | 12,100 |
-| the globe, the sky, frames, the camera | 11,100 |
+| what comes with Rust: texts, sorting, memory | 38,100 |
+| and to write and read numbers | 15,300 |
+| [what is asked of the system](sys.md), and the thread that unpacks blocks | 12,800 |
+| the globe, the sky, frames, the camera | 11,900 |
 | the window, pictures, the gate | 10,100 |
-| pieces that the compiler found in several of these, and wrote down once | 6,700 |
-| together | 295,300 |
+| pieces that the compiler found in several of these, and wrote down once | 7,100 |
+| together | 303,000 |
 
-There are 79 KB of constants besides (38 of them are [the GPU's programs](spirv.md#packed)), 10 KB
+There are 91 KB of constants besides (49 of them are [the GPU's programs](spirv.md#packed)), 10 KB
 of texts, 5 KB of tables that say how functions use the stack, and 9 KB of data that can change.
 
 **What keeps it small:**

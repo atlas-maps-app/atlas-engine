@@ -149,6 +149,24 @@ fn e2e_one_file_shows_what_the_five_show() {
     assert!(globe == picture(five(), &["--size", "640x400", "--no-land"]).0);
 }
 
+/// A driver that cannot make the table that the air comes out of takes nothing else away. The picture is built once more,
+/// without the table, and all the land is in it that was read for the first time.
+#[test]
+fn e2e_one_file_shows_its_land_without_a_table_of_the_air() {
+    let _gpu = gpu_lock();
+    let world = earth_in("no_table.world");
+    let world = ["--world", world.to_str().expect("a path of letters")];
+    let view = ["--size", "640x400", "--lat", "46.4", "--lon", "8.5", "--alt", "900000", "--pitch", "-60"];
+    let (right, _) = picture(&world, &[&view[..], &["--no-air-table"]].concat());
+    let out = file("no_table.png");
+    // (Three passes are made before that of the table: the picture's, and the land's with it and by itself.)
+    let run = atlas(&view).args(world).arg("--out").arg(&out).env("ATLAS_ANSWERS", "vkCreateRenderPass 3 1 -13").output();
+    let run = run.expect("start the program");
+    assert!(run.status.success(), "{:?}", said(&run));
+    assert_eq!(said(&run).1, "no table of the air: vkCreateRenderPass failed with VkResult -13\n");
+    assert!(std::fs::read(&out).ok() == Some(right), "another picture: {}", out.display());
+}
+
 #[test]
 fn e2e_a_world_that_cannot_be_used_is_an_error() {
     let _gpu = gpu_lock();
@@ -350,7 +368,7 @@ fn e2e_window_over_one_file_wakes_in_the_light_of_the_hour() {
     let camera = Camera::from_geodetic(place, 0.0, (-80.0f64).to_radians(), 0.0, 60.0f64.to_radians());
     let sun_dir = sun_direction_ecef(time);
     let view = View { camera, width: 400, height: 260, density: 1.0, sun_dir, sun_illuminance: SUN, exposure: 1.0 };
-    let sky = [Features::SUN, Features::MOON, Features::PLANETS, Features::DITHER];
+    let sky = [Features::AIR_TABLE, Features::SUN, Features::MOON, Features::PLANETS, Features::DITHER];
     let ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
     let shown = std::fs::read(&shot).expect("the picture");
     let [bare, whole] = [&sky[..], &[sky.as_slice(), &ground].concat()].map(|parts| {

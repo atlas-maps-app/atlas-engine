@@ -149,7 +149,9 @@ that draws the day draws it, with the Moon as a second sun:
 | how much | as much as the whole Moon sends by Allen's law, for the distance that it has: at full Moon 2.49·10⁻⁶ of the sun's light, at half Moon a tenth of that |
 
 - **The ground** gets the light of both.
-- **In the air** every place has one light: the sun's where that shines, and the Moon's in the shadow of
+- **In the air** the light of both adds up. Each is read from [a table](atmosphere.md#the-table) of its own; the Moon's is
+  there from the first picture on in which anybody sees that light. Without tables a pixel goes through the air
+  itself, and every place in it has one light: the sun's where that shines, and the Moon's in the shadow of
   the Earth. (It shines elsewhere too, but there it is a 400 000th of what there is.) So a night takes as
   many steps along the ray as a day, and not twice as many.
 - **It is not sent while nobody would see it**: when a white surface in it would be darker than what
@@ -272,7 +274,8 @@ a GPU jumps over it:
 
 By day 4% to 5% of a frame are for moonlight that nobody sees: whether a place is in the shadow of the Earth
 has to be found out before its light is. By night the air has a light where it had none, and a frame takes as
-long as by day.
+long as by day. That is with the march. Out of the tables a pixel asks once whether there is moonlight, and by night
+it reads 5 texels instead of 3, from two small tables that are filled instead of one.
 
 ## What the tests prove
 
@@ -398,7 +401,7 @@ eyes in a window get used to its light and to its going.
   bottom and 0.013 at 150° (calculated). At 45° nothing is left of it long before.
 - **Seen from orbit the glare goes out before the Moon does**, by 3 to 4 seconds: what the air leaves of it is taken for the middle of the
   light only, which is behind the Earth while the upper edge still shines.
-- **By moonlight a night costs a GPU as much as a day.**
+- **By moonlight a night costs a GPU as much as a day**, or with the air out of tables a little more.
 - **The path of an eclipse lies beside where it was.** That of 2024-04-08 is 7 to 10 km too far north, a
   twentieth of its width, and all is 18 to 29 s late, because on that day the Moon stands 7.3" beside its place
   and the [sun](geo.md#where-the-sun-is) 3.2". In Little Rock and Paducah, near the southern edge, it was [dark

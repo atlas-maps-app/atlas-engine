@@ -1,0 +1,8 @@
+# The corners' program says for both tables where the sun is in them.
+file: shaders/globe.vert
+killed-by: -p e2e --test air_table e2e_the_moon_lights_the_air_with_a_table_too
+--- find
+air = air_of(o, c, normalize(pc.moonlight.xyz * TO_ECEF));
+--- replace
+air = air_of(o, c, pc.sun.xyz);
+--- end

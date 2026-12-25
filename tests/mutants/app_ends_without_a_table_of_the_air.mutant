@@ -1,0 +1,8 @@
+# Without memory for the table of the air the program draws its picture without one.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test options e2e_a_table_of_the_air_that_cannot_be_made_is_said
+--- find
+.filter(|_| engine.lacks_table())
+--- replace
+.filter(|_| engine.lacks_table() && a.present)
+--- end
