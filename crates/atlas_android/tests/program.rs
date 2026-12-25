@@ -1544,10 +1544,12 @@ fn e2e_on_android_quality_begins_low_and_climbs() {
         activity.open(UPRIGHT);
         let before = counts();
         stage.lets_time_fly(&activity);
-        // (One tier more takes 30 pictures. If this machine stands still it takes more.)
+        // (One tier more takes 30 pictures. If this machine stands still it takes more. Until 2026-12-25 this waited for three
+        // lines as well. But a line comes only when there is something new to say, and on a machine with nothing else to do
+        // there were sixty pictures in every second, and never a third one.)
         within_looks(FOR_600_PICTURES, || stage.pictures_and_lines(&before), || {
             let pictures = calls(&before, "vkQueuePresentKHR");
-            stage.tiers().len() > 2 && (pictures > 600 || (pictures > 150 && stage.tiers().iter().any(|tier| *tier >= last)))
+            pictures > 600 || (pictures > 150 && stage.tiers().iter().any(|tier| *tier >= last))
         });
         let tiers = stage.tiers();
         assert_eq!((tiers[0], tiers.iter().max()), (first, Some(&last)), "{tiers:?}: {:#?}", stage.phone.log());
@@ -1789,7 +1791,9 @@ fn e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was() {
     stage.shows(&activity, &quick(&alone));
     assert_eq!(shown(), pictures + 2, "one of them shows where the finger had been");
 
-    // After each picture it waits for the one before, and then for this one. (What is drawn beside it has half a minute.)
+    // After each picture it waits for the one before, and then for this one. (What is drawn beside it has half a minute. And
+    // the last picture may be seen before anybody waits for it, so this waits until all is done.)
+    stage.rests();
     let lines = journal.take();
     let limit = |line: &String| line.strip_prefix("vkWaitForFences(")?.trim_end_matches(')').rsplit(", ").next()?.parse::<u64>().ok();
     let after = lines.split(|line| line.starts_with("vkQueuePresentKHR("));
@@ -2120,10 +2124,12 @@ fn e2e_on_android_quality_follows_the_display() {
     stage.lets_time_fly(&activity);
     for (rate, tier) in [(60.0, 1), (30.0, 4), (120.0, 1)] {
         stage.phone.set_refresh_rate(rate);
-        let (before, lines) = (counts(), stage.tiers().len());
+        let before = counts();
+        // (So many pictures take a second or more, and what is new is in the log after half of one. Until 2026-12-25 this waited
+        // for three more lines as well, and those need not come: see `e2e_on_android_quality_begins_low_and_climbs`.)
         within_looks(FOR_600_PICTURES, || stage.pictures_and_lines(&before), || {
             let pictures = calls(&before, "vkQueuePresentKHR");
-            stage.tiers().len() > lines + 2 && (pictures > 600 || (pictures > 150 && stage.tiers().last() == Some(&tier)))
+            pictures > 600 || (pictures > 150 && stage.tiers().last() == Some(&tier))
         });
         assert_eq!(stage.tiers().last(), Some(&tier), "{rate} Hz: {:#?}", stage.phone.log());
     }

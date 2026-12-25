@@ -3057,6 +3057,8 @@ crates/atlas_png/src/lib.rs::a_picture_says_whose_work_is_in_it @ c9f86ca59f7591
 tests/e2e/tests/ground.rs::e2e_finer_ground_and_its_walls_are_where_64_bits_see_them @ 04619da495262275
 tests/e2e/tests/ground.rs::e2e_the_ground_costs_what_it_says @ 531871a937e9bf47
 tests/e2e/tests/ground.rs::e2e_the_ground_is_where_64_bits_see_it @ a398941be0af7bfd
+tests/e2e/tests/land_life.rs::e2e_a_frame_with_land_that_does_not_fit_is_refused @ f81a3396e58308ff
+tests/e2e/tests/lines_life.rs::e2e_a_frame_with_lines_that_does_not_fit_is_refused @ b8cae2f9fdd8a6aa
 xtask/src/heights.rs::a_crack_between_tiles_is_noticed @ 6ae69746364aa4f7
 assembler/tests/part.rs::<helpers> @ 52860834f93350e7
 crates/atlas_app/tests/ground.rs::<helpers> @ 4238c9d33e156716
@@ -3065,3 +3067,8 @@ tests/e2e/src/ground.rs::<helpers> @ 462edd96b43d6221
 tests/e2e/src/lib.rs::<helpers> @ 564c09dff834bbf5
 tests/e2e/tests/ground.rs::<helpers> @ 0a0f2ed9e0547564
 tests/e2e/tests/rules.rs::<helpers> @ fb9d4d4f4e7cfa2c
+crates/atlas_android/tests/program.rs::e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was @ 9691b93920a993fc
+crates/atlas_android/tests/program.rs::e2e_on_android_quality_begins_low_and_climbs @ 881e1033eda6162f
+crates/atlas_android/tests/program.rs::e2e_on_android_quality_follows_the_display @ 035c925b8428fb25
+xtask/src/validate.rs::whoever_plays_another_format_is_expected_to_be_heard @ cade9e0846add412
+crates/atlas_android/tests/program.rs::<helpers> @ 7147d4ea1e5c7ffc
