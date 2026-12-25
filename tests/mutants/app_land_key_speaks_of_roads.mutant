@@ -1,0 +1,8 @@
+# Whoever switches on the land is told that there are no roads, though nobody has asked for them.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test world e2e_window_says_what_is_missing_to_whoever_asks_for_it
+--- find
+            None if self.asked != Asked::ByKey(part) => return Ok(None),
+--- replace
+            None if self.asked == Asked::ToStart => return Ok(None),
+--- end

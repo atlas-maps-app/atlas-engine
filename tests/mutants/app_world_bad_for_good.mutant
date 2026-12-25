@@ -1,0 +1,9 @@
+# What could not be read once is never tried again.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --test world e2e_window_goes_on_when_the_file_goes_bad
+--- find
+                self.blocks.try_again();
+
+--- replace
+
+--- end

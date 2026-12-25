@@ -9,12 +9,15 @@ publish.workspace = true
 
 [dependencies]
 atlas_frame = { workspace = true }
+atlas_gate = { workspace = true }
 atlas_geo = { workspace = true }
 atlas_math = { workspace = true }
+atlas_store = { workspace = true }
 
 [dev-dependencies]
+atlas_assembler = { workspace = true }
 atlas_camera = { workspace = true }
-atlas_gate = { workspace = true }
+atlas_measure = { workspace = true }
 
 [lints]
 workspace = true

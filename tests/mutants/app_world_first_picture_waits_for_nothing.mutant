@@ -1,0 +1,8 @@
+# The first picture in a window is shown before all is there that is in it, however soon that would come.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib a_window_does_not_wait_for_a_disk_that_does_not_answer
+--- find
+self.is_new || is_all
+--- replace
+self.is_new && is_all
+--- end

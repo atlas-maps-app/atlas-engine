@@ -1,0 +1,8 @@
+# A tile may have corners that were in its slot before the last ones came.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test blocks e2e_corners_that_do_not_fit_are_refused
+--- find
+it.count = words.len() as u32;
+--- replace
+it.count = it.count.max(words.len() as u32);
+--- end

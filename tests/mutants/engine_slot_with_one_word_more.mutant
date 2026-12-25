@@ -1,0 +1,8 @@
+# A slot takes one word more than there is room for, and the one behind them goes to the next slot.
+file: crates/atlas_engine/src/land.rs
+killed-by: -p e2e --test blocks e2e_corners_that_do_not_fit_are_refused
+--- find
+if words.len() >= Corners::SLOT_WORDS {
+--- replace
+if words.len() > Corners::SLOT_WORDS {
+--- end

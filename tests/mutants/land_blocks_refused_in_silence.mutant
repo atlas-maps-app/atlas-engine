@@ -1,0 +1,10 @@
+# Of a block that cannot be drawn nobody hears that it was refused. What was made of it until then is
+# drawn.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_a_block_that_cannot_be_drawn_is_left_out
+--- find
+            self.order.refuse();
+            Refused { at: 0,
+--- replace
+            Refused { at: 0,
+--- end

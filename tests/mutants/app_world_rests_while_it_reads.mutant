@@ -1,0 +1,9 @@
+# A block is on its way, and the program says that no more will come by itself: a script that waits until all is at rest goes on
+# too early. (A window shows that only if the disk is slower than a picture.)
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib nobody_looks_for_what_waits_for_a_picture
+--- find
+self.is_reading() || self.again.is_some()
+--- replace
+self.again.is_some()
+--- end

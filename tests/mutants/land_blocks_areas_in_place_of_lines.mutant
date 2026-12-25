@@ -1,0 +1,8 @@
+# Areas go for lines.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
+--- find
+if (layer.kind == atlas_gate::Layer::LINES) != line_of(kind).is_some() {
+--- replace
+if layer.kind == atlas_gate::Layer::LINES && line_of(kind).is_none() {
+--- end

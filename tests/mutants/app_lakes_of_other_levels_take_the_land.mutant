@@ -5,5 +5,5 @@ killed-by: -p atlas_app --test options e2e_lakes_and_ice_have_their_switches_and
 --- find
             Features::LAKES => lakes = None,
 --- replace
-            Features::LAKES if asked == Asked::ByKey => lakes = None,
+            Features::LAKES if asked != Asked::ToStart => lakes = None,
 --- end

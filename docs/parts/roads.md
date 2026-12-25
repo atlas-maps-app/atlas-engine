@@ -115,7 +115,7 @@ land has some: [one program for a whole flight](gpu.md#one-program-for-a-whole-f
 | corners | 8,702,452 bytes for the file that `xtask` makes, beside 3.6 MB for rivers and borders |
 | the image for lines | 4 bytes for each pixel instead of 2: 3.7 MB at 1280 x 720 instead of 1.8, and 10.4 MB at 1080 x 2400 instead of 5.2. In memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | none more than with rivers or borders |
-| the tree, for the CPU | in lists that have room for 1,319 KB, 1,014 without roads |
+| the lists, for the CPU | they have room for 2,094 KB, 1,132 without roads |
 
 The globe's program does 8 instructions more for a pixel with roads in the picture, and 6 if
 borders are in it as well. If the land has roads the two programs that draw lines do more for
@@ -184,6 +184,8 @@ longer, with roads and without, and with the file as it was cut then:
 
 ## Known flaws
 
+- **There are none in [the Earth out of one file](store.md)** yet (`--world`): they are drawn with the land that is in
+  memory as a whole.
 - **They are plain bands.** A road with a darker edge, as printed maps have it, is a step of its
   own, and so are ferries.
 - **Not all countries have the same share of their roads in the map.** Where two of them meet one has

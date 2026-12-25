@@ -1,0 +1,8 @@
+# While nothing comes the program takes the time that has passed for news, and draws the same picture again and again.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --test world e2e_window_rests_when_all_is_there
+--- find
+        self.news += both.back.len() as u64;
+--- replace
+        self.news += both.back.len() as u64 + u64::from(self.since.elapsed() > SOON);
+--- end
