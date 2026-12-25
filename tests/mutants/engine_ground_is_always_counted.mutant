@@ -1,0 +1,8 @@
+# Every picture pays for what only a measurement asks for.
+file: crates/atlas_engine/src/ground.rs
+killed-by: -p e2e --test ground e2e_the_ground_costs_what_it_says
+--- find
+            counts: false,
+--- replace
+            counts: true,
+--- end

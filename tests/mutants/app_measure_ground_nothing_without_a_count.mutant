@@ -1,0 +1,8 @@
+# A GPU that cannot count is asked nothing about triangles.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_ground_says_what_triangles_cost
+--- find
+can_count || !counts
+--- replace
+can_count
+--- end

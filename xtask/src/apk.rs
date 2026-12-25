@@ -14,6 +14,9 @@
 //!   lib/arm64-v8a/libatlas_android.so       the program
 //! ```
 //!
+//! With `--finer FILE` there are finer heights for a part of the Earth in it as well (`docs/parts/ground.md`), and a text that
+//! says whose they are. That is for a phone of one's own: such a package has another name, and no release has them.
+//!
 //! That takes the NDK, the build-tools and one platform of the SDK, and Java, but neither Gradle
 //! nor anything from the net. What comes out is read back (`check`) before it gets its name. Why
 //! everything is as it is says `docs/parts/android.md`.
@@ -58,11 +61,17 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 "#;
 
 const PACKAGE: &str = "atlas.apk";
+/// And with something in it that not everybody gets.
+const PACKAGE_WITH_MORE: &str = "atlas-with-finer-ground.apk";
+/// What that is: the names that the program knows them by.
+/// (A short name: a phone takes 91 characters of options, and this is one of them.)
+const FINER: &str = "assets/finer";
+const FINER_NOTICE: &str = "assets/finer.txt";
 /// The library, and where it is in the package.
 const LIBRARY: &str = "libatlas_android.so";
 const PLACE: &str = "lib/arm64-v8a/libatlas_android.so";
 
-/// `apk [--library FILE] [--out DIRECTORY]`, or `apk --check FILE` for a package that is there.
+/// `apk [--library FILE] [--out DIRECTORY] [--finer FILE]`, or `apk --check FILE` for a package that is there.
 pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     let work = root.join("target/apk");
     if let ["--check", package] = options {
@@ -70,25 +79,36 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         println!("apk: {package}: {}", check::package(root, &Tools::find()?, Path::new(package), &work)?);
         return Ok(());
     }
-    let (mut library, mut out) = (None, None);
+    let (mut library, mut out, mut more) = (None, None, Vec::new());
     for pair in options.chunks(2) {
         let [name, value] = pair else { return Err(format!("{} needs a value", pair[0])) };
         match *name {
             "--library" => library = Some(PathBuf::from(value)),
             "--out" => out = Some(PathBuf::from(value)),
+            "--finer" => more = finer(Path::new(value))?,
             other => return Err(format!("unknown option {other}")),
         }
     }
     let tools = Tools::find()?;
     let library = library.map_or_else(|| build(root, &tools), Ok)?;
-    let (mut package, found) = make(root, &tools, &library, &work)?;
+    let (mut package, found) = make_with(root, &tools, &library, &work, &more)?;
     if let Some(out) = out {
         make_folder(&out)?;
-        write(&out.join(PACKAGE), &read(&package)?)?;
-        package = out.join(PACKAGE);
+        let to = out.join(package.file_name().unwrap_or_default());
+        write(&to, &read(&package)?)?;
+        package = to;
     }
     println!("apk: {}: {found}\napk: to install it: adb install -r \"{0}\"", package.display());
     Ok(())
+}
+
+/// Finer heights for a part of the Earth, and whose they are: nobody gets the one without the other.
+fn finer(file: &Path) -> Result<Vec<File>, String> {
+    let bytes = read(file)?;
+    let wrong = |what: &dyn std::fmt::Display| format!("apk: {}: {what}", file.display());
+    let heights = atlas_gate::Heights::new(&bytes, bytes.len() as u64, 64 << 20).map_err(|refused| wrong(&refused))?;
+    let notice = heights.notice().ok_or_else(|| wrong(&"not the heights of a part of the Earth"))?;
+    Ok(vec![(FINER_NOTICE.to_string(), format!("{notice}\n").into_bytes()), (FINER.to_string(), bytes)])
 }
 
 /// For `ci`: the package that would be given to others.
@@ -210,15 +230,23 @@ fn build(root: &Path, tools: &Tools) -> Result<PathBuf, String> {
 /// Makes `atlas.apk` in the folder `work`, around a library. The library with its names stays there
 /// too: in the report of a crash there are only addresses, and `ndk-stack` looks them up in it.
 fn make(root: &Path, tools: &Tools, linked: &Path, work: &Path) -> Result<(PathBuf, Found), String> {
-    let (parts, symbols, package) = (work.join("parts"), work.join("symbols"), work.join(PACKAGE));
+    make_with(root, tools, linked, work, &[])
+}
+
+/// The same with some more files in it, and then it has another name.
+fn make_with(root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[File]) -> Result<(PathBuf, Found), String> {
+    let name = if more.is_empty() { PACKAGE } else { PACKAGE_WITH_MORE };
+    let (parts, symbols, package) = (work.join("parts"), work.join("symbols"), work.join(name));
     make_folder(&parts)?;
     make_folder(&symbols)?;
     write(&symbols.join(LIBRARY), &read(linked)?)?;
     let library = parts.join(LIBRARY);
     run(tools.ndk("llvm-strip").args(["--strip-all", "-o"]).args([&library, linked]))?;
-    let files = contents(root, compiled(tools, MANIFEST, &parts)?, read(&library)?)?;
+    let mut files = contents(root, compiled(tools, MANIFEST, &parts)?, read(&library)?)?;
+    // (The library is the last one.)
+    files.splice(files.len() - 1..files.len() - 1, more.iter().cloned());
     let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key(work)?)?;
-    let found = check::package(root, tools, &signed, &parts)?;
+    let found = check::package_with(root, tools, &signed, &parts, more)?;
     fs::rename(&signed, &package).map_err(|e| format!("apk: {}: {e}", package.display()))?;
     fs::remove_dir_all(&parts).map_err(|e| format!("apk: {}: {e}", parts.display()))?;
     Ok((package, found))
@@ -445,6 +473,31 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
             let file = aligned(&tools, &archive(&files), &work).unwrap();
             assert_eq!(place(&read(&file).unwrap()) % 16_384, 0, "{longer} bytes longer");
         }
+    }
+
+    /// Finer heights are in a package only if somebody names their file, and whose they are is beside them. Such a package has a name of
+    /// its own, and whoever expects one for everybody refuses it.
+    #[test]
+    fn finer_heights_are_only_in_a_package_that_says_so() {
+        let Some(tools) = tools() else { return };
+        let (root, work) = (crate::root(), folder("finer"));
+        let library = linked(&tools, &work, OLDEST, "", &[]);
+        let flat = atlas_assembler::Cutout { first: [80.0, 20.0], per_degree: [60, 60], columns: 31, heights: vec![10.0; 31 * 31] };
+        let (bytes, _) = atlas_assembler::heights_of_a_part(&flat, &mut |_| Ok(10.0), [4, 5], 1.0, "© somebody").unwrap();
+        let file = work.join("a part.heights");
+        write(&file, &bytes).unwrap();
+        let more = finer(&file).unwrap();
+        let (made, _) = make_with(&root, &tools, &library, &work, &more).unwrap();
+        assert_eq!(made.file_name().unwrap(), "atlas-with-finer-ground.apk");
+        let there = run(java("jar").arg("tf").arg(&made)).unwrap();
+        let last: Vec<&str> = there.lines().rev().take(3).collect();
+        assert_eq!(last, ["lib/arm64-v8a/libatlas_android.so", "assets/finer", "assets/finer.txt"]);
+        let why = package(&root, &tools, &made, &work).expect_err("one for everybody");
+        assert!(why.contains("assets/finer.txt has no business in there"), "{why}");
+        // The heights of all of the Earth are for nobody in particular, and what is no such file is none.
+        let whole = finer(&root.join("assets/ground.heights")).expect_err("the whole Earth");
+        assert!(whole.contains("not the heights of a part of the Earth"), "{whole}");
+        assert!(finer(&root.join("LICENSE")).is_err());
     }
 
     /// Whatever could get into a package by mistake, or be missing, and that a phone may only say much

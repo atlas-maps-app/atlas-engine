@@ -1,0 +1,8 @@
+# The heights are in the package, and nothing says whose they are.
+file: xtask/src/apk.rs
+killed-by: -p xtask finer_heights_are_only_in_a_package_that_says_so
+--- find
+Ok(vec![(FINER_NOTICE.to_string(), format!("{notice}\n").into_bytes()), (FINER.to_string(), bytes)])
+--- replace
+Ok(vec![(FINER.to_string(), [bytes, notice[..0].into()].concat())])
+--- end

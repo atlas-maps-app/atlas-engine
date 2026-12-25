@@ -1,0 +1,8 @@
+# A million triangles are asked for, and as many are drawn as there happen to be.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_ground_says_what_triangles_cost
+--- find
+for i in seen..self.so_many.unwrap_or(0).min(MAX_PIECES) {
+--- replace
+for i in seen..self.so_many.unwrap_or(0).min(seen) {
+--- end

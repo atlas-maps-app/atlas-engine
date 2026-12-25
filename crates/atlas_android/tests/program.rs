@@ -20,7 +20,7 @@ use atlas_land::Land;
 use atlas_names::Names;
 use atlas_vk::{
     VK_ERROR_INCOMPATIBLE_DRIVER, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_OUT_OF_HOST_MEMORY,
-    VK_ERROR_SURFACE_LOST_KHR, VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
+    VK_ERROR_SURFACE_LOST_KHR, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_PRESENT_MODE_FIFO_KHR, VK_SUBOPTIMAL_KHR, VK_TIMEOUT,
 };
 use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packed, Phone, Shape, code_from_key, window_at};
 use atlas_window::{Key, ndk};
@@ -2615,6 +2615,49 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     let last = Beside::with(parts).measured(&case(GLOBE, "again", 0, parts), 4, UPRIGHT);
     assert_eq!(last.differs_from(&activity), "", "the last picture");
     stage.end(&activity);
+}
+
+/// If the ground has a surface all that is measured is about that: as people see it, without it, and with a hundred thousand and a
+/// million triangles, which is what a phone has to be asked (docs/parts/ground.md). A package can have finer ground in it, of
+/// which the log says whose it is. A GPU that cannot count behind the ground says so, and is asked for the rest.
+#[test]
+fn e2e_on_android_the_ground_says_what_triangles_cost() {
+    let _gpu = on_android();
+    let finer = Packed { name: "finer", bytes: e2e::ground::rough_degree([86.0, 28.0]).into(), breaks_after: None };
+    let what = "Everest";
+    let plain = ["", "no ground", "no air table", "2k triangles", "100k triangles", "1M triangles", "2M triangles"];
+    let counted = ["2k counted", "100k counted", "1M counted"];
+    for can_count in [true, false] {
+        let _none = change_reports(move |report| {
+            if let Report::Format(VK_FORMAT_D32_SFLOAT_S8_UINT, about) = report {
+                about.optimalTilingFeatures *= u32::from(can_count);
+            }
+        });
+        let files = shipped().into_iter().filter(|file| file.name == "ground.heights").chain([finer.clone()]).collect();
+        let stage = Stage::with(" --finer finer --measure --frames 2 --tier 0", files);
+        let activity = stage.launch();
+        let before = counts();
+        activity.open(UPRIGHT);
+        // (A processor has 53 million triangles to draw here, and other tests beside it: half a minute was not enough once.)
+        within_looks(FOR_600_PICTURES, || "it ends by itself".into(), || activity.life().finishing);
+        let log = stage.phone.log();
+        let rows: Vec<_> = table(&log).into_iter().map(|row| (row.what, row.tier)).collect();
+        let lines = plain.iter().chain(counted.iter().filter(|_| can_count)).chain(&["again"]);
+        let once: Vec<_> = lines.map(|line| (format!("{what} {line}").trim().to_owned(), 0)).collect();
+        assert_eq!(rows, [&once[..], &once].concat(), "{log:#?}");
+        // Five pictures for each line. (On a machine with much else to do there may be more.) A piece has 2,048 triangles, and
+        // whoever counts draws each of them twice.
+        let drawn = calls(&before, "vkCmdDrawIndexed");
+        let asked = 2 * 5 * (977 + (1 + 49 + 489) * if can_count { 3 } else { 1 });
+        assert!(drawn > asked, "{drawn} pieces were drawn, and {asked} were asked for");
+        let said = if can_count { "there is one" } else { "there is none" };
+        for line in
+            [&format!("depth with a count in it (D32_SFLOAT_S8_UINT): {said}"), e2e::ground::NOTICE, "pieces of the ground, which are"]
+        {
+            assert_eq!(stage.said(line), 1, "\"{line}\" is not in {log:#?}");
+        }
+        stage.end(&activity);
+    }
 }
 
 /// A display for which pictures always wait, a GPU that does not say how long it works, a tier that

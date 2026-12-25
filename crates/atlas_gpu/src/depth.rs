@@ -85,6 +85,28 @@ pub(super) fn attachments(format: u32) -> [VkAttachmentDescription; 2] {
 pub(super) fn state(paints: Paints) -> VkPipelineDepthStencilStateCreateInfo {
     let is_behind = paints != Paints::Over;
     let hides = matches!(paints, Paints::Stands | Paints::Depth);
+    if paints == Paints::CountsBehind {
+        // What is closer than the ground leaves the count alone. What is as close as it counts: so the ground's own triangles do in
+        // each pixel when they are drawn once more, and that is as much as counting can cost there.
+        let counts = |op| VkStencilOpState {
+            failOp: VK_STENCIL_OP_KEEP,
+            passOp: VK_STENCIL_OP_KEEP,
+            depthFailOp: op,
+            compareOp: VK_COMPARE_OP_ALWAYS,
+            compareMask: 0xff,
+            writeMask: 0xff,
+            reference: 0,
+        };
+        return VkPipelineDepthStencilStateCreateInfo {
+            depthTestEnable: VK_TRUE,
+            depthWriteEnable: 0,
+            depthCompareOp: VK_COMPARE_OP_GREATER,
+            stencilTestEnable: VK_TRUE,
+            front: counts(VK_STENCIL_OP_INCREMENT_AND_WRAP),
+            back: counts(VK_STENCIL_OP_DECREMENT_AND_WRAP),
+            ..VkPipelineDepthStencilStateCreateInfo::new()
+        };
+    }
     VkPipelineDepthStencilStateCreateInfo {
         depthTestEnable: is_behind as VkBool32,
         depthWriteEnable: hides as VkBool32,
@@ -97,11 +119,16 @@ impl Gpu {
     /// Fails unless this device can draw to the depth buffer that all of this takes. (With four samples it
     /// can then: Vulkan promises that.)
     pub fn check_depth(&self) -> Result<(), GpuError> {
+        self.check_depth_format(FORMAT)
+    }
+
+    /// The same for one format or another.
+    pub(super) fn check_depth_format(&self, format: u32) -> Result<(), GpuError> {
         let mut props = VkFormatProperties::zeroed();
         // SAFETY: valid physical device, a valid format and an out-pointer.
-        unsafe { (self.i.vkGetPhysicalDeviceFormatProperties)(self.physical, FORMAT, &mut props) };
+        unsafe { (self.i.vkGetPhysicalDeviceFormatProperties)(self.physical, format, &mut props) };
         let able = props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT != 0;
-        if able { Ok(()) } else { Err(GpuError::UnsupportedFormat(FORMAT)) }
+        if able { Ok(()) } else { Err(GpuError::UnsupportedFormat(format)) }
     }
 
     /// The images of samples for a target of this size and format, on a device with such a depth buffer

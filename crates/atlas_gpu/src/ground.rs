@@ -7,18 +7,27 @@
 use super::layer::FORGOTTEN;
 use super::*;
 
-const FORMAT: u32 = depth::FORMAT;
+/// The same with a count for each pixel, if something is to be counted behind the ground.
+const fn format(counts: bool) -> u32 {
+    if counts { VK_FORMAT_D32_SFLOAT_S8_UINT } else { depth::FORMAT }
+}
 
 impl Gpu {
+    /// Fails unless this device has a depth buffer with a count in it. Vulkan promises none, and 8 of 100 phones have none.
+    pub fn check_counting(&self) -> Result<(), GpuError> {
+        self.check_depth_format(format(true))
+    }
+
     /// How far away the ground is, for a target of this size, on a device with such a depth buffer
-    /// ([`check_depth`](Self::check_depth)).
-    pub fn create_ground_image(&mut self, width: u32, height: u32) -> Result<Image, GpuError> {
+    /// ([`check_depth`](Self::check_depth)). If it also `counts`: [`check_counting`](Self::check_counting).
+    pub fn create_ground_image(&mut self, width: u32, height: u32, counts: bool) -> Result<Image, GpuError> {
         self.check_target_size(width, height)?;
         let kind = ImageKind {
-            format: FORMAT,
+            format: format(counts),
             usage: VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
                 | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT
                 | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
+            // (What a program reads is the depth. Where the image is drawn to this says nothing, and it is all of it.)
             aspect: VK_IMAGE_ASPECT_DEPTH_BIT,
             ..COLOR_IMAGE
         };
@@ -29,12 +38,18 @@ impl Gpu {
     /// A pass in two parts. The first one draws the ground's depth
     /// ([`create_ground_pipeline`](Self::create_ground_pipeline)). The second one draws to a target as the pass of
     /// [`create_color_render_pass`](Self::create_color_render_pass) does, and reads it. Attachments: the target, then
-    /// that depth. Both are cleared.
-    pub fn create_ground_render_pass(&mut self, format: u32, end: PassEnd) -> Result<VkRenderPass, GpuError> {
+    /// that depth. Both are cleared. The first part can also have programs that count what is behind the ground.
+    pub fn create_ground_render_pass(&mut self, target: u32, end: PassEnd, counts: bool) -> Result<VkRenderPass, GpuError> {
         const DRAWN: u32 = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         const READ: u32 = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-        let target = self.target_attachment(format, end, false)?;
-        let depth = VkAttachmentDescription { samples: VK_SAMPLE_COUNT_1_BIT, finalLayout: READ, ..depth::attachments(format)[1] };
+        let depth = VkAttachmentDescription {
+            format: format(counts),
+            samples: VK_SAMPLE_COUNT_1_BIT,
+            stencilLoadOp: if counts { VK_ATTACHMENT_LOAD_OP_CLEAR } else { VK_ATTACHMENT_LOAD_OP_DONT_CARE },
+            finalLayout: READ,
+            ..depth::attachments(target)[1]
+        };
+        let target = self.target_attachment(target, end, false)?;
         let attachments = [target, depth];
         let used = |attachment, layout| VkAttachmentReference { attachment, layout };
         let (color, drawn, read) = (used(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), used(1, DRAWN), used(1, READ));
@@ -127,6 +142,23 @@ impl Gpu {
         let desc = ScreenPipelineDesc { what: &"the ground", vert, frag: &[], layout, render_pass: pass, subpass: 0, deep: false };
         // SAFETY: per the contract above; that part of the pass has depth and no colour.
         unsafe { self.make_pipeline(&desc, Paints::Depth) }
+    }
+
+    /// Counts how many of the triangles that `vert` makes are behind the ground, in each pixel: up for the side from
+    /// which their corners go against the clock, down for the other. It changes nothing else.
+    ///
+    /// # Safety
+    /// As for [`create_ground_pipeline`](Self::create_ground_pipeline), with a pass that counts.
+    pub unsafe fn create_counting_pipeline(
+        &mut self,
+        vert: &[u32],
+        layout: VkPipelineLayout,
+        pass: VkRenderPass,
+    ) -> Result<VkPipeline, GpuError> {
+        let desc =
+            ScreenPipelineDesc { what: &"what is behind the ground", vert, frag: &[], layout, render_pass: pass, subpass: 0, deep: false };
+        // SAFETY: per the contract above; that part of the pass has depth with a count, and no colour.
+        unsafe { self.make_pipeline(&desc, Paints::CountsBehind) }
     }
 
     /// Lets the programs find the heights, and how far away the ground is.

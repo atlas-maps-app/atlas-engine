@@ -3156,3 +3156,9 @@ tests/e2e/src/lib.rs::<helpers> @ 81eb65f1d69fa523
 tests/e2e/src/near.rs::<helpers> @ 4e6c9bbd4f2971d0
 tests/e2e/tests/rules.rs::<helpers> @ 1707492bb70f6add
 tests/e2e/tests/wire.rs::<helpers> @ 46f025d911babad6
+crates/atlas_android/tests/program.rs::e2e_on_android_the_ground_says_what_triangles_cost @ aaf17f8f6ded94b5
+crates/atlas_app/src/fly/measure.rs::a_line_says_what_the_words_above_it_say @ be2e069bd20497a6
+tests/e2e/tests/ground.rs::e2e_counting_behind_the_ground_changes_no_picture @ afaa8df204fc0b95
+xtask/src/apk.rs::finer_heights_are_only_in_a_package_that_says_so @ c9fc8845134b774b
+crates/atlas_android/tests/program.rs::<helpers> @ 691a46861d81623a
+tests/e2e/tests/ground.rs::<helpers> @ 1603cb104a49bae4

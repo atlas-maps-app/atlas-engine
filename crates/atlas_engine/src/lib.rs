@@ -1323,6 +1323,31 @@ impl Engine {
         joined.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_ground())
     }
 
+    /// Whether a frame with pieces of the ground draws them a second time, to count in each pixel what is behind the ground, as areas on it
+    /// will be counted one day. Nobody reads the count yet, and the picture stays as it is: this is there to find out what it costs
+    /// (`atlas --measure`). An engine starts without, and so does a ground. A device whose depth buffers have no room for a count
+    /// refuses ([`GpuError::UnsupportedFormat`]) and changes nothing. After another error there is no ground.
+    pub fn count_behind_ground(&mut self, counts: bool) -> Result<(), GpuError> {
+        if self.failed {
+            return Err(GpuError::Failed);
+        }
+        if self.ground.as_ref().is_none_or(|ground| ground.counts() == counts) {
+            return Ok(());
+        }
+        if counts {
+            self.gpu.check_counting()?;
+        }
+        self.start_clock();
+        self.wait_for_all(&mut 0)?;
+        self.destroy_retired(u64::MAX);
+        // (What is drawn after the ground is made for its pass.)
+        self.forget_after_others();
+        let end = self.target.pass_end();
+        let made = self.ground.as_mut().map_or(Ok(()), |ground| ground.count(&mut self.gpu, counts, end));
+        let is_stale = self.waits_for_images();
+        made.and_then(|()| if is_stale { Ok(()) } else { self.fit_land() }).inspect_err(|_| self.drop_ground())
+    }
+
     /// Whether the images of the window are gone, or about to be: nothing is made for them any more.
     fn waits_for_images(&self) -> bool {
         matches!(&self.target, Target::Present(p) if p.stale || p.lost)
@@ -1338,11 +1363,7 @@ impl Engine {
     /// Destroys the programs that draw after something else in their pass, and what was made for those that read the land,
     /// or the ground's surface, and something else. No frame in flight uses any of that.
     fn leave_first_set(&mut self) {
-        if let Some(names) = &mut self.names {
-            // (In such a pass, what is seen is drawn after something else.)
-            names.forget(&mut self.gpu, 1);
-        }
-        self.forget_programs(|c| c.subpass > 0);
+        self.forget_after_others();
         if let Some(stars) = &mut self.stars {
             stars.part(&mut self.gpu);
         }
@@ -1352,6 +1373,15 @@ impl Engine {
         if let Some(air) = &mut self.air {
             air.part(&mut self.gpu, 0);
         }
+    }
+
+    /// Destroys the programs that draw after something else in their pass. No frame in flight uses them.
+    fn forget_after_others(&mut self) {
+        if let Some(names) = &mut self.names {
+            // (In such a pass, what is seen is drawn after something else.)
+            names.forget(&mut self.gpu, 1);
+        }
+        self.forget_programs(|c| c.subpass > 0);
     }
 
     /// What the globe's program finds in the first of its sets: the mask of the land, or how far away the ground's surface is.
