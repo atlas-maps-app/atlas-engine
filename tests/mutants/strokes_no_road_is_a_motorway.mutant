@@ -1,0 +1,8 @@
+# The rank of a road does not say whether it is a motorway.
+file: crates/atlas_geo/src/strokes.rs
+killed-by: -p atlas_geo --lib a_rank_is_a_quarter_of_a_level
+--- find
+(seen - ROADS_FROM) << 1 | is_motorway as u8
+--- replace
+(seen - ROADS_FROM) << 1 | (is_motorway as u8 & 0)
+--- end

@@ -166,8 +166,11 @@ played. These numbers are of 2026-12-24, by Mesa 25.2.8, of the programs as they
 | the same without Moon, planets and stars | 54.9; 1 | 16.9; 1 | 2,068; 19 | 2,105; 21 | 1,886; 16 |
 | `globe.vert` | 11 + 12.6; 2 | 3.4 + 7 (3.4); 2 | 508 + 600; 12 | 532 + 624; 8 | 450 + 527; 12 |
 | `land.vert` | 16.5; 2 | 4.5; 2 | 734 + 734; 12 | 750 + 750; 8 | 614 + 614; 12 |
-| `line.vert` | 30.2 + 31.8; 1 | 8 + 9 (8); 1 | 843 + 1,397; 12 | 842 + 1,369; 12 | 750 + 1,196; 12 |
+| `line.vert` | 31.6 + 33.3; 1 | 8.5 + 9 (8.8); 1 | 902 + 1,465; 13 | 901 + 1,428; 16 | 803 + 1,246; 13 |
 | `line.frag` | 6.8; 2 | 2.2; 2 | 248; 9 | 248; 9 | 225; 9 |
+| `globe.frag` by day, with [roads](parts/roads.md) in the picture as well | 46.0; 1 | 14.2; 1 | 1,474; 19 | 1,475; 21 | 1,351; 16 |
+| `line.vert` for a land with roads | 32.0 + 33.8; 1 | 8.6 + 9 (8.9); 1 | 905 + 1,470; 13 | 901 + 1,427; 16 | 806 + 1,251; 13 |
+| `line.frag` for one | 7.4; 2 | 2.4; 2 | 252; 12 | 258; 10 | 239; 12 |
 | `name.vert` | 14 (6) + 13 (4); 2 | 9 (2) + 9 (1); 2 | 321 + 330; 12 | 328 + 328; 8 | 274 + 283; 12 |
 | `name.frag` | 10 (5); 2 | 8 (2); 2 | 250; 6 | 260; 4 | 232; 6 |
 
@@ -199,9 +202,10 @@ of it:
 1. **Lines on Mali.** `line.vert` needed more numbers at a time than there are registers. 22 were in arrays that it read by a changing index. On a G52 it wrote
    89 to memory and read 254, which took 359 cycles, and all its arithmetic 37; on a G610 it was 365 and 8. In the example, with the lines of Africa (38,265
    corners), that made 7 ms out of 0.7 (r). Mended the same day: it has no arrays, keeps 50 numbers instead of 81, and none goes to memory
-   ([lines](parts/lines.md#room-for-64-numbers)). A corner that is seen goes through both halves now, 62 cycles on a G52, and one that is not only through the
+   ([lines](parts/lines.md#room-for-64-numbers)). A corner that is seen went through both halves then, 62 cycles on a G52, and one that is not only through the
    first, 30. Left whole, as it had to be before (see 3 below), the program took 33 for either. Which is less depends on how many corners are seen, and no phone
-   was asked. On Adreno, where none went to memory before, it is a seventh to a fifth shorter, in 12 registers instead of 24 or 32.
+   was asked. On Adreno, where none went to memory before, it was a seventh to a fifth shorter, in 12 registers instead of 24 or 32. (Since an edge is
+   [raised for somebody far away](parts/lines.md#how-it-is-drawn) it is 65 cycles and 32 on a G52, and 13 or 16 registers on Adreno.)
 2. **The night on Mali.** The same with northern lights: 62 were written and 88 read on a G52, 84 and 104 on a G610. Memory then took 3 times as long as all
    else on the one, and 12 times on the other. Mended the same day: the program keeps less, none goes to memory, and the pictures are the same
    ([aurora](parts/aurora.md#measured)). With planets or stars, or with light and shadow on the ground, a G610 writes two again and reads one, which

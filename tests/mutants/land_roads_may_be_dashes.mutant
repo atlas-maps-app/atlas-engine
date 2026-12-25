@@ -1,0 +1,8 @@
+# Dashes of roads are taken, and nobody ever sees them.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib roads_have_no_dashes
+--- find
+if dashes > 0 && dashes_of(line).is_none() {
+--- replace
+if dashes > count && dashes_of(line).is_none() {
+--- end

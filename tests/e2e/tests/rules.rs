@@ -1776,10 +1776,24 @@ const PARTS: &[Part] = &[
         certain: &[glsl::LOG2],
         settings: &[19],
     },
+    // As rivers and borders.
+    Part {
+        name: "roads",
+        feature: Features::ROADS,
+        switch: 20,
+        within: Some(10),
+        output: OutputMode::LinearHdr,
+        calls: &[],
+        certain: &[],
+        settings: &[],
+    },
 ];
 /// Parts that have code for when both of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon.
 const TOGETHER: &[(u32, u32)] = &[(0, 14)];
+/// Parts that share code which is there when either of them is on, by their switches: how much of a pixel borders
+/// cover and how much roads do is read at once.
+const EITHER: &[(u32, u32)] = &[(13, 20)];
 const OUTPUT_MODE: u32 = 4;
 
 /// Rule 6 for the SPIR-V that ships: when a part's constant says "off", no path
@@ -1819,36 +1833,51 @@ fn e2e_disabled_parts_are_unreachable_in_the_gpu_program() {
             ((one, other), shared)
         })
         .collect();
-    for part in PARTS {
+    // What is there while either of two is on: each of them has it alone.
+    let either: Vec<((u32, u32), BTreeSet<_>)> = EITHER
+        .iter()
+        .map(|&(one, other)| {
+            let [first, second] = [one, other].map(|switch| own(PARTS.iter().find(|part| part.switch == switch).expect("a part")));
+            let both: BTreeSet<_> = first.intersection(&second).copied().collect();
+            assert!(!both.is_empty(), "{one} and {other} have nothing in common");
+            assert!(both.len() < first.len().min(second.len()), "{one} or {other} has nothing of its own");
+            ((one, other), both)
+        })
+        .collect();
+    // Every combination, worked out once: bit n says whether the nth part is on. Step counts and the output mode
+    // are left open: this holds for every value they can have.
+    let all: Vec<Reachable> = (0..1usize << switches.len())
+        .map(|on| reachable(&switches.iter().enumerate().map(|(n, switch)| (*switch, (on >> n & 1) as u32)).collect::<Vec<_>>()))
+        .collect();
+    for (n, part) in PARTS.iter().enumerate() {
         let others: Vec<u32> = switches.iter().copied().filter(|s| *s != part.switch).collect();
         // What is within it goes with it.
         let inner: Vec<_> =
             PARTS.iter().filter(|inner| inner.within == Some(part.switch)).map(|inner| (inner.switch, own(inner))).collect();
         let own = own(part);
         assert!(!own.is_empty(), "{}: switching the part off removes no code", part.name);
-        for combination in 0..1u32 << others.len() {
-            // Step counts and the output mode are left open: this holds for
-            // every value they can have.
-            let with = |on: u32| -> Vec<(u32, u32)> {
-                let others = others.iter().enumerate().map(|(i, s)| (*s, combination >> i & 1));
-                others.chain([(part.switch, on)]).collect()
-            };
-            let (off, on) = (reachable(&with(0)), reachable(&with(1)));
+        for without in (0..all.len()).filter(|combination| combination >> n & 1 == 0) {
+            let (off, on) = (&all[without], &all[without | 1 << n]);
             for &setting in part.settings {
                 assert!(!off.reads_constant(setting), "{}: setting {setting} is still read with the part off", part.name);
                 assert!(on.reads_constant(setting), "{}: setting {setting} is not read with the part on", part.name);
             }
             let vanishing: BTreeSet<_> = on.blocks().difference(off.blocks()).copied().collect();
-            let is_on = |switch: u32| with(0).contains(&(switch, 1));
+            let is_on = |switch: u32| switches.iter().zip(0..).any(|(s, n)| *s == switch && without >> n & 1 == 1);
             let expected: BTreeSet<_> = if part.within.is_none_or(is_on) {
                 let inner = inner.iter().filter(|(switch, _)| is_on(*switch)).flat_map(|(_, blocks)| blocks);
                 let other_is_on = |one: u32, other: u32| one == part.switch && is_on(other);
-                let shared = shared.iter().filter(|((one, other), _)| other_is_on(*one, *other) || other_is_on(*other, *one));
-                own.iter().chain(inner).chain(shared.flat_map(|(_, blocks)| blocks)).copied().collect()
+                let is_with = |((one, other), _): &&((u32, u32), _)| other_is_on(*one, *other) || other_is_on(*other, *one);
+                let shared = shared.iter().filter(is_with).flat_map(|(_, blocks)| blocks);
+                let mut expected: BTreeSet<_> = own.iter().chain(inner).chain(shared).copied().collect();
+                // What the other one needs as well stays.
+                either.iter().filter(is_with).for_each(|(_, blocks)| expected.retain(|block| !blocks.contains(block)));
+                expected
             } else {
                 BTreeSet::new()
             };
-            assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {:?}", part.name, with(1));
+            let with: Vec<u32> = others.iter().copied().filter(|other| is_on(*other)).collect();
+            assert_eq!(vanishing, expected, "{}: what disappears with it depends on another part: {with:?} are on", part.name);
         }
 
         // Its calls, with every other part off but the one it is a part of.
@@ -2023,7 +2052,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// are, how large the pixel is on the ground and which of the smaller copies of the image that is, and what a
 /// slope makes of the light (`docs/parts/relief.md`). A pixel of ground does 71 of them, or from close by,
 /// where nine texels are mixed along a curve, 106. (Where the light comes from is worked out for the corners.)
-const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 24] = [
     (Features::NONE, 77, 0),
     (Features::GRATICULE, 171, 0),
     (Features::ATMOSPHERE, 335, 1),
@@ -2078,6 +2107,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
         1273,
         5,
     ),
+    (Features::LAND.with(Features::ROADS), 99, 0),
+    (Features::LAND.with(Features::BORDERS).with(Features::ROADS), 102, 0),
     (
         Features::ALL
             .with(Features::AURORA)
@@ -2088,8 +2119,9 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 22] = [
             .with(Features::ICE)
             .with(Features::RIVERS)
             .with(Features::BORDERS)
-            .with(Features::RELIEF),
-        1382,
+            .with(Features::RELIEF)
+            .with(Features::ROADS),
+        1388,
         5,
     ),
 ];
@@ -2115,6 +2147,7 @@ fn can_run(features: Features, output: OutputMode) -> (usize, usize) {
         (14, on(Features::MOON)),
         (15, on(Features::PLANETS)),
         (18, on(Features::RELIEF)),
+        (20, on(Features::ROADS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -2177,7 +2210,8 @@ fn named_numbers(text: &str) -> BTreeMap<String, Vec<f64>> {
 /// other side. The tests of pictures fail as well if they differ, but in words about geometry.
 #[test]
 fn e2e_colours_are_the_same_in_the_shader_and_in_the_engine() {
-    const BOTH: [&str; 6] = ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO"];
+    const BOTH: [&str; 8] =
+        ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO", "MOTORWAY_COLOR", "ROAD_COLOR"];
     let root = root();
     let [shader, engine] = ["shaders/globe.frag", "crates/atlas_globe/src/lib.rs"].map(|file| named_numbers(&read(&root, file)));
     let both: Vec<&str> = shader.keys().filter(|name| engine.contains_key(*name)).map(String::as_str).collect();

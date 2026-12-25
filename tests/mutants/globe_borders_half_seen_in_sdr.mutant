@@ -2,11 +2,11 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test lines_anywhere e2e_lines_have_the_light_of_the_ground_on_every_screen
 --- find
-albedo = mix(albedo, BORDER_COLOR, subpassLoad(u_lines).y);
+albedo = mix(albedo, BORDER_COLOR, lines.y);
 --- replace
-float covered = subpassLoad(u_lines).y;
-                if (OUTPUT_MODE == 1) {
-                    covered *= 0.5;
-                }
-                albedo = mix(albedo, BORDER_COLOR, covered);
+float covered = lines.y;
+                    if (OUTPUT_MODE == 1) {
+                        covered *= 0.5;
+                    }
+                    albedo = mix(albedo, BORDER_COLOR, covered);
 --- end

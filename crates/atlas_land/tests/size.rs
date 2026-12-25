@@ -25,8 +25,8 @@ fn e2e_words_are_counted_as_they_are_made() {
     all.push(made(ground, Lines::default()));
     ground.ice = Some(&ice);
     all.push(made(ground, Lines::default()));
-    all.push(made(ground, Lines { rivers: Some(&rivers), borders: None }));
-    all.push(made(ground, Lines { rivers: Some(&rivers), borders: Some(&borders) }));
+    all.push(made(ground, Lines { rivers: Some(&rivers), ..Lines::default() }));
+    all.push(made(ground, Lines { rivers: Some(&rivers), borders: Some(&borders), roads: None }));
     // Beside the land there are tiles that are covered as a whole, of three sizes, and behind all lines there
     // is one word more.
     let mut full = Vec::new();

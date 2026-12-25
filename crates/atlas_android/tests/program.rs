@@ -1682,7 +1682,7 @@ fn e2e_on_android_each_place_shows_what_it_is_for() {
         let settings = Settings { features: case.3, tier: case.2, output: OutputMode::SdrSrgb };
         build_frame_with(&mut frame, &view, &Scene { sky, land: Some(land), names, ..Scene::default() }, &settings).expect("a frame");
         let [land, lakes, ice] = Layer::ALL.map(|layer| frame.tiles_of(layer));
-        let [rivers, borders] = Line::ALL.map(|line| frame.lines_of(line));
+        let [rivers, borders] = [Line::Rivers, Line::Borders].map(|line| frame.lines_of(line));
         let corners = [land, lakes, ice, rivers, borders].map(|tiles| tiles.iter().map(|tile| tile.count).sum());
         (corners, frame.drawn_names().len())
     };

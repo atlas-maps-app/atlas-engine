@@ -1257,7 +1257,7 @@ impl Engine {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is land, or ice"));
             }
             if Line::ALL.into_iter().any(|line| atlas_globe::reads_lines(&packet.key, line) != frame.draws_lines_of(line)) {
-                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, or borders"));
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there are rivers, borders or roads"));
             }
             if atlas_globe::reads_stars(&packet.key) {
                 self.stars.as_ref().ok_or(GpuError::FrameMismatch)?.check(packet)?;
