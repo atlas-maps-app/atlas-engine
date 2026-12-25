@@ -18,11 +18,10 @@
 
 mod again;
 mod measure;
-#[cfg(feature = "debug")]
-pub mod panel;
 
 use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
+use crate::live::{self, Lights};
 use crate::relief::{self, Relief};
 use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
 use alloc::string::{String, ToString};
@@ -119,9 +118,6 @@ struct Scene {
     slopes: u32,
     /// It is drawn as one of many, each of another place. That is all but the same picture.
     in_motion: bool,
-    /// Which one of all that the panel has looked like is over it.
-    #[cfg(feature = "debug")]
-    panel: u64,
 }
 
 /// What a look around found.
@@ -174,6 +170,9 @@ struct App<'a> {
     /// The aurora's own time. It drifts at its own pace also when the sun is
     /// told to stand still or to hurry.
     sky: f64,
+    /// How strong it is, and whoever is asked for that.
+    lights: Lights,
+    kp: f32,
     /// `None`: the exposure follows the light, as eyes do.
     fixed_exposure: Option<f32>,
     eyes: Eyes,
@@ -191,8 +190,6 @@ struct App<'a> {
     began: Instant,
     /// Frames shown so far.
     drawn: u64,
-    #[cfg(feature = "debug")]
-    panel: panel::Panel,
 }
 
 fn toggle(features: Features, part: Features) -> Features {
@@ -261,8 +258,6 @@ impl App<'_> {
                 self.controls.release_all();
                 self.hands = Default::default();
                 self.time_keys = [false; 2];
-                #[cfg(feature = "debug")]
-                self.panel.let_go();
             }
             Event::Resized { .. } => {} // `follow_window` looks at the size itself
             Event::CloseRequested => self.quit = true,
@@ -272,10 +267,6 @@ impl App<'_> {
     fn touch(&mut self, Touch { finger: id, phase, x, y, time }: Touch) {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
-        #[cfg(feature = "debug")]
-        if panel::takes(self, id, phase, (x, y)) {
-            return;
-        }
         let finger = Finger { id, x, y, time };
         self.touched = [time; TOUCH_SCREENS];
         let over = Over { given: self.ground.as_ref(), size: self.engine.size() };
@@ -573,7 +564,9 @@ impl App<'_> {
         let light = || light_in_view_with(&view, self.features, moon_at(self.features, self.time));
         let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light()), dt);
         view.exposure = self.exposure();
-        let aurora = self.features.contains(Features::AURORA) && aurora_in_sight(&view, self.args.kp, self.engine.output());
+        let wanted = self.features.contains(Features::AURORA);
+        self.kp = self.lights.look(wanted, self.time, self.sky);
+        let aurora = wanted && aurora_in_sight(&view, self.kp, self.engine.output());
         Seen { adapting, aurora }
     }
 
@@ -593,8 +586,6 @@ impl App<'_> {
             news: self.news,
             slopes: self.relief.as_ref().map_or(0, Relief::given),
             in_motion,
-            #[cfg(feature = "debug")]
-            panel: self.panel.changes(),
         }
     }
 
@@ -605,7 +596,7 @@ impl App<'_> {
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
         let shown = atlas_engine::Scene {
-            sky: Sky { kp: self.args.kp, seconds: scene.sky },
+            sky: Sky { kp: self.kp, seconds: scene.sky },
             land: None, // it is in `earth`
             names: self.names.as_ref(),
             houses: self.houses.as_ref(),
@@ -630,8 +621,6 @@ impl App<'_> {
         let begin = Instant::now();
         let ready = self.build(scene, Some(is_all))?;
         let built = begin.elapsed().as_nanos() as u64;
-        #[cfg(feature = "debug")]
-        self.panel.put(&mut self.frame);
         // (What a phone's GPU is late for may be corners that have just come.)
         let mut stats = match ready.and_then(|()| self.engine.render(&self.frame)) {
             Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
@@ -714,8 +703,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
     };
-    #[cfg(feature = "debug")]
-    let how_the_last_failed = atlas_window::debug::last_start_failed();
     let mut window = Window::open(&WindowConfig {
         title: "Atlas",
         width: args.width,
@@ -724,12 +711,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         take_focus: script.is_none(),
     })
     .map_err(|e| e.to_string())?;
-    #[cfg(feature = "debug")]
-    if let Some(how) = &how_the_last_failed {
-        if panel::failed::shows(&mut window, how)? {
-            return Ok(());
-        }
-    }
     let mut engine = engine_for(&mut window, args)?;
     if window.is_handheld() {
         // Whatever goes wrong from here on, its log says on what.
@@ -739,10 +720,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
     let earth = land::give(args, wanted, &mut engine)?;
-    #[cfg(feature = "debug")]
-    if window.is_handheld() {
-        engine.set_panel(true).map_err(|e| e.to_string())?;
-    }
     let mut names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let houses = buildings::give(args, wanted, &mut engine)?;
@@ -787,6 +764,8 @@ pub fn run(args: &Args) -> Result<(), String> {
         leapt: 0.0,
         wanted,
         sky,
+        lights: Lights::new(args),
+        kp: args.kp,
         fixed_exposure,
         eyes: Eyes::used_to(first_light),
         time_keys: [false; 2],
@@ -797,8 +776,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         has_table: true,
         began,
         drawn: 0,
-        #[cfg(feature = "debug")]
-        panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
     app.get_ready_for_houses()?;
@@ -930,11 +907,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     let mut woken = false;
     loop {
         app.poll();
-        #[cfg(feature = "debug")]
-        if panel::works(app)? {
-            // It was away for a while, and whatever is on show is another picture.
-            (shown, tiers_in_flight, last) = (None, [None; FRAMES_IN_FLIGHT], Instant::now());
-        }
         if app.quit || at_most.is_some_and(|t| begin.elapsed() > t) {
             return if matches!(until, Until::AtRestAfter(_)) { Err("the picture does not come to rest".into()) } else { Ok(ran) };
         }
@@ -946,8 +918,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         app.sky += passed;
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
-        #[cfg(feature = "debug")]
-        let by_hand = flying;
         // What tells how much time has passed stands still while a machine sleeps, and the Earth does not.
         // So the clock is asked each time anew.
         app.time = app.args.time.unwrap_or_else(|| now() + app.leapt) + app.moved;
@@ -986,10 +956,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         let left = MOMENT - moved.elapsed().as_secs_f64();
         let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
         let better_follows = left > 0.0 && !moving && app.fixed_tier.is_none();
-        #[cfg(feature = "debug")]
-        if app.window.is_handheld() {
-            panel::look(app, by_hand);
-        }
         let mut scene = app.scene(tier, seen, left > 0.0);
         // The movement of a finger that lies on the best picture would have to wait for the next best one. So
         // none is drawn only because the sun has gone on, until the finger moves or has left.
@@ -1006,7 +972,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                     [true, false].into_iter().for_each(|down| app.window.post_key(key, down));
                 }
             }
-            title.show(app, tier, None, moving);
+            title.show(app, tier, None, moving, seen.aurora);
             let nap = match &shown {
                 _ if !visible => 0.25,
                 _ if flying => 0.004,
@@ -1014,8 +980,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                 _ if better_follows => left,
                 _ => 1.0,
             };
-            #[cfg(feature = "debug")]
-            let nap = nap.min(app.panel.nap());
             let nap = nap_until(visible, nap, app.nap());
             woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
@@ -1025,10 +989,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             continue; // the surface changed; the next round adapts
         }
         app.window.picture_shown();
-        // (A picture that is there for the panel alone says nothing new to the log. If it did there would be another line
-        // to show on it, and so on for ever.)
-        #[cfg(feature = "debug")]
-        let stats = panel::counts(app, &scene, shown.as_ref(), by_hand, stats);
         ran.tiers = (if shown.is_none() { tier } else { ran.tiers.0 }, tier);
         shown = Some(scene);
         if left > 0.0 {
@@ -1040,7 +1000,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
             quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));
         }
-        title.show(app, tier, stats.gpu_ns, moving);
+        title.show(app, tier, stats.gpu_ns, moving, seen.aurora);
         if app.window.is_handheld() {
             // A finger goes on while a picture waits for those before it. So first this waits, and then the next round
             // looks at the finger: when the GPU is nearly done, or after the best picture when it is done, and when no
@@ -1096,10 +1056,10 @@ struct Title {
 
 impl Title {
     fn new() -> Self {
-        Self { text: String::with_capacity(128), since: Instant::now(), frames: 0, was_moving: true }
+        Self { text: String::with_capacity(160), since: Instant::now(), frames: 0, was_moving: true }
     }
 
-    fn show(&mut self, app: &mut App, tier: u8, gpu_ns: Option<u64>, moving: bool) {
+    fn show(&mut self, app: &mut App, tier: u8, gpu_ns: Option<u64>, moving: bool, aurora: bool) {
         let seconds = self.since.elapsed().as_secs_f64();
         if seconds < 0.5 && moving == self.was_moving {
             return;
@@ -1121,6 +1081,9 @@ impl Title {
         if let (true, Some(after)) = (moving, app.engine.seen_after()) {
             let _ = write!(self.text, "  seen after {:.0} ms", after.as_secs_f64() * 1.0e3);
         }
+        if aurora {
+            app.lights.write(&mut self.text);
+        }
         app.window.set_title(&self.text);
     }
 }
@@ -1139,6 +1102,8 @@ enum Step {
     Memory,
     /// As if the clock had leapt by so many seconds: the machine was asleep, or somebody has set it.
     Clock(f64),
+    /// Wait until whoever is asked how strong the aurora is has told something new.
+    Answer,
     /// Hand over to the interactive loop, and say what it did. As if it had been
     /// held up for so many seconds before.
     Live(Until, f64),
@@ -1223,6 +1188,7 @@ fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             ["live", time, pause] => Step::Live(Until::Passed(Duration::from_secs_f64(seconds(time)?)), seconds(pause)?),
             ["memory"] => Step::Memory,
             ["clock", leap] => Step::Clock(crate::numbers::real(leap).ok_or_else(wrong)?),
+            ["answer"] => Step::Answer,
             ["close"] => Step::Close,
             _ => return Err(wrong()),
         });
@@ -1280,7 +1246,9 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                     return Err("this surface cannot be read back".into());
                 }
                 present(app, tier, 0.0)?;
-                save_png(path, &app.engine, app.ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
+                let whose = app.lights.whose();
+                let notices = [app.ground.as_ref().and_then(|it| it.notice.as_deref()), whose.as_deref()];
+                save_png(path, &app.engine, notices).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }
             Step::Memory => {
@@ -1292,6 +1260,15 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 }
             }
             Step::Clock(leap) => app.leapt += leap,
+            Step::Answer => {
+                let begin = Instant::now();
+                while !app.lights.has_news() {
+                    if begin.elapsed() > live::PATIENCE {
+                        return Err("nobody has told anything new".into());
+                    }
+                    app.window.wait(Duration::from_millis(5));
+                }
+            }
             Step::Live(until, pause) => {
                 let before = app.drawn;
                 let Ran { rounds, woken, tiers: (first, last) } = interactive(app, *until, Duration::from_secs_f64(*pause))?;
@@ -1352,8 +1329,6 @@ mod tests {
             news: 0,
             slopes: 0,
             in_motion: false,
-            #[cfg(feature = "debug")]
-            panel: 0,
         }
     }
 

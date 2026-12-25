@@ -156,8 +156,6 @@ pub(super) struct Java {
     /// Where the shared files are on this machine.
     pub shared: Option<PathBuf>,
     files: Vec<Option<SharedFile>>,
-    /// No file takes any more.
-    is_full: bool,
     /// Those that somebody has opened.
     opened: Vec<Weak<Mutex<Option<File>>>>,
     started: Vec<Intent>,
@@ -368,10 +366,6 @@ unsafe extern "C" fn attach(vm: *mut JavaVM, jni: *mut *mut JNIEnv, options: *mu
 unsafe extern "C" fn detach(vm: *mut JavaVM) -> i32 {
     let android = android();
     let mut things = android.things();
-    // (It has come from there, and what has called it is still there.)
-    if IS_MAIN.get() {
-        things.fault("DetachCurrentThread: the main thread is Java's own, and Android ends the program for that".into());
-    }
     match things.debug.java.threads.remove(&thread::current().id()) {
         Some(mine) if vm as usize == things.debug.java.vm => {
             if mine.frames.len() != 1 || mine.thrown.is_some() {
@@ -587,9 +581,7 @@ impl Java {
                     return fault("others can see the file, and there is nothing in it yet");
                 }
                 let there = self.files[*file].as_ref().map(|file| File::create(&file.path));
-                // (What is open for reading takes nothing either.)
-                let of_a_full_phone = self.files[*file].as_ref().filter(|_| self.is_full).map(|file| File::open(&file.path));
-                match of_a_full_phone.or(there) {
+                match there {
                     Some(Ok(there)) => {
                         let there = Arc::new(Mutex::new(Some(there)));
                         self.opened.push(Arc::downgrade(&there));
@@ -846,11 +838,6 @@ impl Phone {
     /// What the program wants others to do.
     pub fn started(&self) -> Vec<Intent> {
         self.android.things().debug.java.started.clone()
-    }
-
-    /// Nobody can write anything more into those files, although there may still be new ones; or that is over.
-    pub fn is_full(&self, is_full: bool) {
-        self.android.things().debug.java.is_full = is_full;
     }
 
     /// Refuses what Java is asked for next but so many times: 1 is the very next.

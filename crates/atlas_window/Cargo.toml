@@ -48,10 +48,6 @@ name = "debug_files"
 required-features = ["debug"]
 
 [[test]]
-name = "debug_start"
-required-features = ["debug"]
-
-[[test]]
 name = "debug_system"
 required-features = ["debug"]
 

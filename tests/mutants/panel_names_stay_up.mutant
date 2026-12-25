@@ -1,8 +1,0 @@
-# A finger switches the surface off, and the names hang in the air.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_names_go_up
---- find
-app.names.iter_mut().for_each(|names| names.stand_on(|_| 0.0));
---- replace
-
---- end

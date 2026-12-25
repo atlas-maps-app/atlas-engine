@@ -1,9 +1,0 @@
-# A line that comes moves all that somebody reads.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_log_can_be_read
---- find
-                down += rows_of(line, across, |_, _| ());
-
---- replace
-
---- end

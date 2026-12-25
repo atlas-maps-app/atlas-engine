@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: debug_a_page_comes_back_for_ever,debug_a_page_gives_up_at_once,debug_a_page_in_colours_of_16_bits,debug_a_page_is_painted_whenever_somebody_looks,debug_a_page_that_cannot_be_painted_is_tried_for_ever,debug_a_page_waits_for_all_that_a_start_asks,debug_a_page_whose_rows_lean,debug_a_program_that_gives_up_has_done_its_work,debug_a_start_goes_well_with_its_first_picture,debug_a_start_that_is_still_there_has_failed,debug_a_window_stays_as_a_page_wanted_it,debug_an_export_has_not_the_oldest_start,debug_an_export_that_was_not_written_is_one,debug_each_activity_asks_the_system,debug_each_activity_is_a_start,debug_every_second_start_fails_on_a_full_phone,debug_half_of_the_systems_log_is_handed_on,debug_leaving_makes_a_failure_good,debug_nobody_knows_how_a_start_goes_while_nothing_moves,debug_nobody_shows_a_page_and_nobody_looks_around,debug_the_last_word_is_that_it_is_gone,debug_the_last_words_never_end,debug_the_main_thread_is_sent_away_from_java,debug_the_old_activity_speaks_for_the_new_one,debug_the_start_waits_for_the_system,debug_the_system_is_asked_twice_at_once,debug_the_system_waits_for_a_page_that_is_there,debug_what_cannot_be_taken_away_is_a_failure,debug_what_was_wrong_on_the_way_is_a_failure,debug_whoever_gives_up_has_had_enough,debug_whoever_leaves_soon_has_failed,debug_without_a_page_nobody_looks_around,debug_without_a_page_there_is_nothing,panel_goes_on_after_the_page,panel_long_last_words_are_cut,panel_page_of_another_density,panel_page_paints_beside_the_picture,panel_page_presses_what_a_finger_left,panel_page_with_blue_for_red
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/6
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

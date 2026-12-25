@@ -1,9 +1,0 @@
-# The first thing that people see is a surface that nobody has asked for: no land lies on it, and from far away it is all sea.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_starts_like_every_other
---- find
-    ground::tell_of_the_package();
---- replace
-    ground::tell_of_the_package();
-    let options = &*format!("{options} --ground");
---- end

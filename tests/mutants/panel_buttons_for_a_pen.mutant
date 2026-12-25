@@ -1,8 +1,0 @@
-# On a display with many pixels to a point buttons are half as high as a finger needs.
-file: crates/atlas_app/src/fly/panel/paper.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel it_is_the_lower
---- find
-whole(Float::ceil(FINGER * density / f64::from(CELL[1] * scale))).max(3)
---- replace
-3
---- end

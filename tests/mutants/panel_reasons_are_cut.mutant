@@ -1,8 +1,0 @@
-# The sentence that says why it lags does not fit on every phone.
-file: crates/atlas_app/src/fly/panel/numbers.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_sentence_is_there
---- find
-"Slow: neither GPU nor program"
---- replace
-"Slow, and neither the GPU nor the program"
---- end

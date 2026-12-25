@@ -1,8 +1,0 @@
-# Where each picture takes longer than a second it says that nothing has moved.
-file: crates/atlas_app/src/fly/panel/numbers.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel it_says_something_however
---- find
-(is_near || nth <= AT_LEAST)
---- replace
-is_near
---- end

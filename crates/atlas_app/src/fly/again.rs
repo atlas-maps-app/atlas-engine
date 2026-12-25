@@ -40,9 +40,6 @@ pub fn start(window: &Window, args: &Args) -> (Flight, Camera) {
 pub fn keep(app: &App) {
     let Camera { pos, orient, .. } = app.camera;
     let (moved, exposure, parts, tier) = (app.moved, app.fixed_exposure, app.wanted.0, app.fixed_tier);
-    // (Where somebody has gone to look with the panel it is another time of day only as long as they do.)
-    #[cfg(feature = "debug")]
-    let moved = moved - app.panel.lent();
     app.window.keep(&Flight { pos, orient, moved, exposure, parts, tier }.bytes());
 }
 

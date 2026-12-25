@@ -1,8 +1,0 @@
-# The page could not be painted, and the start went on without asking how the last one has ended.
-file: crates/atlas_window/src/android/debug/mod.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_without_a_page_a_start_is_like_any_other
---- find
-    if starts::may_look_around() {
---- replace
-    if !starts::may_look_around() {
---- end

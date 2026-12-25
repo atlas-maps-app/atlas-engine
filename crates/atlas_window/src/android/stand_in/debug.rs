@@ -62,8 +62,7 @@ type Hook = Box<dyn FnOnce() + Send>;
 /// What the program does that reads the log of the system, when it is started.
 #[derive(Clone, Debug)]
 pub enum Reader {
-    /// It says half of this at once, and the rest before it ends, which is after so many looks at it, with this status: 0 if all
-    /// is well.
+    /// It says this and ends, after so many looks at it, with this status: 0 if all is well.
     Says { lines: String, looks: usize, status: c_int },
     /// It says this and does not end.
     Hangs { lines: String },
@@ -93,44 +92,10 @@ struct Child {
     /// (`None`: nobody gets to know.)
     status: Option<c_int>,
     hangs: bool,
-    /// What it still has to say, and where to.
-    rest: Option<(PathBuf, String)>,
-}
-
-/// What is painted by hand into a window.
-#[derive(Default)]
-pub(super) struct Canvas {
-    /// The size and the kind of the pictures, as the program wants them: 0 where it has said nothing.
-    wanted: [i32; 3],
-    /// The window is the processor's, for as long as it is there.
-    is_in_use: bool,
-    /// The picture that is being painted: its size, and its rows with what is between them.
-    open: Option<(usize, usize, Vec<u32>)>,
-}
-
-impl Canvas {
-    /// Vulkan can have the window, and finds it as an activity gets it.
-    pub fn is_untouched(&self) -> bool {
-        !self.is_in_use && self.wanted == [0; 3]
-    }
-}
-
-/// A picture that was painted by hand.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Painted {
-    /// How many there have been on this phone with this one.
-    pub count: usize,
-    pub size: (usize, usize),
-    /// Row by row, with nothing between them.
-    pub pixels: Vec<u32>,
 }
 
 pub(super) struct Things {
     pub folder: Option<PathBuf>,
-    pub long_enough: Option<Duration>,
-    /// The last picture that was painted by hand, and for how many more there is no memory.
-    painted: Option<Painted>,
-    no_canvas: usize,
     maps: Option<PathBuf>,
     ahead: i64,
     /// The number of the one process that there is.
@@ -168,9 +133,6 @@ impl Things {
         };
         Self {
             folder,
-            long_enough: None,
-            painted: None,
-            no_canvas: 0,
             ahead,
             maps,
             pid: new_number(),
@@ -224,11 +186,6 @@ fn passing(function: &'static str) {
 /// This thread crashes. Afterwards it goes on, which it would not on a phone.
 pub fn crash(crash: &Crash) {
     android().signal(crash);
-}
-
-/// [`Model::long_enough`](super::Model::long_enough)
-pub fn long_enough() -> Option<Duration> {
-    android().things().debug.long_enough
 }
 
 /// The file in which this phone says what is where in memory.
@@ -285,16 +242,6 @@ impl Phone {
         self.android.things().debug.started
     }
 
-    /// The last picture that the program has painted by hand, into whichever window.
-    pub fn painted(&self) -> Option<Painted> {
-        self.android.things().debug.painted.clone()
-    }
-
-    /// There is no memory for the next pictures that are painted by hand, so many of them.
-    pub fn has_no_canvas(&self, times: usize) {
-        self.android.things().debug.no_canvas = times;
-    }
-
     /// The process of the program ends. Its activities have to be gone by then.
     pub fn ends(&self) {
         #[cfg(feature = "debug")]
@@ -328,9 +275,6 @@ impl Phone {
 }
 
 const THERMAL_MANAGER: usize = 0x30;
-
-/// `WINDOW_FORMAT_RGB_565`: 5, 6 and 5 bits. An activity without Java has windows of this kind if it does not ask for another one.
-const RGB_565: i32 = 4;
 
 pub(super) unsafe extern "C" fn acquire_manager() -> *mut AThermalManager {
     if android().things().debug.heat.is_some() { THERMAL_MANAGER as *mut AThermalManager } else { null_mut() }
@@ -376,7 +320,6 @@ impl Phone {
 }
 
 /// The functions that `ndk/debug.rs` declares.
-#[allow(non_snake_case)]
 pub mod system {
     use super::*;
 
@@ -484,78 +427,6 @@ pub mod system {
         0
     }
 
-    /// The window at this address, for somebody who paints. (It is not enough that somebody still knows it.)
-    fn canvas<'a>(things: &'a mut super::super::Things, who: &str, window: *mut ANativeWindow) -> Option<&'a mut WindowState> {
-        if !things.window(who, window as usize)?.given {
-            things.fault(format!("{who}: the window was taken away"));
-            return None;
-        }
-        things.windows.get_mut(&(window as usize))
-    }
-
-    /// # Safety
-    /// See above.
-    pub unsafe extern "C" fn ANativeWindow_setBuffersGeometry(window: *mut ANativeWindow, width: i32, height: i32, format: i32) -> i32 {
-        let android = android();
-        let mut things = android.things();
-        let Some(window) = canvas(&mut things, "ANativeWindow_setBuffersGeometry", window) else { return -19 };
-        if width < 0 || height < 0 || (width == 0) != (height == 0) {
-            return -22;
-        }
-        window.canvas.wanted = [width, height, format];
-        0
-    }
-
-    /// # Safety
-    /// See above.
-    pub unsafe extern "C" fn ANativeWindow_lock(
-        window: *mut ANativeWindow,
-        picture: *mut ANativeWindow_Buffer,
-        changed: *mut ARect,
-    ) -> i32 {
-        let android = android();
-        let mut things = android.things();
-        if things.debug.no_canvas > 0 {
-            things.debug.no_canvas -= 1;
-            return -12;
-        }
-        let Some(window) = canvas(&mut things, "ANativeWindow_lock", window) else { return -19 };
-        let (shape, canvas) = (window.shape, &mut window.canvas);
-        let [width, height, format] = canvas.wanted;
-        let [width, height] = if width == 0 { [shape.width, shape.height] } else { [width, height] };
-        let format = if format == 0 { RGB_565 } else { format };
-        // (The chips of phones like rows of so many bytes. And here there is always something between them.)
-        let row = (width as usize + 1).next_multiple_of(64);
-        let mut pixels = vec![0xdead_beef; if format == WINDOW_FORMAT_RGBA_8888 { row * height as usize } else { 0 }];
-        let bits = pixels.as_mut_ptr().cast();
-        canvas.is_in_use = true;
-        let was_open = canvas.open.replace((width as usize, height as usize, pixels)).is_some();
-        if was_open || !changed.is_null() {
-            things.fault("ANativeWindow_lock: one after the other, and all of it".into());
-            return -38;
-        }
-        // SAFETY: per the contract of the real one there is room for it.
-        unsafe { picture.write(ANativeWindow_Buffer { width, height, stride: row as i32, format, bits, reserved: [0; 6] }) };
-        0
-    }
-
-    /// # Safety
-    /// See above.
-    pub unsafe extern "C" fn ANativeWindow_unlockAndPost(window: *mut ANativeWindow) -> i32 {
-        let android = android();
-        let mut things = android.things();
-        let Some(window) = canvas(&mut things, "ANativeWindow_unlockAndPost", window) else { return -19 };
-        let Some((width, height, pixels)) = window.canvas.open.take() else {
-            things.fault("ANativeWindow_unlockAndPost: nobody paints".into());
-            return -38;
-        };
-        let rows = pixels.chunks((width + 1).next_multiple_of(64));
-        let pixels = rows.flat_map(|row| &row[..width]).copied().collect();
-        let count = things.debug.painted.as_ref().map_or(0, |last| last.count) + 1;
-        things.debug.painted = Some(Painted { count, size: (width, height), pixels });
-        0
-    }
-
     /// # Safety
     /// See above.
     pub unsafe extern "C" fn posix_spawn_file_actions_init(files: *mut posix_spawn_file_actions_t) -> c_int {
@@ -658,14 +529,10 @@ pub mod system {
         }
         things.debug.started += 1;
         let (lines, started) = match things.debug.reader.clone() {
-            Reader::Says { mut lines, looks, status } => {
-                let half = (0..=lines.len() / 2).rev().find(|at| lines.is_char_boundary(*at)).unwrap_or(0);
-                let rest = lines.split_off(half);
-                (lines, Child { looks, status: Some(status), hangs: false, rest: Some((into.clone(), rest)) })
-            }
+            Reader::Says { lines, looks, status } => (lines, Child { looks, status: Some(status), hangs: false }),
             // (Two seconds, for whoever looks each millisecond.)
-            Reader::Hangs { lines } => (lines, Child { looks: 2000, status: None, hangs: true, rest: None }),
-            Reader::Lost { lines } => (lines, Child { looks: 1, status: None, hangs: false, rest: None }),
+            Reader::Hangs { lines } => (lines, Child { looks: 2000, status: None, hangs: true }),
+            Reader::Lost { lines } => (lines, Child { looks: 1, status: None, hangs: false }),
             Reader::Missing(why) => return why,
         };
         std::fs::write(into, lines).expect("the folder of the phone is there");
@@ -683,12 +550,8 @@ pub mod system {
         let android = android();
         let mut things = android.things();
         let ended = match things.debug.children.get_mut(&child) {
-            Some(Child { looks: 0, status, hangs, rest }) => {
+            Some(Child { looks: 0, status, hangs }) => {
                 let (ended, hangs) = (*status, *hangs);
-                if let Some((into, rest)) = rest.take() {
-                    let file = std::fs::OpenOptions::new().append(true).open(into);
-                    file.and_then(|mut file| std::io::Write::write_all(&mut file, rest.as_bytes())).expect("it is there");
-                }
                 if hangs {
                     things.fault("waitpid: nobody ends what does not end by itself".into());
                 }
@@ -717,7 +580,7 @@ pub mod system {
         let android = android();
         let mut things = android.things();
         match things.debug.children.get_mut(&child) {
-            Some(there) if signal == SIGKILL => *there = Child { looks: 0, status: Some(signal), hangs: false, rest: None },
+            Some(there) if signal == SIGKILL => *there = Child { looks: 0, status: Some(signal), hangs: false },
             _ => things.fault(format!("kill: {child} with {signal}")),
         }
         0

@@ -59,7 +59,8 @@ before relying on anything.
   independent `f64` reference, in four quality tiers. What each gives up is measured.
 - **[Northern and southern lights](docs/parts/aurora.md)** around the magnetic poles, at the published heights,
   in the colours of their spectral lines and as bright as their kilorayleighs, for the geomagnetic activity
-  that you set. Curtains and movement are invented, not a forecast.
+  that you set. Curtains and movement are invented, not a forecast. On a Mac `--live kp` shows them as strong
+  as they are now: then the program asks GFZ Potsdam. [Without that it asks nobody for anything](docs/parts/ask.md).
 - **[The sun](docs/parts/sun.md)**, 46 239 times as bright as a white surface in its light: whoever looks into it
   is blinded. **[The Moon](docs/parts/moon.md)** with its phases, eclipses of the sun, and its light on the
   ground, from 1950 to 2050 within 23 seconds of arc of its place. **[The planets](docs/parts/planets.md)**,
@@ -83,8 +84,8 @@ before relying on anything.
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
   are written by hand and verified by a C compiler against the real `vulkan_core.h`: 930 layouts and constants,
-  529 field types, 98 function signatures. The release binary has about 568 KB on a Mac (`ci` refuses one over
-  569 KB).
+  529 field types, 98 function signatures. The release binary has about 588 KB on a Mac (`ci` refuses one over
+  589 KB).
 
 **The data**
 
@@ -102,8 +103,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**2059 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4074 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**1990 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**3977 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -159,7 +160,6 @@ in the system. On a Mac the intended one is KosmicKrisp, which has drawn nothing
 | see whether a change is ready: `cargo run -p xtask -- ci` | also rustfmt and clippy | half an hour |
 | see whether the tests notice bugs: `cargo run -p xtask -- mutants` | a driver, and those tools | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
 | see it on [a phone](docs/FIRST_START.md) | the tools for Android, and a cable | two phones have shown it yet |
-| find out [what goes wrong on a phone](docs/parts/debug.md) | the phone, and nothing else | a second package, with a panel over the map and a log that it hands on. No phone has run it yet |
 
 (The shell of a Mac takes a remark after a `#`, as some documents have behind their commands, for a part of the
 command, until it is told `setopt interactive_comments`.)

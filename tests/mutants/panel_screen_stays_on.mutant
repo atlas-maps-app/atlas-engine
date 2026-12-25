@@ -1,9 +1,0 @@
-# After it has measured itself the screen of the phone stays on until the battery is empty.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_panel_is_not_measured
---- find
-    app.window.let_screen_go_dark();
-
---- replace
-
---- end

@@ -147,15 +147,17 @@ another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
 The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs`, `stars.rs`,
-`relief.rs` and `world.rs`, all in `crates/atlas_app/tests`)
+`relief.rs`, `live.rs` and `world.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, several at a time, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
 
-The tests of the connection by which the program asks somebody (`tests/e2e/tests/wire.rs`) need a Mac, with macOS 15 for most of
-them, and what is on every Mac: `openssl` for the certificates, and `sandbox-exec`, the fence that lets nothing out of this machine.
-Nobody else is asked anything, whatever goes wrong in them, and nobody else gets to their servers. Certificates and keys are made anew
-each time, and no list and no keychain of the system's knows of them. An older Mac says what it has not looked at. Elsewhere these tests require that the program says that it has no connection.
+The tests of the connection by which the program asks somebody (`tests/e2e/tests/wire.rs`), and those of the option that
+switches it on (`crates/atlas_app/tests/live.rs`), need a Mac, with macOS 15 for most of them, and what is on every Mac:
+`openssl` for the certificates, and `sandbox-exec`, the fence that lets nothing out of this machine. Nobody else is asked
+anything, whatever goes wrong in them, and nobody else gets to their servers. Certificates and keys are made anew each time, and
+no list and no keychain of the system's knows of them. An older Mac says what it has not looked at. Elsewhere these tests
+require that the program says that it has no connection.
 
 Not covered: real GPUs of any kind, a roadmap item. Correct Vulkan usage rests on
 review, on the argument checks, on the asserted command lists, on the order watch,
@@ -250,10 +252,9 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 107 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
-own calculates, and those
-in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
-machines have the very compiler that made these.
+That is 128 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
+own calculates and in whom it asks for something, and those in shaders wherever the compiler makes other
+words of the shaders than the ones in the repository. GitHub's machines have the very compiler that made these.
 
 The first two runs, on 2026-12-24, found four more that nothing noticed. Around two of them the program had
 changed, so that they made no difference any more, and one did not compile. They plant their defects where
@@ -269,9 +270,8 @@ A run may do nothing to the repository and is told no secrets. It takes nothing 
 Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There are two more workflows.
-They test nothing and have rules of their own: one publishes [releases](RELEASES.md), and the other makes
-[Atlas Debug](parts/debug.md), a package for phones that stays with its run.)
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There is one more workflow,
+which tests nothing: it publishes [releases](RELEASES.md), and has rules of its own.)
 
 ## The validation layer
 
@@ -288,11 +288,10 @@ SDK is the folder with the SDK's `lib` and `share` in it (on a Mac the one calle
 test file that draws, but the one that compares times, through the SDK's loader and
 the layer, its check for missing synchronisation switched on, and fails if a test
 fails or if the layer says anything that is not in a short list with a reason
-(`EXPECTED` in `xtask/src/validate.rs`). What only the debug package for phones has is looked at,
-too: its tests are built in a call of their own, as in `ci`. In that list are fourteen tests that tell the
+(`EXPECTED` in `xtask/src/validate.rs`). In that list are thirteen tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
 them runs by itself, and its messages have to come. (A test of `xtask` finds whoever does the first
-and is not on the list.) So has the one message that the three files
+and is not on the list.) So has the one message that the two files
 bring whose tests play Android: it has the formats of phones, which the driver's surface has
 not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
 test starts the program and keeps what that prints. And it says of every engine that it is
@@ -420,7 +419,7 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 552 KB fails. The numbers
+  verified, how large the program is. A program over 589 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
   the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md`,
   `docs/parts/houses.md` and `docs/parts/pace.md` against them.
@@ -442,6 +441,7 @@ mapped) so a failure can be looked at.
 | Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
 | System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 19 wrong ones rejected |
 | Whoever is asked | on a Mac, with servers on the same machine: every byte that leaves the program, and what the server gets, which is the question and nothing else; none of it to a server with another name, an unknown authority, a certificate that is over or a version that is too old; nobody is asked about a certificate; no question knows of the one before; no redirect is followed; one time for the whole, whatever the server does ([ask](parts/ask.md#the-connection)) |
+| Northern lights as they are now | from the question to the picture, which is the one for the same number given by hand; without the option no thread, file, connection or library more, whatever an earlier start has left; one folder, wherever it is started; the lights off, no question, and one question at a time however often they go on and off; whose number it is and for which hours, or that nobody has measured it; no answer, no folder or a moment of long ago, and what was given by hand is shown; a new number glides in; a window closes while a question is on its way ([ask](parts/ask.md#on-show-atlas---live-kp)) |
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |

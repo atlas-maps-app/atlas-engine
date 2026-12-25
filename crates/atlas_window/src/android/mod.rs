@@ -196,8 +196,6 @@ impl Drop for Ended {
         let shared = &self.0;
         HERE.with(|[mine, _]| mine.set(0));
         let mut state = shared.state.lock();
-        #[cfg(feature = "debug")]
-        debug::ended(shared.activity, state.leaving);
         (state.over, state.in_use) = (true, false);
         if !state.leaving {
             // SAFETY: the activity is there until `on_destroy` returns, which waits for this
@@ -237,7 +235,7 @@ pub(crate) fn is_here() -> bool {
 pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length: usize, program: impl FnOnce(&str) + Send + 'static) {
     // SAFETY: per the contract above it is there.
     #[cfg(feature = "debug")]
-    let looks_around = unsafe { debug::begin(activity) };
+    let first = unsafe { debug::begin(activity) };
     // SAFETY: per the contract above it is there, and nobody else has a reference to it.
     let (calls, files, android) = unsafe { ((*activity).callbacks, (*activity).assetManager, (*activity).sdkVersion) };
     // SAFETY: as above.
@@ -256,7 +254,7 @@ pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length:
     note(format_args!("on a {maker} {model} ({chip}) with Android {version}"));
     note(format_args!("starts on API level {android}, {density} pixels to a point, options \"{options}\""));
     #[cfg(feature = "debug")]
-    if looks_around {
+    if first {
         // SAFETY: per the contract above.
         unsafe { debug::look_around(activity, android) };
     }
@@ -375,8 +373,6 @@ unsafe extern "C" fn on_stop(activity: *mut ANativeActivity) {
     // SAFETY: see above.
     let mine = unsafe { of(activity) };
     note(format_args!("cannot be seen"));
-    #[cfg(feature = "debug")]
-    debug::left(activity);
     mine.shared.tell(|state| {
         state.started = false;
         state.push(Event::FocusLost);
@@ -604,9 +600,6 @@ pub struct Window {
     title: String,
     /// Changes places with the ones of the system, so that nothing is ever allocated.
     events: Vec<Event>,
-    /// There was a picture that was [painted by hand](Self::paint).
-    #[cfg(feature = "debug")]
-    by_hand: bool,
     /// It belongs to the program's thread.
     _of_this_thread: PhantomData<*mut c_void>,
 }
@@ -666,8 +659,6 @@ impl Window {
             complained: None,
             title: String::with_capacity(128),
             events: Vec::with_capacity(MOST_EVENTS),
-            #[cfg(feature = "debug")]
-            by_hand: false,
             shared: shared.clone(),
             _of_this_thread: PhantomData,
         };
@@ -708,8 +699,6 @@ impl Window {
         while !state.news {
             if state.started {
                 let Some(rest) = at_most.checked_sub(begin.elapsed()) else { return false };
-                #[cfg(feature = "debug")]
-                let rest = debug::sleeps(self.shared.activity, rest);
                 state.wait_for(rest);
             } else {
                 state.wait();
@@ -821,8 +810,6 @@ impl Window {
     /// The picture that was begun after the last [`wants_picture`](Self::wants_picture) is on show.
     pub fn picture_shown(&mut self) {
         (self.fresh, self.failures) = (false, 0);
-        #[cfg(feature = "debug")]
-        debug::shown(self.shared.activity);
         if self.shown != self.asked {
             self.shown = self.asked;
             self.shared.state.lock().shown = self.asked;
@@ -896,11 +883,6 @@ impl Window {
     /// Where the engine presents its first pictures. Later ones may go elsewhere:
     /// [`follow_surface`](Self::follow_surface).
     pub fn surface(&self) -> SurfaceSource {
-        #[cfg(feature = "debug")]
-        // SAFETY: the activity is there as long as this thread is.
-        unsafe {
-            debug::without_a_page(self.shared.activity, self.shared.level);
-        }
         let window = self.shared.state.lock().kept.last().copied().unwrap_or(null_mut());
         // SAFETY: a window has been given before this could be opened, and stays in memory until
         // this thread has ended, which a source cannot leave (see above). No other graphics
@@ -951,46 +933,6 @@ impl Window {
 
 #[cfg(feature = "debug")]
 impl Window {
-    /// A picture that is painted by hand, for a page that has nothing to do with the GPU
-    /// ([`last_start_failed`](crate::debug::last_start_failed)). To be called before each [`wait`](Self::wait): this follows the
-    /// window as [`follow_surface`](Self::follow_surface) does, and has somebody paint if there is something to paint: because the
-    /// page `is_new`, or the window is, or the system wants a picture. The picture is as large as [`size`](Self::size) says.
-    ///
-    /// Whether that is possible. If the very first one is not, the log says why, and the program goes its usual way: all is as
-    /// after [`open`](Self::open). Once one was shown Vulkan cannot have the window any more, so the program ends with the page, or
-    /// when this says what is wrong.
-    pub fn paint(&mut self, is_new: bool, painter: &mut crate::debug::Painter<'_>) -> Result<bool, String> {
-        if !self.follow_surface(|_| Ok::<(), String>(()))? || !(self.wants_picture() || is_new) {
-            return Ok(true);
-        }
-        // (If it is being taken away, there will be another one, and this comes again.)
-        let given = self.shared.state.lock().window.filter(|given| Some(given.serial) == self.held);
-        let Some(given) = given else { return Ok(true) };
-        // SAFETY: the system has given it, and waits with taking it away until this thread lets go of it, which it does not do here.
-        match unsafe { debug::paint(given.window, given.size, self.size, painter) } {
-            Ok(()) => {
-                self.picture_shown();
-                if !core::mem::replace(&mut self.by_hand, true) {
-                    debug::ask_the_system();
-                }
-                Ok(true)
-            }
-            Err(why) if self.by_hand => {
-                if self.surface_lost(format_args!("{why}")) {
-                    Ok(true)
-                } else {
-                    Err(why)
-                }
-            }
-            Err(why) => {
-                note(format_args!("nothing is painted by hand: {why}"));
-                // SAFETY: the activity is there as long as this thread is.
-                unsafe { debug::go_the_usual_way(self.shared.activity, self.shared.level) };
-                Ok(false)
-            }
-        }
-    }
-
     /// Puts all that was collected into one text file in Download/Atlas. With [`Share`](crate::debug::Export::Share)
     /// the phone then asks whom to give it to. Returns the file's name, or why there is none.
     ///
@@ -1018,9 +960,6 @@ impl Window {
         unsafe { ANativeActivity_setWindowFlags(self.shared.activity, 0, AWINDOW_FLAG_KEEP_SCREEN_ON) };
     }
 }
-
-#[cfg(feature = "debug")]
-pub(crate) use debug::last_start_failed;
 
 /// See [`crate::debug::crash`].
 #[cfg(feature = "debug")]

@@ -1,9 +1,0 @@
-# A start that is there to say that the last one has failed leaves an empty file like any other. If
-# it ends badly itself, the next one is such a page again, and nobody ever sees the globe.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_what_a_start_has_ended_with_is_known_to_the_next_one
---- find
-    let file = if is_usual { Growing::new(&kept.folder.join(FILE)).ok() } else { None };
---- replace
-    let file = Growing::new(&kept.folder.join(FILE)).ok();
---- end

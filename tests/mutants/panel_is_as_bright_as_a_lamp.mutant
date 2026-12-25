@@ -1,8 +1,0 @@
-# On a display that is told candela a white letter has as many as the brightest there is, and blinds at night.
-file: crates/atlas_engine/src/panel.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_the_colours_of_a_panel
---- find
-light.max(0.0) * 203.0 / 10_000.0
---- replace
-light.max(0.0)
---- end

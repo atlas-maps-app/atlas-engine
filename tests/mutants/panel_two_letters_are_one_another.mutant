@@ -1,8 +1,0 @@
-# An o is an e and an e is an o, for whoever draws them and for whoever reads them back.
-file: crates/atlas_engine/src/panel/font.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_the_letters_are_those
---- find
-                if is_ink(number as u32, column, row) {
---- replace
-                if is_ink(if number == 101 || number == 111 { 212 - number as u32 } else { number as u32 }, column, row) {
---- end

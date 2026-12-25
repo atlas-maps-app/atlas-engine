@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/lib.rs
 killed-by: -p atlas_app --test options e2e_every_part_has_its_switch_on_the_command_line
 --- find
-    let sky = Sky { kp: a.kp, seconds
+    let sky = Sky { kp: lights.wait(a.features.contains(Features::AURORA), time, 0.0), seconds
 --- replace
     let sky = Sky { kp: Sky::default().kp, seconds
 --- end

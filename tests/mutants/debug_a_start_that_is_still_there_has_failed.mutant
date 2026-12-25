@@ -1,9 +1,0 @@
-# Somebody leaves the program in its first seconds and starts it again at once. Android has not ended
-# the old activity by then, and the new one says that something has gone wrong.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_is_on_its_way_out_has_not_failed
---- find
-    is_gone && long == Ok(0) && kept().is_none_or(|kept| kept.start.lock().file.is_none())
---- replace
-    is_gone && long == Ok(0)
---- end

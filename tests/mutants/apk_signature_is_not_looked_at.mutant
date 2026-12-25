@@ -2,7 +2,7 @@
 file: xtask/src/apk/check.rs
 killed-by: -p xtask a_package_that_is_not_right_is_refused
 --- find
-    let verified = run(asking.arg(package)).ok().filter(|said| said.contains("(APK Signature Scheme v3): true"));
+if !verified.is_ok_and(|said| said.contains("(APK Signature Scheme v3): true")) {
 --- replace
-    let verified = Some(run(asking.arg(package)).unwrap_or_default());
+if verified.is_ok_and(|said| said.is_empty()) {
 --- end

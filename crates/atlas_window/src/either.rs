@@ -129,7 +129,4 @@ impl Window {
     pub fn let_screen_go_dark(&self) {
         either!(self, w => w.let_screen_go_dark());
     }
-    pub fn paint(&mut self, is_new: bool, painter: &mut crate::debug::Painter<'_>) -> Result<bool, alloc::string::String> {
-        either!(self, w => w.paint(is_new, painter))
-    }
 }

@@ -46,8 +46,6 @@ mod houses;
 mod land;
 mod names;
 mod packed;
-#[cfg(feature = "panel")]
-pub mod panel;
 mod relief;
 mod stars;
 pub mod surface;
@@ -627,9 +625,6 @@ pub struct Engine {
     land: Option<LandLayer>,
     /// `None` while there are no names, likewise.
     names: Option<NameLayer>,
-    /// `None` while there is no panel, likewise.
-    #[cfg(feature = "panel")]
-    panel: Option<panel::PanelLayer>,
     /// `None` while there are no stars, likewise.
     stars: Option<StarLayer>,
     /// `None` while there are no light and shadow on the ground, likewise.
@@ -684,8 +679,6 @@ impl Engine {
             land: None,
             ground: None,
             names: None,
-            #[cfg(feature = "panel")]
-            panel: None,
             stars: None,
             relief: None,
             air: None,
@@ -956,10 +949,6 @@ impl Engine {
             self.destroy_retired(u64::MAX);
             if let Some(names) = &mut self.names {
                 names.forget(&mut self.gpu, 0);
-            }
-            #[cfg(feature = "panel")]
-            if let Some(panel) = &mut self.panel {
-                panel.forget(&mut self.gpu, 0);
             }
             // SAFETY: the engine's own objects, replaced by null; the device
             // is idle (`detach_surface`), and pipelines go before their pass.
@@ -1245,10 +1234,6 @@ impl Engine {
         if let Some(names) = &mut self.names {
             names.flatten(&mut self.gpu);
         }
-        #[cfg(feature = "panel")]
-        if let Some(panel) = &mut self.panel {
-            panel.flatten(&mut self.gpu);
-        }
         if let Some(land) = &mut self.land {
             land.flatten(&mut self.gpu);
         }
@@ -1395,10 +1380,6 @@ impl Engine {
         if let Some(names) = &mut self.names {
             // (In such a pass, what is seen is drawn after something else.)
             names.forget(&mut self.gpu, 1);
-        }
-        #[cfg(feature = "panel")]
-        if let Some(panel) = &mut self.panel {
-            panel.forget(&mut self.gpu, 1);
         }
         self.forget_programs(|c| c.subpass > 0);
     }
@@ -1761,10 +1742,6 @@ impl Engine {
         if let Some(names) = self.names.as_mut().filter(|_| is_named) {
             // SAFETY: the engine's own live pass, or one of the land's.
             stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
-        }
-        #[cfg(feature = "panel")]
-        {
-            stats.pipelines_created += self.prepare_panel(frame, to)?;
         }
         if frame.air.is_some() {
             self.lacks_table = true; // until there is all of it
@@ -2336,8 +2313,6 @@ impl Engine {
         if frame.deep {
             self.make_deep_images(frame)?;
         }
-        #[cfg(feature = "panel")]
-        self.fill_panel(frame, 0, stats)?;
 
         let d = self.gpu.fns();
         let cmd = self.slots[0].cmd;
@@ -2411,8 +2386,6 @@ impl Engine {
         if frame.deep {
             self.make_deep_images(frame)?;
         }
-        #[cfg(feature = "panel")]
-        self.fill_panel(frame, slot_index, stats)?;
         if capture {
             // An earlier capture that timed out may still be writing the buffer.
             if let Readback::Pending(busy) = self.readback_state {
@@ -2749,11 +2722,6 @@ impl Engine {
             if let Some(names) = self.names.as_ref().filter(|_| !frame.drawn_names().is_empty()) {
                 names.record(d, cmd, self.last_part(frame), frame, stats);
             }
-            // And the panel is over those.
-            #[cfg(feature = "panel")]
-            if let Some(panel) = self.panel.as_ref().filter(|_| !frame.panel.drawn().is_empty()) {
-                panel.record(d, cmd, self.last_part(frame), self.size(), &frame.panel, stats);
-            }
             (d.vkCmdEndRenderPass)(cmd);
         }
         stats.passes += 1;
@@ -2942,8 +2910,6 @@ impl Drop for Engine {
         self.drop_land();
         self.drop_ground();
         self.drop_names();
-        #[cfg(feature = "panel")]
-        self.drop_panel();
         self.drop_stars();
         self.drop_air();
         self.drop_houses();

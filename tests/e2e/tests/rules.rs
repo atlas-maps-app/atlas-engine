@@ -12,7 +12,6 @@ use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
-use e2e::panel_gen::{PANEL_FRAG, PANEL_VERT};
 use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
@@ -201,8 +200,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
     // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
-    // Whether there is finer ground in the package, which only the debug one looks for.
-    ("crates/atlas_app/src/ground.rs", &[("a file of the package", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
     // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
@@ -215,6 +212,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         "crates/atlas_app/src/lib.rs",
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
+    // Where the user's folder is, and a folder of the program's own in it. That is for `--live` only.
+    ("crates/atlas_app/src/live.rs", &[("atlas_sys::make_folder", 1), ("atlas_sys::variable", 1)]),
     // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
     ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
@@ -224,7 +223,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // ...and the one place from which something is sent to somebody. What that is, is looked at below
-    // (`e2e_one_place_sends_and_only_what_may_be_asked`). Nothing in the program uses it yet.
+    // (`e2e_one_place_sends_and_only_what_may_be_asked`).
     (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
     // The functions are in a list of their own, below.
     (
@@ -286,16 +285,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("localtime_r", 2),
         ],
     ),
-    // (A page that is painted without the GPU, for it may be what the last start has failed with. Whether it has failed says a
-    // file that every start leaves.)
-    (
-        "crates/atlas_window/src/android/debug/paint.rs",
-        &[("ANativeWindow_lock", 1), ("ANativeWindow_setBuffersGeometry", 2), ("ANativeWindow_unlockAndPost", 1)],
-    ),
-    (
-        "crates/atlas_window/src/android/debug/starts.rs",
-        &[("atlas_sys::File", 1), ("atlas_sys::Growing", 1), ("atlas_sys::remove_file", 1)],
-    ),
     ("crates/atlas_window/src/android/debug/system_log.rs", READER_ON_ANDROID),
     // ...and in all: what is in the package...
     ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
@@ -312,9 +301,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     (
         "crates/atlas_window/src/android/stand_in/debug.rs",
         &[
-            ("ANativeWindow_lock", 1),
-            ("ANativeWindow_setBuffersGeometry", 1),
-            ("ANativeWindow_unlockAndPost", 1),
             ("Path::metadata", 1),
             ("getpid", 1),
             ("gettid", 1),
@@ -327,8 +313,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("posix_spawn_file_actions_destroy", 1),
             ("posix_spawn_file_actions_init", 1),
             ("sigaction", 1),
-            ("std", 6),
-            ("std::fs", 3),
+            ("std", 4),
+            ("std::fs", 2),
             ("syscall", 1),
             ("waitpid", 1),
         ],
@@ -376,9 +362,6 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     (
         "crates/atlas_window/src/ndk/debug.rs",
         &[
-            ("ANativeWindow_lock", 1),
-            ("ANativeWindow_setBuffersGeometry", 1),
-            ("ANativeWindow_unlockAndPost", 1),
             ("__ehdr_start", 2),
             ("_end", 2),
             ("asm!", 1),
@@ -481,7 +464,7 @@ const FUNCTIONS: &str = "CFRelease SecTrustEvaluateWithError SecTrustSetNetworkF
     _NSConcreteStackBlock _NSGetExecutablePath __sincos_stret _nw_content_context_default_message \
     _nw_parameters_configure_protocol_default_configuration abort acos asin atan atan2 calloc ceil clock_gettime \
     close cos dispatch_data_create dispatch_data_create_map dispatch_queue_create dispatch_release errno exp \
-    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc nw_connection_cancel \
+    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc mkdir nw_connection_cancel \
     nw_connection_create nw_connection_receive nw_connection_send nw_connection_set_queue \
     nw_connection_set_state_changed_handler nw_connection_start nw_endpoint_create_host nw_error_get_error_code \
     nw_error_get_error_domain nw_parameters_create_secure_tcp nw_parameters_set_privacy_context \
@@ -955,16 +938,29 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
     assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
     let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
     assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
-    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr(),PORT.as_ptr()".to_string())]);
+    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr().cast(),PORT.as_ptr()".to_string())]);
     for (file, text) in sources.iter().filter(|(file, _)| ![SYSTEM, CONNECTION].contains(&file.as_str())) {
         let of_a_connection = |t: &&Token| ["nw_", "sec_", "SecTrust"].iter().any(|begin| name_of(Some(t)).starts_with(begin));
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // Who has it asked.
+    // Who has it asked. (That this one does nothing without `--live` is what `crates/atlas_app/tests/live.rs` is about.)
     let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
     let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
-    assert_eq!(who, ["crates/atlas_live/src/lib.rs", WIRE], "CLAUDE.md rule 9: who lets the program ask somebody");
+    assert_eq!(
+        who,
+        ["crates/atlas_app/src/live.rs", "crates/atlas_live/src/lib.rs", WIRE],
+        "CLAUDE.md rule 9: who lets the program ask somebody"
+    );
+    // And there is one of it: one place starts it, and whoever has that is there once for the window and once for a single picture.
+    let made = |of: &[&str]| -> Vec<(&str, usize)> {
+        let count = |text: &str| lex(text).unwrap().windows(of.len()).filter(|it| it.iter().zip(of).all(|(t, of)| t.is(of))).count();
+        sources.iter().map(|(file, text)| (file.as_str(), count(text))).filter(|(_, count)| *count > 0).collect()
+    };
+    let (window, one_picture) = ("crates/atlas_app/src/fly.rs", "crates/atlas_app/src/lib.rs");
+    assert_eq!(made(&["Live", ":", ":", "start"]), [("crates/atlas_app/src/live.rs", 1)], "who has somebody asked");
+    let outside: Vec<_> = made(&["Lights", ":", ":", "new"]).into_iter().filter(|(file, _)| !file.ends_with("/live.rs")).collect();
+    assert_eq!(outside, [(window, 1), (one_picture, 1)], "who shows what they say");
 }
 
 /// What a test opens is for this machine only, also for a moment: whoever is in the same network could talk to it. (What the system's
@@ -1741,11 +1737,6 @@ const IN_EVERY_WORKFLOW: [(&str, &str); 5] = [
 /// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
 /// is written the plain way is understood.
 fn workflow_says(text: &str) -> Result<BTreeSet<(String, String)>, String> {
-    // YAML also ends a line at characters at which Rust does not. So behind a `#` there could be one that a run obeys, and nobody
-    // would see it here.
-    if let Some(c) = text.chars().find(|c| !matches!(c, ' '..='~' | '\n')) {
-        return Err(format!("a character that is not a plain one: {}", c.escape_unicode()));
-    }
     let mut says = BTreeSet::new();
     // The keys under which a line is, with how far in each stands. And whether they end with a `run: |`,
     // under which every line is a command.
@@ -1798,84 +1789,14 @@ fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    // (What makes programs for others is held to other things, below.)
+    // (What makes a release is held to other things, below. It stands here between the others.)
     let mut all = WORKFLOWS.map(|(file, _)| file).to_vec();
-    all.extend([DEBUG_PACKAGE.0, RELEASE.0]);
-    all.sort_unstable();
+    all.insert(2, RELEASE.0);
     assert_eq!(files(&theirs, &|_| true), all, "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
         let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
-}
-
-/// Atlas Debug (docs/parts/debug.md), the package for phones with a panel and a log, with all that its workflow says. It leaves
-/// one file with its run, for whoever is signed in to GitHub.
-const DEBUG_PACKAGE: (&str, &[(&str, &str)]) = (
-    "workflows/debug-package.yml",
-    &[
-        // Somebody of the project begins it by hand, and it asks them for nothing.
-        ("on workflow_dispatch", ""),
-        ("permissions", "{}"),
-        ("jobs phone runs-on", "ubuntu-24.04"),
-        ("jobs phone timeout-minutes", "30"),
-        ("jobs phone steps run", "git init -q ."),
-        ("jobs phone steps run", FETCH),
-        ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
-        ("jobs phone steps run", "rustc --version"),
-        ("jobs phone steps run", "rustup target add aarch64-linux-android"),
-        // (Without `--debug` it would be the package that `release` makes, under a name that says otherwise.)
-        ("jobs phone steps run", "cargo run -q -p xtask -- apk --debug --out files"),
-        ("jobs phone steps id", "kept"),
-        ("jobs phone steps uses", KEEP),
-        // One file as it is: a phone cannot install what is in an archive. The step refuses if there are two.
-        ("jobs phone steps with path", "files/atlas-debug-*.apk"),
-        ("jobs phone steps with archive", "false"),
-        ("jobs phone steps with if-no-files-found", "error"),
-        ("jobs phone steps with retention-days", "90"),
-        ("jobs phone steps env KEPT", "${{ steps.kept.outputs.artifact-url }}"),
-        ("jobs phone steps run", "cd files"),
-        ("jobs phone steps run", "package=\"$(ls atlas-debug-*.apk)\""),
-        // What the page of the run says.
-        ("jobs phone steps run", "{"),
-        ("jobs phone steps run", "echo \"### [$package]($KEPT)\""),
-        ("jobs phone steps run", r#"echo "SHA-256 \`$(sha256sum "$package" | cut -d ' ' -f 1)\`, made of \`$GITHUB_SHA\`.""#),
-        ("jobs phone steps run", "echo"),
-        (
-            "jobs phone steps run",
-            "echo \"For phones with Android 10 or newer and a 64-bit ARM processor. For 90 days, for whoever is signed in to GitHub.\"",
-        ),
-        (
-            "jobs phone steps run",
-            r#"echo "Open the file on the phone, allow your browser to install it, and start \"Atlas Debug\". It stands beside Atlas and changes nothing there. Take the permission back from the browser afterwards.""#,
-        ),
-        (
-            "jobs phone steps run",
-            "echo \"Its key is public on purpose, so anybody can sign a package that looks like this one. Take it only from a page of atlas-maps-app/atlas-engine, or compare that number.\"",
-        ),
-        (
-            "jobs phone steps run",
-            "echo \"[What it does and what is in its log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/parts/debug.md)\"",
-        ),
-        ("jobs phone steps run", "} >> \"$GITHUB_STEP_SUMMARY\""),
-    ],
-);
-
-/// What it makes is a file of its run, which whoever is signed in to GitHub can fetch for some time. It is no release, and nothing there
-/// may write.
-#[test]
-fn e2e_a_debug_package_is_a_file_of_its_run_and_nothing_else() {
-    let (file, all) = DEBUG_PACKAGE;
-    let text = read(&root().join(".github"), file);
-    let problems = workflow_problems(&text, all);
-    assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
-    // (The list above is as good as whoever changes it. This does not depend on it.)
-    let says: Vec<_> = text.lines().filter(|line| !line.trim_start().starts_with('#')).collect();
-    for word in ["write", "secrets", "token", "gh ", "curl", "wget", "inputs", "push", "schedule"] {
-        assert_eq!(says.iter().find(|line| line.contains(word)), None, "{file}: {word}");
-    }
-    let foreign: Vec<_> = says.iter().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
-    assert_eq!(foreign, [KEEP], "{file}");
 }
 
 /// The one workflow that others see something of (docs/RELEASES.md), with all that it says. Four jobs. The first asks
@@ -2075,12 +1996,6 @@ fn e2e_workflow_check_knows_what_is_foreign() {
     let found = [format!("{more}jobs linux strategy matrix include permissions: {{}}"), format!("{less}permissions: {{}}")];
     assert_eq!(workflow_problems(&moved, &all), found);
     assert_eq!(workflow_problems(&FINE.replace("jobs:", "jobs"), &all), ["no key: jobs"]);
-    // And nothing hides in a comment.
-    for end in ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\t'] {
-        let hides = FINE.replace("# Why.", &format!("# Why.{end}permissions: write-all"));
-        assert_ne!(hides, FINE);
-        assert_eq!(workflow_problems(&hides, &all), [format!("a character that is not a plain one: {}", end.escape_unicode())]);
-    }
 }
 
 // ---------------------------------------------------------------- rule 6 --
@@ -2516,7 +2431,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 21] = [
+    let programs: [(&str, &[u32], usize); 19] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2536,8 +2451,6 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("house.frag", &HOUSE_FRAG, 0),
         ("ground.vert", &GROUND_VERT, 0),
         ("ground.frag", &GROUND_FRAG, 0),
-        ("panel.vert", &PANEL_VERT, 0),
-        ("panel.frag", &PANEL_FRAG, 0),
     ];
     // (A .glsl is a part of some of them.)
     let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());

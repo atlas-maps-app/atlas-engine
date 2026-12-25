@@ -1,0 +1,8 @@
+# The strength that somebody has given is shown although there is a measured one.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_the_northern_lights_are_as_strong_as_they_are_now
+--- find
+kp.map_or(self.given, Kp::value)
+--- replace
+kp.map_or(self.given, |_| self.given)
+--- end

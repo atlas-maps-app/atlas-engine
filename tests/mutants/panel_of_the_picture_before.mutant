@@ -1,8 +1,0 @@
-# Both pictures on their way have one place for their panels: the second one is written while the GPU reads the first.
-file: crates/atlas_engine/src/panel.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_pictures_on_their_way
---- find
-slot % FRAMES_IN_FLIGHT * OF_A_FRAME
---- replace
-slot / FRAMES_IN_FLIGHT * OF_A_FRAME
---- end

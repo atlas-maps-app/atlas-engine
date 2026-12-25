@@ -115,7 +115,9 @@ own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/andr
 With `--ground` and `--measure` all lines are about [the ground with a surface](ground.md#what-a-phone-is-asked), and `xtask apk --finer FILE`
 makes a package that has finer ground in it for one part of the Earth.
 `--requests` draws nothing and writes [every request that the program could ever
-send](ask.md) into the log.
+send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no
+connection for this system. The package has no permission for one, nobody who asks is in the
+library, and `xtask apk` looks for both.
 
 ## Two threads
 
@@ -472,9 +474,6 @@ Android 10 does not have (the NDK has a list for every version). Large pages, bo
 that no path of this machine is in there, are looked at as well. A test makes a
 package with each of these mistakes, 21 of them in the manifest. `apk --check FILE` does the same
 with a package that is there, and `xtask ci` makes and checks the real one.
-
-**For finding out what is wrong on a phone** `apk --debug` makes [another one](debug.md#the-package) in the
-same way, which can be there beside this one, and has a key that is the same everywhere.
 
 `target/apk/symbols` has the library with the names of its functions. In the report of a crash there
 are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.

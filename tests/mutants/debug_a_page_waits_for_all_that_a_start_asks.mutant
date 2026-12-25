@@ -1,8 +1,0 @@
-# The phone fails when it is asked how hot it is. The page that is to say so asks for that first.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_comes_before_everything_else
---- find
-    is_usual && may_look_around()
---- replace
-    !is_usual || may_look_around()
---- end

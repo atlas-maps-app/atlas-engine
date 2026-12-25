@@ -162,7 +162,7 @@ fn e2e_debug_an_export_has_all_that_is_known() {
 
     assert_eq!((phone.started(), phone.asked_for_its_log()), (vec![], 2));
     assert_eq!(phone.log().iter().filter(|line| line.contains(&name)).count(), 1, "the log says where it is");
-    assert_eq!(folders.own(), ["log.0", "log.1", "starting", "system.1"]);
+    assert_eq!(folders.own(), ["log.0", "log.1", "system.1"]);
 }
 
 /// If it is to be handed on, the phone asks whom to: whoever they choose may read this one file.
@@ -240,41 +240,6 @@ fn e2e_debug_java_may_refuse_every_step() {
     }
     println!("{steps} steps: {there} files there, {not_there} not, {not_handed_on} not handed on");
     assert!(there > 40 && not_there > 60 && not_handed_on > 40, "{there} {not_there} {not_handed_on}");
-}
-
-/// If the phone is full there is a sentence that says so. What was begun is taken away again: half a file would look like a log.
-#[test]
-fn e2e_debug_an_export_that_cannot_be_written_leaves_nothing() {
-    let folders = Folders::new("full");
-    let phone = Phone::new(&folders.model());
-    let why = "the log cannot be saved: Bad file descriptor (os error 9)".to_string();
-    phone.is_full(true);
-    for how in [Export::Save, Export::Share] {
-        assert_eq!(run(&phone, move |window| window.export(how, "")), Err(why.clone()));
-    }
-    assert_eq!((phone.shared_files(), phone.started()), (vec![], vec![]));
-    assert_eq!(phone.log().iter().filter(|line| **line == why).count(), 2);
-    phone.is_full(false);
-    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-    assert_eq!(phone.shared_files().len(), 1);
-}
-
-/// All starts that are kept are in it, the last one first, and the oldest one, too: what went wrong may have done so long ago.
-#[test]
-fn e2e_debug_an_export_has_every_start_that_is_kept() {
-    let folders = Folders::new("starts");
-    // (The oldest one makes room for this one.)
-    for start in 1..=8 {
-        folders.has(&format!("log.{}", start - 1), format!("14:05:59.071 this is start {start}\n"));
-    }
-    let phone = Phone::new(&folders.model());
-    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-    let text = text_of(&phone.shared_files()[0]);
-    let mut starts = parts(&text);
-    starts.retain(|(title, _)| title.ends_with(" before this one"));
-    let expected: Vec<_> = (1..=7).map(|n| (format!("{n} before this one"), format!("14:05:59.071 this is start {n}"))).collect();
-    let expected: Vec<_> = expected.iter().map(|(title, line)| (title.as_str(), vec![line.as_str()])).collect();
-    assert_eq!(starts, expected);
 }
 
 /// There is an end to it: a megabyte, whatever is there. Of what is too long the beginning is in it and the end, in whole lines,
@@ -395,8 +360,7 @@ fn e2e_debug_an_export_without_a_folder_has_the_last_lines() {
 }
 
 /// At each start the log says why the one before it has ended, in words, from Android 11 on. If something has gone wrong then,
-/// the system is asked for its log as well, although the program itself knows of no crash. (Java is asked on the main thread, which
-/// comes from there and has to go back.)
+/// the system is asked for its log as well, although the program itself knows of no crash.
 #[test]
 fn e2e_debug_a_start_says_why_the_last_one_has_ended() {
     let reasons = [

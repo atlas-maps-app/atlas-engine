@@ -1,9 +1,0 @@
-# What is said of the last start is the last line of its log, whoever has said it: that its activity
-# is gone. Why the program has given up is a few lines above.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_what_a_start_has_ended_with_is_known_to_the_next_one
---- find
-    let end = lines.iter().rposition(|line| line.starts_with(crashed) || *line == "the program has ended").unwrap_or(lines.len());
---- replace
-    let end = lines.iter().rposition(|line| line.starts_with(crashed)).unwrap_or(lines.len());
---- end

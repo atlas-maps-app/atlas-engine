@@ -1,9 +1,0 @@
-# The surface comes back with another format, and the panel is drawn by a program for the pass that is gone.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_comes_through
---- find
-                panel.forget(&mut self.gpu, 0);
-
---- replace
-
---- end

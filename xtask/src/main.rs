@@ -11,7 +11,6 @@
 //!   cargo run -p xtask -- phones [NAME,...]      what the GPU programs cost on phones, by Mesa's compilers
 //!   cargo run -p xtask -- bundle --driver FILE   Atlas.app with its own Vulkan driver
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
-//!   cargo run -p xtask -- apk --debug       the same with a log that can be handed on (docs/parts/debug.md)
 //!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
@@ -99,7 +98,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
             );
             std::process::exit(2);
         }
@@ -341,9 +340,6 @@ const SHADERS: &[Shader] = &[
     // would be another one also where no display ever is.)
     ("name.vert -DTURNED", "NAME_TURNED_VERT", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
     ("name.frag -DTURNED", "NAME_TURNED_FRAG", "crates/atlas_names/src/shaders_gen.rs", &[&[1, 2, 3]]),
-    // For the program that helps to find faults only, and for a display that is turned in any way or in none.
-    ("panel.vert", "PANEL_VERT", "crates/atlas_engine/src/panel/shaders_gen.rs", &[&[0, 1, 2, 3]]),
-    ("panel.frag", "PANEL_FRAG", "crates/atlas_engine/src/panel/shaders_gen.rs", &[&[0, 1, 2, 3]]),
     // For tests only.
     ("probe.vert", "PROBE_VERT", "tests/e2e/src/probe_gen.rs", &[]),
     ("probe.frag", "PROBE_FRAG", "tests/e2e/src/probe_gen.rs", &[]),
@@ -936,14 +932,10 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// What cargo is asked for to build these tests, which `cargo test --workspace` leaves out.
-fn debug_tests() -> Vec<&'static str> {
-    [&DEBUG[..], &["--test", "debug*"]].concat()
-}
-
+/// These tests, which `cargo test --workspace` leaves out.
 fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
     let mut runs = Vec::new();
-    for file in ledger::built(root, &debug_tests())? {
+    for file in ledger::built(root, &[&DEBUG[..], &["--test", "debug*"]].concat())? {
         runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
     }
     Ok(runs)
@@ -955,10 +947,11 @@ fn source(root: &Path, file: &str) -> Result<String, String> {
 
 /// The files with tests that start a program. (`e2e_what_ships_can_be_tested` in rules.rs compares this list and the next one
 /// with what is there.)
-const STARTING: [&str; 14] = [
+const STARTING: [&str; 15] = [
     "crates/atlas_app/tests/buildings.rs",
     "crates/atlas_app/tests/bundle.rs",
     "crates/atlas_app/tests/ground.rs",
+    "crates/atlas_app/tests/live.rs",
     "crates/atlas_app/tests/moon.rs",
     "crates/atlas_app/tests/names.rs",
     "crates/atlas_app/tests/night.rs",
@@ -1500,10 +1493,12 @@ mod mutants {
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
     /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
-    /// the connection by which somebody is asked, which only a Mac has so far (`wire`).
-    const OF_A_MAC: [&str; 7] = [
+    /// the connection by which somebody is asked, which only a Mac has so far (`wire`), with what the program makes of the
+    /// answers (`live`).
+    const OF_A_MAC: [&str; 8] = [
         "window",
         "wire",
+        "live",
         "night",
         "bundle",
         "e2e_a_program_in_a_bundle_looks_nowhere_else",
@@ -1978,6 +1973,7 @@ mod tests {
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
             one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
             one("wire", "crates/atlas_sys/src/connection.rs", "-p e2e --test wire"),
+            one("live", "crates/atlas_app/src/live.rs", "-p atlas_app --test live"),
             one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
         ];
@@ -1987,8 +1983,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 

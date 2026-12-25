@@ -175,9 +175,6 @@ const AKEYCODE_ESCAPE 111
 const AKEYCODE_CTRL_LEFT 113
 const AKEYCODE_MOVE_HOME 122
 const AKEYCODE_MOVE_END 123
-sig ANativeWindow_setBuffersGeometry fn(*mut ANativeWindow, i32, i32, i32) -> i32
-sig ANativeWindow_lock fn(*mut ANativeWindow, *mut ANativeWindow_Buffer, *mut ARect) -> i32
-sig ANativeWindow_unlockAndPost fn(*mut ANativeWindow) -> i32
 sig localtime_r fn(*const c_long, *mut Calendar) -> *mut Calendar
 sig nanosleep fn(*const Pause, *mut Pause) -> c_int
 sig getpid fn() -> c_int
@@ -237,20 +234,6 @@ size sigset_t 8
 align sigset_t 8
 off sigset_t.sig 0
 field sigset_t.sig [c_ulong; 1]
-size ANativeWindow_Buffer 48
-align ANativeWindow_Buffer 8
-off ANativeWindow_Buffer.width 0
-field ANativeWindow_Buffer.width i32
-off ANativeWindow_Buffer.height 4
-field ANativeWindow_Buffer.height i32
-off ANativeWindow_Buffer.stride 8
-field ANativeWindow_Buffer.stride i32
-off ANativeWindow_Buffer.format 12
-field ANativeWindow_Buffer.format i32
-off ANativeWindow_Buffer.bits 16
-field ANativeWindow_Buffer.bits *mut c_void
-off ANativeWindow_Buffer.reserved 24
-field ANativeWindow_Buffer.reserved [u32; 6]
 off siginfo_t.si_code 8
 size ((siginfo_t*)0)->si_code 4
 off siginfo_t.si_addr 16
@@ -279,7 +262,6 @@ const WNOHANG 1
 const O_WRONLY 1
 const O_CREAT 64
 const O_TRUNC 512
-const WINDOW_FORMAT_RGBA_8888 1
 const ATHERMAL_STATUS_NONE 0
 const ATHERMAL_STATUS_LIGHT 1
 const ATHERMAL_STATUS_MODERATE 2

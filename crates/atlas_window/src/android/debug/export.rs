@@ -149,8 +149,6 @@ unsafe fn text(activity: *mut ANativeActivity, level: i32, now: i64, about: &str
 /// `activity` is there for as long as this, and `level` is the API level of this Android.
 pub(in super::super) unsafe fn export(activity: *mut ANativeActivity, level: i32, how: Export, about: &str) -> Result<String, String> {
     let now = unix_time() as i64;
-    // (Whoever taps as soon as there is something to tap would get half of what was asked for when the program began.)
-    system_log::wait();
     // SAFETY: per the contract above.
     let (text, vm, context) = unsafe { (text(activity, level, now, about), (*activity).vm, (*activity).clazz) };
     let time = calendar(now);
