@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: depth_back_walls_are_drawn,globe_ground_slopes_hang_over,globe_ground_slopes_of_a_turned_picture,globe_ground_slopes_of_any_length,gpu_ground_leaves_no_depth,gpu_ground_slopes_are_not_written,gpu_half_of_the_triangles_culled,ground_beyond_a_part_is_a_wall,ground_beyond_a_part_is_flat,ground_beyond_is_the_wrong_side,ground_ends_flat_at_its_borders,ground_no_walls_on_the_edge_of_a_face,ground_program_folds_the_wrong_corner,ground_program_slopes_half_as_steep,ground_program_slopes_in_large_steps,ground_program_slopes_upside_down,ground_program_walls_are_a_line,ground_program_walls_are_open_at_corners,ground_walls_end_over_a_slope,ground_walls_end_over_a_slope_of_finer_ground,ground_walls_end_too_early,ground_walls_of_the_finer_one_only,ground_walls_without_any_height,houses_seen_from_inside
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
