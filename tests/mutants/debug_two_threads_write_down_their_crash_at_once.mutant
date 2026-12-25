@@ -1,0 +1,9 @@
+# Only the first thread that crashes says so. If another one did as well at the same time, both would put their words together
+# in the same place.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_two_threads_crash_at_once
+--- find
+    if !crash.begun.swap(true, Ordering::AcqRel) {
+--- replace
+    if !crash.begun.swap(false, Ordering::AcqRel) {
+--- end

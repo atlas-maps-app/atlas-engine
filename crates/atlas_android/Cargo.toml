@@ -10,6 +10,8 @@ publish.workspace = true
 [features]
 # Lets the tests have it on this machine (see `atlas_window`). Nothing that ships enables it.
 stand-in = ["atlas_app/stand-in"]
+# The debug package (see docs/parts/debug.md). Nothing for everybody enables it.
+debug = ["atlas_app/debug"]
 
 [dependencies]
 atlas_sys.workspace = true

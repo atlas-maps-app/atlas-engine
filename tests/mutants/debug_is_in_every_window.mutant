@@ -1,0 +1,8 @@
+# What the debug package has is absent for everybody else, and stays so only if nobody asks for it but by its name.
+file: crates/atlas_app/Cargo.toml
+killed-by: -p e2e --test rules e2e_what_only_the_debug_package_has_is_asked_for_by_name
+--- find
+default = ["measure"]
+--- replace
+default = ["measure", "debug"]
+--- end

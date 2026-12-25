@@ -20,6 +20,9 @@ default = ["measure"]
 measure = []
 # The program as Android starts it, on this machine (see `atlas_window`). Nothing that ships enables it.
 stand-in = ["atlas_window/stand-in"]
+# The debug package's: a panel over the picture, and what it needs of the window (see docs/parts/debug.md). Nothing
+# for everybody enables it.
+debug = ["atlas_window/debug", "atlas_engine/panel"]
 
 [dependencies]
 atlas_sys.workspace = true

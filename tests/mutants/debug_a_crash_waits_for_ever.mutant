@@ -1,0 +1,9 @@
+# The thread that crashed first may have come to a place that nobody comes back from. Whoever waits for it does so for a tenth
+# of a second and no longer: a program that stands still tells Android nothing.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_nobody_waits_for_ever_for_a_thread_that_has_crashed
+--- find
+    for _ in 0..100 {
+--- replace
+    loop {
+--- end

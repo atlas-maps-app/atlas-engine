@@ -1,0 +1,10 @@
+# On a phone that does not let a program start the reader, the file is empty. Whoever gets it has to learn why.
+file: crates/atlas_window/src/android/debug/system_log.rs
+killed-by: -p atlas_window --features debug --test debug_system e2e_debug_a_phone_need_not_have_a_reader_of_its_log
+--- find
+        0 => Ok(()),
+
+--- replace
+        0 | 0x7f00 => Ok(()),
+
+--- end

@@ -1,0 +1,8 @@
+# What is added to a file is for its user alone, as with what is kept.
+file: crates/atlas_sys/src/file.rs
+killed-by: -p atlas_sys --test files a_file_grows
+--- find
+        open(&path.for_the_system()?, how, ITS_USER_ALONE).map(|file| Self(File(file)))
+--- replace
+        open(&path.for_the_system()?, how, ALL_MAY_READ_AND_WRITE).map(|file| Self(File(file)))
+--- end

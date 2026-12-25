@@ -148,6 +148,7 @@ fn ci(root: &Path) -> Result<(), String> {
         run(cargo(root).args(["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]));
         // Code that exists in debug builds only leaves other warnings behind.
         run(cargo(root).args(["clippy", "-q", "--release", "-p", "atlas_app", "--", "-D", "warnings"]));
+        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(["--all-targets", "--", "-D", "warnings"]));
         Ok("clean".into())
     })?;
     step("release build", &|| {
@@ -166,7 +167,8 @@ fn ci(root: &Path) -> Result<(), String> {
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
     step("Android package", &|| apk::ci(root))?;
-    step("tests", &|| ledger::run_tests(root, ships(root)?, beside::at_once()?, &mut std::io::stdout()))?;
+    let more = || Ok::<_, String>([ships(root)?, debug(root)?].into_iter().flatten().collect());
+    step("tests", &|| ledger::run_tests(root, more()?, beside::at_once()?, &mut std::io::stdout()))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
 }
@@ -815,6 +817,8 @@ fn c_type(t: &str) -> String {
         "c_void" => "void",
         "c_char" => "char",
         "c_int" => "int",
+        "c_long" => "long",
+        "c_ulong" => "unsigned long",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",
@@ -860,7 +864,9 @@ fn android(root: &Path) {
             // that do something on some of them.)
             let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
             let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
-            run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(lints));
+            for package in [&[][..], &["--features", "atlas_android/debug"]] {
+                run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(package).args(lints));
+            }
         }
         println!("android: {target} type-checks");
     }
@@ -869,11 +875,14 @@ fn android(root: &Path) {
 /// `tests`: that every test in the ledger ran and passed, and the program as it ships. If that cannot be built
 /// the rest is tried all the same: whoever reads the log of another machine wants to know all of it.
 fn tests(root: &Path) -> Result<(), String> {
-    let (ships, wrong) = match ships(root) {
-        Ok(ships) => (ships, String::new()),
-        Err(why) => (Vec::new(), format!("\n{why}")),
-    };
-    let found = ledger::run_tests(root, ships, beside::at_once()?, &mut std::io::stdout());
+    let (mut more, mut wrong) = (Vec::new(), String::new());
+    for some in [ships(root), debug(root)] {
+        match some {
+            Ok(runs) => more.extend(runs),
+            Err(why) => wrong += &format!("\n{why}"),
+        }
+    }
+    let found = ledger::run_tests(root, more, beside::at_once()?, &mut std::io::stdout());
     let found = found.map_err(|e| format!("{e}{wrong}"))?;
     if !wrong.is_empty() {
         return Err(format!("\ntests: {found}{wrong}"));
@@ -909,6 +918,24 @@ fn ships(root: &Path) -> Result<Vec<beside::Run>, String> {
             run.name += AS_IT_SHIPS;
             runs.push(run);
         }
+    }
+    Ok(runs)
+}
+
+/// What only the debug package for phones has (docs/parts/debug.md) is behind the feature `debug` of these packages, and
+/// so are the test files whose names begin like that. All of it is built in calls of its own: cargo unites the features of
+/// all that it builds in one, and every other test is to go on testing what everybody gets.
+#[rustfmt::skip]
+const DEBUG: [&str; 10] = [
+    "-p", "atlas_window", "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
+    "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
+];
+
+/// These tests, which `cargo test --workspace` leaves out.
+fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
+    let mut runs = Vec::new();
+    for file in ledger::built(root, &[&DEBUG[..], &["--test", "debug*"]].concat())? {
+        runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
     }
     Ok(runs)
 }
@@ -1188,8 +1215,9 @@ mod ledger {
     /// `cargo test --workspace`, binary by binary, so that each result line is
     /// known to come from one crate: two crates may have tests, or whole test
     /// files, of the same name. Several of them run [beside each other](beside::run),
-    /// and so does what `ships`.
-    pub fn run_tests(root: &Path, ships: Vec<Run>, at_once: usize, log: &mut dyn Write) -> Result<String, String> {
+    /// and so does what there is `more` of: tests that this call of cargo does not build,
+    /// and those of what ships, which stand for nothing in the ledger.
+    pub fn run_tests(root: &Path, more: Vec<Run>, at_once: usize, log: &mut dyn Write) -> Result<String, String> {
         const DOC_TESTS: &str = "the doc-tests";
         let binaries = built(root, &["--workspace"])?;
         let mut runs = Vec::new();
@@ -1199,8 +1227,8 @@ mod ledger {
         let mut command = super::cargo(root);
         command.args(["test", "--workspace", "--doc"]);
         runs.push(Run { name: DOC_TESTS.into(), command, alone: false, long: usize::MAX });
-        let shipped = ships.len();
-        runs.extend(ships);
+        let shipped = more.iter().filter(|run| run.name.ends_with(super::AS_IT_SHIPS)).count();
+        runs.extend(more);
         let (came, most) = beside::watched(Duration::from_secs(1), || beside::run(runs, at_once, log));
         let came = came.map_err(|e| format!("tests: {e}"))?;
 
