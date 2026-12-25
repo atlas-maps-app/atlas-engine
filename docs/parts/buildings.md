@@ -343,6 +343,8 @@ cargo run --release -p xtask -- buildings FILE.osm.pbf TO.houses \
 
 No meshes, but what they are made of: outlines, heights, and the faces of roofs that are not flat.
 A building of Monaco takes 23 bytes like that, a house in a village 8 (`houses.rs` asserts it).
+In a whole country, Luxembourg, it is 12.3: 221,465 buildings in 2,727,914 bytes, made of a map of 48 MB
+in 11 seconds with 490 MB of memory. Of 212,014 of its 221,814 outlines nobody says how high they are.
 A device makes the mesh when it loads a tile, in one microsecond a building.
 [Below](#what-ships-1) is what else was tried.
 
@@ -562,6 +564,30 @@ differences from corner to corner take at least, by the entropy of their lengths
 
 32 is the most for which 16 bits still reach 1,024 m to each side. No choice from 8 on makes an
 outline cross itself that did not before.
+
+### Against surveyed houses
+
+Luxembourg gives away its buildings with their roofs as they were surveyed (CC0; [the data of the
+world](../DATA.md)). In the commune of Saeul 417 of 536 of them are one building in OpenStreetMap as
+well, and 405 of these say nothing about their height there. What is drawn of these today, less what was
+surveyed, in metres:
+
+| | in the middle | root of the mean square | worst |
+|---|---:|---:|---:|
+| top, against the eaves | -0.1 | 1.8 | 6.0 |
+| top, against the ridge | -4.3 | 4.9 | -27.1, a tower that is only `building=yes` |
+| height at every place of the outline | | 3.0 | |
+
+So 1.6 levels are right **for the walls**, and what is missing is the roof. Of 315 houses of 80 m² or more
+that say nothing, 87 of 100 have a gable and 8 a flat roof. A gable of 30 degrees on the walls of today, from
+80 m² on, and one level for what is smaller, was tried on half of them: the ridge is off by 2.7 m
+instead of 4.6 then, and the shape by 2.2 instead of 2.9. A higher box does nearly as well for the shape, but
+its walls are 2.2 m too high. The ridge runs along the longer side for 63 of 100 only, and for 81 if walls that a
+house shares with others go first. **None of that is in here yet**: told face by face a gable takes 16 bytes,
+which would make the file of a country 2.2 times as large.
+
+One village is no country, and nobody has looked at a town. Of the houses in Luxembourg that do name
+their roof, 67 of 100 are gabled, but of its `apartments` only 31.
 
 ### What ships
 

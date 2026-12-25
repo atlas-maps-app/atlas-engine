@@ -56,17 +56,20 @@ See `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 
 8. **`unsafe` is fenced.** Only `atlas_sys` (what a program asks of the
    system), `atlas_vk` (ABI), `atlas_gpu` (object lifetime), `atlas_engine`
-   (command recording), `atlas_measure` (allocator) and future
-   platform/window crates may contain `unsafe`, and the two files in which a
-   program starts: `crates/atlas_app/src/bin/atlas.rs` and
+   (command recording), `atlas_measure` (allocator), `atlas_window` (windows
+   and input) and `atlas_android` (where the app for Android begins) may
+   contain `unsafe`, and the two files in which a program starts:
+   `crates/atlas_app/src/bin/atlas.rs` and
    `tests/ends/src/main.rs`. Every other crate has
    `#![forbid(unsafe_code)]`. Every `unsafe` block states why it is sound.
 
 9. **Outside data is quarantined.** Any byte that enters from a file or the
-   network goes through one separate module (planned: `atlas_gate`) that
-   accepts only the minimal, expected, validated form and converts it to
-   engine types. Outgoing requests are built only by that module from an
-   allow-list; no other crate may open sockets or files of foreign origin.
+   network goes through one separate module, `atlas_gate`, that accepts only
+   the minimal, expected, validated form and converts it to engine types. It
+   opens nothing itself: the application opens the files that somebody names,
+   and hands it their bytes. Outgoing requests are built only by that module
+   from an allow-list; no other crate may open sockets or files of foreign
+   origin.
 
 10. **World-space math is `f64`; `f32` exists only in GPU packets.** Each part
     narrows precision at exactly one documented place.

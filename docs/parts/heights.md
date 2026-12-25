@@ -352,15 +352,16 @@ that it is so.
 
 ## What the whole Earth would take with 30 m
 
-**20 to 35 GB if no height may be off by more than 0.5 m, 15 to 25 GB with 1 m.** That is an estimate out
-of one degree, and where in this range it is hangs on something that this degree cannot say: how rough
-forests are. The plan was 25 GB. [The budget](../DATA.md#3-the-budget-of-100-gb) counts with 15 to 25.
+**30 to 40 GB if no height may be off by more than 0.5 m, 21 to 28 GB with 1 m.** That is an estimate out
+of four degrees. Out of one it was 20 to 35 and 15 to 25: too little, for flat land and forests are not as
+smooth as they look from far away ([below](#four-degrees)). The plan was 25 GB. [The
+budget](../DATA.md#3-the-budget-of-100-gb) counts with 21 to 28.
 
 Level 11 has cells of 49 m in the middle of a face and of 35 m on average, which is close to what the
 Copernicus DEM has. On land that is 120,000 million heights. The land of Monaco's degree takes, with all
 coarser levels (each with steps twice as long), 3.0 bits for each of them with steps of 1 m, 2.1 with 2 m.
 If all land were like that, it would be 45 or 32 GB. But this degree is steep: 92% of the tiles with land
-that ETOPO has are smoother. What the others take can be seen in three ways:
+that ETOPO has are smoother. What the others take was reckoned in three ways before any of them was here:
 
 - **As ETOPO sees it**, with cells of 1.6 km, the land of the Earth takes 0.44 to 0.6 times the bits of
   this degree, depending on the steps. If that is so with 30 m too, it is 20 to 27 GB with steps of 1 m and
@@ -382,10 +383,34 @@ that ETOPO has are smoother. What the others take can be seen in three ways:
   With 3 to 5 m of noise a forest takes about what these mountains do. If all forests do, and the other two
   thirds are as ETOPO sees them, it is 26 to 35 GB with steps of 1 m and 19 to 25 GB with 2 m.
 
-Two more degrees would say more than any computation: a flat one with towns, and one that is all forest
-(the same source, `Copernicus_DSM_COG_10_N52_00_E005_00_DEM.tif`, 27,128,497 bytes, and
-`Copernicus_DSM_COG_10_S04_00_W061_00_DEM.tif`, 44,747,048 bytes). Nothing here says what dunes take, or
-ice.
+### Four degrees
+
+Three more degrees of the same source say more than any computation. All were measured in the same way: only
+tiles of level 11 that lie wholly inside of the degree and are land for more than half, levels 10 and 9 with
+steps two and four times as long, everything above counted as dear as level 9, and bits as the chances allow
+them (rANS takes up to 0.9% more). Tiles that are mostly sea counted above; so Monaco's degree has 3.0 bits
+there and 3.28 here.
+
+| degree | ground that falls by less than 2 in 100 | bits a height, all levels, steps of 1 m | 2 m | if all land were like that, GB | |
+|---|---:|---:|---:|---:|---:|
+| N52 E005, Netherlands: flat, with towns and woods | 32% | 2.37 | 1.64 | 36 | 25 |
+| S04 W061, Amazon: all forest | 23% | 2.85 | 2.02 | 43 | 30 |
+| N43 E007, the mountains behind Monaco | 3% | 3.28 | 2.33 | 49 | 35 |
+| N46 E007, the Alps | 4% | 3.37 | 2.41 | 51 | 36 |
+
+- **The flattest takes 0.7 of what the steepest takes.** The picture has trees, houses, dams and the noise of
+  the radar on it. So the first of the three ways above is out: ETOPO says that land takes 0.44 to 0.6 of
+  what Monaco's degree takes on average, and here the cheapest of four takes 0.72.
+- **The forest is as rough as was feared**, like a plain with 3 to 4 m of noise from cell to cell.
+- Heights are off by 0.29 m with steps of 1 m and by 0.56 m with 2 m (root of the mean square). The
+  picture itself is off by [1.92 m](../DATA.md) on average.
+- **If the packer may be off by a tenth of what a cell rises**, as the plan for real ground has it, steps of 1 m
+  take 12% less in the mountains, and less than 1% less in the forest and on flat land.
+
+**For the Earth:** nearly a third is forest, and if a seventh is steep, a quarter flat with towns and fields,
+and the rest smoother than any of these four (deserts, steppes, ice), it is 30 to 40 GB with steps of 1 m
+and 21 to 28 GB with 2 m. That mixture is a guess, and nothing here says what dunes or ice take: a degree
+of each would.
 
 Level 12 has cells of 17 m on average and 24 m at most, less than the 31 m that the picture has from north
 to south, and four times as many of them. It would take two to three times as much, most of it for detail
@@ -396,7 +421,7 @@ cells of 15 seconds too, 16 times as many, which was not measured.
 
 - **Tiles that are not there.** Of the file that ships none has nothing to say. With 30 m seven of ten tiles
   are sea, for which that picture has nothing but 0. Each takes 28 bytes here, 12 at the beginning of the
-  file and 16 for its states: 0.5 GB of 20 to 35. The list alone would need 600 MB of memory, so for that
+  file and 16 for its states: 0.5 GB of 21 to 40. The list alone would need 600 MB of memory, so for that
   many tiles this file is the wrong one anyway ([below](#known-flaws)).
 - **Longer steps in the sea.** Tiles without any land take 29% of the file that ships and 55% of the one with
   all detail. If steps were twice as long there, 7.5% of the first would be saved and 15% of the second, with

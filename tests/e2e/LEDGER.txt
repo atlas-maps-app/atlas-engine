@@ -2957,3 +2957,4 @@ tests/e2e/tests/rules.rs::<helpers> @ 279bd685a2c23a2c
 tests/e2e/tests/soundness.rs::<helpers> @ 7d67374df2a3816d
 tests/e2e/tests/street.rs::<helpers> @ 5347c56345e0af3e
 tests/e2e/tests/turned.rs::<helpers> @ 48f64f28bb0d53a5
+tests/e2e/tests/rules.rs::e2e_rule_8_names_whoever_may_be_unsafe @ 76e42621049389d9
