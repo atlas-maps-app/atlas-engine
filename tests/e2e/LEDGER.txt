@@ -3444,3 +3444,7 @@ crates/atlas_window/tests/debug_start.rs::<helpers> @ b56e935c41a6155f
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_belongs_to_where_it_went_down @ 2192113c544243b9
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels @ 3afe051a148c10c3
 crates/atlas_android/tests/debug_panel.rs::<helpers> @ b04012892c89bce3
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_display_that_slows_down_is_no_news @ b0ab8ac643f67c50
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_that_rolls_off_takes_nothing_away @ 07a7159c75559590
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_switch_does_what_its_key_does @ 0dfacf72f6e795ef
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_northern_lights_are_not_slow @ 9f2054d6f8f3540e

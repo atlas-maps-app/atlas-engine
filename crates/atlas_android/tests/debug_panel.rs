@@ -480,6 +480,8 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
     person.taps("○surface ");
     person.waits("the surface", |person| sign(person, "surface") == '●');
     assert_eq!(sign(&person, "land"), '–');
+    // (Quality goes by itself now, and over the surface the air gets better by that. It is compared with a later picture.)
+    person.rests();
     let surface = map(&person);
     assert!(surface != before, "it looks like the land");
     person.taps("–land ");
@@ -669,6 +671,9 @@ fn e2e_on_android_northern_lights_are_not_slow() {
     let phone = phone(display, "--time 1.75e9 --no-dither --no-atmosphere --no-stars");
     let mut person = Person::new(&phone, display);
     person.opens();
+    // (The first pictures are quick ones, and so is whatever comes within 0.3 s of one. Here the best one would look the same, and then it
+    // is not drawn. So the page with the mark has to come later than that, or what is on show stays a quick one.)
+    person.rests();
     person.camera(1);
     let again = person.said("mark 1 again: ").expect("options");
     assert!(again.contains(" --tier 3 "), "{again}");
@@ -815,6 +820,8 @@ fn e2e_on_android_a_finger_that_rolls_off_takes_nothing_away() {
     person.down(3, (x, y));
     let x = person.drags(3, (x, y), 2.0);
     person.waits_for("at rest");
+    // (It is compared with what is there at rest.)
+    person.rests();
     let says = |person: &Person<'_>| {
         person.reads()[2..].iter().filter(|row| !row.contains("height") && !row.contains("place")).cloned().collect::<Vec<_>>()
     };
@@ -848,6 +855,7 @@ fn e2e_on_android_a_display_that_slows_down_is_no_news() {
     person.up(3);
     person.waits_for("at rest");
     person.waits_for("120 a second");
+    person.rests();
     let says = |person: &Person<'_>| person.reads().into_iter().filter(|row| !row.contains(" a second")).collect::<Vec<_>>();
     let before = says(&person);
     person.waits_for("8.3 ms are in time");
