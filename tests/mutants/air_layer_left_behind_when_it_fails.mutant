@@ -1,9 +1,0 @@
-# When the program that fills a table cannot be made the table stays, and nobody has it.
-file: crates/atlas_engine/src/air.rs
-killed-by: -p e2e --test air_life e2e_a_table_that_fails_anywhere_leaves_nothing_behind
---- find
-                layer.destroy(gpu);
-
---- replace
-
---- end

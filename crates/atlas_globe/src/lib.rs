@@ -8,7 +8,6 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-pub mod air;
 pub mod look;
 pub mod moon;
 pub mod points;
@@ -20,7 +19,7 @@ use atlas_math::DVec3;
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
 use core::fmt;
-use moon::{Moon, moonlight, pack_moonlight};
+use moon::{Moon, pack_moonlight};
 
 /// Shader identity used in [`PipelineKey::shader`].
 pub const SHADER_ID: u16 = 1;
@@ -30,8 +29,8 @@ pub const PUSH_BYTES: usize = 80;
 pub const MOON_BYTES: usize = 32;
 /// All of it, if there are points of light in the sky: 16 bytes for one, after those of the Moon.
 pub const POINTS_BYTES: usize = 128;
-/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 21 in globe.frag, 0, 8, 14 to 18 and 21 in globe.vert).
-pub const SPEC_WORDS: usize = 22;
+/// Number of specialization constants (`constant_id` 0 to 15 and 18 to 20 in globe.frag, 0, 8 and 14 to 18 in globe.vert).
+pub const SPEC_WORDS: usize = 21;
 
 // Surface look until real data layers exist. Mirrors the constants in
 // shaders/globe.frag, and the sea is in the f64 model of the atmosphere once more
@@ -80,9 +79,8 @@ pub const AURORA_LAYER: [f64; 2] = [80_000.0, 330_000.0];
 /// program are normalised away so they never cause a second pipeline.
 pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> PipelineKey {
     let atmosphere = features.contains(Features::ATMOSPHERE);
-    let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
     let t = ATMOSPHERE_TIERS[tier.min(MAX_TIER) as usize];
-    let (view_steps, sun_steps) = if atmosphere && !table { (t.view_steps as u32, t.sun_steps as u32) } else { (1, 1) };
+    let (view_steps, sun_steps) = if atmosphere { (t.view_steps as u32, t.sun_steps as u32) } else { (1, 1) };
     let mut spec = [0u32; MAX_SPEC_WORDS];
     spec[0] = atmosphere as u32;
     spec[1] = features.contains(Features::GRATICULE) as u32;
@@ -110,7 +108,6 @@ pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> Pipelin
         spec[STARS_WORD] = stars as u32;
     }
     spec[RELIEF_WORD] = features.contains(Features::RELIEF) as u32;
-    spec[AIR_TABLE_WORD] = table as u32;
     PipelineKey { shader: SHADER_ID, spec_len: SPEC_WORDS as u8, spec }
 }
 
@@ -136,15 +133,12 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
         return Err("not a globe packet");
     }
     if packet.key.spec_len as usize != SPEC_WORDS {
-        return Err("the globe program takes twenty-two specialization constants");
+        return Err("the globe program takes twenty-one specialization constants");
     }
     let [atmosphere, graticule, view_steps, sun_steps, encoding, aurora, aurora_steps, dither, sun, steps, others @ ..] = packet.key.spec;
-    let [others @ .., faintest, stars, relief, _, roads, table] = others;
-    if [atmosphere, graticule, aurora, dither, sun, stars, relief, roads, table].iter().chain(&others).any(|switch| *switch > 1) {
+    let [others @ .., faintest, stars, relief, _, roads] = others;
+    if [atmosphere, graticule, aurora, dither, sun, stars, relief, roads].iter().chain(&others).any(|switch| *switch > 1) {
         return Err("a globe feature constant is not a boolean");
-    }
-    if table > atmosphere {
-        return Err("a table of the air without the air");
     }
     if atmosphere == 1 && !((1..=MAX_VIEW_STEPS).contains(&view_steps) && (1..=MAX_SUN_STEPS).contains(&sun_steps)) {
         return Err("globe atmosphere sample counts out of range");
@@ -192,11 +186,9 @@ const STARS_WORD: usize = 17;
 /// The switch for light and shadow on the ground, and half the number of texels along a face of the image
 /// that they come from, as an `f32`.
 const RELIEF_WORD: usize = 18;
-pub const RELIEF_HALF_WORD: usize = 19;
-/// The switch for roads.
+const RELIEF_HALF_WORD: usize = 19;
+/// And the switch for roads.
 const ROADS_WORD: usize = 20;
-/// And that for the table of the air.
-const AIR_TABLE_WORD: usize = 21;
 const _: () = assert!(MAX_SPEC_WORDS == SPEC_WORDS);
 
 /// What a program draws, for people: whoever sends the log of a phone on which nothing works can say then what
@@ -224,8 +216,6 @@ impl fmt::Display for InWords<'_> {
         f.write_str("the globe, ")?;
         match ATMOSPHERE_TIERS.iter().position(|tier| [u32::from(tier.view_steps), u32::from(tier.sun_steps)] == spec[2..4]) {
             Some(tier) => write!(f, "quality {} of {}", tier + 1, ATMOSPHERE_TIERS.len())?,
-            // (In every quality it is the same one.)
-            None if spec[AIR_TABLE_WORD] == 1 => f.write_str("air out of a table")?,
             None => f.write_str("no air")?,
         }
         PARTS.into_iter().filter(|(_, word)| spec[*word] == 1).try_for_each(|(part, _)| write!(f, ", {part}"))
@@ -253,11 +243,6 @@ pub fn draws_points(key: &PipelineKey) -> bool {
 /// as a third of its vertices: the first ones of the engine's.
 pub fn reads_stars(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[STARS_WORD] == 1
-}
-
-/// Whether it reads the table of the air, which only a frame with [`Frame::air`] has filled.
-pub fn reads_air_table(key: &PipelineKey) -> bool {
-    key.shader == SHADER_ID && key.spec[AIR_TABLE_WORD] == 1
 }
 
 /// Which kinds of lines it shows. Only a frame with tiles of them says where there are any.
@@ -389,18 +374,14 @@ pub fn emit_with(
     let relief = relief_words(if features.contains(Features::RELIEF) { frame.relief } else { 0 });
     [packet.key.spec[RELIEF_WORD], packet.key.spec[RELIEF_HALF_WORD]] = relief;
     packet.vertex_count = 3;
-    let table = reads_air_table(&packet.key);
-    frame.air = table.then(|| air::pack(view.camera.pos, view.sun_dir));
     let mut push = pack_push(view);
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
     }
     packet.set_push_f32(&push);
     if let Some((moon, place)) = moon {
-        let light = pack_moonlight(view, place, output);
         packet.add_push_f32(&moon.pack());
-        packet.add_push_f32(&light);
-        frame.moon_air = (table && light[3] > 0.0).then(|| air::pack(view.camera.pos, moonlight(view, place).0));
+        packet.add_push_f32(&pack_moonlight(view, place, output));
     }
     if draws_points(&packet.key) {
         // This one is the whole picture: it has no light, or that of the Moon, for its glare.
@@ -496,10 +477,6 @@ mod tests {
         assert_eq!(said(Features::ATMOSPHERE, 0), "the globe, quality 1 of 4");
         assert_eq!(said(Features::ATMOSPHERE, 3), "the globe, quality 4 of 4");
         assert_eq!(said(Features::GRATICULE, 3), "the globe, no air, grid");
-        for tier in 0..4 {
-            assert_eq!(said(Features::ATMOSPHERE.with(Features::AIR_TABLE), tier), "the globe, air out of a table");
-            assert_eq!(said(Features::AIR_TABLE, tier), "the globe, no air");
-        }
     }
 
     #[test]
@@ -633,13 +610,14 @@ mod tests {
                 frame.packets()[0]
             };
             let without = packet(0, features);
-            assert_eq!(without.key.spec[RELIEF_WORD..=RELIEF_HALF_WORD], [0, 0]);
+            // (After these two there is only the switch for roads.)
+            assert_eq!(without.key.spec[RELIEF_WORD..], [0, 0, 0]);
             // Off, or without an image, it leaves nothing behind.
             assert_eq!([packet(1024, features), packet(0, features.with(Features::RELIEF))], [without; 2]);
             assert!(!reads_relief(&without.key) && has_relief_of(&without.key, 0) && !has_relief_of(&without.key, 128));
             for (cells, half) in [(128, 64.0f32), (1024, 512.0), (4096, 2048.0)] {
                 let with = packet(cells, features.with(Features::RELIEF));
-                assert_eq!(with.key.spec[RELIEF_WORD..=RELIEF_HALF_WORD], [1, half.to_bits()]);
+                assert_eq!(with.key.spec[RELIEF_WORD..], [1, half.to_bits(), 0]);
                 let others = |packet: &DrawPacket| (packet.key.spec[..RELIEF_WORD].to_vec(), packet.push);
                 assert_eq!(others(&with), others(&without), "it changes nothing of the others");
                 assert!(reads_relief(&with.key) && has_relief_of(&with.key, cells) && check_packet(&with) == Ok(()));

@@ -4,7 +4,7 @@ use crate::BORDERS;
 use crate::cells::Cells;
 use crate::curve::check_edges;
 use crate::grid::{Grid, above, last, long, numbered, tree};
-use crate::inside::{Edge, Inside};
+use crate::inside::{self, Edge, Inside};
 use crate::rim::{LONG, fields, near};
 use crate::tiles::{SMALLEST, simplified};
 use crate::union::side;
@@ -82,19 +82,20 @@ pub fn made(areas: &Areas, tile: Option<Tile>, levels: u8) -> Result<Mosaic, Str
 /// on all of the Earth, and their outlines there.
 pub fn outlines(areas: &Areas, tile: Option<Tile>, last: u8) -> Result<(Cells, Vec<Way>), String> {
     let grid = Grid(last);
-    let (segments, is_there) = segments(|| areas.rings())?;
+    let segments = segments(|| areas.rings())?;
     if long(&segments) / grid.side() > BORDERS.into() {
         return Err(format!("outlines that pass more than {BORDERS} borders of tiles"));
     }
-    let (cells, steps) = Cells::of(segments, grid, fields(tile, last), |place| holding(edges_of(areas.rings(), &is_there), place))?;
+    let (cells, steps) = Cells::of(&segments, grid, fields(tile, last), |place| holding(areas, place))?;
+    drop(segments);
     Ok((cells, joined(&steps)))
 }
 
-/// All rings on the globe, and which of them are there: one that is no larger than a unit is not.
-fn segments<'a, I: Iterator<Item = &'a [Place]>>(rings: impl Fn() -> I) -> Result<(Vec<Segment>, Vec<bool>), String> {
+/// All rings on the globe.
+fn segments<'a, I: Iterator<Item = &'a [Place]>>(rings: impl Fn() -> I) -> Result<Vec<Segment>, String> {
     let edges = |ring: &'a [Place]| (0..ring.len()).map(|i| [ring[i], ring[(i + 1) % ring.len()]]);
     check_edges(rings().flat_map(edges))?;
-    let (mut segments, mut is_there) = (Vec::new(), Vec::new());
+    let mut segments = Vec::new();
     for ring in rings() {
         let begin = segments.len();
         edges(ring).for_each(|[from, to]| go(from, to, &mut segments));
@@ -105,28 +106,19 @@ fn segments<'a, I: Iterator<Item = &'a [Place]>>(rings: impl Fn() -> I) -> Resul
         let ring = &mut segments[begin..];
         let first = (1..ring.len()).find(|i| ring[*i].face != ring[*i - 1].face);
         ring.rotate_left(first.unwrap_or(0));
-        is_there.push(!ring.is_empty());
     }
-    Ok((segments, is_there))
+    Ok(segments)
 }
 
-/// The edges on the map of those rings that are there. One that is not has no outline either, so nobody
-/// could see that it lies around the place that the map is asked about.
-fn edges_of<'a>(rings: impl Iterator<Item = &'a [Place]>, is_there: &[bool]) -> impl Iterator<Item = Edge> {
-    let there = rings.zip(is_there).filter(|(_, is_there)| **is_there);
-    there.flat_map(|(ring, _)| (0..ring.len()).map(move |i| Edge { from: ring[i], to: ring[(i + 1) % ring.len()], area: 0 }))
-}
-
-/// How many of the areas with these edges hold a place of the map, on which no outline is: whoever comes
-/// there from the west leaves one with every edge that goes north, and comes into one with every edge that
-/// goes south.
-fn holding(edges: impl Iterator<Item = Edge>, p: Place) -> i32 {
+/// How many of the areas hold a place of the map, on which no outline is: whoever comes there from the
+/// west leaves one with every edge that goes north, and comes into one with every edge that goes south.
+fn holding(areas: &Areas, p: Place) -> i32 {
     let passed = |edge: Edge| {
         let is_north = edge.to.lat() > edge.from.lat();
         let is_passed = (edge.from.lat() <= p.lat()) != (edge.to.lat() <= p.lat()) && (side(edge.from, edge.to, p) < 0) == is_north;
         if is_passed { 1 - 2 * i32::from(is_north) } else { 0 }
     };
-    edges.map(passed).sum()
+    inside::edges(areas).map(passed).sum()
 }
 
 /// The first level on which an outline is drawn. On those before it nobody would miss it: it goes round next
@@ -235,24 +227,25 @@ fn leave_out(ring: &Way, level: u8, hidden: &mut Hidden) {
 }
 
 /// For each of the areas the tiles of a level for which somebody has to know it, if they are made alone
-/// and have finer ones up to so many levels. A tile of a coarser level stands for all that are in it.
+/// and have finer ones up to so many levels.
 pub fn tiles_near(areas: &Areas, level: u8, levels: u8) -> Result<Vec<Vec<Tile>>, String> {
     let last = last(Some(level), levels)?;
     let of = |area: usize| {
-        let (segments, is_there) = segments(|| areas.rings_of(area))?;
-        let mut tiles = near(&segments, &[], level, last)?;
+        let mut tiles = near(&segments(|| areas.rings_of(area))?, level, last);
         let mut passed: Vec<u64> = tiles.iter().map(|tile| tile.number()).collect();
         passed.sort_unstable();
         // And those that lie in it. A tile that its outline does not come near is in it as a whole, or not at
         // all. The map knows which, at any place in the tile that is no pole and not where maps end.
-        let edges = Inside::of(edges_of(areas.rings_of(area), &is_there));
+        let edges = Inside::of(inside::edges_of(areas, area));
         let is_inside = |tile: Tile| {
             let place = ecef_to_geodetic(tile.at(0.4, 0.3).mul_elem(DVec3::new(WGS84_A, WGS84_A, WGS84_B)));
             let [lat, lon] = [place.lat, place.lon].map(|at| (at.to_degrees() * f64::from(Place::DEGREE)).round() as i64);
             edges.any(lat, lon)
         };
-        let away = tree(None, level, &passed).into_iter().filter(|(_, has_quarters)| !has_quarters).map(|(tile, _)| tile);
-        tiles.extend(away.filter(|tile| is_inside(*tile)));
+        for (tile, _) in tree(None, level, &passed).into_iter().filter(|(tile, has_quarters)| !has_quarters && is_inside(*tile)) {
+            let (number, below) = (tile.number(), 2 * (level - tile.level));
+            tiles.extend((number << below..(number + 1) << below).map(|number| numbered(level, number)));
+        }
         tiles.sort_unstable();
         tiles.dedup();
         Ok(tiles)

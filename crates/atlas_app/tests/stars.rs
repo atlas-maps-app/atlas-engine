@@ -26,8 +26,7 @@ const SIZE: (u32, u32) = (160, 100);
 /// What the program has switched on by itself, but for the land and the names, which there are none of in this
 /// picture, and the aurora. And the same without stars.
 const WITH: Features = WITHOUT.with(Features::STARS);
-const WITHOUT: Features =
-    Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
+const WITHOUT: Features = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
 
 /// A program with this place, time and exposure.
 fn atlas(program: &Path) -> Command {
@@ -270,11 +269,9 @@ fn e2e_window_switches_the_stars_and_moves_them_with_the_time() {
     let more: Vec<u64> = there[0].iter().zip(&there[1]).map(|(with, without)| with - without).collect();
     let bytes = 16 * shipped().count() as u64;
     assert!((bytes..bytes + 64 * 1024).contains(&more[0]) && more[1..] == [1, 5], "{more:?} in {there:?}");
-    // The second time there are two objects more: the program that draws the globe without them stays, for the next time
-    // that they are switched off, and the layout that it was made for. (That was one as long as each pixel went through the
-    // air itself: such a layout belongs to the land or to the engine then, and was there from the beginning. With a
-    // table of the air there is one for each set of parts that a program reads, from the first such program on.)
-    let again = vec![there[0][0], there[0][1], there[0][2] + 2];
+    // The second time there is one object more: the program that draws the globe without them stays, for the next time
+    // that they are switched off.
+    let again = vec![there[0][0], there[0][1], there[0][2] + 1];
     assert_eq!((there.len(), &there[2]), (3, &again), "{there:?}");
 }
 
@@ -303,9 +300,8 @@ fn e2e_window_goes_on_when_the_stars_cannot_come() {
     // Off, on, and on again.
     let shots: [PathBuf; 3] = shots("no_stars");
     let script: String = shots.iter().map(|shot| press(shot)).collect();
-    // Memory is asked for once for the stars, three times for the table of the air and three times for that of the Moon's light,
-    // once for the first capture, and then for stars again.
-    let Some((_, complaint)) = fly("no_memory", &[], &script, "vkAllocateMemory 8 1 -2") else { return };
+    // Memory is asked for once for the stars, once for the first capture, and then for stars again.
+    let Some((_, complaint)) = fly("no_memory", &[], &script, "vkAllocateMemory 2 1 -2") else { return };
     assert!(complaint.starts_with("the stars stay as they are: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     for (shot, right) in shots.iter().zip(&pictures) {
         assert!(std::fs::read(shot).expect("a picture") == *right, "{}: another picture", shot.display());

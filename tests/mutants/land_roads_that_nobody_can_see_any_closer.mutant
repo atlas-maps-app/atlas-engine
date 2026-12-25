@@ -1,0 +1,8 @@
+# Roads are taken that are in a tile and in none of its quarters.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib roads_that_do_not_fit_are_refused
+--- find
+if count > 0 && quarters == 0 && level + 1 < levels {
+--- replace
+if line != Line::Roads && count > 0 && quarters == 0 && level + 1 < levels {
+--- end

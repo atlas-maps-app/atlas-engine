@@ -10,10 +10,8 @@
 //! 64th of its side, but one tile of the last level at least. And what holds all of it, of course. (Half of
 //! that would do, for what is made begins with the quarters of the tile, whose steps are half as long.)
 
-use crate::BORDERS;
-use crate::grid::{Grid, above, long};
-use crate::whole::{Segment, on_a_face};
-use atlas_geo::Place;
+use crate::grid::{Grid, above};
+use crate::whole::Segment;
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::mosaic::STEPS;
 
@@ -73,19 +71,11 @@ pub fn fields(tile: Option<Tile>, last: u8) -> Fields {
     fields
 }
 
-/// The tiles of a level that have something of these segments in them or in their rim, or one of these
-/// places, if cells are the tiles of the level `last`.
-pub fn near(segments: &[Segment], places: &[Place], level: u8, last: u8) -> Result<Vec<Tile>, String> {
+/// The tiles of a level that have something of these segments in them or in their rim, if cells are the
+/// tiles of the level `last`.
+pub fn near(segments: &[Segment], level: u8, last: u8) -> Vec<Tile> {
     let grid = Grid(last);
-    // (What is too much here is too much for whoever makes a tile, too: he has all of the thing.)
-    if long(segments) / grid.side() > i64::from(BORDERS) {
-        return Err(format!("one thing that passes more than {BORDERS} borders of tiles"));
-    }
-    let cell = |place: &Place| {
-        let (face, at) = on_a_face(*place);
-        grid.tile(face, at.map(|at| grid.before(at.into()).min((1 << last) - 1)))
-    };
-    let mut cells: Vec<Tile> = places.iter().map(cell).collect();
+    let mut cells: Vec<Tile> = Vec::new();
     for segment in segments {
         match grid.sides(segment) {
             Some(sides) => cells.extend(sides.flat_map(|(cell, side)| [cell, cell.beside(side).0])),
@@ -94,9 +84,7 @@ pub fn near(segments: &[Segment], places: &[Place], level: u8, last: u8) -> Resu
     }
     cells.sort_unstable();
     cells.dedup();
-    // Each comes once from every cell that is near it. So there is room for as many as there are, and as many
-    // again.
-    let (mut tiles, mut room) = (Vec::new(), 1 << 16);
+    let mut tiles = Vec::new();
     for cell in cells {
         // It is in one tile, and may be in the rim of those that are beside that, or beside one of these.
         let beside = [0, 1, 2, 3].map(|side| above(cell, level).beside(side).0);
@@ -104,15 +92,14 @@ pub fn near(segments: &[Segment], places: &[Place], level: u8, last: u8) -> Resu
         let has =
             |tile: &Tile| fields(Some(*tile), last)[usize::from(cell.face)].is_some_and(|field| field.has([cell.x, cell.y].map(i64::from)));
         tiles.extend(around.filter(has));
-        if tiles.len() > room {
+        if tiles.len() > 1 << 16 {
             tiles.sort_unstable();
             tiles.dedup();
-            room = room.max(2 * tiles.len());
         }
     }
     tiles.sort_unstable();
     tiles.dedup();
-    Ok(tiles)
+    tiles
 }
 
 #[cfg(test)]

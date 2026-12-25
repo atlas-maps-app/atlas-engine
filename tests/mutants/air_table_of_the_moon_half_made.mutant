@@ -1,8 +1,0 @@
-# When the second table cannot be made, the first is as it was, and nothing of the second is left.
-file: crates/atlas_gpu/src/table.rs
-killed-by: -p e2e --test air_life e2e_a_table_that_fails_anywhere_leaves_nothing_behind
---- find
-            for page in core::mem::replace(&mut tables.pages[1], [Image::NULL; PAGES]) {
---- replace
-            for page in core::mem::replace(&mut tables.pages[1], [Image::NULL; PAGES]).into_iter().skip(1) {
---- end

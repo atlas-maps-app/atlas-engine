@@ -3,7 +3,7 @@
 file: assembler/src/mosaic.rs
 killed-by: -p atlas_assembler --test alone
 --- find
-let away = tree(None, level, &passed).into_iter()
+in tree(None, level, &passed).into_iter()
 --- replace
-let away = tree(None, level, &passed).into_iter().take(0)
+in tree(None, level, &passed).into_iter().take(0)
 --- end

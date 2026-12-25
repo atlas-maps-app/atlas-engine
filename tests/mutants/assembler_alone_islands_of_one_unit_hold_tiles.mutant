@@ -1,9 +1,0 @@
-# An island of some millimetres, with nothing left of it on the globe, is needed for the tiles in which the place
-# is that the map is asked about, up to a whole face.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_no_larger
---- find
-Inside::of(edges_of(areas.rings_of(area), &is_there))
---- replace
-Inside::of(edges_of(areas.rings_of(area), &vec![true; is_there.len()]))
---- end

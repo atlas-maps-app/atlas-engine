@@ -1,5 +1,5 @@
 # Curves may have any number of points: a file of 6 KB takes 900 MB.
-file: assembler/src/curve.rs
+file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --test union outlines_that_are_too_long_for_tiles_are_refused
 --- find
 if points > POINTS {

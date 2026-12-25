@@ -1,8 +1,0 @@
-# The dashes of rivers are looked for among the borders.
-file: crates/atlas_land/src/pieces.rs
-killed-by: -p atlas_land --lib every_dash_that_shows_is_drawn_in_a_tile_as_large_as_it_needs
---- find
-if part < KINDS { part } else { part - Line::ALL.len() }
---- replace
-if part < KINDS { part } else { KINDS - 1 }
---- end

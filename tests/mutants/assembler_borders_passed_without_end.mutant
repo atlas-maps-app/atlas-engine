@@ -1,9 +1,9 @@
 # Outlines may pass any number of tiles: a file with ten thousand strips from pole to pole takes
 # most of a gigabyte.
-file: assembler/src/mosaic.rs
+file: assembler/src/lib.rs
 killed-by: -p atlas_assembler --test union outlines_that_are_too_long_for_tiles_are_refused
 --- find
-> BORDERS.into() {
+> f64::from(BORDERS) {
 --- replace
-> i64::MAX - i64::from(BORDERS) {
+> f64::INFINITY {
 --- end

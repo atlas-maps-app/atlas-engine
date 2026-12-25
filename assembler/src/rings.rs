@@ -1,8 +1,7 @@
 //! From areas on a map, which ends at 180 degrees and at the poles, to outlines on a globe,
 //! which does not.
 
-use crate::curve::{along, check_edges};
-use atlas_geo::{Areas, Place};
+use atlas_geo::{Areas, Geodetic, Place, WGS84_A, cube, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -10,6 +9,25 @@ use std::collections::HashMap;
 /// A way over the map, from place to place.
 pub type Way = Vec<Place>;
 
+/// An outline on the globe, closed, with the area on its left. Directions from the centre,
+/// in unit space. Between two of them it runs in a plane with the centre.
+pub struct Ring {
+    pub points: Vec<DVec3>,
+    /// What it encloses, on its left or on its right: as on the faces of the cube, planes at the
+    /// distance 1, where those show it largest. Endless if it reaches the other half of the globe.
+    pub area: f64,
+}
+
+/// So far may an outline be from where the map has it, in parts of the Earth's radius: 5 mm, less
+/// than half a step of the map.
+pub const OFF: f64 = 0.005 / WGS84_A;
+/// No way between two points is longer, in steps. (From half of the globe on, the straight one goes
+/// the other way round.)
+pub const LONGEST: f64 = 10.0 * Place::DEGREE as f64;
+/// All curves together have no more points than this, their ends not counted. (Those of Natural
+/// Earth's finest land have 1.6 million. An edge from pole to pole, half way round the globe, has
+/// 57,000.)
+pub const POINTS: usize = 10_000_000;
 const EAST: i32 = 180 * Place::DEGREE;
 const POLE: i32 = 90 * Place::DEGREE;
 
@@ -25,18 +43,66 @@ pub fn key(p: Place) -> (i32, i32) {
     (p.lat(), lon)
 }
 
-/// Refuses ways whose curves have too many points.
-pub fn check<'a>(ways: impl Iterator<Item = &'a Way>) -> Result<(), String> {
-    check_edges(ways.flat_map(|way| way.windows(2)).map(|two| [two[0], two[1]]))
+/// The direction of a place in unit space, from latitude and longitude in steps.
+///
+/// The meridians of 0, 90 and 180 degrees go through the middle of the cube's faces, where on all
+/// levels but the first the tiles have a border. What is on them is so to the last bit. (The sine of
+/// 180 degrees is 1.2e-16 for a computer. With that a coast along such a meridian would be in the
+/// tile on one side of the border here, and in the one on the other side there.)
+fn direction(lat: f64, lon: f64) -> DVec3 {
+    let degree = f64::from(Place::DEGREE);
+    let s = cube::to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat / degree, lon / degree, 0.0)));
+    let is_pole = lat.abs() == f64::from(POLE);
+    let unless = |on_it: bool, at: f64| if on_it || is_pole { 0.0 } else { at };
+    DVec3::new(unless(lon.abs() == 90.0 * degree, s.x), unless(lon.abs() == f64::from(EAST), s.y), s.z)
 }
 
-/// All outlines as rings on the globe, with the area on their left: directions from the centre, in unit
-/// space. Between two of them a ring runs in a plane with the centre. One after the other: a long edge
-/// has many points.
-pub fn rings(one: &Areas) -> Result<impl Iterator<Item = Vec<DVec3>>, String> {
+/// An edge of the map on the globe, without its last point. It is straight in latitude and
+/// longitude, which on the globe is a curve, and goes in as many parts as that asks for.
+fn along(a: Place, b: Place) -> impl ExactSizeIterator<Item = DVec3> {
+    let [from, to] = [a, b].map(|p| [p.lat(), p.lon()].map(f64::from));
+    let steps = [to[0] - from[0], to[1] - from[1]];
+    let radians = |steps: f64| (steps / f64::from(Place::DEGREE)).to_radians();
+    // Its latitudes farthest from the equator and nearest to it, which may be on the way.
+    let [far, near] = {
+        let [a, b] = [from[0].abs(), to[0].abs()];
+        [a.max(b), if (from[0] < 0.0) == (to[0] < 0.0) { a.min(b) } else { 0.0 }].map(radians)
+    };
+    let [north, east] = steps.map(radians);
+    let long = north.hypot(east * near.cos());
+    // What goes evenly by `north` and `east` leaves the straight way over the globe like something
+    // that is pulled aside, by `east` times the sine of the latitude times what is in brackets. (So
+    // along a meridian it is straight, and along the equator.) In the middle it is off by an
+    // eighth of that. If it is pulled everywhere as much as where that is most:
+    let off = east.abs() * far.sin() * (long + north * north / long) / 8.0;
+    // Each of so many parts is off by the square of that less.
+    let parts = (off / OFF).sqrt().max(steps[0].abs().max(steps[1].abs()) / LONGEST).ceil().max(1.0);
+    (0..parts as u32).map(move |part| {
+        let t = f64::from(part) / parts;
+        direction(from[0] + t * steps[0], from[1] + t * steps[1])
+    })
+}
+
+/// Refuses ways whose curves have too many points.
+pub fn check<'a>(ways: impl Iterator<Item = &'a Way>) -> Result<(), String> {
+    let points: usize = ways.flat_map(|way| way.windows(2)).map(|two| along(two[0], two[1]).len() - 1).sum();
+    if points > POINTS { Err(format!("outlines with more than {POINTS} points on their curves")) } else { Ok(()) }
+}
+
+/// Ways that follow each other, on the globe.
+pub fn over_the_globe(ways: &[Way]) -> impl Iterator<Item = DVec3> {
+    let end = ways.last().and_then(|way| way.last()).map(|p| direction(f64::from(p.lat()), f64::from(p.lon())));
+    ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).chain(end)
+}
+
+/// All outlines, as rings on the globe. One after the other: a long edge has many points.
+pub fn rings(one: &Areas) -> Result<impl Iterator<Item = Ring>, String> {
     let outlines = outlines(one)?;
     check(outlines.iter().flatten())?;
-    let ring = |ways: Vec<Way>| ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).collect();
+    let ring = |ways: Vec<Way>| {
+        let points: Vec<DVec3> = ways.iter().flat_map(|way| way.windows(2)).flat_map(|two| along(two[0], two[1])).collect();
+        Ring { area: enclosed(&points), points }
+    };
     Ok(outlines.into_iter().map(ring))
 }
 
@@ -150,21 +216,34 @@ fn join(mut ways: Vec<Way>) -> Result<Vec<Vec<Way>>, String> {
     Ok(outlines)
 }
 
+/// See [`Ring::area`].
+fn enclosed(ring: &[DVec3]) -> f64 {
+    let first = ring[0];
+    // What is opposite to its first point has no direction from there, and close to that the sum
+    // below goes wrong. But a ring that reaches the other half of the globe is not small.
+    if ring.iter().any(|p| first.dot(*p) < 0.0) {
+        return f64::INFINITY;
+    }
+    // The solid angles of the triangles between that point and all edges (A. van Oosterom and J.
+    // Strackee, "The solid angle of a plane triangle", 1983). Those that go round the other way
+    // count less than nothing. It does not matter where its points are, nor how many are there.
+    let triangle = |(i, a): (usize, &DVec3)| {
+        let b = ring[(i + 1) % ring.len()];
+        let volume = (*a - first).cross(b - first).dot(first);
+        2.0 * volume.atan2(1.0 + first.dot(*a) + a.dot(b) + b.dot(first))
+    };
+    let all: f64 = ring.iter().enumerate().map(triangle).sum();
+    // Away from the middle of a face everything is larger on it.
+    let out = ring.iter().map(|p| p.x.abs().max(p.y.abs()).max(p.z.abs())).fold(1.0, f64::min);
+    all.abs() / (out * out * out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::curve::direction;
-    use atlas_geo::cube;
 
     fn place(lat: f64, lon: f64) -> Place {
         Place::from_degrees(lat, lon).unwrap()
-    }
-
-    /// An outline on the globe, and what it goes round on the faces of the cube, planes at the distance 1:
-    /// what the tiles go by ([`crate::mosaic::size`]). Endless if they do not ask.
-    struct Ring {
-        points: Vec<DVec3>,
-        area: f64,
     }
 
     fn rings_of(rings: &[&[(f64, f64)]]) -> Result<Vec<Ring>, String> {
@@ -177,13 +256,7 @@ mod tests {
             })
             .collect();
         let areas = Areas::new(places, ends, vec![rings.len() as u32]).unwrap();
-        let one = crate::union(&[areas]).unwrap();
-        // In tiles they stand in another order. So this is told only of one that is alone.
-        let area = match &crate::mosaic::outlines(&one, None, 0)?.1[..] {
-            [ring] => crate::mosaic::size(ring).map_or(f64::INFINITY, |twice| twice as f64 * 0.5 / f64::from(crate::whole::HALF).powi(2)),
-            _ => f64::NAN,
-        };
-        super::rings(&one).map(|rings| rings.map(|points| Ring { points, area }).collect())
+        super::rings(&crate::union(&[areas]).unwrap()).map(Iterator::collect)
     }
 
     /// The solid angle on the left of a ring in unit space, by the angles at its corners,

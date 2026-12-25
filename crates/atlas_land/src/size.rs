@@ -2,9 +2,9 @@
 //! the blocks of a file (`docs/parts/store.md`), so whoever makes one has to know what fits into them.
 
 use crate::fans::Fans;
-use crate::{MAX_CORNERS, lines, longest_line, outline};
+use crate::{LONGEST, MAX_CORNERS, lines, longest_line, squares};
 use alloc::vec::Vec;
-use atlas_geo::mosaic::Mosaic;
+use atlas_geo::mosaic::{Mosaic, STEPS};
 use atlas_geo::strokes::Strokes;
 
 /// So many words may what is in the tiles of a block take. With one more, which ends the last of its lines
@@ -22,7 +22,10 @@ impl Words {
     /// Those of piece `i` of areas. (If there are more than [`MAX_CORNERS`] it is as if there were no end.)
     pub fn of_area(&mut self, mosaic: &Mosaic, i: usize) -> usize {
         self.words.clear();
-        outline(&mut self.fans, mosaic, i, MAX_CORNERS, &mut self.words).map_or(usize::MAX, |()| self.words.len())
+        let level = mosaic.pieces()[i].tile.level;
+        let longest = if level + 1 == mosaic.levels() { LONGEST } else { f64::INFINITY };
+        let shift = STEPS.ilog2() - squares(level);
+        self.fans.outline(mosaic, i, shift, longest, MAX_CORNERS, &mut self.words).map_or(usize::MAX, |()| self.words.len())
     }
 
     /// Those of piece `i` of lines.

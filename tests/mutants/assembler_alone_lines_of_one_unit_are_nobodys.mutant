@@ -1,9 +1,0 @@
-# A line that comes to one unit is needed for no tile. But it joins two others, or keeps them apart: they are drawn
-# in another way by whoever does not know it.
-file: assembler/src/strokes.rs
-killed-by: -p atlas_assembler --test alone a_line_that_is
---- find
-near(&segments, &ends, level, last)
---- replace
-near(&segments, &ends[..0], level, last)
---- end

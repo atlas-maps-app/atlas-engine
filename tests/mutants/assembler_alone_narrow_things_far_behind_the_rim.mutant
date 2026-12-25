@@ -1,9 +1,0 @@
-# What is narrow is left out up to four times the length that the rim is wide: whoever makes one tile does not see
-# where it ends, and draws it.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_on_a_wall
---- find
-let is_known = far < LONG * step
---- replace
-let is_known = far < 4 * LONG * step
---- end

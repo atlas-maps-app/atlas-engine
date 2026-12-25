@@ -1,9 +1,0 @@
-# How many borders of tiles a thing may pass is asked only by whoever makes a tile. For which tiles it is needed is
-# worked out all the same, however long that takes and however much memory.
-file: assembler/src/rim.rs
-killed-by: -p atlas_assembler --test alone for_what_is_large
---- find
-> i64::from(BORDERS) {
---- replace
-> 10 * i64::from(BORDERS) {
---- end

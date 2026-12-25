@@ -1,9 +1,0 @@
-# How many quarters of a level a rank stands for is cut off and not rounded. If the system's library has a
-# last digit less in it, lines are seen a quarter of a level earlier than on another machine.
-file: assembler/src/strokes.rs
-killed-by: -p atlas_assembler --lib strokes::tests::a_rank_is_seen_from_as_far_as_the_program_says
---- find
-let quarters = (4.0 * (FARTHEST / metres).log2()).round() as u8;
---- replace
-let quarters = (4.0 * (FARTHEST / metres).log2()) as u8;
---- end

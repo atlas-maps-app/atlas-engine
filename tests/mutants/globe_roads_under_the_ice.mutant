@@ -1,0 +1,8 @@
+# Roads go under the ice as rivers do. (With ice in the picture land is less than half of white on the mask.)
+file: shaders/globe.frag
+killed-by: -p e2e --test roads e2e_what_is_over_what_where_lines_cross
+--- find
+mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z)
+--- replace
+mix(mix(albedo, ROAD_COLOR, F_ICE ? lines.w * step(subpassLoad(u_ground).x, 0.5) : lines.w), MOTORWAY_COLOR, F_ICE ? lines.z * step(subpassLoad(u_ground).x, 0.5) : lines.z)
+--- end

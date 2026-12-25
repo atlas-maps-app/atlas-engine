@@ -1,8 +1,0 @@
-# An outline that nobody can see any closer, though the land has more levels, is drawn all the same.
-file: crates/atlas_land/src/pieces.rs
-killed-by: -p atlas_land --test blocks e2e_a_block_that_cannot_be_drawn_is_left_out
---- find
-if own.finer == 0 && piece.tile.level + 1 < mosaic.levels() => {
---- replace
-if own.finer == 0 && piece.tile.level > mosaic.levels() => {
---- end

@@ -1,9 +1,0 @@
-# Where no line is in sight in motion the engine draws the last two corners that are always there. That is no edge, because
-# a line begins with the last one. Now it is one. (It has no width, so no picture shows it: the GPU works for nothing.)
-file: crates/atlas_land/src/blocks.rs
-killed-by: -p atlas_land --test blocks e2e_what_is_always_there_ends_where_a_line_begins
---- find
-            words.push(lines::word(lines::BEGINS, [0, 0]));
---- replace
-            let _ = &mut words;
---- end

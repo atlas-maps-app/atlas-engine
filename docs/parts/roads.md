@@ -68,10 +68,8 @@ place. Counted over all of the Earth:
 
 And what the plan was to prevent does not happen: from 3,400 km down to 425 it is not black in
 Germany by the table, and not empty in West Africa. So the table decides, and the step that measured
-room is gone again. The price was a file of 4,758,710 bytes instead of 3,232,824, and more edges in a
-picture: at most 32,850 at 1280 x 720 instead of 8,527. (Since [every tile is made of what touches
-it](assembler.md#a-tile-by-itself) the file has 4,758,967, for 57 strokes and 26 corners more, and at most
-32,853 edges are in a picture.)
+room is gone again. The price is a file of 4,758,710 bytes instead of 3,232,824, and more edges in a
+picture: at most 32,850 at 1280 x 720 instead of 8,527.
 
 A stroke in a file of roads has a rank as every line has, but it says two things: the last bit is 1
 for a motorway, and the others count quarters of a level from the third on
@@ -86,9 +84,9 @@ side by side in a tile, and one draw is enough for both. No road is a dash: a fi
 | a motorway | 1.0 pixels | 3 | 0.80, 0.56, 0.20 |
 | another road | 0.6 pixels | 1.8 | 0.42, 0.40, 0.36 |
 
-They go over rivers and ice, motorways over other roads, and borders over all of them: a border is
-as narrow as a small road, and nobody would see one that runs along a road under it.
-(`e2e_what_is_over_what_where_lines_cross`)
+They go over rivers and ice, over lakes, the sea and the graticule, motorways over other roads, and
+borders over all of them: a border is as narrow as a small road, and nobody would see one that runs
+along a road under it. (`e2e_what_is_over_what_where_lines_cross`)
 
 How much of a pixel is covered by motorways, and how much by other roads, are two more numbers in
 the image that rivers and borders have theirs in: a land with roads has four for each pixel, any
@@ -112,17 +110,17 @@ land has some: [one program for a whole flight](gpu.md#one-program-for-a-whole-f
 
 | while the engine has a land with roads | |
 |---|---|
-| corners | 8,702,452 bytes for the file that `xtask` makes, beside 3.6 MB for rivers and borders |
+| corners | 8,702,364 bytes for the file that `xtask` makes, beside 3.6 MB for rivers and borders |
 | the image for lines | 4 bytes for each pixel instead of 2: 3.7 MB at 1280 x 720 instead of 1.8, and 10.4 MB at 1080 x 2400 instead of 5.2. In memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | none more than with rivers or borders |
-| the lists, for the CPU | they have room for 2,094 KB, 1,132 without roads |
+| the tree, for the CPU | in lists that have room for 1,319 KB, 1,014 without roads |
 
 The globe's program does 8 instructions more for a pixel with roads in the picture, and 6 if
 borders are in it as well. If the land has roads the two programs that draw lines do more for
-rivers and borders, too: 831 instructions instead of 819 for a corner, and 165 instead of 151 for a
+rivers and borders, too: 834 instructions instead of 822 for a corner, and 165 instead of 151 for a
 pixel. (An instruction is counted once here, whether it works on one number or on four. By single
 numbers, as [lines.md](lines.md#room-for-64-numbers) counts them where registers are the matter, it is
-877 instead of 861 for a corner.) How many numbers they keep at a time is the same (50 and 38). By
+878 instead of 862 for a corner.) How many numbers they keep at a time is the same (50 and 38). By
 [compilers for phones](../PHONES.md#what-compilers-say) that is up to 1.5% more for a corner, 2 to 9%
 for a pixel of a line, and up to 3% for one of the globe that has everything on it.
 
@@ -134,25 +132,25 @@ rivers and borders of the same picture are there to compare with.
 
 | straight down on | from | roads | rivers and borders | on the phone: roads | rivers and borders |
 |---|---:|---:|---:|---:|---:|
-| Western Europe | 3,400 km | 21,807 in 18 | 13,533 in 31 | 8,259 in 29 | 6,787 in 38 |
+| Western Europe | 3,400 km | 21,805 in 18 | 13,533 in 31 | 8,259 in 29 | 6,787 in 38 |
 | | 850 km | 11,509 in 13 | 7,502 in 21 | 10,810 in 28 | 5,106 in 39 |
 | | 100 km | 2,364 in 4 | 680 in 4 | 1,893 in 3 | 449 in 2 |
-| the plains of North America | 3,400 km | 12,776 in 13 | 8,276 in 23 | 4,851 in 22 | 3,953 in 25 |
-| | 850 km | 13,859 in 11 | 4,783 in 11 | 9,755 in 25 | 2,067 in 20 |
-| India | 3,400 km | 25,552 in 16 | 12,329 in 25 | 7,196 in 20 | 5,552 in 26 |
-| | 850 km | 4,850 in 9 | 4,998 in 12 | 2,156 in 16 | 1,919 in 16 |
-| the most of 187,200 views of all lands | | 32,853 in 29 | | 21,226 in 35 | |
+| the plains of North America | 3,400 km | 12,777 in 13 | 8,276 in 23 | 4,851 in 22 | 3,953 in 25 |
+| | 850 km | 13,859 in 11 | 4,783 in 11 | 9,756 in 25 | 2,067 in 20 |
+| India | 3,400 km | 25,550 in 16 | 12,329 in 25 | 7,196 in 20 | 5,552 in 26 |
+| | 850 km | 4,849 in 9 | 4,998 in 12 | 2,156 in 16 | 1,919 in 16 |
+| the most of 187,200 views of all lands | | 32,850 in 29 | | 21,226 in 35 | |
 
 (Those views are from every second degree of latitude and longitude, from 20 km to 8,000, straight
 down and towards the horizon. The most tiles with roads in one of them are 41, and 54 on the phone.)
 
-Every edge has three corners, and each corner takes 831 instructions of the program as it ships: 82
+Every edge has three corners, and each corner takes 834 instructions of the program as it ships: 82
 million in the picture with the most of them. How long that takes on a phone nobody knows yet. The
 driver that draws on the CPU, which says nothing about a real GPU, takes so much of all its threads'
 time for a picture of 1280 x 720 (the least of two rounds of 20 pictures each; the relief, the air and
 names are off). That was measured before an edge was [raised for somebody far
 away](lines.md#how-it-is-drawn) in a way of its own, which has made the program for corners 5%
-longer, with roads and without, and with the file as it was cut then:
+longer, with roads and without:
 
 | | without roads | with them | more edges | more draws |
 |---|---:|---:|---:|---:|
@@ -165,8 +163,9 @@ longer, with roads and without, and with the file as it was cut then:
 - `tests/e2e/tests/roads.rs`: roads that no map has, on every level the same, seen from 1 km to
   10,000 km, are held against 64 rays through every pixel. Motorways and other roads are 0.025 of a
   pixel off, as a usual distance, and cover 99.8% of what they should. What is over what at the 16
-  crossings of four lines, by the colour of a pixel. From where on there are any, and how wide they
-  are from there on.
+  crossings of four lines, by the colour of a pixel: on land, in a lake, at sea and on ice, and where
+  the graticule runs along one of them. From where on there are any, and how wide they are from there
+  on.
 - `tests/e2e/tests/lines_life.rs`: off, too far away, or on nothing they are not there, in what the
   driver is told and in the picture; what they cost in memory, draws and bytes, as equalities; every
   call that fails once; frames that do not fit are refused before the driver hears of them.
@@ -175,15 +174,14 @@ longer, with roads and without, and with the file as it was cut then:
 - `tests/e2e/tests/programs.rs`, `rules.rs`, `registers.rs`: what the driver gets, how much work it
   is, and how many numbers a program keeps.
 - `crates/atlas_land` (`every_road_that_shows_is_drawn_and_few_others`): 6,000 views of roads of
-  every rank.
+  every rank. In tiles that are all lake or all ice the same are drawn as elsewhere, and roads that do
+  not fit the land are refused by themselves.
 - `assembler/tests/strokes.rs`, `xtask/src/roads.rs`: roads are cut like other lines, and what is
   made of a table.
 - `crates/atlas_app/tests/options.rs`, `window.rs`: the switch, the key and the file.
 
 ## Known flaws
 
-- **There are none in [the Earth out of one file](store.md)** yet (`--world`): they are drawn with the land that is in
-  memory as a whole.
 - **They are plain bands.** A road with a darker edge, as printed maps have it, is a step of its
   own, and so are ferries.
 - **Not all countries have the same share of their roads in the map.** Where two of them meet one has
@@ -199,4 +197,8 @@ longer, with roads and without, and with the file as it was cut then:
   compiler may round the last bit of a number the other way in it: with Mesa's driver on the CPU some
   pixels with lines are one step of 255 off then, with the one that the tests have on a Mac none. (At
   most 640 of the 256,000 numbers of a picture may be, says the test.)
+- **A file of lines does not say what it holds.** Roads that are given as rivers (`--rivers`) or as borders are
+  taken and drawn as those: when each is seen and how wide it gets is wrong then, and nothing says why. The other
+  way round the files that ship are refused, but only because no road is a dash. To say it the format would need a
+  mark, and all that write or read it.
 - What is a flaw of [lines](lines.md#known-flaws) is one of roads as well.

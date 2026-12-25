@@ -1,9 +1,0 @@
-# A hole of some millimetres has no outline on the globe, but holds the place at which the map is asked what is
-# there. A whole tile of land becomes sea.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_no_larger
---- find
-holding(edges_of(areas.rings(), &is_there), place)
---- replace
-holding(edges_of(areas.rings(), &vec![true; is_there.len()]), place)
---- end

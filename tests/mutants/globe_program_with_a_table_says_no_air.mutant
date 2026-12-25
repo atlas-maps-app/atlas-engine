@@ -1,8 +1,0 @@
-# Where a program is named, one that reads its air from a table is said to have none.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p atlas_globe --lib a_program_says_what_it_draws
---- find
-            None if spec[AIR_TABLE_WORD] == 1 => f.write_str("air out of a table")?,
---- replace
-            None if spec[AIR_TABLE_WORD] == 2 => f.write_str("air out of a table")?,
---- end

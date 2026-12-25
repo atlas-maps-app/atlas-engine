@@ -1,5 +1,5 @@
 # On its way an edge is off by 20 mm on the globe, more than others may be beside it.
-file: assembler/src/curve.rs
+file: assembler/src/rings.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
 const OFF: f64 = 0.005 / WGS84_A;

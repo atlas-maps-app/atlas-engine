@@ -1,8 +1,0 @@
-# Without memory for the table of the air a window goes on without one.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test window e2e_window_goes_on_when_there_is_no_memory_for_the_air
---- find
-            Err(why) if self.has_table && self.engine.lacks_table() => {
---- replace
-            Err(why) if self.has_table && self.engine.lacks_table() && self.window.is_handheld() => {
---- end

@@ -114,7 +114,7 @@ impl Courses {
     }
 
     /// Lines that are the same on every level.
-    fn of_walks(line: Line, walks: &[(Walk, i32)]) -> Self {
+    fn of_walks(line: Line, walks: &[(Walk, Edges)]) -> Self {
         let place = |face: u8, at: [i32; 2]| Tile::whole(face).at(f64::from(at[0]) / 4096.0, f64::from(at[1]) / 4096.0);
         let edges = walks.iter().flat_map(|((face, corners, rank), _)| {
             corners.windows(2).map(|two| (Edge::OnTheSphere([place(*face, two[0]), place(*face, two[1])]), *rank))
@@ -188,6 +188,13 @@ impl Courses {
         (edge.at(t), (edge.at(1.0) - edge.at(0.0)).normalize())
     }
 
+    /// A place around one where a line turns, or ends: up to half as far before or beyond it as the line has gone
+    /// straight on until there. And which way that was.
+    pub fn around_a_turn(&self, rng: &mut Rng) -> (DVec3, DVec3) {
+        let (edge, _) = self.edges[(rng.unit() * self.edges.len() as f64) as usize];
+        (edge.at(rng.range(0.5, 1.5)), (edge.at(1.0) - edge.at(0.0)).normalize())
+    }
+
     /// Such a place, and what a pixel shows of the ground, in metres, where a line of its rank begins.
     pub fn somewhere_ranked(&self, rng: &mut Rng) -> (DVec3, f64) {
         let (edge, rank) = self.edges[(rng.unit() * self.edges.len() as f64) as usize];
@@ -233,9 +240,15 @@ impl Courses {
             while let Some([from, to]) = rest.pop() {
                 let half = 0.5 * (from + to);
                 let [a, middle, b] = [from, half, to].map(|t| edge.at(t));
-                let long = (middle - a).length() + (b - middle).length();
-                let nearest = ((middle - viewer.eye).length() - 0.6 * long).max(1e-3);
-                let is_seen = viewer.may_see(middle, 0.6 * long + self.more) && viewer.half(self.line, *rank, nearest) > 0.0;
+                let halves = [middle - a, b - middle].map(DVec3::length);
+                let long = halves[0] + halves[1];
+                // All of it is so near to `middle`, and nearer. (It was 0.6 of its length. But what is its middle on
+                // a face of the cube is not that on the ground. Half of a line from corner to corner of a face is
+                // 0.34 radii of the Earth long before `middle` and 0.61 after it, and 0.6 of both is 0.57: up to
+                // 4.9 km over a pole, where such a line has its own middle, there was nothing of it.)
+                let near = 1.2 * halves[0].max(halves[1]);
+                let nearest = ((middle - viewer.eye).length() - near).max(1e-3);
+                let is_seen = viewer.may_see(middle, near + self.more) && viewer.half(self.line, *rank, nearest) > 0.0;
                 if !is_seen || long == 0.0 {
                     continue;
                 }
@@ -504,6 +517,10 @@ pub struct Apart {
     pub worst: f64,
     /// How much of the picture is covered, and has to be, in pixels.
     pub covered: [f64; 2],
+    /// Pixels that a line covers all of, and the most that one of these lacks.
+    pub full: (u32, f64),
+    /// Pixels that show all of a line, and those of them that it covers less than 0.9 of.
+    pub seem_full: [u32; 2],
 }
 
 impl Apart {
@@ -514,6 +531,12 @@ impl Apart {
             self.sum += drawn - right;
             self.worst = self.worst.max((drawn - right).abs());
             self.covered = [self.covered[0] + drawn, self.covered[1] + right];
+            if drawn > 0.98 {
+                self.seem_full = [self.seem_full[0] + 1, self.seem_full[1] + u32::from(right < 0.9)];
+            }
+            if right == 1.0 {
+                self.full = (self.full.0 + 1, self.full.1.max(right - drawn));
+            }
         }
     }
 
@@ -706,13 +729,49 @@ const LATTICE: i32 = STEPS as i32;
 /// A line of [`woven`]: a face, its corners there, in steps of the first level, and its rank.
 type Walk = (u8, Vec<[i32; 2]>, u8);
 
+/// How long the edges are in which a line goes straight on, in steps of a tile.
+#[derive(Clone, Copy)]
+enum Edges {
+    /// As long as this, and the last one is what is left.
+    UpTo(i32),
+    /// As long as the engine draws any without cutting them, and after each of these one of so few steps.
+    LongAndOf(i32),
+    /// As long as that, and one of so few steps where the line turns.
+    LongAndLastOf(i32),
+}
+
+/// A tile has one edge of a straight line, and the engine cuts it.
+const ONE: Edges = Edges::UpTo(LATTICE);
+
+impl Edges {
+    /// Where they end, in steps across or up from where the line begins to go straight on, or in both if it goes
+    /// aslant.
+    fn ends(self, level: u8, far: i32, is_aslant: bool) -> Vec<i32> {
+        // (`longest_line` in crates/atlas_land/src/lib.rs.)
+        let longest = if level + 1 == LEVELS { 90.0 } else { 152.0 * (0.5 * f64::from(level)).exp2() };
+        let longest = if is_aslant { longest * FRAC_1_SQRT_2 } else { longest } as i32;
+        let (in_turns, last) = match self {
+            Self::UpTo(most) => ([most; 2], 0),
+            Self::LongAndOf(few) => ([longest, few], 0),
+            Self::LongAndLastOf(few) => ([longest; 2], few.min(far)),
+        };
+        let (mut ends, mut at) = (Vec::new(), 0);
+        while at < far - last {
+            at = (far - last).min(at + in_turns[ends.len() % 2]);
+            ends.push(at);
+        }
+        ends.extend((last > 0).then_some(far));
+        ends
+    }
+}
+
 /// Rivers and borders that are the very same lines on every level: they turn only where the first
 /// level has a step, and go only straight along the steps of a tile or from corner to corner of
 /// them, so nothing has to be rounded or left out anywhere. Whatever a picture of them shows that
 /// should not be is the drawing's.
 pub fn woven() -> &'static (World, [Courses; 2]) {
     static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
-    MADE.get_or_init(|| of_walks(&mut Rng(0x7ead_5e1f), |rng| (0..260).map(|n| (walk(rng, n), LATTICE)).collect()))
+    MADE.get_or_init(|| of_walks(&mut Rng(0x7ead_5e1f), |rng| (0..260).map(|n| (walk(rng, n), ONE)).collect()))
 }
 
 /// The same with the finest lines there can be: a pixel shows 130 m where the first of them begin,
@@ -720,7 +779,7 @@ pub fn woven() -> &'static (World, [Courses; 2]) {
 pub fn finest() -> &'static (World, [Courses; 2]) {
     static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
     let fine = |(face, corners, rank): Walk| (face, corners, 41 + rank % 22);
-    MADE.get_or_init(|| of_walks(&mut Rng(0xf1ae), |rng| (0..260).map(|n| (fine(walk(rng, n)), LATTICE)).collect()))
+    MADE.get_or_init(|| of_walks(&mut Rng(0xf1ae), |rng| (0..260).map(|n| (fine(walk(rng, n)), ONE)).collect()))
 }
 
 /// Roads and motorways like [`woven`] ones: every second one begins to be seen as far away as roads do, and the
@@ -729,9 +788,9 @@ pub fn woven_roads() -> &'static (World, [Courses; 2]) {
     static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
     MADE.get_or_init(|| {
         let mut rng = Rng(0x70ad);
-        let walks: Vec<_> = (0..520).map(|n| (walk(&mut rng, n), LATTICE)).collect();
-        let far = |(n, ((face, corners, rank), most)): (usize, (Walk, i32))| {
-            ((face, corners, if n % 2 == 0 { rank % 24 } else { 22 + rank }), most)
+        let walks: Vec<_> = (0..520).map(|n| (walk(&mut rng, n), ONE)).collect();
+        let far = |(n, ((face, corners, rank), edges)): (usize, (Walk, Edges))| {
+            ((face, corners, if n % 2 == 0 { rank % 24 } else { 22 + rank }), edges)
         };
         let walks: Vec<_> = walks.into_iter().enumerate().map(far).collect();
         (all_land_with_roads(in_tiles(&walks)), Courses::of_walks(Line::Roads, &walks).apart())
@@ -750,28 +809,39 @@ pub fn some_roads() -> Strokes {
     atlas_assembler::strokes_seen(&lines_of(courses), &kinds, LEVELS, road_seen_from).expect("strokes")
 }
 
-/// Where the lines of [`grid`] are, in steps of the first level.
-fn of_the_grid(nth: i32) -> i32 {
-    LATTICE / 3 + nth * LATTICE / 12
+/// Four lines on the first face, side by side and across: a river, a road, a motorway and a border, each a twelfth
+/// of the face from the one before.
+#[derive(Clone, Copy)]
+pub struct Grid {
+    /// Which of them, from 0 on, goes through the middle of the face: there the graticule is, too.
+    pub in_the_middle: u32,
 }
 
-/// On the first face, side by side and across: a river, a road, a motorway and a border, each a twelfth of the
-/// face from the one before.
-pub fn grid() -> World {
-    let lines = |ranks: &[(i32, u8)]| {
-        let ways = |(nth, rank): &(i32, u8)| {
-            let at = of_the_grid(*nth);
-            [[[0, at], [LATTICE, at]], [[at, 0], [at, LATTICE]]].map(|way| ((0, way.to_vec(), *rank), LATTICE))
+impl Grid {
+    /// Where one of them is, in steps of the first level.
+    fn at(self, nth: u32) -> i32 {
+        LATTICE / 2 + (nth as i32 - self.in_the_middle as i32) * (LATTICE / 12)
+    }
+
+    /// A globe with them. Whether it is all land, and all of that lake or ice, says `is_all`.
+    pub fn on(self, is_all: [bool; 3]) -> World {
+        let lines = |ranks: &[(u32, u8)]| {
+            let ways = |(nth, rank): &(u32, u8)| {
+                let at = self.at(*nth);
+                [[[0, at], [LATTICE, at]], [[at, 0], [at, LATTICE]]].map(|way| ((0, way.to_vec(), *rank), ONE))
+            };
+            Some(in_tiles(&ranks.iter().flat_map(ways).collect::<Vec<_>>()))
         };
-        Some(in_tiles(&ranks.iter().flat_map(ways).collect::<Vec<_>>()))
-    };
-    World::with_roads(World::without_sea(LEVELS).mosaic, [lines(&[(0, 0)]), lines(&[(3, 0)]), lines(&[(1, 0), (2, 1)])])
-}
+        let [land, lakes, ice] = is_all.map(|is_all| is_all.then(|| World::without_sea(LEVELS).mosaic));
+        let land = land.unwrap_or_else(|| World::without_sea(LEVELS).turned_inside_out().mosaic);
+        World::with_all(land, [lakes, ice], [lines(&[(0, 0)]), lines(&[(3, 0)]), lines(&[(1, 0), (2, 1)])])
+    }
 
-/// Where the `x`th of these crosses the `y`th.
-pub fn crossing_of_the_grid(x: u32, y: u32) -> DVec3 {
-    let at = |nth: u32| f64::from(of_the_grid(nth as i32)) / f64::from(LATTICE);
-    Edge::OnTheSphere([Tile::whole(0).at(at(x), at(y)); 2]).at(0.0)
+    /// Where the `x`th of them crosses the `y`th.
+    pub fn crossing(self, x: u32, y: u32) -> DVec3 {
+        let at = |nth: u32| f64::from(self.at(nth)) / f64::from(LATTICE);
+        Edge::OnTheSphere([Tile::whole(0).at(at(x), at(y)); 2]).at(0.0)
+    }
 }
 
 /// A river along the equator and one along a meridian, borders like that somewhere else, and the two
@@ -785,7 +855,7 @@ pub fn crossings() -> (&'static (World, [Courses; 2]), [DVec3; 2]) {
         let half = LATTICE / 2;
         of_walks(&mut Rng(0), move |_| {
             let face = next.next().expect("rivers, and then borders");
-            [[[0, half], [LATTICE, half]], [[half, 0], [half, LATTICE]]].map(|way| ((face, way.to_vec(), 0), LATTICE)).to_vec()
+            [[[0, half], [LATTICE, half]], [[half, 0], [half, LATTICE]]].map(|way| ((face, way.to_vec(), 0), ONE)).to_vec()
         })
     });
     (made, faces.map(|face| Edge::OnTheSphere([Tile::whole(face).at(0.5, 0.5); 2]).at(0.0)))
@@ -801,9 +871,51 @@ pub fn straight() -> &'static (World, [Courses; 2]) {
         let mut next = [(0, [[0, half], [LATTICE, half]]), (2, [[0, 0], [LATTICE, LATTICE]])].into_iter();
         of_walks(&mut Rng(0), move |_| {
             let (face, way) = next.next().expect("a river, and then a border");
-            vec![((face, way.to_vec(), 0), LATTICE)]
+            vec![((face, way.to_vec(), 0), ONE)]
         })
     })
+}
+
+/// Rivers and borders straight through three faces each, along the steps of a tile and from corner to corner. Of
+/// each the edges are by turns as long as there are any on their level, and two steps long.
+pub fn long_and_short() -> &'static (World, [Courses; 2]) {
+    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let ways = [[[0, LATTICE / 2], [LATTICE, LATTICE / 2]], [[0, 0], [LATTICE, LATTICE]]];
+        let mut next = [0..3, 3..FACES].into_iter();
+        of_walks(&mut Rng(0), move |_| {
+            let faces = next.next().expect("rivers, and then borders");
+            faces.flat_map(|face| ways.map(|way| ((face, way.to_vec(), 0), Edges::LongAndOf(2)))).collect()
+        })
+    })
+}
+
+/// Rivers and borders like stairs through three faces each: 30 steps of the first level across, as many up, and so on.
+/// Right before each turn there is an edge of two steps.
+pub fn stairs() -> &'static (World, [Courses; 2]) {
+    static MADE: OnceLock<(World, [Courses; 2])> = OnceLock::new();
+    MADE.get_or_init(|| {
+        let way: Vec<[i32; 2]> = (0..=2 * (LATTICE / 30)).map(|n| [(n + 1) / 2, n / 2].map(|stairs| 30 * stairs)).collect();
+        let mut next = [0..3, 3..FACES].into_iter();
+        of_walks(&mut Rng(0), move |_| {
+            let faces = next.next().expect("rivers, and then borders");
+            faces.map(|face| ((face, way.clone(), 0), Edges::LongAndLastOf(2))).collect()
+        })
+    })
+}
+
+/// The same two borders twice, for the judge alone: from corner to corner of the face around a pole, in one edge and
+/// in 64. And the pole, where they cross.
+pub fn in_one_edge_and_in_many() -> ([Courses; 2], DVec3) {
+    let face = FACES - 1;
+    let courses = [1, 64].map(|edges| {
+        let ways = [[[0, 0], [LATTICE, LATTICE]], [[0, LATTICE], [LATTICE, 0]]].map(|[a, b]: [[i32; 2]; 2]| {
+            let corner = |n: i32| [0, 1].map(|axis| a[axis] + (b[axis] - a[axis]) / edges * n);
+            ((face, (0..=edges).map(corner).collect(), 0), ONE)
+        });
+        Courses::of_walks(Line::Borders, &ways)
+    });
+    (courses, Edge::OnTheSphere([Tile::whole(face).at(0.5, 0.5); 2]).at(0.0))
 }
 
 /// Lines that go straight for a thousand kilometres and more, but in pieces of 3 or of 12 steps.
@@ -814,13 +926,13 @@ pub fn in_short_pieces() -> &'static (World, [Courses; 2]) {
         let far = 400 + (rng.unit() * 400.0) as i32;
         let at = way.map(|way: i32| if way < 0 { far } else { 0 } + (rng.unit() * f64::from(LATTICE - far)) as i32);
         let walk = ((rng.unit() * f64::from(FACES)) as u8, vec![at, [0, 1].map(|axis| at[axis] + way[axis] * far)], n as u8 % 8);
-        (walk, if n % 2 == 0 { 3 } else { 12 })
+        (walk, Edges::UpTo(if n % 2 == 0 { 3 } else { 12 }))
     };
     MADE.get_or_init(|| of_walks(&mut Rng(0xbead), |rng| (0..12).map(|n| straight(rng, n)).collect()))
 }
 
-/// Rivers and borders of such walks. With each goes how many steps of a tile its edges have at most.
-fn of_walks(rng: &mut Rng, mut walks: impl FnMut(&mut Rng) -> Vec<(Walk, i32)>) -> (World, [Courses; 2]) {
+/// Rivers and borders of such walks.
+fn of_walks(rng: &mut Rng, mut walks: impl FnMut(&mut Rng) -> Vec<(Walk, Edges)>) -> (World, [Courses; 2]) {
     let made = RIVERS_AND_BORDERS.map(|line| {
         let walks = walks(rng);
         (in_tiles(&walks), Courses::of_walks(line, &walks))
@@ -853,7 +965,7 @@ fn walk(rng: &mut Rng, n: u32) -> Walk {
 }
 
 /// Such lines in tiles, by nothing but whole numbers.
-fn in_tiles(walks: &[(Walk, i32)]) -> Strokes {
+fn in_tiles(walks: &[(Walk, Edges)]) -> Strokes {
     /// Its level, its face, and where on that it is.
     type There = (u8, u8, u32, u32);
     /// For every tile, its strokes: ranks and corners.
@@ -861,7 +973,7 @@ fn in_tiles(walks: &[(Walk, i32)]) -> Strokes {
     let mut drawn = Drawn::new();
     for level in 0..LEVELS {
         let size = LATTICE >> level;
-        for ((face, corners, rank), most) in walks {
+        for ((face, corners, rank), edges) in walks {
             let mut open: Option<(There, Vec<[i32; 2]>)> = None;
             let mut close = |done: Option<(There, Vec<[i32; 2]>)>| {
                 let Some((tile, places)) = done else { return };
@@ -869,8 +981,8 @@ fn in_tiles(walks: &[(Walk, i32)]) -> Strokes {
                 let mut corners = vec![corner(&places[0]).map(|v| v as u16)];
                 for two in places.windows(2) {
                     let [a, b] = [corner(&two[0]), corner(&two[1])];
-                    let far = (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
-                    let ends = (1..=far.div_euclid(*most)).map(|n| n * most).chain((far % most != 0).then_some(far));
+                    let [x, y] = [0, 1].map(|axis| (b[axis] - a[axis]).abs());
+                    let ends = edges.ends(level, x.max(y), x.min(y) > 0).into_iter();
                     corners.extend(ends.map(|n| [0, 1].map(|axis| (a[axis] + (b[axis] - a[axis]).signum() * n) as u16)));
                 }
                 drawn.entry(tile).or_default().push((*rank, corners));

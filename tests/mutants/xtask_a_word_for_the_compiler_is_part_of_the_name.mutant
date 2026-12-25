@@ -1,8 +1,0 @@
-# What `glslc` is told besides is taken for a part of a file's name. There is no such file, and the check of all shaders ends there.
-file: xtask/src/main.rs
-killed-by: -p xtask a_source_is_whole_with_what_it_includes
---- find
-    let (file, _) = listed.split_once(' ').unwrap_or((listed, ""));
---- replace
-    let (file, _) = listed.split_once('\n').unwrap_or((listed, ""));
---- end

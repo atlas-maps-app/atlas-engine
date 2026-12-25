@@ -23,7 +23,7 @@ const SIZE: (u32, u32) = (320, 200);
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, of what shows here. There is no land but where a test
 /// says so.
-const BARE: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+const BARE: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
 const RELIEF: Features = BARE.with(Features::RELIEF);
 
 /// The file that comes with the program.
@@ -308,9 +308,8 @@ fn e2e_window_switches_the_relief() {
     // what is more is the image and what belongs to it. (That was 11 objects as long as a layout with nothing in it was one.)
     let more: Vec<u64> = there[0].iter().zip(&without).map(|(with, without)| with - without).collect();
     assert!((16_777_212..17 << 20).contains(&more[0]) && more[1..] == [1, 10], "{more:?} in {there:?}");
-    // The key brings as much. (And there is a program for a globe without land, and the layout that it was made for: with a
-    // table of the air there is one for each set of parts that a program reads.)
-    assert_eq!(there[2], [there[0][0], there[0][1], there[0][2] + 2], "{there:?}");
+    // The key brings as much. (And there is a program for a globe without land.)
+    assert_eq!(there[2], [there[0][0], there[0][1], there[0][2] + 1], "{there:?}");
 }
 
 /// Presses these keys, each one while the window is at rest.
@@ -330,28 +329,28 @@ fn rests(out: &str) -> Vec<[u32; 3]> {
 }
 
 /// With so many pictures all of them have come: six tiles with each, or fewer if the machine is so slow, or has so much
-/// else to do, that these would take it longer than 2 ms, but one at least, and six with the first. And one or two
-/// pictures more are those without them, before they come or after the key has taken them away.
+/// else to do, that these would take it longer than 2 ms, but one at least, and six with the first. And two or three
+/// pictures more are those at rest, before the key is pressed and after it.
 ///
-/// (For a while there was one more: the best picture, which followed when nothing had moved for 0.3 seconds. Now that the air
-/// comes out of a table that is the picture on show, and nobody draws it again.)
-const ALL_HAVE_COME: RangeInclusive<u32> = 86..=507;
+/// (Until 2026-12-24 it was one: the first picture and the last of the tiles were drawn at the best tier at once. Now
+/// they are drawn as in motion, and the best picture follows when nothing has moved for 0.3 seconds.)
+const ALL_HAVE_COME: RangeInclusive<u32> = 87..=508;
 
 /// As long as there is more of them to come a window draws, as in flight, and then no more. What the key does is
 /// seen at once.
 #[test]
 fn e2e_window_at_rest_has_all_of_the_relief() {
     let _gpu = gpu_lock();
-    // (No tier is given: the program chooses. It begins with 2, and a picture at rest has 3. The first one is as in motion, for
-    // it is there sooner. That of a rest would be the same, for out of a table the air is, and is not drawn: each time the
-    // second picture is what the key does.)
+    // (No tier is given: the program chooses. It begins with 2, and a picture at rest has 3.) Each time that is the second
+    // picture, and the first one is as in motion, for it is there sooner. Until 2026-12-24 a window that was at rest from
+    // the start drew the best one at once: it had [3, 3], and [2, 3, 3] with the key.
     let Some((out, complaint)) = fly("rest", &shipped_heights(), &["--no-land"], &pressed(&["j", "j", "g", "j"]), "") else { return };
     assert!(complaint.is_empty(), "{complaint}");
     // All of them and then none; none and then all of them; and twice the one that is on show, and another.
     let [come, come_again, still @ ..] = &rests(&out)[..] else { panic!("{out}") };
     assert!([come, come_again].iter().all(|times| ALL_HAVE_COME.contains(&times[0])), "{out}");
     assert_eq!([&come[1..], &come_again[1..]], [[2, 3]; 2], "{out}");
-    assert_eq!(still, [[2, 2, 3]; 2], "{out}");
+    assert_eq!(still, [[3, 2, 3]; 2], "{out}");
 }
 
 /// Switched on, but there was no memory for them at the start: the key brings them.
@@ -365,7 +364,7 @@ fn e2e_window_at_rest_shows_relief_that_comes_late() {
     let Some((out, complaint)) = flown else { return };
     assert!(complaint.starts_with("no relief: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     let [come, still] = rests(&out)[..] else { panic!("{out}") };
-    assert!(ALL_HAVE_COME.contains(&come[0]) && [come[1], come[2]] == [2, 3] && still == [2, 2, 3], "begun without memory for them: {out}");
+    assert!(ALL_HAVE_COME.contains(&come[0]) && [come[1], come[2]] == [2, 3] && still == [3, 2, 3], "begun without memory for them: {out}");
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 
@@ -374,10 +373,10 @@ fn e2e_window_at_rest_shows_relief_that_comes_late() {
 #[test]
 fn e2e_window_goes_on_when_there_is_no_memory_for_the_relief() {
     let _gpu = gpu_lock();
-    // Off, on, and on again. Memory is asked for twice for them, three times for the table of the air, once for the first
-    // capture, and then for them again.
+    // Off, on, and on again. Memory is asked for twice for them, once for the first capture, and then for them
+    // again.
     let (script, shots) = captures("no_memory", [press('j'), press('j'), press('j')].iter());
-    let flown = fly("no_memory", &shipped_heights(), &["--tier", "1", "--no-land"], &script, "vkAllocateMemory 6 1 -2");
+    let flown = fly("no_memory", &shipped_heights(), &["--tier", "1", "--no-land"], &script, "vkAllocateMemory 3 1 -2");
     let Some((_, complaint)) = flown else { return };
     assert!(complaint.starts_with("light and shadow stay as they are: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     let (without, with) = (picture(BARE, Relief::shipped(), 0), picture(RELIEF, Relief::shipped(), 1));

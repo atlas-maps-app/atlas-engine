@@ -2,7 +2,8 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes dashes_are_told_from_lines_that_are_drawn_as_a_whole
 --- find
-if kind.dashed { builder.end_dash(kind.rank)? } else { builder.end_stroke(kind.rank)? }
+let points = if kind.dashed { dashes(&points, &mut phase) } else { vec![points] };
 --- replace
-if kind.dashed || corners.len() < 3 { builder.end_dash(kind.rank)? } else { builder.end_stroke(kind.rank)? }
+let points = if kind.dashed { dashes(&points, &mut phase) } else { vec![points] };
+            let kind = &Kind { dashed: kind.dashed || points[0].len() < 3, ..*kind };
 --- end

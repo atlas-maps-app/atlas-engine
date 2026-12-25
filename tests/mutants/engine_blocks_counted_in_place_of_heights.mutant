@@ -1,8 +1,0 @@
-# What a frame copies of the heights is forgotten where the corners of blocks are counted.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test relief_life e2e_relief_costs_what_it_says
---- find
-        stats.upload_bytes += core::mem::take(&mut self.uploaded);
---- replace
-        stats.upload_bytes = core::mem::take(&mut self.uploaded);
---- end

@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test in_motion e2e_in_motion_nothing_is_drawn_that
 --- find
-        land.less_what_is_missing(features)
+frame.may_come = land.less_what_is_missing(features);
 --- replace
-        features
+frame.may_come = features;
 --- end

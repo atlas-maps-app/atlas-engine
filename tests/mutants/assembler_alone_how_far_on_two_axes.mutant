@@ -1,8 +1,0 @@
-# How far an outline goes is told by two of three axes. On faces that look along the third one everything is short.
-file: assembler/src/mosaic.rs
-killed-by: -p atlas_assembler --test alone what_is_on_a_wall
---- find
-(0..3).map(|axis| i64::from(high[axis])
---- replace
-(0..2).map(|axis| i64::from(high[axis])
---- end

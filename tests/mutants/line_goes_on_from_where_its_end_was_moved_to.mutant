@@ -1,0 +1,9 @@
+# How far the line goes on beyond an edge is told from its end as it is seen, and not from its corner. After a long
+# edge a short one seems to lie behind that end, and the line to be over.
+file: shaders/line.vert
+killed-by: -p e2e --test lines_anywhere e2e_a_long_edge_goes_on_in_a_short_one
+--- find
+float ahead = dot(there, along) - moved;
+--- replace
+float ahead = dot(there, along);
+--- end

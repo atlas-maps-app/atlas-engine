@@ -1,9 +1,0 @@
-# An outline that lies exactly on the left side of what is looked at for a tile counts for what is to the left
-# of the first cells, and for these as well: they are sea or land by mistake.
-file: assembler/src/cells.rs
-killed-by: -p atlas_assembler --test alone an_outline_on_the_side
---- find
-(left + 1..=at[0]).contains(
---- replace
-(left..=at[0]).contains(
---- end

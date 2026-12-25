@@ -7,11 +7,11 @@
 //! one place of which the map says it: every outline that is passed on the way from there to the corner
 //! leads out of an area or into one.
 
-use crate::grid::{Grid, long, numbered};
+use crate::grid::{Grid, numbered};
 use crate::inside::Edge;
 use crate::rim::{Field, Fields};
-use crate::tiles::distance_squared;
-use crate::union::{Spent, apart, sides};
+use crate::tiles::{PLACES, distance_squared, place};
+use crate::union::{apart, sides};
 use crate::ways::Step;
 use crate::whole::{Point, Segment, on_a_face, on_the_map};
 use atlas_geo::Place;
@@ -19,14 +19,10 @@ use atlas_geo::cube::{BELOW, FACES, RIGHT, Tile};
 
 /// No segment.
 const NONE: u32 = u32::MAX;
-/// How far a place has to be from every outline, in units, if the map is asked what is there. On the globe an
-/// outline is 5 mm at most beside where the map has it: 1.3 units at a corner of the cube, where they are
-/// smallest, 3.9 mm. And all its places are on whole units, as is that place, each up to 0.71 units beside
-/// where it was. That is 2.7 together.
+/// How far a place has to be from every outline, in units, if the map is asked what is there. On the globe
+/// an outline is 5 mm at most beside where the map has it, and all its places are on whole units, as is
+/// that place: less than two units together.
 const CLEAR: i64 = 4;
-/// So many places are tried. (If half of what is looked at is close to outlines, one time in 10^19 none
-/// of them is clear.)
-const PLACES: u32 = 64;
 
 /// From here on to the right so many areas more hold what is just above the lower side of a row of cells.
 /// And then, once all are added up: so many in all.
@@ -125,11 +121,9 @@ impl Cells {
     /// Areas in the cells of a grid, as far as those are in the fields, and the outlines there of all of them
     /// together. They have what lies in them on the left of all `segments`. `holds` says how many of them
     /// hold a place of the map.
-    pub fn of(segments: Vec<Segment>, grid: Grid, fields: Fields, holds: impl Fn(Place) -> i32) -> Result<(Self, Vec<Step>), String> {
+    pub fn of(segments: &[Segment], grid: Grid, fields: Fields, holds: impl Fn(Place) -> i32) -> Result<(Self, Vec<Step>), String> {
         let mut cells = Self { grid, fields, numbers: Vec::new(), passed: Vec::new(), along: Vec::new() };
-        // (One more for each border that is passed. Here is the most memory that anything takes, so nothing has to
-        // move for more room, and what is not needed any more goes.)
-        let mut pieces: Vec<Step> = Vec::with_capacity(segments.len() + (long(&segments) / grid.side()) as usize);
+        let mut pieces: Vec<Step> = Vec::with_capacity(segments.len());
         let mut borders: Vec<(u64, u8)> = Vec::new();
         for (segment, key) in segments.iter().zip(0..) {
             let face = segment.face;
@@ -160,18 +154,16 @@ impl Cells {
                 cells.numbers.extend((field.from[1]..).zip(begins).map(|(row, by)| Change { face, row, x, by }));
             }
         }
-        drop(segments);
         cells.numbers.sort_unstable_by_key(|change| (change.face, change.row, change.x));
         for row in cells.numbers.chunk_by_mut(|a, b| (a.face, a.row) == (b.face, b.row)) {
             (1..row.len()).for_each(|i| row[i].by += row[i - 1].by);
         }
 
-        let (mut outlines, mut spent) = (Vec::with_capacity(pieces.len()), Spent::default());
+        let mut outlines = Vec::with_capacity(pieces.len());
         pieces.sort_unstable_by_key(|piece| (piece.cell, piece.key));
         for pieces in pieces.chunk_by(|a, b| a.cell == b.cell) {
-            cells.unite(pieces, &mut spent, &mut outlines)?;
+            cells.unite(pieces, &mut outlines)?;
         }
-        drop(pieces);
         borders.extend(cells.passed.iter().flat_map(|cell| (0..4).map(|side| (*cell, side))));
         for border in &mut borders {
             // Two cells share it. It is told by the one that comes first.
@@ -180,10 +172,7 @@ impl Cells {
         }
         borders.sort_unstable();
         borders.dedup();
-        let mut on_borders = Vec::new();
-        borders.iter().for_each(|(cell, side)| cells.compare(numbered(grid.0, *cell), *side, &mut on_borders));
-        outlines.reserve_exact(on_borders.len());
-        outlines.append(&mut on_borders);
+        borders.iter().for_each(|(cell, side)| cells.compare(numbered(grid.0, *cell), *side, &mut outlines));
         Ok((cells, outlines))
     }
 
@@ -222,7 +211,7 @@ impl Cells {
     }
 
     /// Puts the outlines in a cell behind others. `pieces`: all that is in it.
-    fn unite(&mut self, pieces: &[Step], spent: &mut Spent, outlines: &mut Vec<Step>) -> Result<(), String> {
+    fn unite(&mut self, pieces: &[Step], outlines: &mut Vec<Step>) -> Result<(), String> {
         let (cell, face) = (pieces[0].cell, pieces[0].face);
         let tile = numbered(self.grid.0, cell);
         let square = self.square(tile);
@@ -253,7 +242,7 @@ impl Cells {
         if number != first {
             return Err(format!("outlines that end in {tile:?}"));
         }
-        let mut edges = apart(&edges, spent)?;
+        let mut edges = apart(&edges)?;
         let weight = |edge: &Edge| (edge.area as usize).checked_sub(pieces.len()).map_or(1, |i| weights[i]);
         let cross = |number: i32, edge: &Edge| if edge.from < edge.to { number - weight(edge) } else { number + weight(edge) };
         let begin = self.along.len();
@@ -359,13 +348,6 @@ fn first_column(grid: Grid, face: u8, field: Field, segments: &[&Segment], holds
         *change = number;
     });
     Ok(changes)
-}
-
-/// Places in a field, as parts of its sides, that have nothing to do with each other: the first ones are
-/// spread over it as evenly as all of them (by powers of 1 / 1.3247, whose third is as much as one less
-/// the second).
-fn place(i: u32) -> [f64; 2] {
-    [(0.37, 0.754_877_666_246_692_8), (0.61, 0.569_840_290_998_053_3)].map(|(first, next)| (first + f64::from(i) * next).fract())
 }
 
 /// A place of the map in a field, and where it is on the face: one so far from all outlines that it does

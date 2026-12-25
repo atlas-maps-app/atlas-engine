@@ -3,7 +3,7 @@
 file: assembler/src/strokes.rs
 killed-by: -p atlas_assembler --test strokes a_line_is_in_the_tiles_in_which_it_can_be_seen
 --- find
-let mut passed: Vec<u64> = ways.iter().flat_map
+let more = level + 1 < usize::from(levels) && passed[level].contains(&tile);
 --- replace
-let mut passed: Vec<u64> = ways.iter().filter(|(kind, _)| kind.rank < 9).flat_map
+let more = level + 1 < usize::from(levels) && passed[level].contains(&tile) && (level == 0 || !strokes.is_empty());
 --- end

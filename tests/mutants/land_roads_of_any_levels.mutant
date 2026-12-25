@@ -1,0 +1,8 @@
+# Roads that have another number of levels than the land are taken.
+file: crates/atlas_land/src/lib.rs
+killed-by: -p atlas_land --lib roads_that_do_not_fit_are_refused
+--- find
+if strokes.is_some_and(|strokes| strokes.levels() != levels) {
+--- replace
+if line != Line::Roads && strokes.is_some_and(|strokes| strokes.levels() != levels) {
+--- end

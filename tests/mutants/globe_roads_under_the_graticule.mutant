@@ -1,0 +1,57 @@
+# The graticule is drawn over roads.
+file: shaders/globe.frag
+killed-by: -p e2e --test roads e2e_what_is_over_what_where_lines_cross
+--- find
+        if (F_GRATICULE) {
+            float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
+            float lon = angle(s.y, s.x);
+            // Analytic pixel footprint on the sphere: no screen derivatives,
+            // so it does not depend on how a GPU forms them.
+            float cos_i = max(-dot(d, s), 0.05);
+            float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
+            float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
+            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
+            float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
+            float line = clamp(1.5 - dist / w, 0.0, 1.0);
+            albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
+        }
+        if (F_LAND) {
+            if (F_ROADS ? true : F_BORDERS) { // over all that is drawn on the ground
+                vec4 lines = subpassLoad(u_lines);
+                if (F_ROADS) {
+                    albedo = mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z);
+                }
+                if (F_BORDERS) {
+                    albedo = mix(albedo, BORDER_COLOR, lines.y);
+                }
+            }
+        }
+--- replace
+        if (F_LAND) {
+            if (F_ROADS) {
+                vec4 lines = subpassLoad(u_lines);
+                albedo = mix(mix(albedo, ROAD_COLOR, lines.w), MOTORWAY_COLOR, lines.z);
+            }
+        }
+        if (F_GRATICULE) {
+            float lat = angle(s.z * A_OVER_B, length(s.xy)); // geodetic
+            float lon = angle(s.y, s.x);
+            // Analytic pixel footprint on the sphere: no screen derivatives,
+            // so it does not depend on how a GPU forms them.
+            float cos_i = max(-dot(d, s), 0.05);
+            float w = max((t_ground - eye) * pc.cam_u.w / (dir_len * cos_i), 1e-9);
+            float d_lat = abs(lat - round(lat / GRATICULE_STEP) * GRATICULE_STEP);
+            float d_lon = abs(lon - round(lon / GRATICULE_STEP) * GRATICULE_STEP) * length(n.xy); // (times the cosine of the latitude)
+            float dist = abs(lat) < GRATICULE_MAX_LAT ? min(d_lat, d_lon) : d_lat;
+            float line = clamp(1.5 - dist / w, 0.0, 1.0);
+            albedo = mix(albedo, GRATICULE_COLOR, line * GRATICULE_OPACITY);
+        }
+        if (F_LAND) {
+            if (F_ROADS ? true : F_BORDERS) { // over all that is drawn on the ground
+                vec4 lines = subpassLoad(u_lines);
+                if (F_BORDERS) {
+                    albedo = mix(albedo, BORDER_COLOR, lines.y);
+                }
+            }
+        }
+--- end

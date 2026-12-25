@@ -22,8 +22,7 @@ const EXPOSURE: f32 = 5.0;
 const SIZE: (u32, u32) = (160, 100);
 /// What the program has switched on by itself, but for the land, which there is none of in this
 /// picture, and the aurora.
-const PARTS: Features =
-    Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
+const PARTS: Features = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
 
 /// The program with this place, time and exposure.
 fn atlas() -> Command {

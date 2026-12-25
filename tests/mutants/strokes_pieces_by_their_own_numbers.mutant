@@ -1,9 +1,0 @@
-# The strokes of a line that comes in pieces stand in the order of these, and each goes the way of the
-# first of them, also if somebody knows all of the line.
-file: assembler/src/strokes.rs
-killed-by: -p atlas_assembler --test strokes strokes_of_a_line
---- find
-(step.key, step.is_back) = (number, false);
---- replace
-let _ = &*step;
---- end

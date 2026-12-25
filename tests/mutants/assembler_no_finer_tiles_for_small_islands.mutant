@@ -1,8 +1,8 @@
 # A tile whose islands are too small to be drawn has no finer ones, in which they would be seen.
-file: assembler/src/mosaic.rs
+file: assembler/src/lib.rs
 killed-by: -p atlas_assembler --test mosaic an_island_is_shown_as_soon_as_it_can_be_seen_and_keeps_its_size
 --- find
-let mut passed: Vec<u64> = outlines.iter().flat_map
+            let more = !here.real.is_empty() && level + 1 < levels;
 --- replace
-let mut passed: Vec<u64> = outlines.iter().filter(|way| drawn_from(way, last) == 0).flat_map
+            let more = !here.drawn.is_empty() && level + 1 < levels;
 --- end

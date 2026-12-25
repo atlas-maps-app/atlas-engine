@@ -116,13 +116,19 @@ float half_width(float levels, bool is_road, bool is_motorway) {
 // what remains is the most that one of them covers. So each one also says how far the line goes on
 // between this edge's own two sides, along the next corners. It is taken to go on for ever if it is
 // still there after two of them, and where another tile has the rest of it.
-float goes_on(float on, vec3 end, vec3 along, vec3 aside, float above, float wide, int last, int i) {
+//
+// `end` was moved to where the edge's corner is seen, along it and by `moved / above`. The next corners were not:
+// they are counted from where the end was before. (From the moved one the corner after a short edge lay behind
+// it: the line was taken to end there, and a pixel that is far longer on the ground showed half of it.)
+float goes_on(float on, vec3 end, float moved, vec3 along, vec3 aside, float above, float wide, int last, int i) {
     float band = wide * pixel * length(end);
     // No farther than a pixel reaches. (That may be much farther along the line than the picture makes a
     // way along it shorter: seen from low, and not straight ahead, a row of the picture goes a long way
     // along the line before it has crossed it.)
     vec2 y = abs(aside.xy * end.z - end.xy * aside.z);
-    float enough = 1.5 * pixel * end.z * (y.x + y.y) / max(above, LEAST * end.z);
+    above = max(above, LEAST * end.z);
+    float enough = 1.5 * pixel * end.z * (y.x + y.y) / above;
+    moved /= above;
     vec2 from = vec2(0.0);
     for (int m = 0; on < enough; ++m) {
         uint word = corner[last];
@@ -136,7 +142,8 @@ float goes_on(float on, vec3 end, vec3 along, vec3 aside, float above, float wid
         }
         last += 2 * i - 1;
         vec3 there = seen(on_the_ground(whole(corner[last])).xyz) - end;
-        vec2 to = vec2(i == 0 ? -dot(there, along) : dot(there, along), dot(there, aside));
+        float ahead = dot(there, along) - moved;
+        vec2 to = vec2(i == 0 ? -ahead : ahead, dot(there, aside));
         float inside = abs(to.y) > band ? (sign(to.y) * band - from.y) / (to.y - from.y) : 1.0;
         on = max(on, mix(from.x, to.x, inside));
         if (inside < 1.0 || to.x < from.x) {
@@ -308,8 +315,10 @@ void main() {
             at = mix(at, vec2((closest - foot.z) / along.z), is_cut);
             on = mix(on, vec2(MUCH), is_cut);
             for (int i = 0; i < 2; ++i) {
-                vec3 end = foot + (i == 0 ? at.x : at.y) * along;
-                float so_far = goes_on(i == 0 ? on.x : on.y, end, along, aside, above, wide, edge + i, i);
+                float end_at = i == 0 ? at.x : at.y;
+                vec3 end = foot + end_at * along;
+                // (It was at `end_at * (above + over_ground) / above`. One that is cut off goes on anyway.)
+                float so_far = goes_on(i == 0 ? on.x : on.y, end, end_at * over_ground, along, aside, above, wide, edge + i, i);
                 on = i == 0 ? vec2(so_far, on.y) : vec2(on.x, so_far);
             }
             vec2 viewer = vec2(-at.x, length(foot)) / begins;
