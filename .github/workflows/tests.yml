@@ -16,12 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - machine: ubuntu-24.04
-            driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
+          - machine: ubuntu-24.04-arm
+            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+            number: 1
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
     env:
       ATLAS_VK_LIB: ${{ matrix.driver }}
+      N: ${{ matrix.number }}
     steps:
       - name: Fetch the commit
         run: |
