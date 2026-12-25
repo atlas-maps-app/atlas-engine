@@ -7,6 +7,7 @@
 extern crate alloc;
 
 mod buildings;
+mod cover;
 mod fly;
 mod ground;
 mod kp;
@@ -76,6 +77,8 @@ atlas - globe renderer
   --stars FILE           the stars                           [stars.lights, likewise]
   --heights FILE         the heights of the ground, for light and shadow on it
                                                              [ground.heights, likewise]
+  --cover FILE           what covers the ground: woods, fields, towns, as `xtask cover`
+                         makes it. None comes with the program
   --buildings FILE       buildings, as `xtask buildings` makes them of a map. None come
                          with the program
   --ground               a first try: the ground as a surface with real heights, out of
@@ -167,6 +170,8 @@ struct Args {
     heights: Option<String>,
     /// The file with finer heights of a part of the Earth. None come with the program.
     finer: Option<String>,
+    /// The file with what covers the ground. None comes with the program.
+    cover: Option<String>,
     /// The file with buildings. None come with the program.
     buildings: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
@@ -289,6 +294,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         stars: None,
         heights: None,
         finer: None,
+        cover: None,
         buildings: None,
         program,
         bundled,
@@ -362,6 +368,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-names" => a.features = a.features.without(Features::NAMES),
             "--stars" => a.stars = Some(value("--stars")?),
             "--heights" => a.heights = Some(value("--heights")?),
+            "--cover" => (a.cover, a.features) = (Some(value("--cover")?), a.features.with(Features::COVER)),
             "--buildings" => (a.buildings, a.features) = (Some(value("--buildings")?), a.features.with(Features::BUILDINGS)),
             "--ground" => ground = true,
             "--finer" => (a.finer, ground) = (Some(value("--finer")?), true),
@@ -425,7 +432,13 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     Ok(a)
 }
 
-/// `notice`: whose work is in the picture, if somebody asks that to be said.
+/// Whose work is in a picture, if somebody asks that to be said. (What covers the ground lies on land, and a ground with a surface
+/// has none. So it is never both.)
+fn whose<'a>(ground: Option<&'a ground::Given>, covering: Option<&'a cover::Covering>) -> Option<&'a str> {
+    ground.and_then(|it| it.notice.as_deref()).or_else(|| covering.map(cover::Covering::notice))
+}
+
+/// `notice`: see [`whose`].
 fn save_png(path: &str, engine: &Engine, notice: Option<&str>) -> Result<(), String> {
     let (w, h) = engine.size();
     let px = engine.pixels();
@@ -507,6 +520,9 @@ fn run(a: &Args) -> Result<(), String> {
     let time = a.time.unwrap_or_else(now);
     let view = view_from(a.camera(), (width, height), a.density.unwrap_or(1.0), time, a.exposure);
     let sky = Sky { kp: a.kp, seconds: time };
+    // (As below, the first picture brings all of it along. Without land nobody opens the file.)
+    let covers = a.cover.as_ref().filter(|_| a.features.contains(Features::LAND));
+    let mut covering = cover::give(covers, u32::MAX, &mut engine)?;
     let mut earth = land::give(a, a.features, &mut engine)?;
     let names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
@@ -531,6 +547,7 @@ fn run(a: &Args) -> Result<(), String> {
         planets,
         stars,
         relief,
+        cover: covering.is_some(),
         in_motion: false,
     };
     let mut settings = Settings { features, tier: a.tier, output };
@@ -555,6 +572,9 @@ fn run(a: &Args) -> Result<(), String> {
         let scope = AllocScope::begin();
         let t = Instant::now();
         // (Nobody waits for a window here, and what is kept has to show all that there is.)
+        if let Some(covering) = &mut covering {
+            covering.bring(&mut engine, &view, true)?;
+        }
         land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
         let built = t.elapsed().as_nanos() as u64;
         let mut drawn = engine.render(&frame);
@@ -583,7 +603,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
 
     if let Some(path) = &a.out {
-        save_png(path, &engine, ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
+        save_png(path, &engine, whose(ground.as_ref(), covering.as_ref())).map_err(|e| format!("{path}: {e}"))?;
     }
 
     if a.measure {
@@ -607,7 +627,7 @@ fn run(a: &Args) -> Result<(), String> {
         let features = if pieces > 0 { settings.features.without(Features::AIR_TABLE) } else { settings.features };
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, cover {}, roads {}",
             width,
             height,
             settings.tier,
@@ -630,6 +650,7 @@ fn run(a: &Args) -> Result<(), String> {
             if pieces > 0 { "on" } else { "off" },
             on(Features::BUILDINGS),
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
+            on(Features::LAND.with(Features::COVER)),
             on(Features::LAND.with(Features::ROADS)),
         );
         if let Some(from) = a.kp_from.as_ref().filter(|_| features.contains(Features::AURORA)) {

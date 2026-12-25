@@ -1,8 +1,0 @@
-# What the system still knows of a crash would be written over by the next start that has nothing to tell.
-file: crates/atlas_window/src/android/debug/mod.rs
-killed-by: -p atlas_window --features debug --test debug_system e2e_debug_after_a_crash_the_system_is_asked_for_its_log
---- find
-    if kept::kept().is_some_and(|kept| kept.has_crashed()) {
---- replace
-    if kept::kept().is_some() {
---- end

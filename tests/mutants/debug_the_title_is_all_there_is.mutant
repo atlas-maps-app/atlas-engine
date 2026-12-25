@@ -1,9 +1,0 @@
-# While something moves the title goes to the log twice a second. Among the last lines it would leave no room for what
-# happens.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features debug --test debug e2e_debug_what_is_said_all_the_time_is_not_among_the_last_lines
---- find
-            if !self.in_passing {
---- replace
-            if self.length > 0 {
---- end

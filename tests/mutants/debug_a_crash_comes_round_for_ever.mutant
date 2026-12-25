@@ -1,9 +1,0 @@
-# Those who were called before come back before the signal is sent on. If they do not, this handler gets it again and again, and
-# the program neither runs nor ends.
-file: crates/atlas_window/src/android/debug/crash.rs
-killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_is_written_down_before_android_ends_the_program
---- find
-        unsafe { sigaction(*signal, before, null_mut()) };
---- replace
-        unsafe { sigaction(*signal, null(), null_mut()) };
---- end

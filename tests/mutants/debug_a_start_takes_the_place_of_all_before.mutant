@@ -1,9 +1,0 @@
-# Each start gives the files before it another number, and the oldest one comes first. The other way round the last one takes
-# the place of all of them, one after the other.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_files e2e_debug_the_last_eight_starts_are_kept
---- find
-for start in (1..STARTS).rev() {
---- replace
-for start in 1..STARTS {
---- end

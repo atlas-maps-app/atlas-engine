@@ -1,0 +1,8 @@
+# What a copy wrote need not have arrived when a program reads it.
+file: crates/atlas_gpu/src/sheets.rs
+killed-by: -p e2e --test cover_life e2e_each_place_is_ready_before_it_is_read
+--- find
+change(place, [VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT]
+--- replace
+change(place, [0, VK_ACCESS_SHADER_READ_BIT]
+--- end

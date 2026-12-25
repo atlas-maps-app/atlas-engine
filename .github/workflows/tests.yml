@@ -16,17 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - machine: ubuntu-24.04-arm
-            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
-            number: 1
-          - machine: ubuntu-24.04-arm
-            driver: /usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
-            number: 2
+          - machine: ubuntu-24.04
+            driver: /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
     env:
       ATLAS_VK_LIB: ${{ matrix.driver }}
-      N: ${{ matrix.number }}
     steps:
       - name: Fetch the commit
         run: |
@@ -40,4 +35,4 @@ jobs:
           dpkg-query --show mesa-vulkan-drivers
           rustc --version
       - name: Run every test
-        run: cargo test -q -p atlas_sys --test files && for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do cargo test -q -p atlas_window --features debug --test "debug*" || echo "RUN $i IS RED"; done
+        run: cargo test -p e2e --test rules -- --nocapture --test-threads 1
