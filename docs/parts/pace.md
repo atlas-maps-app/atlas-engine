@@ -177,26 +177,7 @@ the crate together take 3 s of processor time. In the program: nothing.
   governor slows it down until tier 0 keeps it busy. (With all of the globe in sight it is tier 1.)
 - **The input is read before the waits**, so a picture is older by them than it has to be.
 - **Rest at tier 3.** On the weak phone such a picture takes 0.4 s. It is in the way of a movement that
-  begins meanwhile, and on a table the GPU works for a seventh of the time. (Now that the air comes out of a table there is
-  such a picture under northern lights only.)
-
-## What a tier still says
-
-With the air out of [a table](atmosphere.md#the-table) all four tiers are the same program and the same picture, but for
-northern lights: a tier says how many samples these get. So
-
-- by day, and in every night without an oval in sight, the controller has nothing left to choose. It goes on, and it does
-  no harm: a pixel has no other price at another tier, and nobody sees one come or go. But it does no good either. A
-  picture that comes late at tier 3 comes as late at tier 0;
-- at rest the picture is the one in motion, so it is not drawn again: the program asks whether another tier is another
-  picture before it draws one (`e2e_on_android_a_picture_out_of_a_table_is_shown_once`). Tier 3 no longer means a second at
-  full load every three seconds, but where northern lights are in sight;
-- under northern lights all is as it was.
-
-The phones above are reckoned with the march, for that is what a tier is about. With the table a pixel computes 226
-numbers for its air at every tier, instead of 1,231 to 7,147, and reads three texels. What the controller should choose
-next is how many pixels there are: the next step of the [frame builder](frame.md), and of this crate. Until then it stays
-as it is.
+  begins meanwhile, and on a table the GPU works for a seventh of the time.
 
 ## Known flaws
 

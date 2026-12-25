@@ -1,0 +1,8 @@
+# Which levels a road is on is told as if it were a river, if its tile is made alone.
+file: assembler/src/lib.rs
+killed-by: -p atlas_assembler --test alone a_road_made_alone_is_where_another_line_is_that_is_seen_from_as_far
+--- find
+strokes::made(lines, kinds, &in_order(ids, lines.len())?, tile, levels, false, seen_from)
+--- replace
+strokes::made(lines, kinds, &in_order(ids, lines.len())?, tile, levels, false, atlas_geo::strokes::seen_from)
+--- end

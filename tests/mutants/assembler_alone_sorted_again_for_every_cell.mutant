@@ -1,0 +1,9 @@
+# All tiles for which a thing is needed are sorted again for every cell that it passes, once there are 65,536 of them.
+# For a strip once round the Earth on level 14 that takes more than a minute.
+file: assembler/src/rim.rs
+killed-by: -p atlas_assembler --test alone for_what_is_large
+--- find
+room = room.max(2 * tiles.len());
+--- replace
+room = 1 << 16;
+--- end

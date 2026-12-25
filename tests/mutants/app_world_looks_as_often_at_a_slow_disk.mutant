@@ -1,0 +1,8 @@
+# Somebody looks 500 times a second whether something has come, for as long as a disk takes.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib nobody_looks_all_the_time_whether_a_slow_disk_has_done_something
+--- find
+(self.since.elapsed() / 8).clamp(Duration::from_millis(2), SOON)
+--- replace
+Duration::from_millis(2)
+--- end

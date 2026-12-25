@@ -61,8 +61,7 @@ engine may outlive the window.
   (`docs/parts/measure.md`), with 85% of the refresh interval as the target.
   A time counts only if its frame was drawn with the present tier. The GPU's program draws all that
   is on and may come into sight ([gpu](gpu.md#one-program-for-a-whole-flight)).
-- **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier, if that is another picture. (With the air
-  out of [a table](atmosphere.md#the-table) it is one only with northern lights.) Until then it is the tier
+- **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier. Until then it is the tier
   that motion has, and so it is for the very first picture and whenever the system wants another one. A
   picture at the best tier takes a GPU several times as long: who begins to move, or strokes again, does not
   have to wait for one that nobody would have looked at. A finger that lies on the screen holds it back as
@@ -160,8 +159,7 @@ that there is, and lines as wide as it says. Six are about the land: switched of
 behind on the GPU (the step `memory` of a script says how many bytes and objects there are, and the
 test knows how many there have to be); lakes, ice, rivers and borders come and go by themselves, and
 each takes its own memory along; a window that grows until there is no memory for it goes on
-without; so does one that has no memory for [the table of the air](atmosphere.md#the-table); and if a key asks
-for ice and its file has gone bad, or there is no memory, all else stays
+without; and if a key asks for ice and its file has gone bad, or there is no memory, all else stays
 on show and the program says why. The order of all Vulkan calls is watched in the program itself
 (`docs/parts/vk.md`). `names.rs` beside it does the same for [names](names.md): on and off with
 their key, with the memory they take, and a window that goes on without them if their files are

@@ -1,0 +1,8 @@
+# Lines are made that have more corners than a slot has room for.
+file: crates/atlas_land/src/pieces.rs
+killed-by: -p atlas_land --test blocks e2e_a_block_that_cannot_be_drawn_is_left_out
+--- find
+lines::tile(these, longest, most, &mut self.words, &mut self.list.begins)
+--- replace
+lines::tile(these, longest, crate::MAX_CORNERS, &mut self.words, &mut self.list.begins)
+--- end

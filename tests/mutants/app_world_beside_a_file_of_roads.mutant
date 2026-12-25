@@ -1,0 +1,8 @@
+# A file of roads is named beside one with the rest, and nobody says that they are not drawn together.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test world e2e_a_world_that_cannot_be_used_is_an_error
+--- find
+&a.borders, &a.roads].iter().any(
+--- replace
+&a.borders].iter().any(
+--- end

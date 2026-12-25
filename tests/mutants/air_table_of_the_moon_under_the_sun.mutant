@@ -1,8 +1,0 @@
-# The table for the light of the Moon is filled as if the Moon stood where the sun is.
-file: crates/atlas_globe/src/lib.rs
-killed-by: -p e2e --test air_table e2e_the_moon_lights_the_air_with_a_table_too
---- find
-air::pack(view.camera.pos, moonlight(view, place).0)
---- replace
-air::pack(view.camera.pos, view.sun_dir)
---- end

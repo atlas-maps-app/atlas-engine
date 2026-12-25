@@ -27,6 +27,7 @@ atlas_spirv = { path = "crates/atlas_spirv" }
 atlas_window = { path = "crates/atlas_window" }
 atlas_gate = { path = "crates/atlas_gate" }
 atlas_land = { path = "crates/atlas_land" }
+atlas_store = { path = "crates/atlas_store" }
 atlas_app = { path = "crates/atlas_app" }
 atlas_buildings = { path = "crates/atlas_buildings" }
 atlas_names = { path = "crates/atlas_names" }
@@ -86,3 +87,14 @@ opt-level = "s"
 # neither (docs/parts/planets.md).
 [profile.release.package.atlas_geo]
 opt-level = "s"
+
+# What reads the ground's files, knows which blocks of them are there, and chooses the tiles for a picture: 5,200
+# bytes less than at level 3, and neither a picture nor a start takes longer (docs/parts/app.md).
+[profile.release.package.atlas_gate]
+opt-level = 2
+
+[profile.release.package.atlas_land]
+opt-level = 2
+
+[profile.release.package.atlas_store]
+opt-level = 2

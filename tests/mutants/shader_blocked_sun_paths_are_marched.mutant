@@ -3,9 +3,9 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test timing e2e_a_night_frame_costs_far_less_than_a_day_frame
 --- find
-                        if (!dark(over)) {
-                            vec3 to_light = depth_to_light(p, to, k_sun, over, f, there.xy);
---- replace
+                    if (!dark(over)) {
                         vec3 to_light = depth_to_light(p, to, k_sun, over, f, there.xy);
-                        if (!dark(over)) {
+--- replace
+                    vec3 to_light = depth_to_light(p, to, k_sun, over, f, there.xy);
+                    if (!dark(over)) {
 --- end

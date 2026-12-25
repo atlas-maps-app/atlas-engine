@@ -110,16 +110,17 @@ pub fn joined(steps: &[Step]) -> Vec<Way> {
     next.iter().flatten().for_each(|i| is_next[*i as usize] = true);
     // Those that go on from nowhere, and then what goes round.
     let mut is_used = vec![false; steps.len()];
-    let mut ways = Vec::new();
+    let (mut ways, mut way) = (Vec::new(), Vec::new());
     for first in (0..steps.len()).filter(|i| !is_next[*i]).chain(0..steps.len()) {
-        let (mut way, mut at) = (Vec::new(), Some(first));
+        way.clear();
+        let mut at = Some(first);
         while let Some(i) = at.filter(|i| !is_used[*i]) {
             is_used[i] = true;
-            way.push(steps[i]);
+            way.push(i);
             at = next[i].map(|i| i as usize);
         }
         if !way.is_empty() {
-            ways.push(Way::of(way, at == Some(first)));
+            ways.push(Way::of(way.iter().map(|i| steps[*i]).collect(), at == Some(first)));
         }
     }
     ways

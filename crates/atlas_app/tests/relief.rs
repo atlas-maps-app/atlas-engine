@@ -23,7 +23,7 @@ const SIZE: (u32, u32) = (320, 200);
 const TIME: f64 = 1_700_045_000.0;
 /// What the program has switched on by itself, of what shows here. There is no land but where a test
 /// says so.
-const BARE: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER);
+const BARE: Features = Features::ALL.with(Features::SUN).with(Features::DITHER);
 const RELIEF: Features = BARE.with(Features::RELIEF);
 
 /// The file that comes with the program.
@@ -308,9 +308,8 @@ fn e2e_window_switches_the_relief() {
     // what is more is the image and what belongs to it. (That was 11 objects as long as a layout with nothing in it was one.)
     let more: Vec<u64> = there[0].iter().zip(&without).map(|(with, without)| with - without).collect();
     assert!((16_777_212..17 << 20).contains(&more[0]) && more[1..] == [1, 10], "{more:?} in {there:?}");
-    // The key brings as much. (And there is a program for a globe without land, and the layout that it was made for: with a
-    // table of the air there is one for each set of parts that a program reads.)
-    assert_eq!(there[2], [there[0][0], there[0][1], there[0][2] + 2], "{there:?}");
+    // The key brings as much. (And there is a program for a globe without land.)
+    assert_eq!(there[2], [there[0][0], there[0][1], there[0][2] + 1], "{there:?}");
 }
 
 /// Presses these keys, each one while the window is at rest.
@@ -374,10 +373,10 @@ fn e2e_window_at_rest_shows_relief_that_comes_late() {
 #[test]
 fn e2e_window_goes_on_when_there_is_no_memory_for_the_relief() {
     let _gpu = gpu_lock();
-    // Off, on, and on again. Memory is asked for twice for them, three times for the table of the air, once for the first
-    // capture, and then for them again.
+    // Off, on, and on again. Memory is asked for twice for them, once for the first capture, and then for them
+    // again.
     let (script, shots) = captures("no_memory", [press('j'), press('j'), press('j')].iter());
-    let flown = fly("no_memory", &shipped_heights(), &["--tier", "1", "--no-land"], &script, "vkAllocateMemory 6 1 -2");
+    let flown = fly("no_memory", &shipped_heights(), &["--tier", "1", "--no-land"], &script, "vkAllocateMemory 3 1 -2");
     let Some((_, complaint)) = flown else { return };
     assert!(complaint.starts_with("light and shadow stay as they are: vkAllocateMemory") && complaint.lines().count() == 1, "{complaint}");
     let (without, with) = (picture(BARE, Relief::shipped(), 0), picture(RELIEF, Relief::shipped(), 1));

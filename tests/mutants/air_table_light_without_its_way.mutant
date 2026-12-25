@@ -1,9 +1,0 @@
-# The table holds the light of a ray to the ground without how long its way is, and the pixel does not put that back: straight
-# down the air is far too bright.
-file: shaders/globe.frag
-killed-by: -p e2e --test air_table e2e_air_out_of_a_table_is_what_a_ray_goes_through
---- find
-                share *= sun_e / STORED;
---- replace
-                share = sun_e / STORED;
---- end

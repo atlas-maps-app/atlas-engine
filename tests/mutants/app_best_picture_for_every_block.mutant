@@ -1,0 +1,9 @@
+# When a flight has ended the best picture is drawn for each block that comes, and not once at the end. A weak phone
+# takes most of a second for one.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --lib the_best_picture_waits_for_the_land_and_stays
+--- find
+old.in_motion && (held || old.news != news)
+--- replace
+old.in_motion && held
+--- end

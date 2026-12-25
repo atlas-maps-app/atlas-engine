@@ -436,6 +436,7 @@ impl Layer {
     pub const AREAS: u8 = 1;
     pub const LINES: u8 = 2;
 
+    #[inline(never)]
     pub fn name(&self) -> &str {
         let letters = self.name.iter().take_while(|c| **c != 0).count();
         core::str::from_utf8(&self.name[..letters]).unwrap_or_default()

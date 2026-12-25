@@ -1,9 +1,0 @@
-# Where a program with the tables of the air has no land, no stars or no slopes, the driver hears that nothing is in those sets.
-# Drivers of Adreno 5xx crash on that (docs/DRIVERS.md).
-file: crates/atlas_gpu/src/table.rs
-killed-by: -p e2e --test air_life e2e_a_table_is_made_of_these_objects
---- find
-(1, &mut out.vacant)
---- replace
-(0, &mut out.vacant)
---- end

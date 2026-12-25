@@ -1,19 +1,7 @@
-//! Rings on the globe, cut where they go from one face of the cube to the next.
+//! Ways over the globe, cut where they go from one face of the cube to the next.
 
-use crate::rings::Ring;
 use atlas_geo::cube;
 use atlas_math::DVec3;
-use std::borrow::Borrow;
-
-/// A part of an outline on one face. It goes from one edge of the face to another, or it
-/// is closed, and then ends with its first point.
-pub struct Line {
-    pub face: u8,
-    /// Across and up, from -1 to 1.
-    pub points: Vec<[f64; 2]>,
-    /// What the whole outline encloses, as [`Ring::area`].
-    pub area: f64,
-}
 
 /// Where the ways from `a`, on the face, to `b`, not on it, leaves the face, and the face
 /// that it comes to. All in unit space.
@@ -82,29 +70,35 @@ pub fn parts(points: impl IntoIterator<Item = DVec3>) -> Vec<(u8, Vec<[f64; 2]>)
     parts
 }
 
-/// All parts of all rings.
-pub fn lines(rings: impl IntoIterator<Item = impl Borrow<Ring>>) -> Vec<Line> {
-    let mut lines = Vec::new();
-    for ring in rings {
-        let ring = ring.borrow();
-        let mut parts = parts(ring.points.iter().chain(&ring.points[..1]).copied());
-        // The ring began somewhere on a face: what came first goes on from what comes last.
-        if parts.len() > 1 && parts[0].0 == parts[parts.len() - 1].0 {
-            let (face, mut points) = parts.pop().expect("two or more");
-            points.extend_from_slice(&parts[0].1[1..]);
-            parts[0] = (face, points);
-        }
-        lines.extend(parts.into_iter().map(|(face, points)| Line { face, points, area: ring.area }));
-    }
-    lines
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ring(points: Vec<DVec3>) -> Ring {
-        Ring { points, area: 1.0 }
+    fn ring(points: Vec<DVec3>) -> Vec<DVec3> {
+        points
+    }
+
+    /// A part of a ring on one face. It goes from one edge of the face to another, or it is closed, and
+    /// then ends with its first point.
+    struct Line {
+        face: u8,
+        points: Vec<[f64; 2]>,
+    }
+
+    /// All parts of all rings.
+    fn lines(rings: &[Vec<DVec3>]) -> Vec<Line> {
+        let mut lines = Vec::new();
+        for ring in rings {
+            let mut parts = parts(ring.iter().chain(&ring[..1]).copied());
+            // The ring began somewhere on a face: what came first goes on from what comes last.
+            if parts.len() > 1 && parts[0].0 == parts[parts.len() - 1].0 {
+                let (face, mut points) = parts.pop().expect("two or more");
+                points.extend_from_slice(&parts[0].1[1..]);
+                parts[0] = (face, points);
+            }
+            lines.extend(parts.into_iter().map(|(face, points)| Line { face, points }));
+        }
+        lines
     }
 
     fn direction(line: &Line, i: usize) -> DVec3 {

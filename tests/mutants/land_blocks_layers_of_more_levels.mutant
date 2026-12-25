@@ -1,0 +1,8 @@
+# A layer may have more levels than the land.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
+--- find
+if layer.levels != levels {
+--- replace
+if layer.levels < levels {
+--- end

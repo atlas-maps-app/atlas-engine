@@ -1,0 +1,8 @@
+# Somebody presses the key of something that is not in the file, and nothing happens, without a word.
+file: crates/atlas_app/src/land.rs
+killed-by: -p atlas_app --test world e2e_window_flies_over_one_file_as_over_five
+--- find
+if features.contains(*part) && !there.contains(*part) {
+--- replace
+if !features.contains(*part) && there.contains(*part) {
+--- end

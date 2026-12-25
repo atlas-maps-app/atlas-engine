@@ -1,14 +1,9 @@
-# How large a ring is, is told from the middle of its corners. If most of them are on one side
-# it is next to nothing, and half of the Earth is left out as too small to be seen.
-file: assembler/src/rings.rs
-killed-by: -p atlas_assembler --test mosaic half_of_the_earth_is_not_too_small_to_be_drawn
+# How large a ring is, is told from the face on which it begins, and nothing is said of the rest: half of
+# the Earth may be next to nothing there.
+file: assembler/src/mosaic.rs
+killed-by: -p atlas_assembler --lib rings
 --- find
-    if ring.iter().any(|p| first.dot(*p) < 0.0) {
+is_met[usize::from(step.face)] = true;
 --- replace
-    let middle = ring.iter().fold(DVec3::ZERO, |sum, p| sum + *p).normalize();
-    let twice = ring.iter().enumerate().fold(DVec3::ZERO, |sum, (i, a)| sum + a.cross(ring[(i + 1) % ring.len()]));
-    if twice.dot(middle).abs() < 1e-6 {
-        return 0.5 * twice.dot(middle).abs();
-    }
-    if ring.iter().any(|p| first.dot(*p) < 0.0) {
+is_met[usize::from(ring.steps()[0].face)] = true;
 --- end

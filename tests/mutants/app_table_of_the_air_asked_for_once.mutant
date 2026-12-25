@@ -1,8 +1,0 @@
-# The key that switches the air asks for its table anew when that could not be made before.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test window e2e_window_goes_on_when_there_is_no_memory_for_the_air
---- find
-(toggle(self.features, Features::ATMOSPHERE), true),
---- replace
-(toggle(self.features, Features::ATMOSPHERE), self.has_table),
---- end
