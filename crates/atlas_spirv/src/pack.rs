@@ -7,9 +7,11 @@
 //! bits. For the shaders of this repository that is as good as a general compression, and it is
 //! undone without tables and without memory (`docs/parts/spirv.md`).
 //!
-//! - A byte below 64 is that number.
-//! - A byte from 64 to 127 is an id: as many before the next new one as it is more than 64. With
-//!   64 itself that one is no longer new.
+//! - A byte below 96 is that number. (The types that nearly every instruction names are among
+//!   these. Their ids come right behind all that the head of a program says something about, some
+//!   60 of them in the globe's.)
+//! - A byte from 96 to 127 is an id: as many before the next new one as it is more than 96. With 96
+//!   itself that one is no longer new.
 //! - From 128 on a byte is not alone. Its lower seven bits are the lowest of a number, and those of
 //!   the next byte follow, up to one below 128, which is the last.
 //! - The first word of an instruction has its kind in the lower half and its length in the upper
@@ -20,7 +22,7 @@ use crate::Reason;
 
 /// So many words come before the first instruction.
 const HEADER: u32 = 5;
-const NEW: u32 = 64;
+const NEW: u32 = 96;
 const MORE: u32 = 128;
 
 /// A program of `WORDS` words in `BYTES` bytes, which is [`packed_len`] of it.
@@ -187,8 +189,8 @@ mod tests {
             1,            // the newest
             5 << 16 | 71, // 71 << 4 | 5 = 1141: 117 8
             2,            // new
-            63,           // small
-            64,           // no longer small
+            95,           // small
+            96,           // no longer small
             2,
             18 << 16 | 5, // 1 << 20 | 5 << 4 | 2 = 1048658: 82 0 64
             1,
@@ -198,11 +200,11 @@ mod tests {
             &[0x80, 0x86, 0x04],
             &[0x8b, 0x80, 0x34],
             &[0xc8, 0x01],
-            &[0x41], // no id yet, so the next is 1, and 0 is one before it
-            &[0x92, 0x02, 0x40],
-            &[0xe3, 0x01, 0x42, 0x41],
-            &[0xf5, 0x08, 0x40, 0x3f, 0xc0, 0x00, 0x41],
-            &[0xd2, 0x80, 0x40, 0x42],
+            &[0x61], // no id yet, so the next is 1, and 0 is one before it
+            &[0x92, 0x02, 0x60],
+            &[0xe3, 0x01, 0x62, 0x61],
+            &[0xf5, 0x08, 0x60, 0x5f, 0xe0, 0x00, 0x61],
+            &[0xd2, 0x80, 0x40, 0x62],
         ];
         assert_eq!(there_and_back(&program), bytes.concat());
     }

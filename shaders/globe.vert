@@ -22,6 +22,7 @@ layout(constant_id = 16) const float FAINTEST = 3e-4;
 layout(constant_id = 17) const bool F_STARS = true; // not without points
 layout(constant_id = 18) const bool F_RELIEF = true;
 layout(constant_id = 21) const bool F_AIR_TABLE = true; // (see globe.frag)
+layout(constant_id = 22) const int AURORA_IMAGE = 0;    // (see there, too)
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // where the viewer is              (see globe.frag)
@@ -231,6 +232,12 @@ void main() {
     // Last, because a compiler may write all of the results at the end, and keeps until then what was ready before
     // (docs/PHONES.md).
     v_picture = vec4(middle, 1.0 / middle);
+    if (AURORA_IMAGE == 2) {
+        // The picture need not be a whole number of these texels wide. And the first of them has
+        // its middle at the corner of the picture: so every pixel lies between four.
+        middle = half_a_screen / pc.cam_u.w;
+        v_picture = vec4(middle + 0.5, 1.0 / middle);
+    }
     if (F_RELIEF) {
         // The upper left is that of what people see. A display that is turned wants a picture that is turned
         // clockwise, by so many quarters as the engine says with the number of the instance.

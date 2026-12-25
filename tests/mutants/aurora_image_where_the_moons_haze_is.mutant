@@ -1,0 +1,9 @@
+# The image is at the place of the second image of the Moon's table, and what is looked at for it is
+# how much light comes through the air. (Two engines that are both like that draw the same.)
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test aurora_life e2e_the_strongest_northern_lights_fit_into_the_image
+--- find
+const BESIDE: usize = ROOM - 1;
+--- replace
+const BESIDE: usize = ROOM - 2;
+--- end

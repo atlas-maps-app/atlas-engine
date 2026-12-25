@@ -1029,9 +1029,7 @@ impl Engine {
         // A frame that timed out may still be rendering into the target.
         self.start_clock();
         self.wait_for_all(&mut 0)?;
-        if let Some(land) = &mut self.land {
-            land.release(&mut self.gpu);
-        }
+        self.release_what_has_its_size();
         match &mut self.target {
             Target::Present(_) => unreachable!("returned above"),
             Target::Offscreen { image, framebuffer } => {
@@ -1419,6 +1417,15 @@ impl Engine {
             if atlas_globe::reads_air_table(&packet.key) != frame.air.is_some() {
                 return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is a table of the air"));
             }
+            if atlas_globe::reads_aurora(&packet.key) != frame.aurora.is_some() {
+                return Err(GpuError::InvalidArgument("a packet and the frame disagree about whether there is an image of the aurora"));
+            }
+        }
+        if let Some(aurora) = &frame.aurora {
+            atlas_globe::aurora::check(aurora, [self.width, self.height]).map_err(GpuError::InvalidArgument)?;
+            if frame.air.is_none() {
+                return Err(GpuError::InvalidArgument("an image of the aurora without a table of the air"));
+            }
         }
         if frame.relief > 0 && frame.relief != self.relief() {
             return Err(GpuError::FrameMismatch);
@@ -1440,8 +1447,13 @@ impl Engine {
                 self.air = Some(AirLayer::new(&mut self.gpu, self.layout)?);
                 stats.pipelines_created += 1;
             }
-            if let Some(air) = self.air.as_mut().filter(|_| frame.moon_air.is_some()) {
-                air.add_moon(&mut self.gpu)?;
+            if let Some(air) = &mut self.air {
+                if frame.moon_air.is_some() {
+                    air.add_moon(&mut self.gpu)?;
+                }
+                if frame.aurora.is_some() {
+                    stats.pipelines_created += air.add_aurora(&mut self.gpu, self.layout, (self.width, self.height))? as u32;
+                }
             }
             self.lacks_table = false;
         }
@@ -1699,17 +1711,26 @@ impl Engine {
     }
 
     /// Destroys what only waited for the frames in flight, and what has the
-    /// size of the old swapchain: the capture buffer and the land's images. The
-    /// device is idle.
+    /// size of the old swapchain: the capture buffer, the land's images and that of the
+    /// aurora. The device is idle.
     fn release_after_idle(&mut self) {
         self.destroy_retired(u64::MAX);
-        if let Some(land) = &mut self.land {
-            land.release(&mut self.gpu);
-        }
+        self.release_what_has_its_size();
         self.readback_state = Readback::Empty;
         // SAFETY: the engine's own buffer (or null), replaced by null; the
         // caller has waited for the device.
         unsafe { self.gpu.destroy_host_buffer(core::mem::replace(&mut self.readback, HostBuffer::NULL)) };
+    }
+
+    /// Destroys the images that are as large as the target, or half as wide and high. No frame is
+    /// in flight.
+    fn release_what_has_its_size(&mut self) {
+        if let Some(land) = &mut self.land {
+            land.release(&mut self.gpu);
+        }
+        if let Some(air) = &mut self.air {
+            air.release(&mut self.gpu);
+        }
     }
 
     /// Destroys the swapchain, if there is one, with everything made for its
@@ -2194,7 +2215,8 @@ impl Engine {
         }
     }
 
-    /// Records the passes that fill the tables of the air, if `frame` has any, as far as they are others than the last.
+    /// Records the passes that fill the tables of the air, if `frame` has any, as far as they are
+    /// others than the last, and the one that fills the image of the aurora, if it has that.
     ///
     /// # Safety
     /// `cmd` is recording outside of a pass, and `resolve_pipelines` accepted `frame`.
@@ -2202,7 +2224,12 @@ impl Engine {
         if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some()) {
             // SAFETY: per the contract above; the layer was made with this layout, and `resolve_pipelines` has added
             // what the frame has numbers for.
-            unsafe { air.record(self.gpu.fns(), cmd, self.layout, &air::numbers(frame), stats) };
+            unsafe {
+                air.record(self.gpu.fns(), cmd, self.layout, &air::numbers(frame), stats);
+                if let Some(aurora) = &frame.aurora {
+                    air.record_aurora(self.gpu.fns(), cmd, self.layout, aurora, stats);
+                }
+            }
         }
     }
 
@@ -2284,7 +2311,7 @@ impl Engine {
                         relief.bind(cmd, layout);
                     }
                     if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_air_table(&packet.key)) {
-                        air.bind(cmd, layout, &air::numbers(frame));
+                        air.bind(cmd, layout, &air::numbers(frame), frame.aurora.is_some());
                     }
                 }
                 if packet.push_len > 0 {

@@ -113,7 +113,7 @@ going that can be 0.12 of it, for one that is there nothing.
    numbers that a frame hands over (28 bytes, and 32 for each name, of the 128 that every device
    has). So on a display that is not turned it costs nothing. On one that is, a pixel of a name takes
    a few additions more, and the first name that is seen there makes a program. In the library for
-   Android the two take 4,223 bytes. In all others there are none.
+   Android the two take 4,246 bytes. In all others there are none.
 
 ## Budget (asserted by tests)
 

@@ -1,0 +1,8 @@
+# A picture with an aurora out of an image is drawn with the set for one without.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p e2e --test aurora_life e2e_a_frame_with_an_image_of_the_aurora_is_these_commands_in_this_order
+--- find
+ + 2 * usize::from(with_aurora)]
+--- replace
+ + 0 * usize::from(with_aurora)]
+--- end

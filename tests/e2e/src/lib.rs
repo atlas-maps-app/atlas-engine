@@ -15,6 +15,7 @@ pub mod land;
 pub mod life;
 pub mod lines;
 pub mod names;
+pub mod northern_lights;
 pub mod osm;
 pub mod phones;
 pub mod probe_gen;

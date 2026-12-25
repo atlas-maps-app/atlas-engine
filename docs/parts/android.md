@@ -53,8 +53,8 @@ Why those steps are what they are:
 
 What should be seen, in full: the Earth, lit as it is right now, with Africa in the middle, the names of a few of its
 countries, and space around it. If it is night there, stars are around it, and the planets and the Moon if they are on
-that side. In the first seconds light and shadow come on the mountains, little by little. (Northern lights also get better
-when nothing has moved for a moment, and in release 0.1.0 the whole picture does.) One finger takes hold of the ground and pulls it along; if it lets go in
+that side. In the first seconds light and shadow come on the mountains, little by little. (In release 0.1.0 the whole
+picture also gets better when nothing has moved for a moment.) One finger takes hold of the ground and pulls it along; if it lets go in
 motion the Earth goes on turning for a while. Two fingers come closer by parting, turn the view by going around each
 other, and raise it by going up together. The picture turns with the phone, and is there again after a visit to another
 program, and after another wallpaper or another size of everything on the screen (Settings, Display) was chosen meanwhile.
@@ -72,7 +72,7 @@ own measure of the same, but only up to a second: the program does not let Andro
 | `a picture is late`, or an error -4, with words of `Adreno-GSL` beside it | the GPU was stopped because a picture took too long |
 | anything, and `ActivityManager` says `ANR in` | the main thread waited for longer than five seconds |
 | anything, and `DEBUG` has a list of addresses | it crashed: `ndk-stack -sym target/apk/symbols -dump atlas.log` says where, if nobody has made another package since |
-| `measured everything` and `the program has ended` | all is well. If what was seen was wrong all the same: in motion, at rest, or always? Northern lights have the best of the four qualities at rest, and in motion as good a one as there is time for, and each has a program of its own. Does it stay with `--no-air-table`, `--no-names`, `--no-land`, `--no-relief`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
+| `measured everything` and `the program has ended` | all is well. If what was seen was wrong all the same: in motion, at rest, or always? Without a table for the air the picture has the best of four qualities at rest, and in motion as good a one as there is time for, and each has a program of its own. Does it stay with `--no-air-table`, `--no-names`, `--no-land`, `--no-relief`, `--no-atmosphere` or `--tier 0` (below)? Khronos's validation layer would say more; it comes in a [package of its own](https://developer.android.com/ndk/guides/graphics/validation-layer) |
 
 Before that, `adb install` may say:
 
@@ -336,7 +336,7 @@ library that Android loads, and has nothing in it but the function that Android 
   ([frame](frame.md#adaptive-quality-controller)): after 30 pictures the next quality. A desk begins
   with the third of the four. On phones that are [only computed](pace.md) that would make fewer pictures at
   first, and hardly ever better ones later. At rest the best one follows after 0.3 s, as on a desk, where it
-  is another picture ([under northern lights](pace.md#what-a-tier-still-says)). So what a phone draws first of all is
+  is another picture ([without a table for the air](pace.md#what-a-tier-still-says)). So what a phone draws first of all is
   cheap, too, and there soon.
 - **What it has to say goes to the log.** Before anything else the phone, its Android and the options. As soon as
   there is an engine, and before there is anything to draw: the GPU, the version of its Vulkan, of its driver
@@ -399,20 +399,21 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
-| `lib/arm64-v8a/libatlas_android.so` | 510,040 |
-| gaps, the directory, the signature | 12,001 |
-| all of it (budget: 10,120,000, of which the library 520,000) | 10,101,684 |
+| `lib/arm64-v8a/libatlas_android.so` | 513,608 |
+| gaps, the directory, the signature | 12,529 |
+| all of it (budget: 10,120,000, of which the library 520,000) | 10,105,780 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
 table](atmosphere.md#the-table), which takes 20,648 here, and 19,365 on a Mac. What [the first phone's
 log](../PHONES.md#what-the-first-phone-said) asked for takes 6,152, and nothing on a Mac. That was 40 bytes over 510,000, and
-all of it was over its 10,100,000. So both budgets are larger now, with room for what comes next.
+all of it was over its 10,100,000. So both budgets are larger now, with room for what comes next. The image for
+[northern lights](aurora.md#out-of-an-image) has taken 3,568 of that.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
 are phones with
-[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 46,872
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 46,992
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
 
@@ -640,10 +641,11 @@ files passed as well (once, in December 2026).
   the work at hand keeps them busy, and then nobody can tell how much room there is: of the phones that
   are [only computed](pace.md#governors) none gets beyond the first one. If a GPU does not say how long a
   picture took, nothing better is even tried.
-- At rest under northern lights a phone draws the best of the four qualities, however long its GPU takes for that, and a
+- At rest without [a table for the air](atmosphere.md#the-table) a phone draws the best of the four qualities, however long
+  its GPU takes for that, and a
   finger that comes down meanwhile waits for it. It should be the best one that takes less than a tenth of a second, by
-  the last time of the GPU and by what the qualities cost. (Without [a table for the air](atmosphere.md#the-table) it is so
-  everywhere, and takes 0.4 seconds on the weak one of the phones that are only [computed](pace.md#the-phone).)
+  the last time of the GPU and by what the qualities cost. It takes 0.4 seconds on the weak one of the phones that are only
+  [computed](pace.md#the-phone).
 - A driver may take a GPU that works on one picture for two seconds for one that hangs, and stop it
   ([Qualcomm's](https://android.googlesource.com/kernel/msm/+/a80b2e0035e75c0460b54e2217ca0104631d547d/drivers/gpu/msm/adreno_dispatch.c)
   does). By our reckoning none comes near that, and where a phone that measures itself needs more than half a second

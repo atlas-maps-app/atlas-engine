@@ -32,9 +32,11 @@ pub const MAX_NAMES: usize = 128;
 pub const NAMES_WORDS: usize = 7;
 pub const NAME_WORDS: usize = 8;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 22;
+pub const MAX_SPEC_WORDS: usize = 23;
 /// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
 pub const AIR_WORDS: usize = 8;
+/// And the image of its aurora (`atlas_globe::aurora`).
+pub const AURORA_WORDS: usize = 20;
 
 /// Which engine parts are on. A part that is off emits no packets and is
 /// specialised out of every shader that mentions it.
@@ -337,6 +339,15 @@ impl NameDraw {
     pub const EMPTY: Self = Self { first: 0, count: 0, push: [0; NAME_WORDS] };
 }
 
+/// An aurora that is drawn before the picture is: on an image with fewer texels than the picture
+/// has pixels, out of which the packets read it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct AuroraDraw {
+    pub push: [f32; AURORA_WORDS],
+    /// So many texels across and down are drawn on, from the image's upper left corner on.
+    pub size: [u32; 2],
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FrameFull;
 
@@ -373,6 +384,9 @@ pub struct Frame {
     pub air: Option<[f32; AIR_WORDS]>,
     /// The same for the light of the Moon in that air, if there is any.
     pub moon_air: Option<[f32; AIR_WORDS]>,
+    /// The aurora that the packets read, if they read one. (They read a table of the air as well
+    /// then.)
+    pub aurora: Option<AuroraDraw>,
     pub clear_color: [f32; 4],
     /// What the packets were built for. A fresh frame is built for nothing
     /// (zero size); whoever fills it says what for.
@@ -409,6 +423,7 @@ impl Frame {
             relief: 0,
             air: None,
             moon_air: None,
+            aurora: None,
             clear_color: [0.0, 0.0, 0.0, 1.0],
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             may_come: Features::NONE,
@@ -421,7 +436,7 @@ impl Frame {
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
         self.relief = 0;
-        (self.air, self.moon_air) = (None, None);
+        (self.air, self.moon_air, self.aurora) = (None, None, None);
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {

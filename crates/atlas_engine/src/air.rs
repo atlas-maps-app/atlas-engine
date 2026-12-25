@@ -3,11 +3,15 @@
 //! finds them as the one before left them, or fills them again when that is done with them. They exist from the first frame on
 //! that reads them, and as long as the engine: that of the Moon from the first moonlit one.
 //!
+//! And from the first frame on that has an aurora to read there is an image for that
+//! (`atlas_globe::aurora`), with its own program. Every such frame fills it. It is half as wide and
+//! high as the target, and goes when that gets another size.
+//!
 //! The functions here are for the engine, which owns the one `Gpu` that made all of these objects.
 //! What it has to see to is said at each of them.
 
 use super::*;
-use atlas_frame::AIR_WORDS;
+use atlas_frame::{AIR_WORDS, AuroraDraw};
 use atlas_gpu::{Bindings, Cube, Tables};
 use relief::takes;
 
@@ -20,6 +24,8 @@ pub(crate) struct AirLayer {
     tables: Tables,
     /// Fills them.
     pipeline: VkPipeline,
+    /// Fills the image of the aurora. Null until there is one.
+    aurora: VkPipeline,
     /// The numbers that each is full of, by a frame that was submitted. (As bits: what is no number is equal to itself.)
     filled: [Option<[u32; AIR_WORDS]>; 2],
     /// How the globe's program finds the tables, which are in descriptor set 3. In set 0 is the land, in set 1 are the
@@ -41,6 +47,7 @@ impl AirLayer {
             tables: gpu.create_tables(width, height)?,
             l: *gpu.loaded_layer_fns().expect("the table was made with them"),
             pipeline: VkPipeline::NULL,
+            aurora: VkPipeline::NULL,
             filled: [None; 2],
             layouts: [VkPipelineLayout::NULL; 8],
         };
@@ -68,6 +75,33 @@ impl AirLayer {
     pub fn add_moon(&mut self, gpu: &mut Gpu) -> Result<(), GpuError> {
         // SAFETY: the layer's own live tables, of this `Gpu`.
         unsafe { gpu.add_table(&mut self.tables) }
+    }
+
+    /// Makes sure that there is an image for an aurora in a target of this size, and what fills it.
+    /// Returns whether the program that does is a new one. `layout` is as for [`new`](Self::new).
+    pub fn add_aurora(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout, target: (u32, u32)) -> Result<bool, GpuError> {
+        let [width, height] = atlas_globe::aurora::image_for(target.0, target.1);
+        // SAFETY: the layer's own live tables, of this `Gpu`. Without an image there is no frame in
+        // flight that reads one: `release` was called for the one before.
+        unsafe { gpu.add_beside(&mut self.tables, width, height)? };
+        if !self.aurora.is_null() {
+            return Ok(false);
+        }
+        let mut room = [0; GLOBE_VERT.len() + GLOBE_FRAG.len()];
+        let (vert, frag) = programs(&atlas_globe::aurora::FILLER, &mut room)?;
+        let what = &"what fills the image of the aurora";
+        let desc = ScreenPipelineDesc { what, vert, frag, layout, render_pass: self.tables.beside_pass, subpass: 0 };
+        // SAFETY: that image's own live pass, and a live layout. The programs are what `glslc`
+        // produced from this repository's shaders for Vulkan 1.1, cut as `xtask shaders` has had it
+        // checked. They use only the push constants, and write one color.
+        self.aurora = unsafe { gpu.create_screen_pipeline(&desc)? };
+        Ok(true)
+    }
+
+    /// Destroys what has the size of the target. No frame is in flight.
+    pub fn release(&mut self, gpu: &mut Gpu) {
+        // SAFETY: the layer's own live tables, and nothing uses them, per the contract above.
+        unsafe { gpu.drop_beside(&mut self.tables) };
     }
 
     /// Makes sure that there is a [`layout`](Self::layout) for a program that reads the tables and these: land and
@@ -105,46 +139,30 @@ impl AirLayer {
     pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, layout: VkPipelineLayout, numbers: &Numbers, stats: &mut FrameStats) {
         for ((table, filled), numbers) in self.tables.framebuffers.iter().zip(&self.filled).zip(numbers) {
             if let Some(numbers) = numbers.as_ref().filter(|numbers| *filled != Some(numbers.map(f32::to_bits))) {
-                // SAFETY: per the contract above.
-                unsafe { self.record_one(d, cmd, layout, *table, numbers, stats) };
+                let to = (self.tables.pass, *table, self.pipeline);
+                // SAFETY: per the contract above; these are the layer's own, and made for each
+                // other.
+                unsafe { fill(d, cmd, layout, to, atlas_globe::air::SIZE, (numbers.as_ptr().cast(), size_of_val(numbers)), stats) };
             }
         }
     }
 
+    /// Records the pass that fills the image of the aurora.
+    ///
     /// # Safety
-    /// As for [`record`](Self::record), and `table` is what one of the layer's is filled in, and live.
-    unsafe fn record_one(
+    /// As for [`record`](Self::record), and [`add_aurora`](Self::add_aurora) was called
+    /// for this frame.
+    pub unsafe fn record_aurora(
         &self,
         d: &DeviceFns,
         cmd: VkCommandBuffer,
         layout: VkPipelineLayout,
-        table: VkFramebuffer,
-        numbers: &[f32; AIR_WORDS],
+        aurora: &AuroraDraw,
         stats: &mut FrameStats,
     ) {
-        let [width, height] = atlas_globe::air::SIZE;
-        let area = VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent: VkExtent2D { width, height } };
-        let pass =
-            VkRenderPassBeginInfo { renderPass: self.tables.pass, framebuffer: table, renderArea: area, ..VkRenderPassBeginInfo::new() };
-        let viewport = VkViewport { x: 0.0, y: 0.0, width: width as f32, height: height as f32, minDepth: 0.0, maxDepth: 1.0 };
-        let stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        // SAFETY: per the contract above; the layer's own live objects, made for each other; pointers reference live
-        // locals. The numbers lie inside of the layout's range.
-        unsafe {
-            (d.vkCmdBeginRenderPass)(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
-            (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
-            (d.vkCmdSetScissor)(cmd, 0, 1, &area);
-            (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, self.pipeline);
-            (d.vkCmdPushConstants)(cmd, layout, stages, 0, size_of_val(numbers) as u32, numbers.as_ptr().cast());
-            (d.vkCmdDraw)(cmd, 3, 1, 0, 0);
-            (d.vkCmdEndRenderPass)(cmd);
-        }
-        stats.passes += 1;
-        stats.pipeline_binds += 1;
-        stats.push_constant_bytes += size_of_val(numbers) as u32;
-        stats.draw_calls += 1;
-        stats.vertices += 3;
-        stats.shaded_pixels += u64::from(width) * u64::from(height);
+        let to = (self.tables.beside_pass, self.tables.beside_framebuffer, self.aurora);
+        // SAFETY: per the contract above; these are the layer's own, and made for each other.
+        unsafe { fill(d, cmd, layout, to, aurora.size, (aurora.push.as_ptr().cast(), size_of_val(&aurora.push)), stats) };
     }
 
     /// A frame for which [`record`](Self::record) was called with these numbers was submitted.
@@ -154,14 +172,15 @@ impl AirLayer {
         }
     }
 
-    /// Lets the programs that are drawn from now on find the tables of a frame with these numbers. Without moonlight they find
-    /// that of the sun in the place of the Moon's, and do not look at it.
+    /// Lets the programs that are drawn from now on find the tables of a frame with these numbers,
+    /// and the image of the aurora if it has filled that. Without moonlight they find that of the
+    /// sun in the place of the Moon's, and do not look at it.
     ///
     /// # Safety
     /// `cmd` is recording, and [`record`](Self::record) was called for it with these numbers. `layout` is the one that the
     /// programs were made for.
-    pub unsafe fn bind(&self, cmd: VkCommandBuffer, layout: VkPipelineLayout, numbers: &Numbers) {
-        let set = self.tables.sets[usize::from(numbers[1].is_some())];
+    pub unsafe fn bind(&self, cmd: VkCommandBuffer, layout: VkPipelineLayout, numbers: &Numbers, with_aurora: bool) {
+        let set = self.tables.sets[usize::from(numbers[1].is_some()) + 2 * usize::from(with_aurora)];
         // SAFETY: per the contract above; the pointer references a live set, which `layout` has room for in
         // this place.
         unsafe { (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 3, 1, &set, 0, null()) };
@@ -176,10 +195,48 @@ impl AirLayer {
             for layout in &mut self.layouts {
                 gpu.destroy_pipeline_layout(core::mem::replace(layout, VkPipelineLayout::NULL));
             }
-            gpu.destroy_pipeline(core::mem::replace(&mut self.pipeline, VkPipeline::NULL));
+            for pipeline in [&mut self.pipeline, &mut self.aurora] {
+                gpu.destroy_pipeline(core::mem::replace(pipeline, VkPipeline::NULL));
+            }
             gpu.destroy_tables(core::mem::replace(&mut self.tables, Tables::NULL));
         }
     }
+}
+
+/// Records a pass in which a program covers so many texels of images that others read later. `to`
+/// is the pass, where in it is drawn, and the program. It gets so many bytes from there.
+///
+/// # Safety
+/// `cmd` is recording outside of a pass. All of these are live and made for each other,
+/// and the bytes lie inside of the layout's range.
+unsafe fn fill(
+    d: &DeviceFns,
+    cmd: VkCommandBuffer,
+    layout: VkPipelineLayout,
+    to: (VkRenderPass, VkFramebuffer, VkPipeline),
+    [width, height]: [u32; 2],
+    push: (*const c_void, usize),
+    stats: &mut FrameStats,
+) {
+    let area = VkRect2D { offset: VkOffset2D { x: 0, y: 0 }, extent: VkExtent2D { width, height } };
+    let pass = VkRenderPassBeginInfo { renderPass: to.0, framebuffer: to.1, renderArea: area, ..VkRenderPassBeginInfo::new() };
+    let viewport = VkViewport { x: 0.0, y: 0.0, width: width as f32, height: height as f32, minDepth: 0.0, maxDepth: 1.0 };
+    // SAFETY: per the contract above; pointers reference live locals.
+    unsafe {
+        (d.vkCmdBeginRenderPass)(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
+        (d.vkCmdSetViewport)(cmd, 0, 1, &viewport);
+        (d.vkCmdSetScissor)(cmd, 0, 1, &area);
+        (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, to.2);
+        (d.vkCmdPushConstants)(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, push.1 as u32, push.0);
+        (d.vkCmdDraw)(cmd, 3, 1, 0, 0);
+        (d.vkCmdEndRenderPass)(cmd);
+    }
+    stats.passes += 1;
+    stats.pipeline_binds += 1;
+    stats.push_constant_bytes += push.1 as u32;
+    stats.draw_calls += 1;
+    stats.vertices += 3;
+    stats.shaded_pixels += u64::from(width) * u64::from(height);
 }
 
 /// Where in the list of layouts that one is whose programs read what is in these of the descriptor sets 0 to 2.

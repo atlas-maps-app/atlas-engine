@@ -17,6 +17,7 @@
 //! document gives the formulas; here and in the shader they are written down
 //! independently of each other.
 
+use crate::atmosphere_reference::{EARTH, Quadrature, sun_transmittance};
 use crate::reference::screen_ray;
 use atlas_frame::{Sky, View};
 use atlas_geo::{WGS84_A, WGS84_B, ecef_to_geodetic, ray_ellipsoid};
@@ -207,21 +208,42 @@ impl Aurora {
         sum
     }
 
+    /// The same through the air, where there is any to speak of: none before the lowest point of a
+    /// ray, for the light begins 80 km up, and all that it goes through on what comes from behind
+    /// that point.
+    pub fn ray_through_air(&self, from: DVec3, dir: DVec3, step: f64) -> [f64; 3] {
+        let dir = dir.normalize();
+        let all = self.ray(from, dir, step);
+        if all == [0.0; 3] || ray_ellipsoid(from, dir).is_some_and(|(near, _)| near > 0.0) {
+            return all;
+        }
+        let to_lowest = -from.dot(dir);
+        let lowest = from + dir * to_lowest.max(0.0);
+        if ecef_to_geodetic(lowest).height > EARTH.top {
+            return all;
+        }
+        let behind = if to_lowest > 0.0 { self.ray(lowest, dir, step) } else { all };
+        let clear = sun_transmittance(&EARTH, from, dir, Quadrature::DEFAULT);
+        [0, 1, 2].map(|c| all[c] - behind[c] * (1.0 - clear[c]))
+    }
+
     /// What the linear output holds for a pixel: the mean of `side` x `side`
     /// rays through it.
     pub fn pixel(&self, view: &View, x: u32, y: u32, side: u32, step: f64) -> [f64; 3] {
-        let mut sum = [0.0; 3];
-        for n in 0..side * side {
-            let at = |i: u32| (i as f64 + 0.5) / side as f64;
-            let light = self.ray(view.camera.pos, screen_ray(view, x as f64 + at(n % side), y as f64 + at(n / side)), step);
-            sum = [0, 1, 2].map(|c| sum[c] + light[c]);
-        }
-        let scale = view.exposure as f64 * view.sun_illuminance as f64 / PI / (side * side) as f64;
-        sum.map(|c| c * scale)
+        mean_of_rays(view, x, y, side, |from, dir| self.ray(from, dir, step))
     }
 
     /// [`Self::pixel`] for many pixels, spread over the machine's cores.
     pub fn pixels(&self, view: &View, at: &[(u32, u32)], side: u32, step: f64) -> Vec<[f64; 3]> {
+        self.spread(view, at, side, |from, dir| self.ray(from, dir, step))
+    }
+
+    /// The same [through the air](Self::ray_through_air).
+    pub fn pixels_through_air(&self, view: &View, at: &[(u32, u32)], side: u32, step: f64) -> Vec<[f64; 3]> {
+        self.spread(view, at, side, |from, dir| self.ray_through_air(from, dir, step))
+    }
+
+    fn spread(&self, view: &View, at: &[(u32, u32)], side: u32, ray: impl Fn(DVec3, DVec3) -> [f64; 3] + Sync) -> Vec<[f64; 3]> {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         let mut out = vec![[0.0; 3]; at.len()];
         let chunk = at.len().div_ceil(threads * 4).max(1);
@@ -233,7 +255,7 @@ impl Aurora {
                         let next = work.lock().unwrap().next();
                         let Some((at, out)) = next else { break };
                         for (&(x, y), light) in at.iter().zip(out) {
-                            *light = self.pixel(view, x, y, side, step);
+                            *light = mean_of_rays(view, x, y, side, &ray);
                         }
                     }
                 });
@@ -241,6 +263,19 @@ impl Aurora {
         });
         out
     }
+}
+
+/// The mean of what `side` x `side` rays through a pixel find, as bright as the linear output has
+/// it.
+fn mean_of_rays(view: &View, x: u32, y: u32, side: u32, ray: impl Fn(DVec3, DVec3) -> [f64; 3]) -> [f64; 3] {
+    let mut sum = [0.0; 3];
+    for n in 0..side * side {
+        let at = |i: u32| (i as f64 + 0.5) / side as f64;
+        let light = ray(view.camera.pos, screen_ray(view, x as f64 + at(n % side), y as f64 + at(n / side)));
+        sum = [0, 1, 2].map(|c| sum[c] + light[c]);
+    }
+    let scale = view.exposure as f64 * view.sun_illuminance as f64 / PI / (side * side) as f64;
+    sum.map(|c| c * scale)
 }
 
 #[cfg(test)]

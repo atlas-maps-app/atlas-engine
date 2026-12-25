@@ -1,0 +1,8 @@
+# Out of an image the aurora is as bright as under a sun of one illuminance, whatever the real one is.
+file: shaders/globe.frag
+killed-by: -p e2e --test aurora_image e2e_only_the_product_of_sun_and_exposure_counts
+--- find
+/ size, 0.0) * (sun_e / PI);
+--- replace
+/ size, 0.0);
+--- end
