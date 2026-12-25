@@ -84,7 +84,7 @@ pub(super) fn attachments(format: u32) -> [VkAttachmentDescription; 2] {
 /// its own is infinitely far away, and drawn where nothing stands; but names are written over everything.
 pub(super) fn state(paints: Paints) -> VkPipelineDepthStencilStateCreateInfo {
     let is_behind = paints != Paints::Over;
-    let hides = matches!(paints, Paints::Stands | Paints::Depth);
+    let hides = matches!(paints, Paints::Stands | Paints::Ground);
     if paints == Paints::CountsBehind {
         // What is closer than the ground leaves the count alone. What is as close as it counts: so the ground's own triangles do in
         // each pixel when they are drawn once more, and that is as much as counting can cost there.

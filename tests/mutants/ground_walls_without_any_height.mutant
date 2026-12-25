@@ -1,0 +1,8 @@
+# Where the ground is as high on both sides a wall is a line for whoever looks from the side.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib walls_have_their_feet_under_the_ground
+--- find
+pieces[i].deepen(OUT * 2.0 * WGS84_A
+--- replace
+pieces[i].deepen(0.0 * WGS84_A
+--- end

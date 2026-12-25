@@ -1,0 +1,8 @@
+# The slope at the edge of a part goes down the wall to what is coarser, though that is no slope.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground a_piece_knows_how_high_it_is_beyond_its_borders
+--- find
+pieces[one].surface(there) - pieces[one].surface(place(0.0))
+--- replace
+pieces[one].surface(there) - f64::from(pieces[i].side(side, 0, n))
+--- end
