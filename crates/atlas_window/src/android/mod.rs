@@ -957,9 +957,14 @@ impl Window {
     /// page `is_new`, or the window is, or the system wants a picture. The picture is as large as [`size`](Self::size) says.
     ///
     /// Whether that is possible. If the very first one is not, the log says why, and the program goes its usual way: all is as
-    /// after [`open`](Self::open). Once one was shown Vulkan cannot have the window any more, so the program ends with the page, or
-    /// when this says what is wrong.
+    /// after [`open`](Self::open). It is not possible either in a start that has gone that way before, by this or by
+    /// [`surface`](Self::surface), or that is not there to say anything of the last one. Once one was shown Vulkan cannot have the
+    /// window any more, so the program ends with the page, or when this says what is wrong.
     pub fn paint(&mut self, is_new: bool, painter: &mut crate::debug::Painter<'_>) -> Result<bool, String> {
+        // (From then on Vulkan may have the window, and the processor cannot have it as well.)
+        if !self.by_hand && debug::last_start_failed().is_none() {
+            return Ok(false);
+        }
         if !self.follow_surface(|_| Ok::<(), String>(()))? || !(self.wants_picture() || is_new) {
             return Ok(true);
         }

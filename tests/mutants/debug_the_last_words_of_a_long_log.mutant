@@ -1,0 +1,9 @@
+# The page after a start that has failed says what that start has said first, and not what it has said
+# last, if its log is longer than what is read of it.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_the_end_of_a_long_log_is_read
+--- find
+        let place = file.size()?.saturating_sub(end.len() as u64);
+--- replace
+        let place = 0;
+--- end

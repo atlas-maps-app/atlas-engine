@@ -22,7 +22,7 @@ use std::thread_local;
 
 mod debug;
 mod java;
-pub use debug::{Crash, LIBRARY, Painted, Reader, Report, crash, long_enough, maps};
+pub use debug::{Crash, LIBRARY, Painted, Reader, Report, Sheet, crash, long_enough, maps};
 pub use java::{Exit, Intent, Refusal, SharedFile};
 
 /// From now on the log has what a failure on a program's thread has to say, as

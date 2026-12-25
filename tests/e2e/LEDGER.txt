@@ -3433,3 +3433,11 @@ crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_that_rolls_of
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels @ 7409834dd074ebc3
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_second_tap_does_not_close_the_page @ d6a1b88d1a438ce6
 crates/atlas_android/tests/debug_panel.rs::<helpers> @ 72ab5e1ee1f8edc6
+crates/atlas_window/tests/debug_start.rs::e2e_debug_a_page_comes_first_or_not_at_all @ a0539735f69d9a11
+crates/atlas_window/tests/debug_start.rs::e2e_debug_a_page_is_painted_by_hand @ 30c035d48c7a0d9c
+crates/atlas_window/tests/debug_start.rs::e2e_debug_a_page_is_what_the_window_has_room_for @ be6f7583dc9ff053
+crates/atlas_window/tests/debug_start.rs::e2e_debug_a_page_that_was_there_is_tried_again @ 9924582fa9097d84
+crates/atlas_window/tests/debug_start.rs::e2e_debug_a_start_that_was_cut_off_is_not_taken_for_the_one_before_it @ 867ffb38ef7482b3
+crates/atlas_window/tests/debug_start.rs::e2e_debug_the_end_of_a_long_log_is_read @ d48c6f3206e0c1a3
+crates/atlas_window/tests/debug_start.rs::e2e_debug_without_a_page_a_start_is_like_any_other @ f905cf4ef286f2f7
+crates/atlas_window/tests/debug_start.rs::<helpers> @ b56e935c41a6155f

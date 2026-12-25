@@ -1,0 +1,9 @@
+# A start looks for a crash at the beginning of the log before it, and most logs are longer than what
+# it reads of them. Then nobody asks the system what it knows.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_the_end_of_a_long_log_is_read
+--- find
+        let place = file.size()?.saturating_sub(end.len() as u64);
+--- replace
+        let place = 0;
+--- end

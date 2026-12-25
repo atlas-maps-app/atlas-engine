@@ -94,13 +94,15 @@ pub(crate) unsafe fn begin(activity: *mut ANativeActivity) -> bool {
     };
     let folder = Path::from(folder.to_bytes());
     // (First of all: whatever goes wrong from here on, it does not go wrong the next time because of this.)
-    let has_failed = starts::has_failed(&folder);
+    let failed = starts::has_failed(&folder);
     // (Android keeps a process for a while after its activity has ended. Then the last start is in the same file.)
     let is_first = kept().is_none();
     if is_first {
         begin_a_file(&folder);
     }
-    starts::begin(activity, has_failed.then(|| starts::last_words(&folder, usize::from(is_first))))
+    // (What was cut off has left no words. Then the end of its log has to do.)
+    let words = |left: String| if left.is_empty() { starts::last_words(&folder, usize::from(is_first)) } else { left };
+    starts::begin(activity, failed.map(words))
 }
 
 /// A process begins, and with it a file.

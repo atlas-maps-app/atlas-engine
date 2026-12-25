@@ -3,11 +3,12 @@
 #![forbid(unsafe_code)]
 
 use atlas_measure::{AllocScope, CountingAlloc, heap_tracking_active};
-use atlas_window::android::stand_in::{Activity, Crash, Do, Exit, Fingers, Model, Phone, Reader, Shape, window_at};
+use atlas_window::android::stand_in::{Activity, Crash, Do, Exit, Fingers, Model, Phone, Reader, Shape, Sheet, window_at};
 use atlas_window::debug::{Export, LONG_ENOUGH, last_start_failed};
 use atlas_window::{Event, Window, WindowConfig, log, log_error};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -229,6 +230,43 @@ fn e2e_debug_what_a_start_has_ended_with_is_known_to_the_next_one() {
     }
 }
 
+/// Android keeps a process, so there may be several starts in one log, and all of them but the last have said that they have ended.
+/// If that one is cut off, what is said of it is not what the one before it has said, whether that was over by then or on its way out.
+#[test]
+fn e2e_debug_a_start_that_was_cut_off_is_not_taken_for_the_one_before_it() {
+    for is_over_by_then in [true, false] {
+        let folder = Folder::new("one log");
+        let phone = Phone::new(&folder.model(NEVER));
+        let begins = |words: &'static str| {
+            let ((go, goes), (program, is_there)) = (channel(), shows(1));
+            let (activity, before) = start(&phone, move |options| {
+                goes.recv().expect("not before all of the activity is there");
+                log(format_args!("{words}"));
+                program(options);
+            });
+            assert_eq!(before, None);
+            activity.does_all(&[Do::Start, Do::Resume, Do::GiveWindow(UPRIGHT)]);
+            go.send(()).expect("it waits");
+            is_there.recv_timeout(TOO_LONG).expect("it has begun");
+            activity
+        };
+        let first = begins("this is the first start");
+        first.does_all(&[Do::Pause, Do::TakeWindow, Do::Stop]);
+        let second = if is_over_by_then {
+            first.end();
+            begins("this is the second start")
+        } else {
+            let second = begins("this is the second start");
+            first.end();
+            second
+        };
+        let cut_off = folder.as_it_is();
+        second.end();
+        drop(phone);
+        assert_eq!(cut_off.next_two(), [Some("The last that it has said: this is the second start".to_string()), None]);
+    }
+}
+
 /// People leave a program and start it again at once: Android may begin the new activity before the old one has ended, in the same
 /// process. Nothing was wrong then, and what becomes of the old one says nothing about the new one.
 #[test]
@@ -274,6 +312,41 @@ fn e2e_debug_the_last_words_of_a_start_are_few() {
         let begin = "It has crashed: signal 11 (SIGSEGV), code 1, address 0x0000000000000008, in thread ";
         assert!(known.starts_with(begin) && known.contains(". Before that it has said: ") && known.ends_with(end), "{known}");
         assert!(known.len() <= 300, "{known}");
+    }
+}
+
+/// Most logs are longer than what a start reads of the one before. How that has ended is at its end: for whoever wants to know why it
+/// has not gone well, and for whoever asks the system what it knows of a crash.
+#[test]
+fn e2e_debug_the_end_of_a_long_log_is_read() {
+    for goes_well in [false, true] {
+        let folder = Folder::new("long");
+        let phone = Phone::new(&folder.model(AT_ONCE));
+        let (go, goes) = channel();
+        let (activity, _) = start(&phone, move |_| {
+            let mut window = window();
+            (0..200).for_each(|n| assert!(log(format_args!("makes the program {n}, and this is a line like all of the others"))));
+            (0..usize::from(goes_well)).for_each(|_| window.picture_shown());
+            log(format_args!("makes the program for the sky"));
+            atlas_window::debug::crash();
+            goes.recv().expect("not before the test has looked");
+        });
+        activity.does_all(&[Do::Start, Do::Resume, Do::GiveWindow(UPRIGHT)]);
+        until("it crashes", || phone.crashes() == 1);
+        let cut_off = folder.as_it_is();
+        go.send(()).expect("it still waits");
+        until("the program ends", || activity.life().finishing);
+        activity.end();
+        drop(phone);
+        assert!(fs::metadata(cut_off.0.join("own/log.0")).expect("a log").len() > 9 << 10);
+        let phone = Phone::new(&cut_off.model(NEVER));
+        let (activity, before) = start(&phone, |_| ());
+        activity.end();
+        // (Whoever asks the system may still be at it.)
+        phone.ends();
+        let known = before.unwrap_or_default();
+        let says_why = known.starts_with("It has crashed: ") && known.ends_with(". Before that it has said: makes the program for the sky");
+        assert_eq!((says_why, phone.asked_for_its_log()), (!goes_well, usize::from(goes_well)), "{known}");
     }
 }
 
@@ -358,8 +431,9 @@ fn pixel(page: u32, x: usize, y: usize) -> u32 {
     (0xff00_0000 | (page << 21)) ^ (y as u32 * 1080 + x as u32)
 }
 
-/// A page as a program has it: the next one comes with every touch. What it says in the end is what became of it.
-fn shows_a_page() -> (impl FnOnce(&str) + Send + 'static, Receiver<Result<bool, String>>) {
+/// A page as a program has it: the next one comes with every touch. What it says in the end is what became of it, and until then it
+/// counts how often it `looks` whether there is something to paint.
+fn shows_a_page(looks: Arc<AtomicUsize>) -> (impl FnOnce(&str) + Send + 'static, Receiver<Result<bool, String>>) {
     let (tell, told) = channel();
     let program = move |_: &str| {
         let mut window = window();
@@ -374,6 +448,7 @@ fn shows_a_page() -> (impl FnOnce(&str) + Send + 'static, Receiver<Result<bool, 
             if result != Ok(true) {
                 return tell.send(result).expect("somebody wants to know");
             }
+            looks.fetch_add(1, Ordering::SeqCst);
             is_new = false;
             window.wait(TOO_LONG);
             window.poll(|event| match event {
@@ -400,20 +475,34 @@ fn page(phone: &Phone, page: u32, (width, height): (usize, usize)) -> usize {
 #[test]
 fn e2e_debug_a_page_is_painted_by_hand() {
     let folder = Folder::new("page");
-    let phone = Phone::new(&folder.model(None));
-    let (program, told) = shows_a_page();
+    let phone = after_a_crash(&folder, folder.model(None));
+    let looks = Arc::new(AtomicUsize::new(0));
+    let (program, told) = shows_a_page(looks.clone());
     let (activity, _) = start(&phone, program);
     let (mut finger, has_window) = (Fingers::default(), || activity.life().window.and_then(window_at));
     activity.does_all(&[Do::Start, Do::Resume, Do::GiveQueue]);
+    // The program hears of something twice, and looks each time whether there is anything to paint. After that it has seen all that
+    // was there before. (The first of these looks may have begun earlier, but not the second one.)
+    let looks_twice = || {
+        for _ in 0..2 {
+            let before = looks.load(Ordering::SeqCst);
+            activity.does_all(&[Do::Focus(true), Do::Focus(false)]);
+            until("it looks", || looks.load(Ordering::SeqCst) > before);
+        }
+    };
     activity.does_all(&[Do::GiveWindow(UPRIGHT), Do::Layout, Do::Redraw]);
-    let count = page(&phone, 0, (720, 1280));
+    page(&phone, 0, (720, 1280));
     assert_eq!(has_window(), None, "Vulkan could still have it");
-    activity.does_all(&[Do::Focus(true), Do::Focus(false)]);
+    looks_twice();
+    let count = page(&phone, 0, (720, 1280));
+    looks_twice();
     activity.input(finger.down(1, 100.0, 200.0));
     assert_eq!(page(&phone, 1, (720, 1280)), count + 1, "nothing was new");
     activity.reshape(UPRIGHT.turned());
+    looks_twice();
     let count = page(&phone, 1, (1280, 720));
     activity.does(Do::Redraw);
+    looks_twice();
     assert_eq!(page(&phone, 1, (1280, 720)), count + 1, "the system has asked for one more");
     activity.leave();
     activity.come_back(Shape::new(1440, 3120, 0));
@@ -502,7 +591,7 @@ fn e2e_debug_a_page_comes_before_everything_else() {
 fn e2e_debug_without_a_page_a_start_is_like_any_other() {
     let folder = Folder::new("without");
     let phone = after_a_crash(&folder, folder.model(None));
-    let (tries, told) = shows_a_page();
+    let (tries, told) = shows_a_page(Arc::default());
     phone.has_no_canvas(1);
     let (go, goes) = channel();
     let (activity, before) = start(&phone, move |options| {
@@ -556,8 +645,8 @@ fn e2e_debug_a_start_that_shows_no_page_is_like_any_other() {
 #[test]
 fn e2e_debug_a_page_that_was_there_is_tried_again() {
     let folder = Folder::new("again");
-    let phone = Phone::new(&folder.model(None));
-    let (program, told) = shows_a_page();
+    let phone = after_a_crash(&folder, folder.model(None));
+    let (program, told) = shows_a_page(Arc::default());
     let (activity, _) = start(&phone, program);
     let mut finger = Fingers::default();
     activity.does_all(&[Do::Start, Do::Resume, Do::GiveQueue, Do::GiveWindow(UPRIGHT)]);
@@ -570,4 +659,127 @@ fn e2e_debug_a_page_that_was_there_is_tried_again() {
     let why = "the window has no memory for a picture: Cannot allocate memory (os error 12)";
     assert_eq!(told.recv_timeout(TOO_LONG), Ok(Err(why.to_string())));
     activity.end();
+}
+
+/// A window is the processor's or Vulkan's. So nothing is painted in a start that has gone its usual way already, however often somebody
+/// tries, nor in one that is not there to say anything of the last one.
+#[test]
+fn e2e_debug_a_page_comes_first_or_not_at_all() {
+    for (has_failed, goes_to_vulkan, no_canvas) in [(false, false, 0), (true, true, 0), (true, false, 1)] {
+        let folder = Folder::new("first");
+        let phone = if has_failed { after_a_crash(&folder, folder.model(None)) } else { Phone::new(&folder.model(None)) };
+        phone.has_no_canvas(no_canvas);
+        let ((go, goes), (tell, told)) = (channel(), channel());
+        let (activity, before) = start(&phone, move |_| {
+            let mut window = window();
+            if goes_to_vulkan {
+                window.surface();
+            }
+            tell.send([(); 3].map(|()| window.paint(true, &mut |_, _, pixels| pixels.fill(!0)))).expect("somebody wants to know");
+            goes.recv().expect("not before the test has looked");
+        });
+        assert_eq!(before.is_some(), has_failed);
+        activity.does_all(&[Do::Start, Do::Resume, Do::GiveWindow(UPRIGHT)]);
+        assert_eq!(told.recv_timeout(TOO_LONG), Ok([(); 3].map(|()| Ok(false))), "{has_failed} {goes_to_vulkan}");
+        assert_eq!((activity.life().window.and_then(window_at), phone.painted()), (Some(UPRIGHT), None), "Vulkan cannot have it");
+        go.send(()).expect("it waits");
+        until("the program ends", || activity.life().finishing);
+        activity.end();
+    }
+}
+
+/// What became of a picture, and what its painter was given: the size, how many pixels are from one row to the next, and how many there
+/// are in all.
+type Told = (Result<bool, String>, Option<((u32, u32), usize, usize)>);
+
+/// Paints each time that the test says so, and fills all that it is given.
+fn paints_when_told() -> (impl FnOnce(&str) + Send + 'static, impl Fn() -> Told) {
+    let ((go, goes), (tell, told)) = (channel(), channel());
+    let program = move |_: &str| {
+        let mut window = window();
+        while let Ok(()) = goes.recv() {
+            let mut given = None;
+            let result = window.paint(true, &mut |size, row, pixels| {
+                given = Some((size, row, pixels.len()));
+                pixels.fill(0xff12_3456);
+            });
+            tell.send((result, given)).expect("somebody wants to know");
+        }
+    };
+    let paint = move || {
+        go.send(()).expect("it waits");
+        told.recv_timeout(TOO_LONG).expect("it paints, or says why not")
+    };
+    (program, paint)
+}
+
+/// Starts a program that has a window.
+fn begins(phone: &Phone, program: impl FnOnce(&str) + Send + 'static) -> Activity<'_> {
+    let (activity, _) = start(phone, program);
+    activity.does_all(&[Do::Start, Do::Resume, Do::GiveWindow(UPRIGHT)]);
+    activity
+}
+
+/// What a window has to say of a picture is what counts, and not what was asked for: it may have turned meanwhile. All of it is painted
+/// then, up to its last pixel and no further. Where that cannot be nothing is painted at all.
+#[test]
+fn e2e_debug_a_page_is_what_the_window_has_room_for() {
+    let sheet = |width, height, row, kind, has_memory| Some(Sheet { size: (width, height), row, kind, has_memory });
+    let folder = Folder::new("room");
+    let phone = after_a_crash(&folder, folder.model(None));
+    let (program, paint) = paints_when_told();
+    let activity = begins(&phone, program);
+    // Turned, larger, smaller, with nothing between the rows, and as small as there is anything.
+    for (width, height, row) in
+        [(1280, 720, 1408), (1440, 3120, 1472), (100, 50, 128), (720, 1280, 720), (4096, 1, 4096), (1, 1, 64), (1, 1, 1)]
+    {
+        phone.gives(sheet(width, height, row, 1, true));
+        let size @ (across, down) = (width as usize, height as usize);
+        let given = ((width as u32, height as u32), row as usize, row as usize * (down - 1) + across);
+        assert_eq!(paint(), (Ok(true), Some(given)), "{width} x {height}, {row}");
+        let painted = phone.painted().expect("a picture");
+        assert!(painted.size == size && painted.pixels == vec![0xff12_3456; across * down], "{width} x {height}, {row}");
+    }
+    // Where there was a page once it comes back as soon as it can.
+    phone.gives(sheet(720, 1280, 768, 4, true));
+    assert_eq!(paint(), (Ok(true), None));
+    phone.gives(None);
+    until("a page", || paint().1.is_some());
+    drop(paint);
+    until("the program ends", || activity.life().finishing);
+    activity.end();
+    assert_eq!(phone.faults(), [""; 0]);
+    drop(phone);
+
+    for (width, height, row, kind, has_memory) in [
+        // Rows that are shorter than what one sees of them.
+        (720, 1280, 719, 1, true),
+        (720, 1280, 0, 1, true),
+        (720, 1280, -720, 1, true),
+        // 16 bits for a pixel, 24, 32 without alpha, 64, and nobody knows what.
+        (720, 1280, 768, 4, true),
+        (720, 1280, 768, 3, true),
+        (720, 1280, 768, 2, true),
+        (720, 1280, 768, 0x16, true),
+        (720, 1280, 768, 0x7fa3_0c04, true),
+        // Nothing.
+        (0, 1280, 768, 1, true),
+        (720, 0, 768, 1, true),
+        (-720, 1280, 768, 1, true),
+        (720, -1, 768, 1, true),
+        (720, 1280, 768, 1, false),
+    ] {
+        let what = format!("{width} x {height} pixels of kind {kind}, {row} in a row");
+        let folder = Folder::new("no room");
+        let phone = after_a_crash(&folder, folder.model(None));
+        let (program, paint) = paints_when_told();
+        phone.gives(sheet(width, height, row, kind, has_memory));
+        let activity = begins(&phone, program);
+        assert_eq!(paint(), (Ok(false), None), "{what}");
+        drop(paint);
+        until("the program ends", || activity.life().finishing);
+        activity.end();
+        assert!(phone.log().contains(&format!("nothing is painted by hand: the window wants {what}")), "{what}: {:#?}", phone.log());
+        assert_eq!(phone.faults(), [""; 0], "{what}");
+    }
 }

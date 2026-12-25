@@ -60,10 +60,10 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 652,792 | 1,005,768 |
-| of that: the log and the panel | | 104,829 |
-| of that: the names of its functions | | 248,147 |
-| all of it | 10,261,428 | 10,613,684 |
+| the library | 652,792 | 1,028,112 |
+| of that: the log, the panel, and the page after a start that has failed | | 119,974 |
+| of that: the names of its functions | | 255,346 |
+| all of it | 10,261,428 | 10,638,260 |
 | budget for the library and for all of it | 656,000 and 10,262,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
@@ -128,7 +128,8 @@ something is wrong:
 - **There is an end to all of it.** Eight starts are kept, and 4 MB of all together. One of them has 1 MB: what is said
   again and again while something moves ends 256 KB before the rest does, and the last 8 KB are for a crash alone. The
   file says when one of the two ends. (While something moves that is 100 bytes twice a second, so it takes more than an
-  hour.) The oldest files go.
+  hour.) The oldest files go. Beside them there is what the system's log had of the last crash (below), 1,500 lines at
+  most.
 - **A line asks for no memory**, and if there is nothing to write to, the log says why, and the program goes on.
 
 ## What it says when it crashes
@@ -230,10 +231,11 @@ makes an empty file, `starting`, and writes into it once it is clear that it goe
 - when it ends because it was told to, or because it had nothing more to do.
 
 A program that has ended itself because something was wrong does not count as good, whether there was a picture before
-that or not: Android says of that one, too, that it cannot be seen any more. If the next start finds the file empty the
-last one has not gone well, and `debug::last_start_failed` says how it has ended: whether it has crashed, and what it
-has said last. (If the last one is still on its way out nothing was wrong with it: Android may begin a new activity
-before the old one is gone.)
+that or not: Android says of that one, too, that it cannot be seen any more. It writes its last words into the file
+instead, for Android keeps the process, and there may be other starts in the same log soon. If the next start finds
+that, or an empty file, the last one has not gone well, and `debug::last_start_failed` says how it has ended: with these
+words, or, if it was cut off, with those at the end of its log, and whether it has crashed. (If the last one is still on
+its way out nothing was wrong with it: Android may begin a new activity before the old one is gone.)
 
 That is for a page that asks whether somebody wants to hand on the log. It may not need anything that the start before
 it has used, for that may be what fails:
@@ -241,7 +243,8 @@ it has used, for that may be what fails:
 - **It is painted by hand** (`Window::paint`). Android has [functions for
   that](https://developer.android.com/ndk/reference/group/a-native-window), which give the memory of a picture and show
   it, and neither Vulkan nor the engine is asked for anything. That happens if something on the page is new or the
-  system wants a picture, and not again and again.
+  system wants a picture, and not again and again. What counts is what the window says of each picture, and not what was
+  asked for: if it is of another kind, or its rows are too short, nothing is written there.
 - **Nothing is asked before it is there**, neither how hot the phone is nor anything of Java. Then the system is asked
   for its log, for there may be more in it than in ours.
 - **It comes once.** The empty file is taken away before anything else happens, and a start with a page makes none. So
@@ -254,7 +257,7 @@ it has used, for that may be what fails:
   before it looks for the memory. So this start makes no file either. Else the next one would try the page again, and
   nobody would ever see the globe.
 - **If nobody shows a page** the start is like any other as soon as the window goes to Vulkan: only then does it ask how
-  hot the phone is, and how the last one has ended.
+  hot the phone is, and how the last one has ended. From then on no page can come any more, whoever asks for one.
 
 ## How hot the phone is
 
@@ -267,9 +270,11 @@ do that for each picture. A step that is another one is a line of the log.
 
 `Window::export` puts all of this into one file of text in the folder `Download/Atlas`, where whoever has the phone
 finds it like any other file, and says how it is called: `atlas-log-20261225-140559.txt`. With `Export::Share` the phone
-then asks whom to give it to, and shows all programs that take a text. **Nothing leaves the phone in any other way**,
-and neither of the two happens unless somebody asks for it. The program cannot send anything itself: it has no
-permission for that.
+then asks whom to give it to, and shows all programs that take a text. Neither of the two happens unless somebody asks
+for it. **The program sends nothing anywhere itself**, and cannot: it has no permission for that. (What it keeps is in
+its own folder. If its owner moves to a new phone Android may carry that over. This program does not want that, but [on
+the phones of some makers](https://developer.android.com/guide/topics/manifest/application-element) that is not for a
+program to say.)
 
 What was last comes first in the file, for that is what one looks for:
 

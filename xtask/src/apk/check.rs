@@ -24,8 +24,8 @@ use std::{env, fmt};
 pub const LARGEST_LIBRARY: usize = 656_000;
 pub const LARGEST_PACKAGE: usize = 10_262_000;
 
-/// The debug package's. In its library there are a log and a panel as well, with all that belongs to them, which take 104,829 so far, and
-/// the names of its functions, which take 248,147. The rest is for a page after a start that has failed.
+/// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
+/// them, which take 119,974, and the names of its functions, which take 255,346. The rest is for what is still to come.
 pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
 pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 

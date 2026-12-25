@@ -23,7 +23,8 @@ const ABOUT: usize = 16 << 10;
 /// What is in it, and what not. Whoever hands it on is to know that.
 const WHAT: &str = "\
 This is the log of Atlas, a map engine, from its package for debugging. It was written because somebody has asked for it
-with a finger, and goes nowhere by itself. Look at it before you hand it on. In it are:
+with a finger. The program sends it nowhere, and neither does it send anything else. Look at it before you hand it on.
+In it are:
 - the maker, the name and the chip of this phone, its version of Android, and what its GPU can do;
 - when the program was used, in which time zone, and which places of the map it has shown. It knows no more of where the
   phone is;

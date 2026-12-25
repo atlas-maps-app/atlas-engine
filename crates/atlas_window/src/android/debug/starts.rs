@@ -1,6 +1,6 @@
 //! Whether a start goes well. A driver that crashes before there is anything to see does that each time, and nobody ever gets to a
-//! panel. So every start leaves an empty file, and writes into it once it is clear that it goes well. If the next one finds it
-//! empty, something went wrong before that.
+//! panel. So every start leaves an empty file, and writes into it once it is clear that it goes well, or has ended although it has
+//! not. If the next one finds it empty, the start was cut off before that.
 
 use super::super::*;
 use super::crash::CRASHED;
@@ -11,6 +11,7 @@ use atlas_gate::plain;
 use atlas_sys::{File, Growing, Path, remove_file};
 
 const FILE: &str = "starting";
+const WELL: &[u8] = b"This start has gone well.\n";
 /// The last words of a log are cut to so many bytes.
 const LONGEST: usize = 300;
 
@@ -39,15 +40,18 @@ fn long_enough() -> Duration {
     LONG_ENOUGH
 }
 
-/// Whether the last start has left its file empty. That is gone after this, whatever becomes of the present one: what it stands
-/// for is said once.
-pub(super) fn has_failed(folder: &Path) -> bool {
+/// What the last start has left in its file if it has not gone well: its last words, or nothing if it was cut off. The file is gone
+/// after this, whatever becomes of the present one: what it stands for is said once.
+pub(super) fn has_failed(folder: &Path) -> Option<String> {
     let file = folder.join(FILE);
-    let long = File::open(&file).and_then(|file| file.size());
+    let there = File::open(&file);
     let is_gone = remove_file(&file).is_ok();
     // (If it is still there nobody may go by it: it would be there for ever. And if the last start is still on its way out in this
     // process, nothing was wrong with it.)
-    is_gone && long == Ok(0) && kept().is_none_or(|kept| kept.start.lock().file.is_none())
+    let counts = is_gone && kept().is_none_or(|kept| kept.start.lock().file.is_none());
+    let mut words = [0; LONGEST];
+    let long = there.ok()?.read_at(0, &mut words).unwrap_or(0);
+    (counts && words[..long] != *WELL).then(|| plain(&words[..long]))
 }
 
 /// An activity begins, after a start that has failed with these last words, if it has. Whether the program is to look around now:
@@ -78,7 +82,7 @@ pub(super) fn may_look_around() -> bool {
 impl Start {
     /// (Asks for no memory: this comes between two pictures. But on a phone that is full nothing can be written.)
     fn goes_well(&mut self, kept: &Kept) {
-        if self.file.take().is_some_and(|file| file.add(b"This start has gone well.\n").is_err()) {
+        if self.file.take().is_some_and(|file| file.add(WELL).is_err()) {
             let _ = remove_file(&kept.folder.join(FILE));
         }
     }
@@ -93,9 +97,11 @@ pub(super) fn last_words(folder: &Path, start: usize) -> String {
     });
     let text = plain(&end[..long.unwrap_or(0)]);
     let mut lines: Vec<&str> = text.lines().filter_map(|line| line.split_once(' ')).map(|(_time, words)| words).collect();
-    // (What comes after that is about the crash, or about the activity.)
+    // (Android keeps a process, and the starts before this one are in the same log. That they have ended is not what this one says.)
+    lines.retain(|line| !["the program has ended", "is gone"].contains(line));
+    // (What comes after that is about the crash.)
     let crashed = core::str::from_utf8(CRASHED).unwrap_or_default();
-    let end = lines.iter().rposition(|line| line.starts_with(crashed) || *line == "the program has ended").unwrap_or(lines.len());
+    let end = lines.iter().rposition(|line| line.starts_with(crashed)).unwrap_or(lines.len());
     let crash = lines.get(end).and_then(|line| line.strip_prefix(crashed));
     lines.truncate(end);
     // (What is wrong may take more than one line. An `E` is in front of each.)
@@ -159,13 +165,16 @@ pub(in super::super) fn left(activity: *mut ANativeActivity) {
     });
 }
 
-/// The program has ended: in good order if it was told to, or if it had nothing more to do. If something was wrong the file stays as
-/// it is, also if Android says afterwards that nobody sees the program any more.
+/// The program has ended: in good order if it was told to, or if it had nothing more to do. If something was wrong the file says what
+/// was last, also if Android says afterwards that nobody sees the program any more. (The log goes on, and nobody could tell later
+/// where this start has ended in it.)
 pub(in super::super) fn ended(activity: *mut ANativeActivity, was_told: bool) {
     of(activity, |kept, start| {
         if was_told || !start.was_wrong {
             start.goes_well(kept);
         }
-        start.file = None;
+        if let Some(file) = start.file.take() {
+            let _ = file.add(last_words(&kept.folder, 0).as_bytes());
+        }
     });
 }

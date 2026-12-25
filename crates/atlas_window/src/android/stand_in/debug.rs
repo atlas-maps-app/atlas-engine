@@ -104,8 +104,7 @@ pub(super) struct Canvas {
     wanted: [i32; 3],
     /// The window is the processor's, for as long as it is there.
     is_in_use: bool,
-    /// The picture that is being painted: its size, and its rows with what is between them.
-    open: Option<(usize, usize, Vec<u32>)>,
+    open: Option<Open>,
 }
 
 impl Canvas {
@@ -113,6 +112,29 @@ impl Canvas {
     pub fn is_untouched(&self) -> bool {
         !self.is_in_use && self.wanted == [0; 3]
     }
+}
+
+/// The picture that is being painted.
+struct Open {
+    size: (usize, usize),
+    row: usize,
+    /// How much of the memory is the picture's, row by row with what is between them. What is behind it is nobody's, and still has
+    /// [`NOBODYS`] in it at the end.
+    own: usize,
+    memory: Vec<u32>,
+}
+
+const NOBODYS: u32 = 0xdead_beef;
+
+/// What a window gives to whoever paints by hand. It says so with each picture, and need not go by what they have asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sheet {
+    pub size: (i32, i32),
+    /// So many pixels are from one row to the next.
+    pub row: i32,
+    /// One of `WINDOW_FORMAT_…`, or none that anybody knows.
+    pub kind: i32,
+    pub has_memory: bool,
 }
 
 /// A picture that was painted by hand.
@@ -131,6 +153,8 @@ pub(super) struct Things {
     /// The last picture that was painted by hand, and for how many more there is no memory.
     painted: Option<Painted>,
     no_canvas: usize,
+    /// What windows give in the place of what they were asked for.
+    sheet: Option<Sheet>,
     maps: Option<PathBuf>,
     ahead: i64,
     /// The number of the one process that there is.
@@ -171,6 +195,7 @@ impl Things {
             long_enough: None,
             painted: None,
             no_canvas: 0,
+            sheet: None,
             ahead,
             maps,
             pid: new_number(),
@@ -293,6 +318,11 @@ impl Phone {
     /// There is no memory for the next pictures that are painted by hand, so many of them.
     pub fn has_no_canvas(&self, times: usize) {
         self.android.things().debug.no_canvas = times;
+    }
+
+    /// From now on each window gives this to whoever paints by hand; with `None` what they ask for.
+    pub fn gives(&self, sheet: Option<Sheet>) {
+        self.android.things().debug.sheet = sheet;
     }
 
     /// The process of the program ends. Its activities have to be gone by then.
@@ -519,23 +549,30 @@ pub mod system {
             things.debug.no_canvas -= 1;
             return -12;
         }
+        let sheet = things.debug.sheet;
         let Some(window) = canvas(&mut things, "ANativeWindow_lock", window) else { return -19 };
         let (shape, canvas) = (window.shape, &mut window.canvas);
         let [width, height, format] = canvas.wanted;
-        let [width, height] = if width == 0 { [shape.width, shape.height] } else { [width, height] };
-        let format = if format == 0 { RGB_565 } else { format };
+        let size = if width == 0 { (shape.width, shape.height) } else { (width, height) };
+        let kind = if format == 0 { RGB_565 } else { format };
         // (The chips of phones like rows of so many bytes. And here there is always something between them.)
-        let row = (width as usize + 1).next_multiple_of(64);
-        let mut pixels = vec![0xdead_beef; if format == WINDOW_FORMAT_RGBA_8888 { row * height as usize } else { 0 }];
-        let bits = pixels.as_mut_ptr().cast();
+        let row = (size.0 as usize + 1).next_multiple_of(64) as i32;
+        let Sheet { size: (width, height), row, kind, has_memory } = sheet.unwrap_or(Sheet { size, row, kind, has_memory: true });
+        // (Of the last row there is no more than what one sees. Where a picture cannot be painted all of it is nobody's, and it is as
+        // much as somebody would write who does not know that.)
+        let [across, down, row_long] = [width, height, row].map(|long| long.max(0) as usize);
+        let is_right = kind == WINDOW_FORMAT_RGBA_8888 && has_memory && width > 0 && height > 0 && row >= width;
+        let own = if is_right { row_long * (down - 1) + across } else { 0 };
+        let mut memory = vec![NOBODYS; row_long.max(across) * down + 64];
+        let bits = if has_memory { memory.as_mut_ptr().cast() } else { null_mut() };
         canvas.is_in_use = true;
-        let was_open = canvas.open.replace((width as usize, height as usize, pixels)).is_some();
+        let was_open = canvas.open.replace(Open { size: (across, down), row: row_long, own, memory }).is_some();
         if was_open || !changed.is_null() {
             things.fault("ANativeWindow_lock: one after the other, and all of it".into());
             return -38;
         }
         // SAFETY: per the contract of the real one there is room for it.
-        unsafe { picture.write(ANativeWindow_Buffer { width, height, stride: row as i32, format, bits, reserved: [0; 6] }) };
+        unsafe { picture.write(ANativeWindow_Buffer { width, height, stride: row, format: kind, bits, reserved: [0; 6] }) };
         0
     }
 
@@ -545,14 +582,17 @@ pub mod system {
         let android = android();
         let mut things = android.things();
         let Some(window) = canvas(&mut things, "ANativeWindow_unlockAndPost", window) else { return -19 };
-        let Some((width, height, pixels)) = window.canvas.open.take() else {
+        let Some(Open { size, row, own, memory }) = window.canvas.open.take() else {
             things.fault("ANativeWindow_unlockAndPost: nobody paints".into());
             return -38;
         };
-        let rows = pixels.chunks((width + 1).next_multiple_of(64));
-        let pixels = rows.flat_map(|row| &row[..width]).copied().collect();
+        let (picture, behind) = memory.split_at(own);
+        let pixels = picture.chunks(row.max(1)).flat_map(|row| &row[..size.0]).copied().collect();
+        if behind.iter().any(|word| *word != NOBODYS) {
+            things.fault("ANativeWindow_unlockAndPost: somebody has painted beside the picture".into());
+        }
         let count = things.debug.painted.as_ref().map_or(0, |last| last.count) + 1;
-        things.debug.painted = Some(Painted { count, size: (width, height), pixels });
+        things.debug.painted = Some(Painted { count, size, pixels });
         0
     }
 
@@ -657,6 +697,10 @@ pub mod system {
             return 22;
         }
         things.debug.started += 1;
+        // (Whoever asks while another thread is still being told has not waited for that, and hands on half of it.)
+        if !things.debug.children.is_empty() {
+            things.fault("posix_spawn: the system is asked for its log twice at once".into());
+        }
         let (lines, started) = match things.debug.reader.clone() {
             Reader::Says { mut lines, looks, status } => {
                 let half = (0..=lines.len() / 2).rev().find(|at| lines.is_char_boundary(*at)).unwrap_or(0);
