@@ -1,0 +1,9 @@
+# Where outlines pass the left side of what is looked at is asked on whole units, and not half a unit to the right of
+# them, where nobody has a corner: the corner of a cell beside which one passes by a unit is on the wrong side of it.
+file: assembler/src/cells.rs
+killed-by: -p atlas_assembler --test alone an_outline_on_the_side
+--- find
+2 * east * a[1] + north * (2 * (x - a[0]) + 1)
+--- replace
+2 * east * a[1] + north * 2 * (x - a[0])
+--- end

@@ -412,12 +412,17 @@ fn a_tile_is_not_what_is_too_small_to_be_drawn_in_it() {
 fn a_coast_that_loses_its_corners_one_by_one_takes_no_longer() {
     let place = |north: i32, east: i32| Place::new(north, east).unwrap();
     let n = 20_000;
+    // The least of three: a machine that has much else to do may let this one wait.
     let time = |far: &dyn Fn(i32) -> i32| {
         let coast = (0..n).map(|k| place(100 * k, far(k) * (500 + k % 2 * 500))).chain([place(100 * n, -10), place(0, -10)]);
         let areas = areas_of(&[vec![coast.collect()]]);
-        let begin = std::time::Instant::now();
-        let mosaic = mosaic(&areas, 7).unwrap();
-        (begin.elapsed().as_secs_f64(), areas, mosaic)
+        let once = || {
+            let begin = std::time::Instant::now();
+            let mosaic = mosaic(&areas, 7).unwrap();
+            (begin.elapsed().as_secs_f64(), mosaic)
+        };
+        let (time, mosaic) = (0..3).map(|_| once()).reduce(|a, b| (a.0.min(b.0), a.1)).unwrap();
+        (time, areas, mosaic)
     };
     // As far, but in any order.
     let (mixed, ..) = time(&|k| k * 7919 % n);

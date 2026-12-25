@@ -1,0 +1,9 @@
+# Where two outlines meet in a point each goes on with the wrong one: two lakes that touch there are one, and
+# drawn though both are too small, and two islands are two.
+file: assembler/src/ways.rs
+killed-by: -p atlas_assembler --test alone outlines_that_meet
+--- find
+begins.iter().min_by(
+--- replace
+begins.iter().max_by(
+--- end

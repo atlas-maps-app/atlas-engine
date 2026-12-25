@@ -208,7 +208,7 @@ samples that are left. (At 1280 x 720 and 50 degrees that is from less than 11 m
 
 | only while the engine has land | |
 |---|---|
-| corners of all seven levels | 12,068,100 bytes: land 7,709,580, lakes 2,109,504, ice 2,249,016 |
+| corners of all seven levels | 12,068,000 bytes: land 7,709,584, lakes 2,109,480, ice 2,248,936 |
 | images for the mask | 9 bytes for each pixel, with ice or without: 8.3 MB at 1280 x 720, 23 MB at 1080 x 2400. Nothing of them is needed outside of the pass, so they are in memory that takes no place until it is used, if the GPU has such |
 | Vulkan objects | 16, or 14 without ice, in 4 allocations (one framebuffer more for each further image of a window) |
 | the tree, for the CPU | 289 KB: 12,018 tiles of 12 bytes, and 16 for each of the 9,059 times that a layer has an outline in one |
@@ -478,6 +478,10 @@ pass for Mali.
   driver does not mind and a GPU does.
 
 ## How it is judged
+
+(What is said here of the files that ship was counted before [every tile was made of what touches
+it](assembler.md#a-tile-by-itself). Since then 338 of 15,918 tiles have another corner, one step
+beside the old one or one of two that are as good. The tests ask the new ones.)
 
 The land, in whole pictures, up to their border and to the edge of the globe
 (`tests/e2e/tests/land.rs`):

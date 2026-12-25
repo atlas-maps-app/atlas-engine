@@ -1,0 +1,8 @@
+# An outline that passes a cell exactly at its corner is above it, whether it falls from there or rises.
+file: assembler/src/cells.rs
+killed-by: -p atlas_assembler --test alone an_outline_on_the_side
+--- find
+(height == y * whole && self.falls)
+--- replace
+height == y * whole
+--- end

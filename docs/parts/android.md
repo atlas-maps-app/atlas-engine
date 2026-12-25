@@ -364,10 +364,10 @@ than that.) What is in it:
 | | bytes |
 |---|---|
 | `AndroidManifest.xml` | 2,756 |
-| `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,312 |
+| `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,882,630 |
 | `lib/arm64-v8a/libatlas_android.so` | 432,560 |
-| gaps, the directory, the signature | 11,602 |
+| gaps, the directory, the signature | 11,657 |
 | all of it (budget: 10,100,000, of which the library 440,000) | 10,023,860 |
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that

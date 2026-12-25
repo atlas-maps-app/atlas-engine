@@ -80,8 +80,12 @@ fn e2e_rivers_and_borders_cost_what_their_tiles_say() {
     // A word for every corner, and one after all of them; and for every pixel two bytes, one for each
     // kind of lines. Drivers may round both up.
     let corners = 4 * (world.corners.words().len() - World::everything().corners.words().len()) as u64;
-    // What the document says, and a user pays: another number is another decision.
-    assert_eq!(corners, 3_554_736);
+    // What the document says, and a user pays: another number is another decision. (It was 3,554,736 until
+    // every tile was made of what touches it. Since then the borders have a stroke and four corners more on
+    // the last three levels. The rivers have three corners more on two levels, and three fewer on two others:
+    // of two that are as good another one is left out. But here an edge that is too long is cut in two, and
+    // that makes two words more.)
+    assert_eq!(corners, 3_554_760);
     let bytes = corners + 2 * u64::from(size.0 * size.1);
     let more = with.live_bytes - without.live_bytes;
     assert!((bytes..bytes + 2 * 64 * 1024).contains(&more), "{more} bytes instead of {bytes}");

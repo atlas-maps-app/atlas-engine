@@ -1,9 +1,9 @@
-# Near the corner of a face, where everything is five times as large on it, islands are left out
-# that could be seen.
-file: assembler/src/rings.rs
+# Of an island on the edge of a face only the larger part counts, and it is left out where it could be
+# seen.
+file: assembler/src/mosaic.rs
 killed-by: -p atlas_assembler --lib rings
 --- find
-    all.abs() / (out * out * out)
+.map(on).sum::<i128>()
 --- replace
-    all.abs() * out.min(1.0) / out
+.map(on).max().unwrap_or(0)
 --- end
