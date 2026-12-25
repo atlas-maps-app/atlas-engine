@@ -77,8 +77,8 @@ before relying on anything.
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
   are written by hand and verified by a C compiler against the real `vulkan_core.h`: 907 layouts and constants,
-  518 field types, 95 function signatures. The release binary has about 385 KB on a Mac (`ci` refuses one over
-  386 KB).
+  518 field types, 95 function signatures. The release binary has about 436 KB on a Mac (`ci` refuses one over
+  437 KB).
 
 **The data**
 
@@ -90,12 +90,15 @@ before relying on anything.
   [Open Sans](https://github.com/googlefonts/opensans), the stars of
   [Sky Map](https://github.com/sky-map-team/stardroid) and NOAA's
   [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model).
+- **[The Earth in one file](docs/parts/store.md)**: the five maps of the ground, 6.2 MB, as one of 2.3 MB that is read,
+  checked and unpacked in blocks of 16 KB. `atlas --world` has only those in memory that are in view. (What ships are
+  the five so far.)
 - **Not drawn yet**: [buildings out of OpenStreetMap](docs/parts/buildings.md) with 16 shapes of roofs. (No map
   of those comes with this. A building of Monaco takes 23 bytes.) And of [the heights of the
   ground](docs/parts/heights.md) only light and shadow are drawn: the ground itself is still flat.
 
 **1579 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**3295 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**3293 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

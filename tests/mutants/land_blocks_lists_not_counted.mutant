@@ -1,0 +1,8 @@
+# What the lists of all slots take is not in the memory that is said.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
+--- find
+Store::memory(layers, limits).saturating_add(own).saturating_add(slots)
+--- replace
+Store::memory(layers, limits).saturating_add(own).saturating_add(slots / 8)
+--- end

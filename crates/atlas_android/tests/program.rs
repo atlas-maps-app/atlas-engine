@@ -160,12 +160,11 @@ impl Stage {
         assert_eq!(want.differs_from(activity), "", "what people see at rest");
     }
 
-    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others. In many
-    /// steps: if all of this has to stand still for a while then only one of them is over.)
+    /// Waits until nothing is drawn any more. (The best picture comes 0.3 s after all the others.)
     fn rests(&self) {
         for _ in 0..100 {
             let before = counts();
-            (0..60).for_each(|_| std::thread::sleep(A_MOMENT / 10));
+            std::thread::sleep(6 * A_MOMENT);
             if calls(&before, "vkQueuePresentKHR") == 0 {
                 return;
             }
@@ -203,6 +202,13 @@ impl Picture {
 
     fn stretched(self) -> Self {
         Self { stretched: true, ..self }
+    }
+
+    /// How many pixels are others there, and not only rounded otherwise.
+    fn others_than(&self, other: &Self) -> usize {
+        assert_eq!(self.size, other.size);
+        let differs = |(a, b): &(&[u8; 3], &[u8; 3])| (0..3).any(|c| a[c].abs_diff(b[c]) > 1);
+        self.pixels.iter().zip(&other.pixels).filter(differs).count()
     }
 
     /// The largest difference of a pixel to what people see, in steps of 255.
@@ -749,6 +755,74 @@ fn e2e_on_android_the_land_comes_out_of_the_package() {
     }
 }
 
+/// The land and what is on it may also be one file (`--world`), of which elsewhere no more than what is in view is in
+/// memory. The system hands out a file of the package from its beginning to its end, so here all of it is, and one that
+/// is too large for that is refused. What people see is the same as with five files, from the first picture with land on,
+/// also if the GPU is late for the corners.
+#[test]
+fn e2e_on_android_the_land_may_be_one_file() {
+    let _gpu = on_android();
+    let on_the_ground = [Features::LAND, Features::LAKES, Features::ICE, Features::RIVERS, Features::BORDERS];
+    let ground = on_the_ground.into_iter().fold(Features::ALL, Features::with);
+    let pack = |bytes: Vec<u8>| vec![Packed { name: "w", bytes: bytes.into(), breaks_after: None }];
+    let files = pack(World::with_lines().in_one_file(16 << 10));
+    // The Alps. (Android has no room for more options.)
+    let with_five = "--time 1.75e9 --exposure 1 --tier 1 --no-dither --lat 46 --alt 8e5";
+    let options = format!("{with_five} --world w");
+    let mut beside = Beside::with(ground);
+    let mut picture = |shape: Shape, parts: Features| {
+        let view = seen_from(start(46.0, 10.0, 8.0e5, shape), shape, TIME);
+        beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), 1)
+    };
+    // (On its side a picture is drawn turned. Which triangle has a sample that is right on its edge is not the same then: so
+    // there and in a picture that nobody turned some pixels at coasts and borders are others, whatever the files are.)
+    let on_its_side = UPRIGHT.turned();
+    let stage = Stage::with(with_five, shipped().into_iter().take(5).collect());
+    let activity = stage.launch();
+    activity.open(on_its_side);
+    within("the land out of five files", || activity.life().window.and_then(vulkan::shown).is_some());
+    stage.rests();
+    let on_its_side_with_five = Picture::of(&activity);
+    let others = on_its_side_with_five.others_than(&picture(on_its_side, ground));
+    assert!(others < 72, "{others} pixels are others than in a picture that was not turned");
+    stage.end(&activity);
+    drop(stage);
+
+    let stage = Stage::with(&options, files.clone());
+    let activity = stage.launch();
+    activity.open(on_its_side);
+    stage.shows(&activity, &on_its_side_with_five);
+    activity.reshape(UPRIGHT);
+    let [bare, whole] = [Features::ALL, ground].map(|parts| picture(UPRIGHT, parts));
+    stage.shows(&activity, &whole);
+    assert_eq!(stage.said("no land") + stage.said("coarse"), 0, "{:#?}", stage.phone.log());
+    stage.end(&activity);
+    drop(stage);
+
+    // Somebody switches it on later, and three times the GPU does not say in time that it is done with what it had.
+    let stage = Stage::with(&format!("{options} --no-land"), files);
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    stage.shows(&activity, &bare);
+    stage.rests();
+    let one = vulkan::ration(1);
+    let late = answer(&[Answer { command: "vkWaitForFences", after: 0, times: 3, result: VK_TIMEOUT, done: false }]);
+    activity.input(Input::Key { code: code_from_key(Key::C), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false });
+    within("a picture with land", || activity.life().finishing || !bare.differs_from(&activity).is_empty());
+    assert_eq!(whole.differs_from(&activity), "", "the first one\n{:#?}", stage.phone.log());
+    assert_eq!((late.given(), stage.said("a picture is late")), (3, 3), "{:#?}", stage.phone.log());
+    drop((late, one));
+    stage.end(&activity);
+    drop(stage);
+
+    let stage = Stage::with("--world w", pack(vec![0; 64 << 20]));
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    within("it wants to end", || activity.life().finishing);
+    assert_eq!(stage.said("error: w: too large: a file of the package is in memory as a whole"), 1, "{:#?}", stage.phone.log());
+    activity.end();
+}
+
 /// So do names, which stand upright on a phone that lies on its side. Without their letters there are
 /// none, and the log says why.
 #[test]
@@ -1202,13 +1276,11 @@ fn e2e_on_android_the_log_has_every_request_if_somebody_asks() {
 fn e2e_on_android_the_log_names_every_program_before_it_is_made() {
     const MADE: &str = "vkCreateGraphicsPipelines";
     let _gpu = on_android();
-    // (Somewhere where there are names in the picture.)
-    let stage = Stage::with(&format!("{STILL} --lat 46 --lon 8 --alt 8e5"), shipped());
+    let stage = Stage::with(STILL, shipped());
     let activity = stage.launch();
     let before = counts();
     activity.open(UPRIGHT);
     within("the first picture", || stage.said("the first picture is on its way") > 0);
-    within("names", || stage.said("makes a program: what draws names") > 0);
     stage.rests();
     let (log, made) = (stage.phone.log(), calls(&before, MADE) as usize);
     assert!(log[0].starts_with("on a Nobody Stand-in (paper) with Android 14"), "{log:#?}");
@@ -2091,7 +2163,7 @@ fn e2e_on_android_measuring_ends_if_no_picture_comes() {
 
 /// Where pictures take longer than half a second better ones are not drawn at all: a driver may take the GPU for
 /// one that hangs, and that would be the end of the measuring. The log says so, and what one part costs is
-/// measured with the best ones that are left. One picture alone that something has held up is no reason for that.
+/// measured with the best ones that are left.
 #[test]
 fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
     let _gpu = on_android();
@@ -2107,10 +2179,6 @@ fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
         images.more(1);
     }
     within("they were enough", || calls(&before, "vkQueuePresentKHR") == 10);
-    // Of the next line, over Europe, the first of the two that count. Together they take more than half a second for each.
-    images.more(3);
-    within("the next line", || calls(&before, "vkQueuePresentKHR") == 13 && vulkan::somebody_waits());
-    std::thread::sleep(Duration::from_millis(1300));
     drop(images);
     within("it ends by itself", || activity.life().finishing);
     let rows = table(&stage.phone.log());

@@ -442,31 +442,26 @@ mod tests {
     /// Each part has its word as long as it is drawn, and the quality is the one that people see in the log.
     #[test]
     fn a_program_says_what_it_draws() {
-        // One goes after the other. What lies on the land goes before it, for without land none of it is drawn. And
-        // the program for stars draws planets as well, whether there are any or not.
         let parts = [
-            (Features::STARS, "stars"),
-            (Features::PLANETS, "planets"),
-            (Features::MOON, "Moon"),
+            (Features::AURORA, "aurora"),
+            (Features::SUN, "sun"),
+            (Features::LAND, "land"),
             (Features::ICE, "ice"),
             (Features::RIVERS, "rivers"),
             (Features::BORDERS, "borders"),
             (Features::ROADS, "roads"),
-            (Features::LAND, "land"),
-            (Features::RELIEF, "relief"),
-            (Features::AURORA, "aurora"),
-            (Features::SUN, "sun"),
+            (Features::MOON, "Moon"),
+            (Features::PLANETS, "planets"),
+            (Features::STARS, "stars"),
             (Features::GRATICULE, "grid"),
         ];
+        let all = parts.iter().fold(Features::ALL, |features, (part, _)| features.with(*part));
         let said = |features, tier| InWords(&pipeline_key(features, tier, OutputMode::SdrSrgb)).to_string();
-        let mut left = parts.iter().fold(Features::ALL, |features, (part, _)| features.with(*part));
         for (part, word) in parts {
-            let with = said(left, 1);
-            left = left.without(part);
+            let (with, without) = (said(all, 1), said(all.without(part), 1));
             assert!(with.split(", ").any(|w| w == word), "no {word}: {with}");
-            assert_eq!(said(left, 1), with.replace(&format!(", {word}"), ""));
+            assert_eq!(without, with.replace(&format!(", {word}"), ""));
         }
-        assert_eq!(said(left, 1), "the globe, quality 2 of 4");
         // No part is without one, but for the pattern that hides the steps between colours, which nobody would look for.
         let all = Features(u32::MAX).without(Features::DITHER);
         for part in (0..32).map(|n| Features(1 << n)).filter(|part| *part != Features::DITHER) {

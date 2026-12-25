@@ -1,0 +1,8 @@
+# What could not be read is forgotten as soon as it may be tried again, and nobody tries: it is said once more then.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib what_cannot_be_read_is_said_once_however_long_the_window_is_hidden
+--- find
+if counts.on_their_way + counts.waiting == 0 {
+--- replace
+if counts.on_their_way == 0 {
+--- end

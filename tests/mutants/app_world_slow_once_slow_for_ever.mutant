@@ -1,0 +1,8 @@
+# How long nothing has come is counted from the first block on that was read, and not from the last.
+file: crates/atlas_app/src/world.rs
+killed-by: -p atlas_app --lib nobody_looks_all_the_time_whether_a_slow_disk_has_done_something
+--- find
+if !both.back.is_empty() {
+--- replace
+if both.back.len() > LIMITS.orders as usize {
+--- end

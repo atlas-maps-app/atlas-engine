@@ -1,0 +1,8 @@
+# Lines are drawn only where the finest are there.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --test blocks e2e_in_place_of_what_is_missing_the_finest_is_drawn_that_is_there
+--- find
+if self.is_behind(tiles, part_of(line)) {
+--- replace
+if self.is_behind(tiles, part_of(line)) && eye.density > 99.0 {
+--- end

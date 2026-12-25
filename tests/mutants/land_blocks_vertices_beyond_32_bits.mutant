@@ -1,0 +1,8 @@
+# There may be so many slots that the numbers of their vertices do not fit into 32 bits.
+file: crates/atlas_land/src/blocks.rs
+killed-by: -p atlas_land --test blocks e2e_what_cannot_be_drawn_is_refused_by_name
+--- find
+as u64 > u64::from(u32::MAX / 3) {
+--- replace
+as u64 > u64::from(u32::MAX) {
+--- end

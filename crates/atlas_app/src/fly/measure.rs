@@ -68,7 +68,7 @@ const FIRST: u32 = 3;
 /// After so long a line ends with what there is, however slow the GPU is. (With `--frames`: so long after its
 /// last picture.)
 const AT_MOST: Duration = Duration::from_secs(10);
-/// Seconds that a picture may take. If most take longer the better ones of that place are not drawn at all. A
+/// Seconds that a picture may take. If it takes longer the better ones of that place are not drawn at all. A
 /// driver may take a GPU that works on one for two seconds for one that hangs.
 const TOO_LONG: f64 = 0.5;
 
@@ -117,8 +117,6 @@ struct Costs {
     gpu: Vec<u64>,
     build: Vec<u64>,
     record: Vec<u64>,
-    /// From one to the next.
-    every: Vec<u64>,
     /// All of them, one after the other, in seconds.
     together: f64,
     /// This is about the others as well.
@@ -127,13 +125,9 @@ struct Costs {
 
 /// The value that such a part of them is not above, in milliseconds.
 fn up_to(part: f64, values: &mut [u64]) -> String {
-    nanoseconds_up_to(part, values).map_or("-".into(), |ns| format!("{:.2}", ns as f64 * 1.0e-6))
-}
-
-fn nanoseconds_up_to(part: f64, values: &mut [u64]) -> Option<u64> {
     values.sort_unstable();
     let at = Float::ceil(part * values.len() as f64) as usize;
-    values.get(at.max(1) - 1).copied()
+    values.get(at.max(1) - 1).map_or("-".into(), |ns| format!("{:.2}", *ns as f64 * 1.0e-6))
 }
 
 const HEAD: &str = "                      tier   every     GPU 9 in 10   build  record  programs made in longest";
@@ -144,9 +138,7 @@ impl Costs {
         self.gpu.extend(stats.gpu_ns);
         self.build.push(stats.cpu_build_ns);
         self.record.push(stats.cpu_record_ns);
-        let together = together.as_secs_f64();
-        self.every.push(((together - self.together) * 1.0e9) as u64);
-        self.together = together;
+        self.together = together.as_secs_f64();
     }
 
     fn line(&mut self, case: &Case) -> String {
@@ -197,9 +189,7 @@ pub fn everything(app: &mut App) -> Result<(), String> {
                 return Err(format!("no picture of {} in {} seconds", case.place.name, AT_MOST.as_secs()));
             }
             say(format_args!("{}", costs.line(case)));
-            // (Half of them, for something else may hold up any one.)
-            let usual = nanoseconds_up_to(0.5, &mut costs.every).unwrap_or(0);
-            if usual as f64 * 1.0e-9 > TOO_LONG {
+            if costs.together > TOO_LONG * costs.build.len() as f64 {
                 best[place] = case.tier;
             }
         }
@@ -250,7 +240,8 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
             app.window.wants_picture();
             let seconds = if counted { f64::from(pictures) / 60.0 } else { begin.elapsed().as_secs_f64() };
             let scene = scene(app, case, seconds);
-            let stats = app.draw(&scene)?;
+            // (In flight nobody would wait for what is missing of the land. But a coarser one would cost less.)
+            let stats = app.draw(&scene, true)?;
             if stats.presents == 0 {
                 // (Nobody saw it: the one before is still there. But programs may have been made for it.)
                 costs.made.count(&stats, Duration::ZERO);

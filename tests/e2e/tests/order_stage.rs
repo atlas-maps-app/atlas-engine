@@ -35,6 +35,7 @@ const READ_BUFFER: u64 = 17;
 const READ_VIEW: u64 = 18;
 const OTHER_BUFFER: u64 = 19;
 const OTHER_VIEW: u64 = 20;
+const OTHER_SET: u64 = 21;
 
 /// How the engine records: for one submission.
 const ONCE: VkFlags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -449,6 +450,161 @@ fn e2e_what_a_descriptor_set_leads_to_is_watched() {
         s.destroy_descriptor_pool(DESCRIPTORS);
     });
     assert_eq!(refused, NOTHING);
+}
+
+/// Vulkan hears nothing of what the CPU writes to memory that shaders read. The watch does: it may be any words but
+/// those that a frame in flight draws with, and the one behind them.
+#[test]
+fn e2e_nobody_writes_what_a_frame_in_flight_reads() {
+    let _gpu = gpu_lock();
+    const EARLY: [&str; 1] = ["words of a buffer are written while a frame in flight reads them"];
+    /// Draws as many edges as ten corners have, from word `first` on, with the sets that are bound.
+    fn draw(s: &Stage, first: u32) {
+        s.draw_from(COMMANDS, 3 * first, 27);
+    }
+    fn begin(s: &Stage) {
+        s.begin(COMMANDS, ONCE);
+        s.bind_pipeline(COMMANDS, PIPELINE);
+    }
+    fn finish(s: &Stage) {
+        s.end(COMMANDS);
+        s.submit(COMMANDS, None, None, FENCE);
+    }
+    fn sets(s: &Stage) {
+        s.allocate_set(DESCRIPTORS, SET);
+        s.describe(SET, READ_BUFFER, READ_VIEW);
+        s.allocate_set(DESCRIPTORS, OTHER_SET);
+        s.describe(OTHER_SET, OTHER_BUFFER, OTHER_VIEW);
+    }
+    fn frame(s: &Stage) {
+        sets(s);
+        begin(s);
+        s.bind_set(COMMANDS, SET);
+        draw(s, 100);
+        draw(s, 500);
+        finish(s);
+    }
+    for (from, count, is_read) in [
+        (0, 100, false),
+        (0, 101, true),
+        (104, 2, true),
+        (109, 1, true),
+        (110, 390, false),
+        (0, 1000, true),
+        (509, 1, true),
+        (510, 9000, false),
+        // Nothing is written.
+        (105, 0, false),
+    ] {
+        let early = said(|s| {
+            frame(s);
+            s.write(READ_BUFFER, from, count);
+        });
+        assert_eq!(early, &EARLY[..usize::from(is_read)], "{count} words behind {from} others");
+        let waited = said(|s| {
+            frame(s);
+            s.wait(&[FENCE], true);
+            s.write(READ_BUFFER, from, count);
+        });
+        assert_eq!(waited, NOTHING, "{count} words behind {from} others, after a wait for the fence");
+    }
+    let cases: [(Destroy, &[&str]); 7] = [
+        // Another buffer.
+        (
+            |s| {
+                frame(s);
+                s.write(OTHER_BUFFER, 100, 10);
+            },
+            &[],
+        ),
+        // What is not submitted yet reads what is there then.
+        (
+            |s| {
+                sets(s);
+                begin(s);
+                s.bind_set(COMMANDS, SET);
+                draw(s, 100);
+                s.write(READ_BUFFER, 100, 10);
+                finish(s);
+            },
+            &[],
+        ),
+        // One set takes the place of the other. Each draw reads what was bound when it came.
+        (
+            |s| {
+                sets(s);
+                begin(s);
+                s.bind_set(COMMANDS, SET);
+                draw(s, 100);
+                s.bind_set(COMMANDS, OTHER_SET);
+                draw(s, 500);
+                finish(s);
+                s.write(READ_BUFFER, 500, 10);
+                s.write(OTHER_BUFFER, 100, 10);
+            },
+            &[],
+        ),
+        (
+            |s| {
+                sets(s);
+                begin(s);
+                s.bind_set(COMMANDS, SET);
+                draw(s, 100);
+                s.bind_set(COMMANDS, OTHER_SET);
+                draw(s, 500);
+                finish(s);
+                s.write(READ_BUFFER, 100, 10);
+                s.write(OTHER_BUFFER, 500, 10);
+            },
+            &[EARLY[0]; 2],
+        ),
+        // And both are there under numbers of their own.
+        (
+            |s| {
+                sets(s);
+                begin(s);
+                s.bind_sets(COMMANDS, 0, &[SET, OTHER_SET]);
+                draw(s, 100);
+                finish(s);
+                s.write(READ_BUFFER, 100, 10);
+                s.write(OTHER_BUFFER, 100, 10);
+            },
+            &[EARLY[0]; 2],
+        ),
+        (
+            |s| {
+                sets(s);
+                begin(s);
+                s.bind_set(COMMANDS, SET);
+                s.bind_sets(COMMANDS, 1, &[OTHER_SET]);
+                draw(s, 100);
+                finish(s);
+                s.write(READ_BUFFER, 100, 10);
+                s.write(OTHER_BUFFER, 100, 10);
+            },
+            &[EARLY[0]; 2],
+        ),
+        // The next frame draws something else, with nothing that was bound for the last one.
+        (
+            |s| {
+                frame(s);
+                s.wait(&[FENCE], true);
+                s.reset(FENCE);
+                begin(s);
+                draw(s, 700);
+                s.bind_set(COMMANDS, SET);
+                draw(s, 300);
+                finish(s);
+                s.write(READ_BUFFER, 100, 10);
+                s.write(READ_BUFFER, 700, 10);
+                s.write(READ_BUFFER, 300, 1);
+            },
+            &EARLY,
+        ),
+    ];
+    for (n, (call, complaints)) in cases.into_iter().enumerate() {
+        assert_eq!(said(call), complaints, "case {n}");
+    }
 }
 
 const MEMORY: u64 = 26;

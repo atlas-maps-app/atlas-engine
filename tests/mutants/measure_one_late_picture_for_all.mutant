@@ -1,8 +1,0 @@
-# One picture that something else has held up is taken for all: the better ones of that place are left out.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program e2e_on_android_what_takes_too_long_is_not_measured_better
---- find
-nanoseconds_up_to(0.5, &mut costs.every)
---- replace
-nanoseconds_up_to(1.0, &mut costs.every)
---- end
