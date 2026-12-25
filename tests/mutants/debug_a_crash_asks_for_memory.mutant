@@ -1,0 +1,10 @@
+# The thread that crashes may have been in the middle of asking for memory. If its handler asks for some, it waits for ever for
+# the lock that the thread has itself.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_takes_no_memory
+--- find
+    let (mut read, mut there) = (0, 0);
+--- replace
+    let (mut read, mut there) = (0, 0);
+    drop(core::hint::black_box(alloc::vec![0u8; ROOM]));
+--- end

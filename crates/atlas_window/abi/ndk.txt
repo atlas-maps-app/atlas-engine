@@ -175,3 +175,75 @@ const AKEYCODE_ESCAPE 111
 const AKEYCODE_CTRL_LEFT 113
 const AKEYCODE_MOVE_HOME 122
 const AKEYCODE_MOVE_END 123
+sig localtime_r fn(*const c_long, *mut Calendar) -> *mut Calendar
+sig nanosleep fn(*const Pause, *mut Pause) -> c_int
+sig getpid fn() -> c_int
+sig gettid fn() -> c_int
+sig sigaction fn(c_int, *const Action, *mut Action) -> c_int
+size Calendar 56
+align Calendar 8
+off Calendar.tm_sec 0
+field Calendar.tm_sec c_int
+off Calendar.tm_min 4
+field Calendar.tm_min c_int
+off Calendar.tm_hour 8
+field Calendar.tm_hour c_int
+off Calendar.tm_mday 12
+field Calendar.tm_mday c_int
+off Calendar.tm_mon 16
+field Calendar.tm_mon c_int
+off Calendar.tm_year 20
+field Calendar.tm_year c_int
+off Calendar.tm_wday 24
+field Calendar.tm_wday c_int
+off Calendar.tm_yday 28
+field Calendar.tm_yday c_int
+off Calendar.tm_isdst 32
+field Calendar.tm_isdst c_int
+off Calendar.tm_gmtoff 40
+field Calendar.tm_gmtoff c_long
+off Calendar.tm_zone 48
+field Calendar.tm_zone *const c_char
+size Pause 16
+align Pause 8
+off Pause.tv_sec 0
+field Pause.tv_sec c_long
+off Pause.tv_nsec 8
+field Pause.tv_nsec c_long
+size Action 32
+align Action 8
+off Action.sa_flags 0
+field Action.sa_flags c_int
+off Action.sa_sigaction 8
+field Action.sa_sigaction Option<unsafe extern "C" fn(c_int, *mut siginfo_t, *mut c_void)>
+off Action.sa_mask 16
+field Action.sa_mask sigset_t
+off Action.sa_restorer 24
+field Action.sa_restorer Option<unsafe extern "C" fn()>
+size sigset_t 8
+align sigset_t 8
+off sigset_t.sig 0
+field sigset_t.sig [c_ulong; 1]
+off siginfo_t.si_code 8
+size ((siginfo_t*)0)->si_code 4
+off siginfo_t.si_addr 16
+size ((siginfo_t*)0)->si_addr 8
+off siginfo_t.si_pid 16
+size ((siginfo_t*)0)->si_pid 4
+off ucontext_t.uc_mcontext.regs 184
+size ((ucontext_t*)0)->uc_mcontext.regs 248
+off ucontext_t.uc_mcontext.sp 432
+size ((ucontext_t*)0)->uc_mcontext.sp 8
+off ucontext_t.uc_mcontext.pc 440
+size ((ucontext_t*)0)->uc_mcontext.pc 8
+const SIGILL 4
+const SIGTRAP 5
+const SIGABRT 6
+const SIGBUS 7
+const SIGFPE 8
+const SIGSEGV 11
+const SIGSYS 31
+const SA_SIGINFO 4
+const SA_ONSTACK 134217728
+const SYS_rt_tgsigqueueinfo 240
+sig syscall fn(c_long, ...) -> c_long

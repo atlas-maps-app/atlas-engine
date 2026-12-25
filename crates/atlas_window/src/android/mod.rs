@@ -22,6 +22,8 @@
 //! what it wants to have then ([`Window::keep`]), and the system finds it here, whatever the program
 //! is doing.
 
+#[cfg(feature = "debug")]
+mod debug;
 mod files;
 mod input;
 #[cfg(feature = "stand-in")]
@@ -229,6 +231,11 @@ pub(crate) fn is_here() -> bool {
 /// To be called on the main thread by `ANativeActivity_onCreate`, once for each activity, with what
 /// it was given.
 pub unsafe fn start(activity: *mut ANativeActivity, left: *const c_void, length: usize, program: impl FnOnce(&str) + Send + 'static) {
+    // SAFETY: per the contract above it is there.
+    #[cfg(feature = "debug")]
+    unsafe {
+        debug::begin(activity)
+    };
     // SAFETY: per the contract above it is there, and nobody else has a reference to it.
     let (calls, files, android) = unsafe { ((*activity).callbacks, (*activity).assetManager, (*activity).sdkVersion) };
     // SAFETY: as above.
@@ -939,7 +946,7 @@ impl Window {
 #[cfg(feature = "debug")]
 pub(crate) fn crash() {
     #[cfg(feature = "stand-in")]
-    stand_in::crashes();
+    stand_in::crash(&stand_in::Crash::on_purpose());
     // SAFETY: nothing is at address 8 in any process. So nothing is changed, and the system ends the program: that is
     // what this is for. (In Rust itself such a write means nothing at all. To the processor it does.)
     #[cfg(all(not(feature = "stand-in"), target_arch = "aarch64"))]
@@ -976,8 +983,12 @@ impl Line {
             // SAFETY: both end: there is always room for a last zero, and none comes before it.
             unsafe { __android_log_write(self.priority, TAG.as_ptr(), self.text.as_ptr() as *const c_char) };
             #[cfg(feature = "debug")]
-            if !self.in_passing {
-                crate::debug::collect(&self.text[..self.length]);
+            {
+                let line = &self.text[..self.length];
+                debug::keep(line, self.priority == ANDROID_LOG_ERROR, self.in_passing);
+                if !self.in_passing {
+                    crate::debug::collect(line);
+                }
             }
         }
         self.length = 0;

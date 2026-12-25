@@ -1,0 +1,9 @@
+# A program that gives itself up sends itself a signal. If the one who was called for it only returns, that was all: the program
+# goes on where it had given itself up, and Android never hears of it.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_signal_that_was_sent_reaches_android
+--- find
+    unsafe { syscall(SYS_rt_tgsigqueueinfo, getpid(), gettid(), signal, info) };
+--- replace
+    unsafe { gettid() };
+--- end

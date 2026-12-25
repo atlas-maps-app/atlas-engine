@@ -1,0 +1,12 @@
+# Android may end an activity and begin another one in the same process, when the language changes for instance. If that were a
+# start of its own, a few of these would push out what happened before.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_another_activity_goes_on_with_the_file
+--- find
+    if kept().is_some() {
+        return;
+    }
+
+--- replace
+
+--- end

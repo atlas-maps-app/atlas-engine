@@ -27,10 +27,18 @@ atlas_gpu.workspace = true
 atlas_window = { path = ".", features = ["stand-in"] }
 atlas_measure.workspace = true
 
-# In a build of its own, for cargo unites the features of all that it builds in one: `cargo test -p atlas_window
-# --features debug --test debug`.
+# In a build of their own, for cargo unites the features of all that it builds in one: `cargo test -p atlas_window
+# --features debug --test 'debug*'`.
 [[test]]
 name = "debug"
+required-features = ["debug"]
+
+[[test]]
+name = "debug_crash"
+required-features = ["debug"]
+
+[[test]]
+name = "debug_files"
 required-features = ["debug"]
 
 [lints]

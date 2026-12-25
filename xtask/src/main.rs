@@ -817,6 +817,8 @@ fn c_type(t: &str) -> String {
         "c_void" => "void",
         "c_char" => "char",
         "c_int" => "int",
+        "c_long" => "long",
+        "c_ulong" => "unsigned long",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",

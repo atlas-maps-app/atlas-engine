@@ -492,7 +492,7 @@ are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
 As for Vulkan ([vk](vk.md)), nothing is trusted to memory. `cargo run -p xtask -- abi` has
 the NDK's own C compiler compare every function, field, callback and constant with the
 headers, for the oldest Android that the program is for (API level 29), and writes down what
-it accepted (`crates/atlas_window/abi/ndk.txt`). It also has to reject twelve tables with one
+it accepted (`crates/atlas_window/abi/ndk.txt`). It also has to reject fourteen tables with one
 mistake each. A test requires that the declarations are, line for line, what was accepted.
 
 That compiler also knows from which version on each function is there. What is not in the
