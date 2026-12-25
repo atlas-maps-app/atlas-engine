@@ -1,0 +1,8 @@
+# Names stand on the ellipsoid, a kilometre under the mountains.
+file: crates/atlas_names/src/lib.rs
+killed-by: -p e2e --test names_chosen e2e_names_stand_on_high_ground_as_on_low_ground
+--- find
+spot.at = place + up.mul_elem(unit) * height(place.mul_elem(axes));
+--- replace
+spot.at = place + up.mul_elem(unit) * (0.0 * height(place.mul_elem(axes)));
+--- end

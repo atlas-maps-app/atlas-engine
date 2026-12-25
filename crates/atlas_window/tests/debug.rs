@@ -7,6 +7,7 @@
 use atlas_measure::{AllocScope, CountingAlloc, heap_tracking_active};
 use atlas_window::android::stand_in::{Model, Phone, Shape};
 use atlas_window::debug::{crash, lines, newest};
+use atlas_window::ndk::AWINDOW_FLAG_KEEP_SCREEN_ON;
 use atlas_window::{Window, WindowConfig, log, log_error};
 use std::sync::{Arc, Mutex};
 
@@ -178,4 +179,30 @@ fn e2e_debug_a_crash_is_what_was_asked_for() {
         crash();
     });
     assert_eq!(phone.crashes(), 2);
+}
+
+/// While it measures by itself the screen stays on. Whoever goes on after that gets it back as it was: a phone that never goes dark
+/// any more is empty in the evening.
+#[test]
+fn e2e_debug_the_screen_may_go_dark_again() {
+    let phone = Phone::new(&Model::default());
+    let (tell, hear) = std::sync::mpsc::channel();
+    let (go_on, wait) = std::sync::mpsc::channel();
+    let activity = phone.run(move |_| {
+        let config = WindowConfig { title: "", width: 0, height: 0, high_density: true, take_focus: true };
+        let window = Window::open(&config).expect("a window");
+        for step in [Window::keep_screen_on, Window::let_screen_go_dark, Window::let_screen_go_dark] {
+            step(&window);
+            tell.send(()).expect("the test is there");
+            wait.recv().expect("the test is there");
+        }
+    });
+    activity.open(Shape::new(1080, 2400, 0));
+    for flags in [AWINDOW_FLAG_KEEP_SCREEN_ON, 0, 0] {
+        hear.recv().expect("the program is there");
+        assert_eq!(activity.life().flags, flags);
+        go_on.send(()).expect("the program is there");
+    }
+    activity.end();
+    assert_eq!(phone.faults(), [""; 0]);
 }

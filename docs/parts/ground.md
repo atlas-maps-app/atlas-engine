@@ -228,7 +228,8 @@ ground of one degree.
 - **[Light and shadow](relief.md)** are on the surface as they were on the ellipsoid: as on a map, from the upper left, and out of
   the same image, where pixels are wide. From close by [slopes](#the-picture) have the light that they get. Mountains throw no
   shadow either way.
-- **Names** are over everything, as before. A mountain hides none.
+- **Names** stand on the ground: each is put as high as that is at its place (on the finest level), once, when both are there. They are over
+  everything, as before, and a mountain hides none.
 
 ## How it is tested
 

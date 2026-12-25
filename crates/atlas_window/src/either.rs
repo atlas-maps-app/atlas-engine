@@ -126,4 +126,7 @@ impl Window {
     pub fn heat(&self) -> Option<&'static str> {
         either!(self, w => w.heat())
     }
+    pub fn let_screen_go_dark(&self) {
+        either!(self, w => w.let_screen_go_dark());
+    }
 }

@@ -126,3 +126,14 @@ fn e2e_debug_a_phone_need_not_have_a_reader_of_its_log() {
         assert!(log.contains(&"here I am".to_string()));
     }
 }
+
+/// If the system has forgotten how the reader has ended, the log does not say that all is well. What there is stays.
+#[test]
+fn e2e_debug_nobody_may_know_how_the_reader_has_ended() {
+    let folder = Folder::new("lost");
+    folder.start(says(""), true);
+    let (log, _) = folder.start(Reader::Lost { lines: "all of it, or half".into() }, true);
+    let said = "what the system's log has of the crash is not known: nobody knows how it has ended".to_string();
+    assert!(log.contains(&said) && !log.contains(&"what the system's log has of the crash is kept".to_string()), "{log:#?}");
+    assert_eq!(folder.kept().as_deref(), Some("all of it, or half"));
+}

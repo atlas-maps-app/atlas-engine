@@ -1,0 +1,9 @@
+# With the lock the file cannot be read any more, and that is taken for a damaged one: a file that is whole is written over, and a day
+# goes by.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_what_cannot_be_read_under_the_lock_stays_as_it_is
+--- find
+Found::Nothing | Found::Wrong => {
+--- replace
+Found::Nothing | Found::Wrong | Found::Unreadable => {
+--- end

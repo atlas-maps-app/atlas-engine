@@ -35,6 +35,7 @@ dependencies = [
  "atlas_ground",
  "atlas_houses",
  "atlas_land",
+ "atlas_live",
  "atlas_math",
  "atlas_measure",
  "atlas_names",

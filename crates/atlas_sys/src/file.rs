@@ -101,14 +101,21 @@ impl Path {
 
     /// With a 0 at its end, as the system takes it. One in the middle would name another file.
     fn for_the_system(&self) -> Result<Vec<u8>, Error> {
-        if self.0.contains(&0) {
-            return Err(Error::System(c::EINVAL));
-        }
-        let mut path = Vec::with_capacity(self.0.len() + 1);
-        path.extend_from_slice(&self.0);
-        path.push(0);
-        Ok(path)
+        with_an_end(&self.0)
     }
+}
+
+/// A text with a 0 at its end, as the system takes it. There must not be one in it. (This stands alone, or each of the many who
+/// call it would have a copy.)
+#[inline(never)]
+pub(crate) fn with_an_end(text: &[u8]) -> Result<Vec<u8>, Error> {
+    if text.contains(&0) {
+        return Err(Error::System(c::EINVAL));
+    }
+    let mut out = Vec::with_capacity(text.len() + 1);
+    out.extend_from_slice(text);
+    out.push(0);
+    Ok(out)
 }
 
 /// Whether what has this name is an ordinary file. (The name ends with a 0.)
@@ -139,6 +146,7 @@ fn undisturbed(mut ask: impl FnMut() -> isize) -> Result<usize, Error> {
 /// Who may do what with a file that is made, less what the user's `umask` takes away.
 const ALL_MAY_READ_AND_WRITE: c_int = 0o666;
 const ITS_USER_ALONE: c_int = 0o600;
+const ITS_USER_ALONE_LOOKS: c::NewMode = 0o700;
 
 /// Opens what has this name, which ends with a 0. A program that is started meanwhile does not get it.
 fn open(path: &[u8], how: c_int, who: c_int) -> Result<c_int, Error> {
@@ -298,6 +306,17 @@ pub fn remove_file(path: &Path) -> Result<(), Error> {
 fn renamed(path: &[u8], to: &[u8]) -> Result<(), Error> {
     // SAFETY: two texts that end with a 0.
     undisturbed(|| unsafe { c::rename(path.as_ptr().cast(), to.as_ptr().cast()) } as isize).map(|_| ())
+}
+
+/// Makes a folder that only its user may look into, if there is nothing of that name yet. The folder that it is to be in has
+/// to be there.
+pub fn make_folder(path: &Path) -> Result<(), Error> {
+    let name = path.for_the_system()?;
+    // SAFETY: a text that ends with a 0.
+    match undisturbed(|| unsafe { c::mkdir(name.as_ptr().cast(), ITS_USER_ALONE_LOOKS) } as isize) {
+        Ok(_) | Err(Error::System(c::EEXIST)) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Takes a name away, if it is there.

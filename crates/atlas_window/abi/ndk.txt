@@ -255,6 +255,7 @@ const SIGSEGV 11
 const SIGSYS 31
 const SA_SIGINFO 4
 const SA_ONSTACK 134217728
+const SA_EXPOSE_TAGBITS 2048
 const SYS_rt_tgsigqueueinfo 240
 const SIGKILL 9
 const WNOHANG 1

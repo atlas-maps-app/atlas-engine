@@ -1,0 +1,8 @@
+# On a newer phone nobody could tell whom of us the driver was working for.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_has_addresses_with_all_that_a_processor_says
+--- find
+without_signature(registers[30])
+--- replace
+registers[30]
+--- end

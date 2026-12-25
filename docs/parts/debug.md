@@ -21,7 +21,7 @@ Cargo unites the features of all that it builds in one call. So no package asks 
 `tests/debug*.rs`, which cargo leaves out without the feature. `xtask tests` and `xtask ci` build and run them in a
 second call, and clippy looks at both programs, here and for Android.
 
-The library for everybody has as many bytes as it had before any of this, 636,152. With the feature it has 664,472, and
+The library for everybody has as many bytes as it had before any of this, 636,152. With the feature it has 664,816, and
 [handing on](#handing-it-on) is not among them yet: what nobody calls is not linked, and the panel is to call it.
 
 ```sh
@@ -76,10 +76,12 @@ something is wrong:
     7b52000000-7b52400000 r-xp 00000000 fe:09 1822    /vendor/lib64/hw/vulkan....so
 
 These are the signal and what the system says of it; where the thread was (`pc`), and where it was to go back to (`lr`),
-which says whom of us the driver was working for; x0 to x30; and the lines of the system's own list (`/proc/self/maps`)
-that say whose code was at these two places. What is said of the library is what `llvm-symbolizer` takes. Then Android
-makes its own report, as ever, and ends the program. (A failure of the program itself has said why before that, in the
-lines above, and ends as signal 6.)
+which says whom of us the driver was working for (a newer processor [signs such an
+address](https://docs.kernel.org/arch/arm64/pointer-authentication.html) in its upper bits, so that nobody can put
+another one in its place, and the signature is taken off here); x0 to x30, as they were; and the lines of the system's
+own list (`/proc/self/maps`) that say whose code was at these two places. What is said of the library is what
+`llvm-symbolizer` takes. Then Android makes its own report, as ever, and ends the program. (A failure of the program
+itself has said why before that, in the lines above, and ends as signal 6.)
 
 This runs on the thread that has crashed, wherever it was, and is written with that in mind:
 
@@ -99,7 +101,9 @@ This runs on the thread that has crashed, wherever it was, and is written with t
   it calls less than 200.
 - **It hands on.** Those who were called for these signals before come back first. To return would then be enough for
   what the processor has found wrong: it comes to the same place again. A signal that somebody has sent, as `abort`
-  does, would be lost. So every one is sent on to the same thread, with all that the system knows of it, as [Android's
+  does, would be lost. So every one is sent on to the same thread, with all that the system knows of it (that is why it
+  is asked for the upper bits of an address as well, which say to what piece of memory it belongs:
+  [`SA_EXPOSE_TAGBITS`](https://man7.org/linux/man-pages/man2/sigaction.2.html)), as [Android's
   own](https://android.googlesource.com/platform/system/core/+/refs/heads/main/debuggerd/handler/debuggerd_handler.cpp)
   does it, and comes there when the handler returns, with the registers as they were.
 - **Android's Java comes before it.** Java uses such signals for its own work, and [asks
@@ -129,8 +133,10 @@ of the one before it.
   [`posix_spawn`](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/spawn.cpp)**, because
   there are other threads: between the two programs only Android's library does something, and only what may be done
   there.
-- **It may be missing.** Nobody here can say whether every phone lets a program start it. The log says so then, with the
-  reason that the system gives.
+- **It may be missing.** Nobody here can say whether every phone lets a program start it. The log says so then, but not
+  why: Android's library makes a copy of the process first, and only that one learns that there is nothing to run. It
+  ends with 127, which is all that comes back. If the system does not say how it has ended, the log does not say that
+  all is well.
 
 ## Why it has ended
 

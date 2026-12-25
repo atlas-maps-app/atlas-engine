@@ -3,7 +3,7 @@
 file: crates/atlas_window/src/android/debug/crash.rs
 killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_is_written_down_before_android_ends_the_program
 --- find
-let flags = SA_SIGINFO | SA_ONSTACK;
+let flags = SA_SIGINFO | SA_ONSTACK | SA_EXPOSE_TAGBITS;
 --- replace
-let flags = SA_SIGINFO;
+let flags = SA_SIGINFO | SA_EXPOSE_TAGBITS;
 --- end

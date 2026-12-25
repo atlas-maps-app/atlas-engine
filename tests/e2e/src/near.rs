@@ -10,9 +10,9 @@
 //!   into an address.
 //! * **In between** is a small library that the loader puts into the program (`DYLD_INSERT_LIBRARIES`). It leads the one
 //!   who wants to talk to `kp.gfz.de` to the server here, and lets the certificate be judged as if our authority were a
-//!   known one, in this process only: the system's list of authorities stays as it is. It writes down what it did, and
-//!   whether the system may ask others about the certificate at that moment. So the program can be the one that ships,
-//!   without a word in it that is for tests.
+//!   known one, in this process only: the system's list of authorities stays as it is. It writes down what it did,
+//!   whether the system may ask others about the certificate at that moment, and which threads the program starts. So the
+//!   program can be the one that ships, without a word in it that is for tests.
 
 use crate::source::artefacts;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -191,6 +191,9 @@ unsafe extern "C" fn begins(file: i32, to: *const u8, length: u32) -> i32 {
 unsafe extern "C" {
     fn connect(file: i32, to: *const u8, length: u32) -> i32;
 }
+unsafe extern "C" {
+    fn pthread_setname_np(name: *const c_char) -> i32;
+}
 fn said(what: String) {
     let file = std::env::var_os("NEAR_SAID").expect("NEAR_SAID");
     let mut file = std::fs::OpenOptions::new().append(true).create(true).open(file).expect("open NEAR_SAID");
@@ -221,12 +224,19 @@ unsafe extern "C" fn judged(trust: Any, why: *mut Any) -> bool {
     said(format!("judged {good}"));
     good
 }
+unsafe extern "C" fn named(name: *const c_char) -> i32 {
+    let text = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+    if text.starts_with("atlas-") {
+        said(format!("thread {text}"));
+    }
+    unsafe { pthread_setname_np(name) }
+}
 #[repr(C)]
 struct Instead(*const c_void, *const c_void);
 unsafe impl Sync for Instead {}
 #[used]
 #[unsafe(link_section = "__DATA,__interpose")]
-static INSTEAD: [Instead; 10] = [
+static INSTEAD: [Instead; 11] = [
     Instead(lets_go as *const c_void, pthread_mutex_unlock as *const c_void),
     Instead(begins as *const c_void, connect as *const c_void),
     Instead(closes as *const c_void, nw_connection_cancel as *const c_void),
@@ -235,6 +245,7 @@ static INSTEAD: [Instead; 10] = [
     Instead(hears as *const c_void, recvmsg as *const c_void),
     Instead(tells as *const c_void, nw_connection_set_state_changed_handler as *const c_void),
     Instead(receives as *const c_void, nw_connection_receive as *const c_void),
+    Instead(named as *const c_void, pthread_setname_np as *const c_void),
     Instead(led as *const c_void, nw_endpoint_create_host as *const c_void),
     Instead(judged as *const c_void, SecTrustEvaluateWithError as *const c_void),
 ];
@@ -631,7 +642,7 @@ impl Near {
     pub fn fenced(&self, port: u16) -> Fenced<'_> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let said = self.folder.join(format!("said-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
-        Fenced { near: self, fence: FENCE, port, to: "127.0.0.1", known: true, variables: Vec::new(), said }
+        Fenced { near: self, fence: FENCE, port, to: "127.0.0.1", known: true, alone: false, variables: Vec::new(), said }
     }
 }
 
@@ -642,6 +653,7 @@ pub struct Fenced<'a> {
     port: u16,
     to: &'static str,
     known: bool,
+    alone: bool,
     variables: Vec<(&'static str, String)>,
     said: PathBuf,
 }
@@ -659,6 +671,10 @@ impl Fenced<'_> {
     pub fn stranger(self) -> Self {
         Self { known: false, ..self }
     }
+    /// Nothing is put in between. Whoever asks somebody then does not get any further than to the fence.
+    pub fn alone(self) -> Self {
+        Self { alone: true, ..self }
+    }
     pub fn env(mut self, name: &'static str, value: &str) -> Self {
         self.variables.push((name, value.to_string()));
         self
@@ -674,7 +690,9 @@ impl Fenced<'_> {
             pair.push(value);
             run.arg(pair);
         };
-        set("DYLD_INSERT_LIBRARIES", &self.near.between);
+        if !self.alone {
+            set("DYLD_INSERT_LIBRARIES", &self.near.between);
+        }
         set("NEAR_SAID", &self.said);
         set("NEAR_HOST", &self.to);
         set("NEAR_PORT", &self.port.to_string());

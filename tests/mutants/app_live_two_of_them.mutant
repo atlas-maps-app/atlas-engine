@@ -1,0 +1,8 @@
+# Two are started, and the first one goes at once.
+file: crates/atlas_app/src/live.rs
+killed-by: -p e2e --test rules e2e_one_place_sends_and_only_what_may_be_asked
+--- find
+Live::start(KP, &folder, Https)
+--- replace
+Live::start(KP, &folder, Https).and_then(|_| Live::start(KP, &folder, Https))
+--- end

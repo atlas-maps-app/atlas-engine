@@ -12,6 +12,7 @@ use atlas_frame::Features;
 use atlas_gate::Heights;
 use atlas_ground::{Ground, Maker, Surface};
 use atlas_math::DVec3;
+use atlas_names::Names;
 use atlas_sys::Path;
 use core::ops::RangeInclusive;
 
@@ -61,6 +62,15 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     let (ground, surface) = maker.finish().ok_or("--ground: nothing is above the sea in that file")?;
     engine.set_ground(Some(&surface)).map_err(|e| e.to_string())?;
     Ok(Some(Given { ground, surface, notice }))
+}
+
+impl Given {
+    /// Names that stand on the ground, as they do on the ellipsoid without it.
+    pub fn carry(given: Option<&Self>, names: Option<&mut Names>) {
+        if let (Some(given), Some(names)) = (given, names) {
+            names.stand_on(|place| given.ground.highest(&given.surface, place, 0.0));
+        }
+    }
 }
 
 /// The ground as a camera has it that makes pictures of this size.

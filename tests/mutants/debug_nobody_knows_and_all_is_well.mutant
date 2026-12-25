@@ -1,0 +1,8 @@
+# The log would say that the lines are kept, and there may be half of them.
+file: crates/atlas_window/src/android/debug/system_log.rs
+killed-by: -p atlas_window --features debug --test debug_system e2e_debug_nobody_may_know_how_the_reader_has_ended
+--- find
+        if ended == child {
+--- replace
+        if ended != 0 {
+--- end

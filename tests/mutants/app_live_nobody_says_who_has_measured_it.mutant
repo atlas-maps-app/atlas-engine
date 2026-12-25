@@ -1,0 +1,8 @@
+# The number is on show, and nobody says whose it is, as the licence asks for.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --test live e2e_window_a_new_number_glides_in
+--- find
+            (Some(kp), _) => say(format_args!("kp               {}", kp::from(kp))),
+--- replace
+            (Some(kp), _) => _ = kp::from(kp),
+--- end

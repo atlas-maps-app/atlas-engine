@@ -41,6 +41,11 @@ At **the horizon** all names begin with nothing, whatever their rank. All of a n
 the viewer stands a fifth as high above the ground at its place, if that went on straight, as above
 the ground right below.
 
+**On high ground.** Where [the ground has a surface](ground.md) every name is put on that, once (`Names::stand_on`), and heights over the ground
+count from there. So over plains that are 4,500 m high there are the same names as over the sea, seen from as many metres
+over the ground. Without such a surface nothing of that is there. A town that is higher than the viewer has no name: that is
+as if it was behind the horizon.
+
 The type of a country is 17 pixels high, of towns that are seen on level 4 already 15, of all others
 13, and of a sea 18 if it is seen on level 2 already (the oceans and the Coral Sea), 15 on level 4.5
 and 13 otherwise: pixels of an ordinary screen. `View::density` says how many of a screen's own look
@@ -280,6 +285,9 @@ land, lakes, ice and lines (the lowest of three medians of 15 frames, SwiftShade
   worse has found 0.5.) So a 1024th of a pixel makes none clearer or fainter by a thousandth. The
   same along the equator over a crowd of 441 names where more are in the picture than there can be:
   0.006 for a quarter of a pixel.
+- **On high ground**: in 3,000 views from 30 m to 100 km above ground that is 4,500 m high there are 2,505 names that are there from so far above
+  the sea as well, and 2 that are in one of the two. Each is at its place up there, to 0.013 of a pixel. And a town begins to be seen
+  from as far over the ground as over the sea.
 - **Whatever a camera is** (a place that is no number, an angle of 0 or of 180 degrees, the middle
   of the Earth, a picture of no size or of four thousand million pixels) there are names that can be
   drawn, or none.

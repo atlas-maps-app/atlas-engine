@@ -951,6 +951,12 @@ impl Window {
     pub fn heat(&self) -> Option<&'static str> {
         debug::heat()
     }
+
+    /// Takes [`keep_screen_on`](Self::keep_screen_on) back. (Only the debug package goes on after it has measured everything.)
+    pub fn let_screen_go_dark(&self) {
+        // SAFETY: as there.
+        unsafe { ANativeActivity_setWindowFlags(self.shared.activity, 0, AWINDOW_FLAG_KEEP_SCREEN_ON) };
+    }
 }
 
 /// See [`crate::debug::crash`].

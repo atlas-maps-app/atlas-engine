@@ -97,4 +97,7 @@ impl Window {
     pub fn heat(&self) -> Option<&'static str> {
         None
     }
+
+    /// Takes [`keep_screen_on`](Self::keep_screen_on) back.
+    pub fn let_screen_go_dark(&self) {}
 }

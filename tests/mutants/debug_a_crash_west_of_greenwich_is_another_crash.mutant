@@ -1,0 +1,8 @@
+# What the clocks are ahead of UTC is below 0 there. Made into a number without a sign it is so large that the sum has no room.
+file: crates/atlas_window/src/android/debug/crash.rs
+killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_a_crash_says_when_it_was
+--- find
+        let now = (unix_time() * 1.0e3) as i64 + ahead * 1000;
+--- replace
+        let now = ((unix_time() * 1.0e3) as u64 + (ahead * 1000) as u64) as i64;
+--- end

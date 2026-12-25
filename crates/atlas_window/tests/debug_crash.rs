@@ -39,7 +39,13 @@ impl Folder {
 
     /// A phone with it, whose program has begun, and has nothing more to say: it would do so on a thread of its own, at any time.
     fn phone(&self) -> Phone {
-        let phone = Phone::new(&Model { folder: Some(self.0.join("files")), maps: Some(self.0.join("maps")), ..Model::default() });
+        self.phone_ahead(0)
+    }
+
+    /// The same where the clocks are so many seconds ahead of UTC.
+    fn phone_ahead(&self, ahead: i64) -> Phone {
+        let (folder, maps) = (Some(self.0.join("files")), Some(self.0.join("maps")));
+        let phone = Phone::new(&Model { folder, maps, ahead, ..Model::default() });
         let activity = phone.run(|_| ());
         activity.does(Do::Start);
         activity.end();
@@ -114,6 +120,42 @@ fn e2e_debug_a_signal_that_was_sent_reaches_android() {
         let first =
             format!("== The program has crashed: signal 6 (SIGABRT), code {code}, sent by process {}, in thread {thread}\n", phone.pid());
         assert!(folder.crash().starts_with(&first), "{}", folder.crash());
+    }
+}
+
+/// The upper bits of an address may say more than where it leads: to which piece of memory it belongs, without which Android's report
+/// could not say what was wrong, or that nobody has changed it. Of the second kind is the place where a function goes back to.
+#[test]
+fn e2e_debug_a_crash_has_addresses_with_all_that_a_processor_says() {
+    let folder = Folder::new("signed");
+    let phone = folder.phone();
+    let mut crash = Crash { address: 0xb400_007b_1234_5670, ..in_the_driver() };
+    crash.registers[30] |= 0x35_a480_0000_0000;
+    phone.crash(&crash);
+    assert_eq!(phone.reports()[0].address, crash.address);
+    let said = folder.crash();
+    let expected = [
+        "code 1, address 0xb400007b12345670, in thread ",
+        "\nlr  0x0000007a1009abcd is library + 0x000000000009abcd\n",
+        "  x30 0x0035a4fa1009abcd\n7a10080000-7a10123000 r-xp ",
+    ];
+    assert!(expected.iter().all(|words| said.contains(words)), "{said}");
+}
+
+/// The time in front of it is the one that the clocks of the place show, as in all other lines, also where these are behind UTC.
+#[test]
+fn e2e_debug_a_crash_says_when_it_was() {
+    let of_the_day = |line: &str| -> i64 {
+        let numbers = line[..12].split([':', '.']).map(|number| number.parse::<i64>().expect("a number"));
+        numbers.zip([3_600_000, 60_000, 1000, 1]).map(|(number, one)| number * one).sum()
+    };
+    for ahead in [-5 * 3600, -9 * 3600 - 1800, 0, 5 * 3600 + 1800] {
+        let folder = Folder::new(&format!("ahead{ahead}"));
+        folder.phone_ahead(ahead).crash(&in_the_driver());
+        let log = folder.log();
+        let crash = log.lines().find(|line| line.contains("== The program has crashed")).expect("it is there");
+        let since = (of_the_day(crash) - of_the_day(&log)).rem_euclid(24 * 3_600_000);
+        assert!(since < 60_000, "{ahead}: {since} ms after the first line: {crash}");
     }
 }
 

@@ -66,6 +66,8 @@ pub enum Reader {
     Says { lines: String, looks: usize, status: c_int },
     /// It says this and does not end.
     Hangs { lines: String },
+    /// It says this and ends, but the system has not kept how.
+    Lost { lines: String },
     /// It cannot be started, and this is why.
     Missing(c_int),
 }
@@ -87,7 +89,8 @@ enum FirstOfAll {
 struct Child {
     /// It ends after so many looks at it, with this status, or was to be ended by then.
     looks: usize,
-    status: c_int,
+    /// (`None`: nobody gets to know.)
+    status: Option<c_int>,
     hangs: bool,
 }
 
@@ -125,7 +128,7 @@ impl Things {
     pub fn new(folder: Option<PathBuf>, maps: Option<PathBuf>, ahead: i64, reader: Reader) -> Self {
         let own = |signal| {
             let handler: unsafe extern "C" fn(c_int, *mut siginfo_t, *mut c_void) = androids_own;
-            let flags = SA_SIGINFO | SA_ONSTACK;
+            let flags = SA_SIGINFO | SA_ONSTACK | SA_EXPOSE_TAGBITS;
             (signal, Action { sa_flags: flags, sa_sigaction: Some(handler), sa_mask: sigset_t { sig: [0] }, sa_restorer: None })
         };
         Self {
@@ -196,10 +199,13 @@ impl Android {
     /// it is done. If it has sent nothing, a processor that has come to a mistake comes to the same one again.
     fn signal(&self, crash: &Crash) {
         let (mut info, mut thread) = ([0u64; 16], [0u64; 600]);
+        // The tag of a piece of memory is only for those who have asked for it.
+        let with_tag = self.things().debug.actions[&crash.signal].sa_flags & SA_EXPOSE_TAGBITS != 0 || crash.code <= 0;
+        let address = if with_tag { crash.address } else { crash.address & (u64::MAX >> 8) };
         // SAFETY: both have room for what the headers say, and nobody else has them.
         unsafe {
             SI_CODE.write(info.as_mut_ptr().cast(), crash.code);
-            SI_ADDR.write(info.as_mut_ptr().cast(), crash.address);
+            SI_ADDR.write(info.as_mut_ptr().cast(), address);
             REGISTERS.write(thread.as_mut_ptr().cast(), crash.registers);
             STACK_POINTER.write(thread.as_mut_ptr().cast(), crash.stack);
             INSTRUCTION.write(thread.as_mut_ptr().cast(), crash.instruction);
@@ -398,7 +404,7 @@ pub mod system {
             }
         }
         // It has to hear what the system knows, on a stack that is not full, and the same signal has to wait meanwhile.
-        if (there.sa_flags, there.sa_mask.sig, there.sa_sigaction.is_some()) != (SA_SIGINFO | SA_ONSTACK, [0], true) {
+        if (there.sa_flags, there.sa_mask.sig, there.sa_sigaction.is_some()) != (SA_SIGINFO | SA_ONSTACK | SA_EXPOSE_TAGBITS, [0], true) {
             things.fault(format!("sigaction: signal {signal} goes to nobody, or not like this"));
         }
         0
@@ -523,9 +529,10 @@ pub mod system {
         }
         things.debug.started += 1;
         let (lines, started) = match things.debug.reader.clone() {
-            Reader::Says { lines, looks, status } => (lines, Child { looks, status, hangs: false }),
+            Reader::Says { lines, looks, status } => (lines, Child { looks, status: Some(status), hangs: false }),
             // (Two seconds, for whoever looks each millisecond.)
-            Reader::Hangs { lines } => (lines, Child { looks: 2000, status: 0, hangs: true }),
+            Reader::Hangs { lines } => (lines, Child { looks: 2000, status: None, hangs: true }),
+            Reader::Lost { lines } => (lines, Child { looks: 1, status: None, hangs: false }),
             Reader::Missing(why) => return why,
         };
         std::fs::write(into, lines).expect("the folder of the phone is there");
@@ -561,6 +568,7 @@ pub mod system {
             }
         };
         things.debug.children.remove(&child);
+        let Some(ended) = ended else { return -1 };
         // SAFETY: per the contract of the real one there is room for it.
         unsafe { status.write(ended) };
         child
@@ -572,7 +580,7 @@ pub mod system {
         let android = android();
         let mut things = android.things();
         match things.debug.children.get_mut(&child) {
-            Some(there) if signal == SIGKILL => *there = Child { looks: 0, status: signal, hangs: false },
+            Some(there) if signal == SIGKILL => *there = Child { looks: 0, status: Some(signal), hangs: false },
             _ => things.fault(format!("kill: {child} with {signal}")),
         }
         0
@@ -580,5 +588,10 @@ pub mod system {
 
     pub fn library() -> Range<usize> {
         LIBRARY
+    }
+
+    /// As on a phone whose addresses have 39 bits. (Others have 48, or 52.)
+    pub fn without_signature(address: u64) -> u64 {
+        address & ((1 << 39) - 1)
     }
 }
