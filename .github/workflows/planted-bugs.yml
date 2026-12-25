@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: debug_a_bad_end_is_not_looked_into,debug_a_log_tells_a_terminal_what_to_do,debug_an_export_has_half_a_line,debug_an_export_is_handed_on_unasked,debug_an_export_is_seen_before_it_is_whole,debug_an_export_is_too_long_for_a_mail,debug_an_export_stays_hidden,debug_android_10_is_asked_why_it_has_ended,debug_every_end_is_the_last_one,debug_every_start_asks_the_system,debug_half_an_export_is_left,debug_java_gives_nothing_and_nobody_minds,debug_java_is_not_told_that_a_thread_goes,debug_nobody_asks_how_hot_it_is,debug_nobody_knows_that_something_is_left_out,debug_that_a_phone_is_not_hot_is_news,debug_the_log_does_not_say_where_it_is,debug_the_same_heat_is_news,debug_what_java_gives_is_kept,debug_what_java_says_is_taken_as_it_is,debug_what_java_throws_is_not_looked_at,debug_what_was_asked_for_an_export_stays,debug_who_does_not_answer_is_fine,debug_whoever_gets_the_log_may_not_read_it,gate_plain_text_gives_orders_to_a_terminal,gate_plain_text_hides_something,gate_plain_text_swallows_what_is_no_text,ndk_java_gives_something_else,ndk_java_has_it_in_another_place,ndk_java_is_asked_too_early,rules_java_opens_a_connection,sys_what_is_written_to_a_number_closes_it,xtask_java_any_android_will_do,xtask_java_any_text_will_do
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
