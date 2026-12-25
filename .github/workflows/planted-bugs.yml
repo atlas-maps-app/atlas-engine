@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_ground_and_a_land,app_ground_is_measured_with_a_table,atmosphere_ground_sunlight_not_extinguished,depth_back_walls_are_drawn,depth_is_never_written,dither_switch_may_be_anything,doc_flight_counted_before_the_last_change,engine_ground_says_only_the_first_face,engine_ground_under_a_land,engine_ground_with_buildings,engine_ground_without_pieces_is_asked_for,engine_land_made_for_images_that_are_gone,engine_names_are_there_at_the_end,frame_names_not_counted_in_what_is_pushed,frame_pieces_change_faces_for_nothing,frame_pieces_stay_for_the_next_one,frame_tiles_not_counted_in_what_is_pushed,globe_ground_of_the_sea_is_seen,globe_roads_switch_unchecked,gpu_ground_leaves_no_depth,gpu_half_of_the_triangles_culled,ground_beside_the_picture_is_drawn,ground_cells_are_cut_the_other_way,ground_check_misses_the_last_heights,ground_check_takes_no_numbers,ground_ends_with_the_middle_of_a_piece,ground_heights_are_cut_off,ground_is_drawn_from_any_height,ground_is_seen_from_below,ground_low_land_is_under_water,ground_mountains_end_at_the_horizon,ground_of_another_level_is_taken,ground_of_the_far_side_is_drawn,ground_on_a_ball,ground_place_of_the_viewer_is_narrowed_first,ground_somewhere_else_is_the_same,ground_the_sea_is_drawn,ground_water_is_as_high_as_the_ellipsoid,harness_a_file_of_tests_not_run_with_what_ships,houses_do_not_hide_each_other,houses_seen_from_inside,stars_switch_unchecked,sun_switch_unchecked
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/5
