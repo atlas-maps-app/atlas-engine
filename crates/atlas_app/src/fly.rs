@@ -19,10 +19,11 @@
 mod again;
 mod measure;
 
-use crate::ground::{self, Given, Over};
+use crate::cover::{self, Covering};
+use crate::ground::{self, Given};
 use crate::land::{self, Asked, Earth};
 use crate::relief::{self, Relief};
-use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from, whose};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -145,12 +146,16 @@ struct App<'a> {
     earth: Option<Earth>,
     /// Changes when more of the land is there than the last picture shows.
     news: u64,
+    /// The same for what covers it.
+    covered: u64,
     /// Likewise.
     names: Option<Names>,
     /// Likewise.
     stars: Option<Stars>,
     /// There until the engine has all of it.
     relief: Option<Relief>,
+    /// There if somebody named a file with it.
+    covering: Option<Covering>,
     /// There while its part is on.
     houses: Option<Houses>,
     /// The ground, if it has a surface.
@@ -265,13 +270,12 @@ impl App<'_> {
         let (x, y) = self.in_the_picture((x, y));
         let finger = Finger { id, x, y, time };
         self.touched = [time; TOUCH_SCREENS];
-        let over = Over { given: self.ground.as_ref(), size: self.engine.size() };
         for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
             let before = self.camera;
             match phase {
-                Phase::Down => hand.down_over(&over, &mut self.camera, picture, finger),
+                Phase::Down => hand.down(&mut self.camera, picture, finger),
                 Phase::Moved => hand.moved(finger),
-                Phase::Up => hand.up_over(&over, &mut self.camera, picture, finger),
+                Phase::Up => hand.up(&mut self.camera, picture, finger),
                 Phase::Cancelled => hand.release(),
             }
             *went |= self.camera != before;
@@ -461,35 +465,36 @@ impl App<'_> {
         if let Some(Earth::World(world)) = &mut self.earth {
             self.news = world.look();
         }
+        if let Some(covering) = &mut self.covering {
+            self.covered = covering.news();
+        }
     }
 
     /// Whether more of the land is on its way.
     fn is_waiting(&self) -> bool {
-        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting())
+        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting()) || self.covering.as_ref().is_some_and(Covering::is_waiting)
     }
 
     /// How long nobody has to look whether more of the land has come.
     fn nap(&self) -> Duration {
-        if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX }
+        let nap = if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX };
+        self.covering.as_ref().map_or(nap, |covering| covering.nap().min(nap))
     }
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
     fn advance(&mut self, dt: f64) -> bool {
-        let picture = self.size_in_points();
-        let over = Over { given: self.ground.as_ref(), size: self.engine.size() };
         let mut moving = !self.controls.is_still();
         if moving {
-            self.controls.step_over(&over, &mut self.camera, &CONFIG, dt);
+            self.controls.step(&mut self.camera, &CONFIG, dt);
         }
         if TOUCH_SCREENS != 0 {
+            let picture = self.size_in_points();
             for (hand, went) in self.hands.iter_mut().zip(&mut self.went) {
                 // (A stroke that came and went while a picture was being drawn is no rest.)
                 moving |= core::mem::take(went) || !hand.is_still();
-                hand.step_over(&over, &mut self.camera, picture, dt);
+                hand.step(&mut self.camera, picture, dt);
             }
         }
-        // (The options and a key can put it anywhere, too.)
-        self.camera.lift(&over);
         let flow = self.time_keys[1] as i32 - self.time_keys[0] as i32;
         let moved = flow as f64 * TIME_LAPSE * dt;
         self.time += moved;
@@ -575,7 +580,7 @@ impl App<'_> {
             time: self.time,
             sky: self.sky,
             exposure: self.exposure(),
-            news: self.news,
+            news: self.news + self.covered,
             slopes: self.relief.as_ref().map_or(0, Relief::given),
             in_motion,
         }
@@ -597,11 +602,15 @@ impl App<'_> {
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
             relief: self.engine.relief(),
+            cover: self.covering.is_some(),
             // (On a phone a rest has the program of the flights around it. To make another one for what is in
             // sight here would hold up the next stroke, and save the GPU 0.2 % of its work.)
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
         let (earth, engine, frame) = (self.earth.as_mut(), &mut self.engine, &mut self.frame);
+        if let (Some(covering), Some(is_all), true) = (&mut self.covering, is_all, earth.is_some()) {
+            covering.bring(engine, &view, is_all)?;
+        }
         match is_all {
             Some(is_all) => land::build(earth, engine, frame, &view, shown, &settings, is_all),
             None => land::sketch(earth, engine, frame, &view, shown, &settings).map(Ok),
@@ -711,6 +720,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
+    let covering = cover::give(args.cover.as_ref(), cover::IN_FLIGHT, &mut engine)?;
     let earth = land::give(args, wanted, &mut engine)?;
     let names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
@@ -744,9 +754,11 @@ pub fn run(args: &Args) -> Result<(), String> {
         features: built(starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()), houses.as_ref()),
         earth,
         news: 0,
+        covered: 0,
         names,
         stars,
         relief,
+        covering,
         houses,
         ground,
         fixed_tier,
@@ -939,7 +951,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         // just come more of it may follow.
         let held = core::mem::replace(&mut holds, app.hands.iter().any(Hand::holds));
         let lies = held || holds;
-        if moving || goes_on(shown.as_ref(), lies, app.news) {
+        if moving || goes_on(shown.as_ref(), lies, app.news + app.covered) {
             moved = Instant::now();
         }
         let left = MOMENT - moved.elapsed().as_secs_f64();
@@ -1229,7 +1241,7 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                     return Err("this surface cannot be read back".into());
                 }
                 present(app, tier, 0.0)?;
-                save_png(path, &app.engine, app.ground.as_ref().and_then(|it| it.notice.as_deref())).map_err(|e| format!("{path}: {e}"))?;
+                save_png(path, &app.engine, whose(app.ground.as_ref(), app.covering.as_ref())).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }
             Step::Memory => {

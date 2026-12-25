@@ -1,0 +1,8 @@
+# In a window there is room for the tiles of one frame only: every second one brings nothing.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test cover_life e2e_nobody_writes_what_a_picture_on_its_way_reads
+--- find
+let rooms = if matches!(self.target, Target::Offscreen { .. }) { 1 } else { FRAMES_IN_FLIGHT + 1 };
+--- replace
+let rooms = 1;
+--- end

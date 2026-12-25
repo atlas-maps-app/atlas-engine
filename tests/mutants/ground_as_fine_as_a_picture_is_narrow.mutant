@@ -1,8 +1,0 @@
-# A picture that is held upright has coarser ground: its pixels are taken for wider than they are.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib every_place_is_drawn_once_and_as_fine_as_it_is_seen
---- find
-0.5 * f64::from(view.height) / upright
---- replace
-0.5 * f64::from(view.width.min(view.height)) / upright
---- end

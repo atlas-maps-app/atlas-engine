@@ -85,16 +85,3 @@ impl Window {
     #[inline(always)]
     pub fn keep<const SIZE: usize>(&self, _what: &[u8; SIZE]) {}
 }
-
-#[cfg(feature = "debug")]
-impl Window {
-    /// All that was collected, in a file. Here nothing is: a program on a desk writes to its terminal.
-    pub fn export(&self, _: crate::debug::Export, _: &str) -> Result<alloc::string::String, alloc::string::String> {
-        Err("the log is in the terminal".into())
-    }
-
-    /// How hot the machine says it is. It is not asked.
-    pub fn heat(&self) -> Option<&'static str> {
-        None
-    }
-}

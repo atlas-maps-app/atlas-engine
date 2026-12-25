@@ -1,8 +1,0 @@
-# All starts together have 4 MB. The oldest ones go that are too much.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_files e2e_debug_all_starts_together_have_four_megabytes
---- find
-        if all > ALL {
---- replace
-        if all > ALL * 2 {
---- end

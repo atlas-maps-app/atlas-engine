@@ -38,24 +38,6 @@ pub const WGS84_B: f64 = WGS84_A * (1.0 - WGS84_F);
 /// First eccentricity squared.
 pub const WGS84_E2: f64 = WGS84_F * (2.0 - WGS84_F);
 
-/// An ellipsoid around the axis of the Earth: that of WGS84, which is the default, or one with longer axes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ellipsoid {
-    /// From the centre to the equator and to the poles, metres.
-    pub a: f64,
-    pub b: f64,
-    /// First eccentricity squared.
-    e2: f64,
-}
-
-pub const WGS84: Ellipsoid = Ellipsoid { a: WGS84_A, b: WGS84_B, e2: WGS84_E2 };
-
-impl Default for Ellipsoid {
-    fn default() -> Self {
-        WGS84
-    }
-}
-
 /// Geodetic coordinates on the WGS84 ellipsoid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geodetic {
@@ -100,81 +82,59 @@ pub fn geodetic_to_ecef(g: Geodetic) -> DVec3 {
 }
 
 /// Inverse of [`geodetic_to_ecef`].
+///
+/// Fixed-point iteration on the latitude; the error shrinks by ~e² (0.0067)
+/// per step, so the 12-step cap is far past f64 resolution for any point more
+/// than ~50 km from the Earth's centre. Known flaw: not valid near the centre
+/// (see docs/parts/geo.md).
 pub fn ecef_to_geodetic(p: DVec3) -> Geodetic {
-    WGS84.geodetic(p)
+    let rho = (p.x * p.x + p.y * p.y).sqrt();
+    if rho < 1e-9 {
+        let lat = if p.z >= 0.0 { core::f64::consts::FRAC_PI_2 } else { -core::f64::consts::FRAC_PI_2 };
+        return Geodetic { lat, lon: 0.0, height: p.z.abs() - WGS84_B };
+    }
+    let lon = p.y.atan2(p.x);
+    // Use whichever of the two height formulas is well conditioned.
+    let height_at = |lat: f64| {
+        let (sl, cl) = lat.sin_cos();
+        let n = WGS84_A / (1.0 - WGS84_E2 * sl * sl).sqrt();
+        (if cl.abs() > 0.5 { rho / cl - n } else { p.z / sl - n * (1.0 - WGS84_E2) }, n)
+    };
+    let mut lat = p.z.atan2(rho * (1.0 - WGS84_E2));
+    for _ in 0..12 {
+        let (height, n) = height_at(lat);
+        let next = p.z.atan2(rho * (1.0 - WGS84_E2 * n / (n + height)));
+        let done = (next - lat).abs() < 1e-15;
+        lat = next;
+        if done {
+            break;
+        }
+    }
+    let (height, _) = height_at(lat);
+    Geodetic { lat, lon, height }
 }
 
-/// Intersects the ray `origin + t * dir` with the WGS84 ellipsoid, as [`Ellipsoid::ray`] says.
+/// Intersects the ray `origin + t * dir` with the WGS84 ellipsoid.
+///
+/// Returns the two parameters `(t_near, t_far)` (in units of `dir`), which may
+/// be negative; `None` when the line misses the ellipsoid.
 pub fn ray_ellipsoid(origin: DVec3, dir: DVec3) -> Option<(f64, f64)> {
-    WGS84.ray(origin, dir)
-}
-
-impl Ellipsoid {
-    /// Both axes longer by so many metres. That is the surface of an Earth that is so much higher everywhere, but for a centimetre: of
-    /// 8,848 m this is how much less it is halfway to a pole.
-    pub fn raised(self, by: f64) -> Self {
-        if by == 0.0 {
-            return self; // to the bit
-        }
-        let (a, b) = (self.a + by, self.b + by);
-        Self { a, b, e2: 1.0 - (b / a) * (b / a) }
+    // Scale space so the ellipsoid becomes the unit sphere.
+    let s = DVec3::new(1.0 / WGS84_A, 1.0 / WGS84_A, 1.0 / WGS84_B);
+    let o = origin.mul_elem(s);
+    let d = dir.mul_elem(s);
+    let a = d.dot(d);
+    let b = o.dot(d);
+    let c = o.dot(o) - 1.0;
+    let disc = b * b - a * c;
+    if disc < 0.0 {
+        return None;
     }
-
-    /// Latitude, longitude and height of a place over this ellipsoid.
-    ///
-    /// Fixed-point iteration on the latitude; the error shrinks by ~e² (0.0067)
-    /// per step, so the 12-step cap is far past f64 resolution for any point more
-    /// than ~50 km from the Earth's centre. Known flaw: not valid near the centre
-    /// (see docs/parts/geo.md).
-    pub fn geodetic(&self, p: DVec3) -> Geodetic {
-        let rho = (p.x * p.x + p.y * p.y).sqrt();
-        if rho < 1e-9 {
-            let lat = if p.z >= 0.0 { core::f64::consts::FRAC_PI_2 } else { -core::f64::consts::FRAC_PI_2 };
-            return Geodetic { lat, lon: 0.0, height: p.z.abs() - self.b };
-        }
-        let lon = p.y.atan2(p.x);
-        // Use whichever of the two height formulas is well conditioned.
-        let height_at = |lat: f64| {
-            let (sl, cl) = lat.sin_cos();
-            let n = self.a / (1.0 - self.e2 * sl * sl).sqrt();
-            (if cl.abs() > 0.5 { rho / cl - n } else { p.z / sl - n * (1.0 - self.e2) }, n)
-        };
-        let mut lat = p.z.atan2(rho * (1.0 - self.e2));
-        for _ in 0..12 {
-            let (height, n) = height_at(lat);
-            let next = p.z.atan2(rho * (1.0 - self.e2 * n / (n + height)));
-            let done = (next - lat).abs() < 1e-15;
-            lat = next;
-            if done {
-                break;
-            }
-        }
-        let (height, _) = height_at(lat);
-        Geodetic { lat, lon, height }
-    }
-
-    /// Intersects the ray `origin + t * dir` with it.
-    ///
-    /// Returns the two parameters `(t_near, t_far)` (in units of `dir`), which may
-    /// be negative; `None` when the line misses the ellipsoid.
-    pub fn ray(&self, origin: DVec3, dir: DVec3) -> Option<(f64, f64)> {
-        // Scale space so the ellipsoid becomes the unit sphere.
-        let s = DVec3::new(1.0 / self.a, 1.0 / self.a, 1.0 / self.b);
-        let o = origin.mul_elem(s);
-        let d = dir.mul_elem(s);
-        let a = d.dot(d);
-        let b = o.dot(d);
-        let c = o.dot(o) - 1.0;
-        let disc = b * b - a * c;
-        if disc < 0.0 {
-            return None;
-        }
-        let sq = disc.sqrt();
-        // Numerically stable roots (avoid cancellation in -b ± sq).
-        let q = -(b + sq.copysign(b));
-        let (t0, t1) = if q == 0.0 { (0.0, 0.0) } else { (q / a, c / q) };
-        Some(if t0 <= t1 { (t0, t1) } else { (t1, t0) })
-    }
+    let sq = disc.sqrt();
+    // Numerically stable roots (avoid cancellation in -b ± sq).
+    let q = -(b + sq.copysign(b));
+    let (t0, t1) = if q == 0.0 { (0.0, 0.0) } else { (q / a, c / q) };
+    Some(if t0 <= t1 { (t0, t1) } else { (t1, t0) })
 }
 
 #[cfg(test)]

@@ -1,0 +1,8 @@
+# Two classes run into each other over a whole cell, however large that is.
+file: shaders/ground_cover.glsl
+killed-by: -p e2e --test cover e2e_borders_do_not_follow_the_cells
+--- find
+float sharp = 1.0 - 1.0 / clamp(0.5 * exp2(large), 1.0, 1000.0);
+--- replace
+float sharp = 0.0;
+--- end

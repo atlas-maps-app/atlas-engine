@@ -1,8 +1,0 @@
-# What is on the next piece is not seen.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib the_ground_around_a_place_is_as_high_as_its_highest_place
---- find
-low.iter().all(|low| *low <= CELLS as f64 + OUT)
---- replace
-low.iter().all(|low| *low <= CELLS as f64 && *low >= 0.0)
---- end

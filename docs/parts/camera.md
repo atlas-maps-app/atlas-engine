@@ -3,7 +3,7 @@
 Six-degree-of-freedom free-fly camera: ECEF `f64` position, unit-quaternion
 attitude, rotations applied in the camera's own frame (no gimbal lock, every
 attitude reachable). Speed scales with altitude so motion feels the same from
-orbit to street level; an optional floor keeps it above the ellipsoid, and [ground](#over-ground) above that. Below
+orbit to street level; an optional floor keeps it above the ellipsoid. Below
 the surface, with the floor off, the speed is that of the same height above.
 
 One step first turns the camera, by yaw, then pitch, then roll, each about the
@@ -87,27 +87,6 @@ own: 4,000 drags from ten metres to 25,000 km everywhere on the Earth keep the
 ground within a thousandth of a point under the finger, the height to nine
 digits, and the horizon.
 
-## Over ground
-
-All of the above takes the Earth for an ellipsoid. Where somebody has ground that is higher (`Ground`, a trait with two questions;
-[the application's](ground.md#the-camera) is the only one), `fly_over`, `step_over`, `down_over` and `up_over` take it along:
-
-- When fingers take hold they ask **once** how high the ground is that is drawn where they touch. Until they let go, and while the Earth glides on after
-  that, the hand works on an ellipsoid with both axes longer by so much (`Ellipsoid::raised`), and every height counts from there. So what a finger touches
-  stays under it, and two fingers that part to twice as far halve the height over that ground, down to 2 m. (On the ellipsoid itself, 800 m over the summit
-  of Mount Everest, the ground moved 119 points under a finger that moved 10, and two fingers took the camera 3 km under it.) An ellipsoid with longer axes is
-  one centimetre lower at 45 degrees than ground that is 8,848 m high everywhere, which nobody can see.
-- What is higher than the camera, or seen at less than eight degrees, cannot be held. A finger there turns the view, as on the sky, and has it
-  under itself that way.
-- **Nobody is in the ground**, nor less than 2 m over it (`Camera::lift`). Whoever would be is lifted straight up, after every step of keys, fingers and glides.
-  A glide goes on over a mountain, and stays as high as that has made it. What fingers hold stays under them meanwhile: from the new height the camera
-  goes to where that is so, and is lifted there once more if it has to be, four times at most. Two fingers that raise the view raise it less then
-  (`e2e_touch_what_is_held_stays_while_the_ground_lifts`).
-- The speed of keys and the greatest speed of a glide go by the height over the ground.
-
-`fly`, `step`, `down` and `up` are the same without any ground (`Flat`), and to the last bit what they were before there was any
-(`e2e_touch_flat_ground_is_none`, and all tests from before, which know nothing of it).
-
 ## Known flaws
 
 - No gamepad mapping.
@@ -117,10 +96,7 @@ All of the above takes the Earth for an ellipsoid. Where somebody has ground tha
 - Fingers are where they were when the system said so. Nothing is foretold, so
   the ground trails a fast finger by what the display takes to show a frame.
 - No "orbit a point", "follow a vehicle" or "fly to" modes yet.
-- Where the ground lifts the camera and is steep there, what fingers hold can be some points beside them: 0.2 in half of 243 random steps in which
-  it does (of 27,000), and up to 7 in nine tenths of them.
-- A key can take the camera below a mountain that a finger holds. When that finger moves on, the camera can be thrown past the place, and the ground goes
-  against the finger until it is lifted. It takes a finger and a keyboard at once.
+- The floor is the ellipsoid, not terrain.
 - Following the ground is parallel transport: after a closed loop over the
   ground the heading has turned (by the solid angle of the loop), as it does
   for anything carried around a sphere.

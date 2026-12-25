@@ -1,8 +1,0 @@
-# Beside a corner of a piece nobody is lifted onto the walls that lean there.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib walls_lean_over_whoever_is_beside_a_corner
---- find
-                let lean = reaches.min(OUT);
---- replace
-                let lean = 0.0 * reaches;
---- end

@@ -117,13 +117,3 @@ impl Window {
         either!(self, w => w.post_close());
     }
 }
-
-#[cfg(feature = "debug")]
-impl Window {
-    pub fn export(&self, how: crate::debug::Export, about: &str) -> Result<alloc::string::String, alloc::string::String> {
-        either!(self, w => w.export(how, about))
-    }
-    pub fn heat(&self) -> Option<&'static str> {
-        either!(self, w => w.heat())
-    }
-}

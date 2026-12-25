@@ -1,8 +1,0 @@
-# A finger goes through a wall.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib what_is_touched_is_what_is_drawn
---- find
-if self.has_walls { NUMBERS + WALLS } else { NUMBERS });
---- replace
-NUMBERS);
---- end

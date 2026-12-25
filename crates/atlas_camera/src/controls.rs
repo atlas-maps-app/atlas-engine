@@ -6,7 +6,7 @@
 //! When everything has come to rest the input is exactly zero, and an
 //! application can stop drawing ([`FlyControls::is_still`]).
 
-use crate::{Camera, Flat, FlyConfig, FlyInput, Ground};
+use crate::{Camera, FlyConfig, FlyInput};
 use atlas_geo::{ecef_to_geodetic, enu_basis};
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
@@ -101,11 +101,6 @@ impl FlyControls {
 
     /// Advances by `dt` seconds and moves `camera`.
     pub fn step(&mut self, camera: &mut Camera, config: &FlyConfig, dt: f64) {
-        self.step_over(&Flat, camera, config, dt);
-    }
-
-    /// The same over ground ([`Camera::fly_over`]).
-    pub fn step_over(&mut self, ground: &dyn Ground, camera: &mut Camera, config: &FlyConfig, dt: f64) {
         let axis = |plus, minus| self.is_held(plus) as i32 as f64 - self.is_held(minus) as i32 as f64;
         let wanted = [
             axis(Motion::Right, Motion::Left),
@@ -149,7 +144,7 @@ impl FlyControls {
             pitch: pitch + mean[PITCH] * TURN_RATE * dt,
             roll,
         };
-        camera.fly_over(ground, &input, config, dt);
+        camera.fly(&input, config, dt);
     }
 }
 

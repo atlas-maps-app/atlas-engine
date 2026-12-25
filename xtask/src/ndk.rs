@@ -2,26 +2,18 @@
 //! compiler is asked, for the oldest Android that the program runs on. It only looks at the
 //! types; nothing is linked and nothing is run.
 
-use super::{c_pointer_to, c_type, find_in_ndk};
+use super::{c_type, find_in_ndk};
 use atlas_window::ndk::{OLDEST, table};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const HEADERS: [&str; 23] = [
+const HEADERS: [&str; 15] = [
     "stddef.h",
     "stdint.h",
     "stdlib.h",
     "dlfcn.h",
-    "fcntl.h",
-    "signal.h",
-    "spawn.h",
-    "sys/syscall.h",
-    "sys/wait.h",
-    "time.h",
-    "ucontext.h",
-    "unistd.h",
     "android/native_activity.h",
     "android/looper.h",
     "android/input.h",
@@ -34,9 +26,6 @@ const HEADERS: [&str; 23] = [
     "android/log.h",
     "sys/system_properties.h",
 ];
-
-/// What our structures are called there, if it is something else.
-const NAMES: [(&str, &str); 3] = [("Action", "struct sigaction"), ("Calendar", "struct tm"), ("Pause", "struct timespec")];
 
 /// The NDK's compiler for C.
 pub fn clang() -> PathBuf {
@@ -76,9 +65,6 @@ fn probe(lines: &[String]) -> String {
     for header in HEADERS {
         writeln!(c, "#include <{header}>").unwrap();
     }
-    for (ours, theirs) in NAMES {
-        writeln!(c, "typedef {theirs} {ours};").unwrap();
-    }
     for (n, line) in lines.iter().enumerate() {
         let (kind, rest) = line.split_once(' ').expect("kind and name");
         let (name, what) = rest.split_once(' ').expect("name and what it is");
@@ -99,7 +85,7 @@ fn probe(lines: &[String]) -> String {
                 // A pointer to the field, set to a pointer to what it is declared to be.
                 let of = |callback: &str| callback.strip_prefix("unsafe extern \"C\" ").map(|signature| pointer(signature, "*p"));
                 let declared = what.strip_prefix("Option<").and_then(|w| w.strip_suffix('>')).and_then(of);
-                let declared = declared.unwrap_or_else(|| c_pointer_to(what));
+                let declared = declared.unwrap_or_else(|| format!("{} *p", c_type(what)));
                 let (holder, field) = place();
                 writeln!(c, "__attribute__((unused)) static void field_{n}({holder} *s) {{ {declared} = &s->{field}; (void)p; }}")
             }
@@ -147,8 +133,6 @@ fn mistakes(lines: &[String]) -> Vec<(&'static str, Vec<String>)> {
         with("a field of another kind", "field ", &|l| swap(l, "*mut AAssetManager", "*mut AInputQueue")),
         with("a field in another place", "off ", &next),
         with("a structure of another size", "size ", &next),
-        with("a register in another place", "off ucontext_t.", &next),
-        with("something of another size in what only the system makes", "size ((", &next),
         with("another value", "const ", &next),
         // It is there from Android 11 on: declared as if it were always, the program would not
         // even be loaded by Android 10.

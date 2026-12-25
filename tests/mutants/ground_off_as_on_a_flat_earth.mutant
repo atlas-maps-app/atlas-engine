@@ -1,8 +1,0 @@
-# A piece says how far its heights are off, and nothing of its flat cells under a round Earth.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib a_flat_cell_is_below_the_round_earth
---- find
-off: if raw.has_finer { (raw.off + 2.0 * sag(level)) * STEP } else { 0.0 },
---- replace
-off: if raw.has_finer { raw.off * STEP } else { 0.0 },
---- end

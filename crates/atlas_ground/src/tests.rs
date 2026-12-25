@@ -1,6 +1,7 @@
 use super::*;
 use atlas_camera::Camera;
 use atlas_frame::{MAX_PIECES, MAX_PUSH_BYTES};
+use atlas_geo::ray_ellipsoid;
 use core::f64::consts::TAU;
 
 /// Numbers from 0 to 1 that look like chance, and are the same every time.
@@ -416,28 +417,18 @@ fn walls_are_around_a_piece() {
 /// Mountains that are rougher on every finer level and stand somewhere else there: the heights of a tile. What two of one level share is
 /// the same for both.
 fn hills(tile: Tile) -> Grid {
-    rough(tile, 60.0, 1000.0)
-}
-
-/// Hills whose levels are not far apart, so that a coarser one is drawn from close by.
-fn gentle(tile: Tile) -> Grid {
-    rough(tile, 0.0, 100.0)
-}
-
-/// So many metres more on each level, and so many up and down from one corner to the next, half as many on each finer level.
-fn rough(tile: Tile, by_level: f64, up_and_down: f64) -> Grid {
     let whole = (TILE_CELLS as u32) << tile.level;
     let level = f64::from(tile.level);
     grid(|x, y| {
         let s = tile.at(x as f64 / TILE_CELLS as f64, y as f64 / TILE_CELLS as f64).normalize();
-        let slow = 3000.0 + 1200.0 * (9.0 * s.x + 1.0).sin() * (7.0 * s.y).cos() + by_level * level * (30.0 * s.z + level).sin();
+        let slow = 3000.0 + 1200.0 * (9.0 * s.x + 1.0).sin() * (7.0 * s.y).cos() + 60.0 * level * (30.0 * s.z + level).sin();
         let [x, y] = [tile.x * TILE_CELLS as u32 + x as u32, tile.y * TILE_CELLS as u32 + y as u32];
         // (Nothing on the edge of a face, where another one counts otherwise.)
         if x % whole == 0 || y % whole == 0 {
             return slow;
         }
         let mut some = always_the_same(u64::from(tile.level) << 58 ^ u64::from(tile.face) << 50 ^ u64::from(x) << 25 ^ u64::from(y));
-        slow + up_and_down / f64::from(1u32 << (tile.level - 3)) * (some() - 0.5)
+        slow + 1000.0 / f64::from(1u32 << (tile.level - 3)) * (some() - 0.5)
     })
 }
 
@@ -455,17 +446,12 @@ fn mountains() -> (Ground, Surface) {
     globe_of(hills)
 }
 
-fn globe_without_a_part(heights: fn(Tile) -> Grid) -> Maker {
+fn globe_of(heights: fn(Tile) -> Grid) -> (Ground, Surface) {
     let mut maker = Maker::new(3);
     for (face, y, x) in (0..6).flat_map(|face| (0..8).flat_map(move |y| (0..8).map(move |x| (face, y, x)))) {
         let tile = Tile { level: 3, face, x, y };
         maker.add(tile, &heights(tile));
     }
-    maker
-}
-
-fn globe_of(heights: fn(Tile) -> Grid) -> (Ground, Surface) {
-    let mut maker = globe_without_a_part(heights);
     // (At the lower edge of the face the tiles of another one are beside them.)
     for (level, columns, rows) in [(4, 6..8, 0..2), (5, 13..15, 0..3), (6, 27..29, 0..5), (7, 55..57, 0..9)] {
         for (y, x) in rows.flat_map(|y| columns.clone().map(move |x| (y, x))) {
@@ -490,98 +476,6 @@ fn surface_at(words: &[u32], piece: usize, [x, y]: [f64; 2]) -> f64 {
 fn on(place: &Place, s: DVec3) -> Option<[f64; 2]> {
     let (tile, at) = Tile::seen(s, place.level);
     (tile == Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] }).then_some(at)
-}
-
-/// How far from the centre of the Earth the flat triangles of a piece are in a direction, in metres.
-fn far_out((ground, surface): &(Ground, Surface), piece: usize, s: DVec3) -> f64 {
-    let place = &ground.places[piece];
-    let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
-    let at = on(place, s).unwrap().map(|at| at * CELLS as f64);
-    let [i, j] = at.map(|at| (at as usize).min(CELLS - 1));
-    let corner = |i: usize, j: usize| {
-        let at = [i, j].map(|at| at as f64 / CELLS as f64);
-        metres(tile.at(at[0], at[1]), surface_at(surface.words(), piece, at))
-    };
-    let (a, d) = (corner(i, j), corner(i + 1, j + 1));
-    let c = if at[0] - i as f64 > at[1] - j as f64 { corner(i + 1, j) } else { corner(i, j + 1) };
-    let away = (c - a).cross(d - a);
-    away.dot(a) / away.dot(metres(s, 0.0).normalize())
-}
-
-/// The cells of a piece are flat and the Earth is not: that counts in how far a piece is off what is finer, and in how deep walls go beside a
-/// coarser one. Here one is 4 m off in the middle of its cells, which are 10 km wide, and half a metre by its heights.
-#[test]
-fn a_flat_cell_is_below_the_round_earth() {
-    let coarse = Tile { level: 3, face: 1, x: 4, y: 4 };
-    let is_between = |at: usize| (8..=24).contains(&(at % CELLS));
-    let made = |finer: f64, corners: f64| {
-        let mut maker = Maker::new(3);
-        maker.add(coarse, &grid(|_, _| 100.0));
-        maker.add(coarse.quarter(0), &grid(|x, y| if is_between(x) || is_between(y) { finer } else { corners }));
-        let made = maker.finish().unwrap();
-        assert_eq!(made.0.pieces(), 16 + 16);
-        made
-    };
-    let mut some = always_the_same(71);
-    let own = made(100.75, 100.75);
-    let mut worst = 0f64;
-    for _ in 0..4000 {
-        let s = coarse.at(0.5 * some(), 0.5 * some());
-        let mut pieces = own.0.places.iter().enumerate().filter(|(_, place)| on(place, s).is_some()).map(|(i, _)| i);
-        let (Some(whole), Some(finer), None) = (pieces.next(), pieces.next(), pieces.next()) else { panic!("two levels") };
-        let apart = (far_out(&own, whole, s) - far_out(&own, finer, s)).abs();
-        worst = worst.max(apart);
-        assert!(apart <= own.0.places[whole].off, "{apart} m apart, and it says {} m", own.0.places[whole].off);
-    }
-    assert!(worst > 3.0, "{worst}");
-
-    // Walls as deep as two heights differ: 2,900 m, more than a tenth of a cell, which they have at least. (Not at the corners of pieces, where another
-    // rule makes them as deep.)
-    let own = made(3000.0, 100.0);
-    let mut deepest = 0f64;
-    for (finer, place) in own.0.places.iter().enumerate().filter(|(_, place)| place.level == 6 && place.has_walls) {
-        let tile = Tile { level: 6, face: 1, x: place.at[0], y: place.at[1] };
-        let deep = f64::from(own.1.words()[finer * WORDS + WORDS - 1] >> 16) * STEP;
-        for n in 0..32 {
-            // (In the middle of a coarser cell, a hair to this side of the upper border and to the other one.)
-            let along = (f64::from(n) + 0.999) / 32.0;
-            let [here, there] = [1.0 - 1e-9, 1.0 + 1e-9].map(|up| tile.at(along, up));
-            let Some(other) = own.0.places.iter().position(|place| on(place, there).is_some()) else { continue };
-            if own.0.places.iter().skip(other + 1).any(|place| on(place, there).is_some()) {
-                continue; // it is as fine there
-            }
-            let apart = far_out(&own, finer, here) - far_out(&own, other, there);
-            deepest = deepest.max(apart);
-            assert!(deep > apart, "a wall of {deep} m, and the ground beside it is {apart} m lower");
-        }
-    }
-    assert!(deepest > 2901.0, "{deepest}");
-}
-
-/// A mountain that is only on a finer level is seen as far as it can be, over a plain that is as low as the sea.
-#[test]
-fn a_mountain_of_a_finer_level_is_seen_over_the_horizon() {
-    let coarse = Tile { level: 3, face: 1, x: 4, y: 4 };
-    let mut maker = Maker::new(3);
-    maker.add(coarse, &grid(|_, _| 10.0));
-    maker.add(coarse.quarter(0), &grid(|x, y| if (x, y) == (65, 65) { 8000.0 } else { 10.0 }));
-    let (ground, _) = maker.finish().unwrap();
-    let top = metres(coarse.quarter(0).at(65.0 / 128.0, 65.0 / 128.0), 8000.0);
-    let up = to_unit(top).normalize();
-    let mut frame = Frame::new();
-    // From 100 m above the sea its top is seen from 355 km away: from there is one that is seen, and one that is not.
-    // (From one side the plain on its coarser piece is closer than it is, and in sight. From the other one it is not.)
-    for (far, is_seen) in [150e3f64, 300e3, 340e3, 500e3].into_iter().flat_map(|far| [far, -far]).map(|far| (far, far.abs() < 350e3)) {
-        let turned = up * (far / WGS84_A).cos() + up.cross(DVec3::Z).normalize() * (far / WGS84_A).sin();
-        let eye = metres(turned, 100.0);
-        let to = top - eye;
-        let is_free = ray_ellipsoid(eye, to.normalize()).is_none_or(|(near, _)| near > to.length() || near < 0.0);
-        assert_eq!(is_free, is_seen, "{far} m away");
-        frame.reset();
-        ground.emit(&mut frame, &looking(eye, to, 0.3));
-        let is_drawn = frame.pieces().iter().any(|piece| on(&ground.places[piece.push[3] as usize / WORDS], up).is_some());
-        assert!(is_drawn || !is_seen, "nothing of a mountain is there {far} m away");
-    }
 }
 
 /// Feet of walls are under the ground beside them where that falls by more than its cells are wide, on one level and over the edge of a face.
@@ -649,15 +543,14 @@ fn every_place_is_drawn_once_and_as_fine_as_it_is_seen() {
         let to = metres(part.at(2.0 * some(), 9.0 * some() - 4.0), 3000.0) - eye;
         let mut view = looking(eye, to, 0.3 + 0.7 * some());
         // (On such small pictures there is room, so that nothing is left to be coarser than it has to be.)
-        let size = if turn % 2 == 0 { [640, 360] } else { [360, 640] };
-        [view.width, view.height] = size;
+        (view.width, view.height) = (640, 360);
         frame.reset();
         ground.emit(&mut frame, &view);
         most = most.max(frame.pieces().len());
         assert!(check(&frame.ground, frame.pieces(), surface.words().len()).is_ok());
         let drawn: Vec<usize> = frame.pieces().iter().map(|piece| piece.push[3] as usize / WORDS).collect();
         let tan_y = (0.5 * view.camera.fov_y).tan();
-        let pixels = 0.5 * f64::from(size[1]) / tan_y;
+        let pixels = 180.0 / tan_y;
         for _ in 0..200 {
             let s = part.at(4.0 * some() - 1.5, 13.0 * some() - 6.0);
             let (own, at) = finest(s);
@@ -665,7 +558,7 @@ fn every_place_is_drawn_once_and_as_fine_as_it_is_seen() {
             let to = metres(s, height) - eye;
             let camera = &view.camera;
             let [x, y, w] = [camera.right(), camera.up(), camera.forward()].map(|axis| axis.dot(to));
-            if w < NEAR || x.abs() > w * tan_y * f64::from(size[0]) / f64::from(size[1]) || y.abs() > w * tan_y {
+            if w < NEAR || x.abs() > w * tan_y * 16.0 / 9.0 || y.abs() > w * tan_y {
                 continue;
             }
             if ray_ellipsoid(eye, to.normalize()).is_some_and(|(near, _)| near > 0.0 && near < to.length()) {
@@ -1112,485 +1005,4 @@ fn low_land_is_not_under_water() {
         println!("level {level}: the lowest land is at {lowest} m");
         assert!((0.0..1.5).contains(&lowest), "level {level}: {lowest} m");
     }
-}
-
-/// The ground as a camera has it whose pictures have so many pixels.
-struct Drawn<'a>(&'a (Ground, Surface), [u32; 2]);
-
-impl Drawn<'_> {
-    fn view(&self, camera: Camera) -> View {
-        View { camera, width: self.1[0], height: self.1[1], ..looking(DVec3::X * 7e6, -DVec3::X, 1.0) }
-    }
-}
-
-impl atlas_camera::Ground for Drawn<'_> {
-    fn seen(&self, camera: &Camera, direction: DVec3) -> f64 {
-        self.0.0.seen(&self.0.1, &self.view(*camera), direction)
-    }
-
-    fn under(&self, camera: &Camera) -> Option<f64> {
-        Some(self.0.0.highest(&self.0.1, camera.pos, 2.0))
-    }
-}
-
-/// What a GPU shows of a frame in some directions, worked out from what it is given: how far away the closest triangle is that turns its upper side
-/// to the viewer, in metres. The corners are where the program has them, in 32 bits.
-fn shown(ground: &Ground, frame: &Frame, words: &[u32], view: &View, ways: &[DVec3]) -> Vec<Option<f64>> {
-    let camera = &view.camera;
-    let tan_y = (0.5 * camera.fov_y).tan();
-    let tan_x = tan_y * f64::from(view.width) / f64::from(view.height);
-    // To the right, down and ahead, as the corners are.
-    let ways: Vec<DVec3> =
-        ways.iter().map(|way| DVec3::new(camera.right().dot(*way), -camera.up().dot(*way), camera.forward().dot(*way))).collect();
-    let mut nearest = vec![f64::MAX; ways.len()];
-    let numbers: Vec<usize> = numbers().map(usize::from).collect();
-    for piece in frame.pieces() {
-        let place = &ground.places[piece.push[3] as usize / WORDS];
-        let to = place.middle - camera.pos;
-        let to = DVec3::new(camera.right().dot(to), -camera.up().dot(to), camera.forward().dot(to));
-        if ways.iter().all(|way| to.cross(*way).length() > 1.1 * place.reach) {
-            continue;
-        }
-        let corners: Vec<DVec3> = (0..SIDE * SIDE + 4 * SIDE)
-            .map(|number| corner(&frame.ground.push[piece.face as usize], piece, words, number).map(f64::from))
-            .map(|[x, y, _, w]| DVec3::new(x * tan_x, y * tan_y, w) * WGS84_A)
-            .collect();
-        for three in numbers[..if piece.has_walls { NUMBERS + WALLS } else { NUMBERS }].chunks(3) {
-            let [a, b, c] = [corners[three[0]], corners[three[1]], corners[three[2]]];
-            for (way, nearest) in ways.iter().zip(&mut nearest) {
-                // The share that each corner has in the place where the ray goes through their plane.
-                let (one, other) = (b - a, c - a);
-                let across = way.cross(other);
-                let turned = one.dot(across);
-                if turned <= 0.0 {
-                    continue; // seen from below
-                }
-                let share = -a.dot(across) / turned;
-                let up = (-a).cross(one);
-                let (more, far) = (way.dot(up) / turned, other.dot(up) / turned);
-                if share >= 0.0 && more >= 0.0 && share + more <= 1.0 && far > 0.0 && far < *nearest {
-                    *nearest = far;
-                }
-            }
-        }
-    }
-    nearest.into_iter().map(|far| (far < f64::MAX).then_some(far)).collect()
-}
-
-/// Whoever touches the sea is told 0, and not how high a mountain is that stands behind it and below the horizon.
-#[test]
-fn what_is_behind_the_sea_is_not_touched() {
-    const ISLAND: Tile = Tile { level: 3, face: 1, x: 4, y: 4 };
-    let (ground, surface) = globe_without_a_part(|tile| {
-        grid(|x, y| if tile == ISLAND && [x, y].iter().all(|at| (1..TILE_CELLS).contains(at)) { 8000.0 } else { 0.0 })
-    })
-    .finish()
-    .unwrap();
-    // 240 km before its flank, which is a cell wide, and 100 m high: 3 km of it are below the horizon.
-    let eye = metres(ISLAND.at(-0.15, 0.5), 100.0);
-    for (height, wanted) in [(500.0, 0.0), (1500.0, 0.0), (2500.0, 0.0), (4000.0, 4000.0), (7000.0, 7000.0)] {
-        let way = metres(ISLAND.at(height / 8000.0 / TILE_CELLS as f64, 0.5), height) - eye;
-        let told = ground.seen(&surface, &looking(eye, way, 0.8), way.normalize());
-        assert!((told - wanted).abs() < 20.0, "{told} m, and not {wanted} m");
-    }
-}
-
-/// The way to a place of a picture, which goes from -1 to 1 to the right and down.
-fn way_to(camera: &Camera, [width, height]: [u32; 2], x: f64, y: f64) -> DVec3 {
-    let tan = (0.5 * camera.fov_y).tan();
-    (camera.forward() + camera.right() * (x * tan * f64::from(width) / f64::from(height)) - camera.up() * (y * tan)).normalize()
-}
-
-/// A finger touches the corners that are drawn, and the feet of walls: they are where the program has them, in a picture of 1000 pixels to less than a tenth of one.
-#[test]
-fn what_is_touched_has_the_corners_that_are_drawn() {
-    let (ground, surface) = mountains();
-    let part = Tile { level: 7, face: 2, x: 55, y: 1 };
-    let eye = metres(part.at(0.3, 0.2), 7000.0);
-    let mut view = looking(eye, metres(part.at(2.3, 1.2), 0.0) - eye, 1.0);
-    (view.width, view.height) = (1000, 1000);
-    let mut frame = Frame::new();
-    ground.emit(&mut frame, &view);
-    let (camera, tan) = (&view.camera, 0.5f64.tan());
-    let (mut feet, mut worst) = (0, 0f64);
-    for piece in frame.pieces() {
-        let own = piece.push[3] as usize / WORDS;
-        let corners = ground.places[own].corners(&surface, own, eye);
-        for (number, there) in corners.into_iter().enumerate() {
-            let [x, y, _, ahead] = corner(&frame.ground.push[piece.face as usize], piece, surface.words(), number).map(f64::from);
-            let far = there.dot(camera.forward());
-            if x.hypot(y) < 3.0 * ahead {
-                let [right, down] = [camera.right(), -camera.up()].map(|axis| there.dot(axis) / far / tan);
-                worst = worst.max(500.0 * (x / ahead - right).hypot(y / ahead - down)).max((ahead * WGS84_A / far - 1.0).abs());
-                feet += u32::from(number >= FEET);
-            }
-        }
-    }
-    println!("{feet} feet, {worst} pixels off");
-    assert!(feet > 1000 && worst < 0.1, "{feet} {worst}");
-}
-
-/// Whoever touches the ground is told how high that is which they see: the triangles of this very picture, with their walls, and not the finest ones
-/// that there are. Of the sea and of the sky they are told 0.
-#[test]
-fn what_is_touched_is_what_is_drawn() {
-    let (mut some, mut any) = (always_the_same(61), always_the_same(67));
-    let part = Tile { level: 7, face: 2, x: 55, y: 4 };
-    let (mut places, mut elsewhere, mut coarser, mut none, mut worst) = (0, 0, 0, 0, 0f64);
-    let globes = [mountains(), globe_of(cliffs), globe_of(gentle)];
-    for turn in 0..180 {
-        let globe = &globes[turn % 3];
-        let (ground, surface) = globe;
-        let over = part.at(3.0 * some() - 1.0, 9.0 * some() - 4.0);
-        let low = metres(over, 0.0);
-        // (Over the gentle hills from so high that they are drawn coarser.)
-        let up = if turn % 3 == 2 { 3.5 + 2.0 * some() } else { 0.5 + 5.0 * some() };
-        let eye = metres(over, ground.highest(surface, low, 2.0) + 10f64.powf(up));
-        let to = metres(part.at(3.0 * some() - 1.0, 13.0 * some() - 6.0), 3000.0) - eye;
-        // (Small pictures, in which much is drawn coarser, and one as large as a phone's.)
-        let size = [90, 200].map(|side| side * [1, 2, 5][turn / 3 % 3]);
-        let drawn = Drawn(globe, size);
-        let camera = looking(eye, to, 0.8).camera;
-        let view = drawn.view(camera);
-        let mut frame = Frame::new();
-        ground.emit(&mut frame, &view);
-        let mut ways: Vec<DVec3> = (0..12).map(|_| way_to(&camera, size, 2.0 * some() - 1.0, 2.0 * some() - 1.0)).collect();
-        // And towards walls, which few of them meet: somewhere above one of the feet.
-        let walls: Vec<_> = frame.pieces().iter().filter(|piece| piece.has_walls).collect();
-        for _ in 0..if walls.is_empty() { 0 } else { 6 } {
-            let own = walls[(any() * walls.len() as f64) as usize].push[3] as usize / WORDS;
-            let deep = f64::from(surface.words()[own * WORDS + WORDS - 1] >> 16) * STEP;
-            let foot = ground.places[own].corners(surface, own, eye)[FEET + (any() * 4.0 * SIDE as f64) as usize];
-            ways.push((foot + (eye + foot).normalize() * (deep * any())).normalize());
-        }
-        for (way, far) in ways.iter().zip(shown(ground, &frame, surface.words(), &view, &ways)) {
-            let told = atlas_camera::Ground::seen(&drawn, &camera, *way);
-            let sea = ray_ellipsoid(eye, *way).map(|(near, _)| near).filter(|near| *near > 0.0);
-            let far = far.filter(|far| sea.is_none_or(|sea| *far < sea));
-            let Some(far) = far else {
-                none += 1;
-                assert_eq!(told, 0.0, "turn {turn}");
-                continue;
-            };
-            let there = eye + *way * far;
-            let height = ecef_to_geodetic(there).height;
-            places += 1;
-            // (The corners are in 32 bits here. Beside the edge of a mountain that may be another one.)
-            if (told - height).abs() > 0.05 + 5e-5 * far {
-                elsewhere += 1;
-                continue;
-            }
-            worst = worst.max((told - height).abs() / far);
-            let finest = ground.highest(surface, there, 0.0);
-            coarser += u32::from((finest - height).abs() > 1.0 + 1e-4 * far);
-        }
-    }
-    println!("{places} places, {elsewhere} elsewhere, {coarser} drawn coarser, {none} times none; {worst} of the distance off");
-    // (Whoever tells of the finest ground there is would be wrong three times as often as this lets anybody be.)
-    assert!(places > 900 && elsewhere < 3 && coarser > places / 30 && none > 50, "{places} {elsewhere} {coarser} {none}");
-}
-
-/// How high the ground is around a place: never less than any place there is, and where nothing is steep beside it just that.
-#[test]
-fn the_ground_around_a_place_is_as_high_as_its_highest_place() {
-    let part = Tile { level: 7, face: 2, x: 55, y: 4 };
-    let mut some = always_the_same(47);
-    for (ground, surface) in [mountains(), globe_of(cliffs)] {
-        // How high the finest piece at a place is.
-        let height = |s: DVec3| {
-            let (own, at) = ground.places.iter().enumerate().rev().find_map(|(i, place)| on(place, s).map(|at| (i, at))).unwrap();
-            surface_at(surface.words(), own, at).max(0.0)
-        };
-        let mut exact = 0;
-        for n in 0..3000 {
-            // Anywhere, around the finer part, and on the crossings of its pieces.
-            let s = match n % 4 {
-                0 => anywhere(&mut some),
-                1 => part.at(f64::from(n / 4 % 13) * 0.25 - 1.0, f64::from(n / 52 % 40) * 0.25 - 5.0),
-                _ => part.at(4.0 * some() - 1.5, 13.0 * some() - 6.0),
-            };
-            // (From any height it is asked of the place straight below.)
-            let (place, around) = (metres(s, 1e4 * some()), [0.0, 2.0, 300.0][n as usize % 3]);
-            let told = ground.highest(&surface, place, around);
-            let up = metres(s, 1.0) - metres(s, 0.0);
-            let aside = up.cross(DVec3::new(0.3, 0.5, 0.8)).normalize();
-            let beside = |far: f64, angle: f64| {
-                let place = metres(s, 0.0) + (aside * angle.cos() + up.cross(aside) * angle.sin()) * far;
-                height(to_unit(place).normalize())
-            };
-            for _ in 0..20 {
-                let there = beside(around * some(), TAU * some());
-                assert!(told > there - 0.01, "{told} m, and {there} m less than {around} m beside it");
-            }
-            exact += u32::from(around == 0.0 && (told - height(s)).abs() < 0.01);
-        }
-        // (On a border it is that of the higher side, and beside one that of a wall.)
-        println!("{exact} of 1000 as high as the ground itself");
-        assert!(exact > 850, "{exact}");
-    }
-    // A piece of land in the sea, and the sea around it.
-    let island = Tile { level: 3, face: 4, x: 2, y: 5 };
-    let mut maker = Maker::new(3);
-    maker.add(island, &grid(|x, y| if (32..=64).contains(&x) && (32..=64).contains(&y) { 500.0 } else { -500.0 }));
-    let (ground, surface) = maker.finish().unwrap();
-    let height = |x: f64, y: f64| ground.highest(&surface, metres(island.at(x, y), 0.0), 0.0);
-    assert_eq!([height(0.37, 0.4), height(0.1, 0.1), height(0.26 - 0.02, 0.4), height(3.0, 3.0)], [500.0, 0.0, 0.0, 0.0]);
-}
-
-/// Under a corner of a piece the feet of its walls are outside both ways. Whoever stands between them and the corner is under a wall, and is lifted onto it.
-#[test]
-fn walls_lean_over_whoever_is_beside_a_corner() {
-    let mut some = always_the_same(59);
-    let mut under = 0;
-    for (ground, surface) in [mountains(), globe_of(cliffs)] {
-        for (own, place) in ground.places.iter().enumerate().filter(|(_, place)| place.has_walls && place.finer.is_none()) {
-            let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
-            let deep = f64::from(surface.words()[own * WORDS + WORDS - 1] >> 16) * STEP;
-            for corner in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]] {
-                let down = some();
-                let out = down * OUT / CELLS as f64;
-                let [x, y] = corner.map(|at| if at == 0.0 { -out } else { 1.0 + out });
-                let s = tile.at(x, y);
-                let wall = surface_at(surface.words(), own, corner) - deep * down;
-                let told = ground.highest(&surface, metres(s, 0.0), 0.0);
-                assert!(told > wall - 0.1, "{told} m, and a wall of {place:?} is {wall} m high there");
-                let there = ground.places.iter().enumerate().rev().find_map(|(i, place)| on(place, s).map(|at| (i, at)));
-                under += u32::from(there.is_none_or(|(i, at)| surface_at(surface.words(), i, at) < wall - 1.0));
-            }
-        }
-    }
-    println!("{under} places under a wall");
-    assert!(under > 100, "{under}");
-}
-
-/// Around the equator, the poles and the meridians that go through the middles of the faces the ground is no higher than anywhere else: a quarter of
-/// the way around from the middle of a face the square of some metres on it is all of the face, and its highest mountain was the answer.
-#[test]
-fn nobody_is_lifted_to_the_mountains_of_another_face() {
-    // (The finer part ends in the middle of a face, with a wall.)
-    let (ground, surface) = globe_without_a_part(hills).finish().unwrap();
-    let mut some = always_the_same(53);
-    for n in 0..3000 {
-        // Up to 3 m from one of the three planes, or from two of them.
-        let mut s = anywhere(&mut some);
-        let mut beside = || (2.0 * some() - 1.0) * 3.0 / WGS84_A;
-        for plane in [Some(n % 3), (n % 5 == 0).then_some((n + 1) % 3)].into_iter().flatten() {
-            *[&mut s.x, &mut s.y, &mut s.z][plane] = beside();
-        }
-        let s = s.normalize();
-        let (own, at) = ground.places.iter().enumerate().rev().find_map(|(i, place)| on(place, s).map(|at| (i, at))).unwrap();
-        let (told, there) = (ground.highest(&surface, metres(s, 1e4), 2.0), surface_at(surface.words(), own, at));
-        // (Its cells are 10 km wide, and nothing is as steep as 1 in 2.)
-        assert!((told - there).abs() < 1.0, "{told} m in place of {there} at {s:?}");
-    }
-}
-
-/// The highest corner of the finest pieces, as a place in unit space, and its height.
-fn summit((ground, surface): &(Ground, Surface)) -> (DVec3, f64) {
-    let mut highest = (DVec3::ZERO, 0.0);
-    for (i, place) in ground.places.iter().enumerate().filter(|(_, place)| place.level == ground.finest) {
-        let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
-        for (x, y) in (0..=32).flat_map(|y| (0..=32).map(move |x| (f64::from(x) / 32.0, f64::from(y) / 32.0))) {
-            let height = surface_at(surface.words(), i, [x, y]);
-            if height > highest.1 {
-                highest = (tile.at(x, y), height);
-            }
-        }
-    }
-    highest
-}
-
-/// A phone, in points and in pixels.
-const PHONE: (f64, f64) = (360.0, 800.0);
-const PIXELS_OF_IT: [u32; 2] = [1080, 2400];
-
-/// How high the camera is over the ellipsoid, and what is least of the ways to the ground around it, up to 60 degrees beside straight down and at last
-/// everywhere. (The ground is what a wide view of just that place has.)
-fn room(globe: &(Ground, Surface), camera: &Camera, some: &mut impl FnMut() -> f64) -> (f64, f64) {
-    let (ground, surface) = globe;
-    let height = ecef_to_geodetic(camera.pos).height;
-    let up = metres(to_unit(camera.pos).normalize(), 1.0) - metres(to_unit(camera.pos).normalize(), 0.0);
-    let mut least = f64::MAX;
-    for to in [-up, up.cross(DVec3::new(0.3, 0.5, 0.8)), up.cross(DVec3::new(-0.7, 0.2, 0.1))] {
-        let mut view = looking(camera.pos, to, 2.0);
-        (view.width, view.height) = (1000, 1000);
-        let mut frame = Frame::new();
-        ground.emit(&mut frame, &view);
-        let ways: Vec<DVec3> = (0..8).map(|_| way_to(&view.camera, [1, 1], 2.0 * some() - 1.0, 2.0 * some() - 1.0)).collect();
-        for far in shown(ground, &frame, surface.words(), &view, &ways).into_iter().flatten() {
-            least = least.min(far);
-        }
-    }
-    (height, least)
-}
-
-/// What a finger touches stays under it, and what is between two fingers stays there while the height over it is divided, wherever that is: over the summit,
-/// over high plains, from far above. Nobody gets under the ground by that.
-#[test]
-fn a_finger_holds_the_ground_that_is_drawn() {
-    use atlas_camera::Ground as _;
-    use atlas_camera::touch::{Finger, Hand};
-    let globe = mountains();
-    let (ground, surface) = &globe;
-    let drawn = Drawn(&globe, PIXELS_OF_IT);
-    let mut some = always_the_same(67);
-    let part = Tile { level: 7, face: 2, x: 55, y: 4 };
-    let (summit, highest) = summit(&globe);
-    let (mut held, mut halved, mut worst) = (0, 0, 0f64);
-    for turn in 0..150 {
-        // First the summit from three heights, then anywhere.
-        let (s, over) = match turn {
-            0..=2 => (summit, [800.0, 5000.0, 50_000.0][turn]),
-            _ => (part.at(2.0 * some(), 9.0 * some() - 4.0), 10f64.powf(1.0 + 3.5 * some())),
-        };
-        let height = ground.highest(surface, metres(s, 0.0), 2.0) + over;
-        assert!(turn > 2 || height > highest);
-        let at = ecef_to_geodetic(metres(s, height));
-        let pitch = if turn < 3 { -90.0 } else { -90.0 + 60.0 * some() };
-        let start = Camera::from_geodetic(at, TAU * some(), f64::to_radians(pitch), 0.0, 1.2);
-        // In points, from the upper left corner, and what is drawn there.
-        let place = |[x, y]: [f64; 2]| [x / PHONE.0 * 2.0 - 1.0, y / PHONE.1 * 2.0 - 1.0];
-        let way = |camera: &Camera, at: [f64; 2]| way_to(camera, PIXELS_OF_IT, place(at)[0], place(at)[1]);
-        let there = |camera: &Camera, at: [f64; 2]| {
-            let view = drawn.view(*camera);
-            let mut frame = Frame::new();
-            ground.emit(&mut frame, &view);
-            let way = way(camera, at);
-            shown(ground, &frame, surface.words(), &view, &[way])[0].map(|far| (camera.pos + way * far, -way.dot(camera.pos.normalize())))
-        };
-        let seen = |camera: &Camera, there: DVec3| {
-            let to = there - camera.pos;
-            let points = 0.5 * PHONE.1 / (0.5 * camera.fov_y).tan() / to.dot(camera.forward());
-            [0.5 * PHONE.0 + to.dot(camera.right()) * points, 0.5 * PHONE.1 - to.dot(camera.up()) * points]
-        };
-        let off = |[a, b]: [f64; 2], [c, d]: [f64; 2]| (a - c).hypot(b - d);
-        let finger = |id: u32, [x, y]: [f64; 2], time: f64| Finger { id, x, y, time };
-        let height = |camera: &Camera| ecef_to_geodetic(camera.pos).height;
-
-        let from = [PHONE.0 * (0.25 + 0.5 * some()), PHONE.1 * (0.25 + 0.5 * some())];
-        let Some((touched, _)) = there(&start, from).filter(|(_, down)| *down > 0.3) else { continue };
-        // One finger, first a little and then farther.
-        let (mut camera, mut hand) = (start, Hand::default());
-        hand.down_over(&drawn, &mut camera, PHONE, finger(1, from, 0.0));
-        for k in 1..=10 {
-            let far = if k == 1 { 10.0 } else { 15.0 * f64::from(k) };
-            let to = [from[0] + 0.6 * far, from[1] - 0.8 * far];
-            hand.moved(finger(1, to, f64::from(k) / 60.0));
-            hand.step_over(&drawn, &mut camera, PHONE, 1.0 / 60.0);
-            if (height(&camera) - height(&start)).abs() > 0.1 {
-                break; // a mountain is higher than the camera there
-            }
-            if way(&camera, to).dot(camera.pos.normalize()) < -0.3 {
-                let drift = off(seen(&camera, touched), to);
-                worst = worst.max(drift);
-                assert!(drift < 1.0, "turn {turn}, {over} m over the ground: {drift} points from the finger");
-                held += 1;
-            }
-        }
-        // Two fingers, from 100 points apart to twice as far, and then to a thousand times.
-        let (mut camera, mut hand) = (start, Hand::default());
-        let pair = |half: f64| [[from[0] - half, from[1]], [from[0] + half, from[1]]];
-        for id in 0..2 {
-            hand.down_over(&drawn, &mut camera, PHONE, finger(id, pair(50.0)[id as usize], 0.0));
-        }
-        let own = ecef_to_geodetic(touched).height;
-        for half in [70.0, 100.0, 500.0, 5e4] {
-            (0..2).for_each(|id| hand.moved(finger(id, pair(half)[id as usize], half)));
-            hand.step_over(&drawn, &mut camera, PHONE, 1.0 / 60.0);
-            // (The first eight points of each are what it takes to be sure.)
-            let wanted = own + ((height(&start) - own) * 58.0 / half).max(2.0);
-            let least = drawn.under(&camera).unwrap() + 2.0;
-            assert!(height(&camera) > least - 0.01, "turn {turn}: under the ground");
-            assert!((height(&camera) - wanted.max(least)).abs() < 0.1 + 1e-4 * over, "turn {turn}: {} m, not {wanted}", height(&camera));
-            if wanted > least && half < 5e4 {
-                let drift = off(seen(&camera, touched), from);
-                worst = worst.max(drift);
-                assert!(drift < 1.0, "turn {turn}, {over} m over the ground: {drift} points from the middle of the fingers");
-                halved += 1;
-            }
-        }
-        let (_, least) = room(&globe, &camera, &mut some);
-        assert!(least > 1.9, "turn {turn}: {least} m from the ground");
-    }
-    println!("{held} places held, {halved} times closer, {worst} points off");
-    assert!(held > 700 && halved > 250, "{held} {halved}");
-}
-
-/// A flight as chance has it, with keys and with fingers, in which the camera is never under the ground nor closer to it than 2 m. Mountains lift it, and
-/// it goes on.
-#[test]
-fn a_flight_stays_above_the_ground_that_is_drawn() {
-    use atlas_camera::Ground as _;
-    use atlas_camera::touch::{Finger, Hand};
-    use atlas_camera::{FlyConfig, FlyControls, Motion};
-    const RULES: FlyConfig = FlyConfig { speed_per_altitude: 0.8, min_speed: 5.0, min_altitude: Some(2.0), follow_ground: true };
-    let part = Tile { level: 7, face: 2, x: 55, y: 4 };
-    let mut some = always_the_same(71);
-    let (mut lifted, mut lifted_in_a_glide, mut closest, mut looks) = (0, 0, f64::MAX, 0);
-    for (n, globe) in [mountains(), globe_of(cliffs)].iter().enumerate() {
-        let drawn = Drawn(globe, PIXELS_OF_IT);
-        for flight in 0..12 {
-            let over = metres(part.at(2.0 * some(), 8.0 * some() - 3.0), 0.0);
-            let at = Geodetic { height: 3000.0 * some(), ..ecef_to_geodetic(over) };
-            let mut camera = Camera::from_geodetic(at, TAU * some(), -1.2 * some(), 0.0, 1.0);
-            camera.lift(&drawn);
-            let (mut controls, mut hand, mut time) = (FlyControls::default(), Hand::default(), 0.0);
-            for _ in 0..12 {
-                let what = (some() * 6.0) as u32;
-                let motions = [Motion::Forward, Motion::Down, Motion::Left, Motion::NoseDown, Motion::Back, Motion::Fast];
-                let (one, other) = (motions[(some() * 6.0) as usize], motions[(some() * 6.0) as usize]);
-                let from = [360.0 * some(), 800.0 * some()];
-                let way = [400.0 * some() - 200.0, 400.0 * some() - 200.0];
-                let finger = |id: u32, share: f64, time: f64| {
-                    let side = if id == 0 { -1.0 } else { 1.0 };
-                    // One goes that way, and two part or close.
-                    let apart = if what < 4 { 0.0 } else { side * (60.0 + (if what == 4 { 200.0 } else { -40.0 }) * share) };
-                    Finger { id, x: from[0] + way[0] * share + apart, y: from[1] + way[1] * share, time }
-                };
-                let fingers = if what < 2 {
-                    0
-                } else if what < 4 {
-                    1
-                } else {
-                    2
-                };
-                for id in 0..fingers {
-                    hand.down_over(&drawn, &mut camera, PHONE, finger(id, 0.0, time));
-                }
-                if fingers == 0 {
-                    controls.set(one, true);
-                    controls.set(other, true);
-                }
-                for step in 0..40 {
-                    time += 1.0 / 60.0;
-                    if step < 8 {
-                        (0..fingers).for_each(|id| hand.moved(finger(id, f64::from(step + 1) / 8.0, time)));
-                    }
-                    if step == 8 {
-                        (0..fingers).for_each(|id| hand.up_over(&drawn, &mut camera, PHONE, finger(id, 1.0, time)));
-                    }
-                    let glides = step > 8 && !hand.is_still();
-                    let before = camera;
-                    controls.step_over(&drawn, &mut camera, &RULES, 1.0 / 60.0);
-                    hand.step_over(&drawn, &mut camera, PHONE, 1.0 / 60.0);
-                    let height = ecef_to_geodetic(camera.pos).height;
-                    let above = height - drawn.under(&camera).unwrap();
-                    assert!(above > 1.99, "flight {n}/{flight}: {above} m over the ground");
-                    if above < 2.01 && height - ecef_to_geodetic(before.pos).height > 1.0 {
-                        lifted += 1;
-                        lifted_in_a_glide += u32::from(glides && (camera.pos - before.pos).length() > 1.0);
-                    }
-                    if step % 10 == 0 && above < 500.0 {
-                        let (_, least) = room(globe, &camera, &mut some);
-                        closest = closest.min(least);
-                        looks += 1;
-                        assert!(least > 1.9, "flight {n}/{flight}: {least} m from the ground that is drawn, {above} m over it");
-                    }
-                }
-                controls.release_all();
-            }
-        }
-    }
-    println!("{looks} looks, {closest} m from the ground at least, {lifted} times lifted, {lifted_in_a_glide} in a glide");
-    assert!(looks > 200 && lifted > 20 && lifted_in_a_glide > 10, "{looks} {lifted} {lifted_in_a_glide}");
 }

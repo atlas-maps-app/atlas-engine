@@ -1,0 +1,10 @@
+# It is taken away while the land still leads its programs there.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test cover_life e2e_cover_that_does_not_fit_is_refused
+--- find
+        if self.land.is_some() {
+            return Err(GpuError::InvalidArgument("what covers
+--- replace
+        if self.land.is_some() && self.failed {
+            return Err(GpuError::InvalidArgument("what covers
+--- end

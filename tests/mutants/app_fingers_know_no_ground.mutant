@@ -1,8 +1,0 @@
-# The program does not tell the fingers of the ground.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_fingers_hold_the_mountains
---- find
-hand.down_over(&over, &mut self.camera, picture, finger)
---- replace
-hand.down(&mut self.camera, picture, finger)
---- end

@@ -1,8 +1,0 @@
-# Walls end above the middle of a coarser cell.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib a_flat_cell_is_below_the_round_earth
---- find
-                let walls = apart + sag(above) + 1.0;
---- replace
-                let walls = apart + 1.0;
---- end

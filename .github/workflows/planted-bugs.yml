@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_fingers_know_no_ground,app_keys_know_no_ground,app_starts_in_a_mountain,camera_crawls_below_the_surface,camera_dives_into_the_ground,camera_is_never_at_rest_on_the_ground,camera_moves_before_it_turns,camera_speed_over_high_ground_is_that_from_the_sea,geo_a_raised_ellipsoid_is_a_ball_at_the_poles,ground_around_a_place_ends_at_its_piece,ground_around_a_place_has_no_walls,ground_around_a_place_is_a_whole_face,ground_around_a_place_is_that_place,ground_around_a_place_towards_the_centre_of_the_earth,ground_around_a_place_walls_go_straight_down,ground_around_a_place_without_the_line_between_triangles,ground_as_fine_as_a_picture_is_narrow,ground_mountains_behind_the_horizon_of_a_plain,ground_off_as_on_a_flat_earth,ground_touched_from_below,ground_touched_has_no_walls,ground_touched_is_the_farthest,ground_touched_is_the_finest_there_is,ground_touched_through_the_sea,ground_touched_walls_are_open_at_corners,ground_walls_as_on_a_flat_earth,phone_fingers_move_nothing,touch_a_drag_ends_in_a_mountain,touch_a_glide_ends_in_a_mountain,touch_a_new_finger_does_not_stop_the_earth,touch_a_pinch_counts_from_the_sea,touch_far_away_the_view_looks_around,touch_fingers_hold_the_ellipsoid_under_the_ground,touch_going_up_ends_in_the_sky,touch_the_picture_turns_the_other_way,touch_the_pinch_is_about_the_first_finger,touch_the_view_is_raised_into_space,touch_what_is_held_slips_when_the_ground_lifts
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/5
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

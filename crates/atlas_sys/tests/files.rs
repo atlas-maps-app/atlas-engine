@@ -1,7 +1,7 @@
 //! Files: what is read and written is what is there, whatever the system does in pieces, and what is wrong
 //! is said in the system's own words, as std says it.
 
-use atlas_sys::{Error, File, Growing, Path, read_file, remove_file, rename_file, replace_file, write_file};
+use atlas_sys::{Error, File, Path, read_file, replace_file, write_file};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -184,113 +184,6 @@ fn a_file_is_replaced_whole_or_not_at_all() {
     assert_eq!(read_file(&path, 9), Ok(b"new".to_vec()));
     let nowhere = folder.at("no folder/none").1;
     assert_eq!(replace_file(&nowhere, b"x").map_err(|e| e.to_string()), Err("No such file or directory (os error 2)".to_string()));
-}
-
-/// What is added comes behind all that is there by then, and whoever looks finds it. What has the name already is not opened.
-#[test]
-fn a_file_grows() {
-    let folder = Folder::new("grow");
-    let (std_path, path) = folder.at("growing");
-    let there = || fs::read(&std_path).expect("read");
-    let file = Growing::new(&path).expect("a file");
-    let mut other = fs::OpenOptions::new().append(true).open(&std_path).expect("a file");
-    assert_eq!((there(), fs::metadata(&std_path).expect("a file").permissions().mode() & 0o777), (vec![], 0o600));
-    assert_eq!((file.add(b"one, "), file.add(b""), file.add(b"two, ")), (Ok(()), Ok(()), Ok(())));
-    assert_eq!(there(), b"one, two, ");
-    other.write_all(b"somebody else's, ").expect("write");
-    assert_eq!((file.add(b"three"), there()), (Ok(()), b"one, two, somebody else's, three".to_vec()));
-    other.set_len(3).expect("shorter");
-    let large = bytes(300_000);
-    assert_eq!(file.add(&large), Ok(()));
-    assert!(there() == [b"one", &large[..]].concat());
-
-    let (link, to_a_link) = folder.at("a link");
-    std::os::unix::fs::symlink(folder.at("elsewhere").0, &link).expect("a link");
-    let refused = "File exists (os error 17)";
-    assert_eq!(
-        [&path, &to_a_link].map(|path| Growing::new(path).map_err(|e| e.to_string()).err()),
-        [Some(refused.into()), Some(refused.into())]
-    );
-    assert!(there().len() == 300_003 && !folder.at("elsewhere").0.exists());
-    let nowhere = Growing::new(&folder.at("no folder/none").1).map_err(|e| e.to_string());
-    assert_eq!(nowhere.err(), Some("No such file or directory (os error 2)".to_string()));
-}
-
-/// Several threads add lines of their own, and each is there, whole.
-#[test]
-fn threads_add_to_a_file() {
-    let folder = Folder::new("add");
-    let (_, path) = folder.at("growing");
-    let file = Growing::new(&path).expect("a file");
-    std::thread::scope(|scope| {
-        for thread in 0..4 {
-            let file = &file;
-            scope
-                .spawn(move || (0..500).for_each(|n| assert_eq!(file.add(format!("{thread} {n} {}\n", "a".repeat(n)).as_bytes()), Ok(()))));
-        }
-    });
-    let text = String::from_utf8(read_file(&path, 1 << 20).expect("read")).expect("text");
-    let mut next = [0; 4];
-    for line in text.lines() {
-        let words: Vec<&str> = line.split(' ').collect();
-        let thread: usize = words[0].parse().expect("a thread");
-        assert_eq!(words[1..], [next[thread].to_string(), "a".repeat(next[thread])]);
-        next[thread] += 1;
-    }
-    assert_eq!(next, [500; 4]);
-}
-
-#[test]
-fn files_get_other_names_and_go() {
-    let folder = Folder::new("names");
-    let ((std_old, old), (std_new, new)) = (folder.at("old"), folder.at("new"));
-    let text = |e: Error| e.to_string();
-    for there in [false, true] {
-        fs::write(&std_old, b"this one").expect("write");
-        if there {
-            fs::write(&std_new, b"in the way").expect("write");
-        }
-        assert_eq!((rename_file(&old, &new), std_old.exists(), read_file(&new, 9)), (Ok(()), false, Ok(b"this one".to_vec())));
-    }
-    let by_std = fs::rename(&std_old, &std_new).map_err(|e| e.to_string());
-    assert_eq!(rename_file(&old, &new).map_err(text), by_std);
-    assert_eq!((remove_file(&new), std_new.exists(), remove_file(&new)), (Ok(()), false, Ok(())));
-    // A folder is no file, and a 0 would be the end of the name.
-    fs::create_dir(&std_old).expect("a folder");
-    assert_eq!(remove_file(&old).map_err(text), fs::remove_file(&std_old).map_err(|e| e.to_string()));
-    assert!(remove_file(&old).is_err() && std_old.is_dir());
-    fs::write(&std_new, b"x").expect("write");
-    let cut = Path::from([new.as_bytes(), b"\0 and more"].concat().as_slice());
-    assert!(remove_file(&cut).is_err() && rename_file(&cut, &old).is_err() && rename_file(&new, &cut).is_err() && std_new.is_file());
-}
-
-/// Linux makes some files up while one reads them: it does not say where they end, but whoever asks for what is at a place gets
-/// it. (A Mac has none of these.)
-#[test]
-fn what_the_system_makes_up_is_read_piece_by_piece() {
-    let path = "/proc/self/maps";
-    if !fs::exists(path).expect("an answer") {
-        return;
-    }
-    let file = File::open(&path.into()).expect("a file");
-    // (EINVAL. So nobody takes such a file for an empty one.)
-    assert_eq!((file.size(), read_file(&path.into(), 1 << 20)), (Err(Error::System(22)), Err(Error::System(22))));
-    // The memory of this program changes while it is read. So this looks for what stays: where this function is.
-    let here = what_the_system_makes_up_is_read_piece_by_piece as fn() as usize;
-    for piece in [100, 4096, 70_000] {
-        let (mut all, mut room) = (Vec::new(), vec![0; piece]);
-        while let Ok(count @ 1..) = file.read_at(all.len() as u64, &mut room) {
-            all.extend_from_slice(&room[..count]);
-        }
-        let all = String::from_utf8(all).expect("text");
-        let place = |line: &&str| {
-            let (from, to) = line.split_once(' ').and_then(|(place, _)| place.split_once('-')).expect("a place");
-            let [from, to] = [from, to].map(|n| usize::from_str_radix(n, 16).expect("a number"));
-            (from..to).contains(&here)
-        };
-        let lines: Vec<&str> = all.lines().filter(place).collect();
-        assert!(lines.len() == 1 && lines[0].contains(" r-xp "), "{piece} at a time: {lines:?}");
-    }
 }
 
 /// Somebody may have put something there that waits for a reader, or that leads elsewhere.

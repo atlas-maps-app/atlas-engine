@@ -14,31 +14,6 @@ pub use controls::{EASING, FAST, FlyControls, Motion, SLOW, TURN_RATE, level_rol
 use atlas_geo::{Geodetic, ecef_to_geodetic, enu_basis, geodetic_to_ecef};
 use atlas_math::{DQuat, DVec3};
 
-/// So many metres over the ground a camera is at least, wherever fingers or keys take it.
-pub const LOWEST: f64 = 2.0;
-
-/// Ground that is higher than the ellipsoid here and there: what keys and fingers have to know of it. All heights are metres over the ellipsoid.
-pub trait Ground {
-    /// How high the ground is that this camera sees in a direction, which is a unit vector. 0 if it sees none but the ellipsoid.
-    fn seen(&self, camera: &Camera, direction: DVec3) -> f64;
-    /// How high it is under the camera and so close beside it that this has to stay above that as well. `None`: there is no other ground than
-    /// the ellipsoid anywhere, and nothing goes by it.
-    fn under(&self, camera: &Camera) -> Option<f64>;
-}
-
-/// There is only the ellipsoid.
-pub struct Flat;
-
-impl Ground for Flat {
-    fn seen(&self, _: &Camera, _: DVec3) -> f64 {
-        0.0
-    }
-
-    fn under(&self, _: &Camera) -> Option<f64> {
-        None
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     /// ECEF position, metres.
@@ -130,25 +105,8 @@ impl Camera {
         ecef_to_geodetic(self.pos).height
     }
 
-    /// Whoever is in the ground, or less than [`LOWEST`] over it, is so high over it now. They go straight up, so a mountain stops nobody:
-    /// it lifts them.
-    pub fn lift(&mut self, ground: &dyn Ground) {
-        let Some(under) = ground.under(self) else { return };
-        let at = ecef_to_geodetic(self.pos);
-        let least = under + LOWEST;
-        // (Whoever has been lifted is there, whatever the last bits say. Else nobody would ever be at rest there.)
-        if at.height < least - 1.0e-6 {
-            self.pos = geodetic_to_ecef(Geodetic { height: least, ..at });
-        }
-    }
-
     /// Advances the camera by `dt` seconds of `input`.
     pub fn fly(&mut self, input: &FlyInput, cfg: &FlyConfig, dt: f64) {
-        self.fly_over(&Flat, input, cfg, dt);
-    }
-
-    /// The same over ground: the speed goes by the height over that, and the camera stays above it.
-    pub fn fly_over(&mut self, ground: &dyn Ground, input: &FlyInput, cfg: &FlyConfig, dt: f64) {
         // Rotations compose in the camera's own frame (post-multiplication),
         // so there is no gimbal lock and every attitude is reachable.
         let dq = DQuat::from_axis_angle(DVec3::Y, input.yaw)
@@ -157,8 +115,7 @@ impl Camera {
         self.orient = self.orient.mul(dq).normalize();
 
         let from = ecef_to_geodetic(self.pos);
-        let height = from.height - ground.under(self).unwrap_or(0.0);
-        let speed = (height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
+        let speed = (from.height.abs() * cfg.speed_per_altitude).max(cfg.min_speed);
         let step = (self.right() * input.right + self.up() * input.up + self.forward() * input.forward) * (speed * dt);
         self.pos += step;
 
@@ -184,7 +141,6 @@ impl Camera {
                 self.pos = geodetic_to_ecef(Geodetic { height: min_alt, ..g });
             }
         }
-        self.lift(ground);
     }
 }
 
