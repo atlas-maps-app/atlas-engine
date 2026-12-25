@@ -2962,7 +2962,7 @@ crates/atlas_app/tests/ground.rs::e2e_the_ground_has_a_surface_if_somebody_asks_
 crates/atlas_frame/src/lib.rs::pieces_of_the_ground_are_bounded_and_gone_with_the_next_frame @ 691ba67c88c86856
 crates/atlas_ground/src/tests.rs::a_corner_stays_in_its_place_in_32_bits @ 11861b9d500fe7f6
 crates/atlas_ground/src/tests.rs::a_frame_has_room_for_all_pieces_in_sight @ 7a144a1fdfeed821
-crates/atlas_ground/src/tests.rs::a_surface_has_the_heights_that_it_was_given @ 57f6fa95b5d98882
+crates/atlas_ground/src/tests.rs::a_surface_has_the_heights_that_it_was_given @ 92637f3daf6a51aa
 crates/atlas_ground/src/tests.rs::a_viewer_far_away_sees_no_pieces @ 30100db4f3e0a872
 crates/atlas_ground/src/tests.rs::low_land_is_not_under_water @ e61d172ce1e22747
 crates/atlas_ground/src/tests.rs::the_engine_is_told_what_is_wrong_with_a_piece @ 6f6df739d306c37e

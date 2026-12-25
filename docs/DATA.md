@@ -148,17 +148,17 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 | far map: land, lakes, ice, rivers, borders | 0.002 | **measured**, 2,282,484 bytes in the [world's container](parts/store.md) |
 | shapes of OSM, 14 levels (steps of 38 cm) | 23 to 39 | **scaled** from Monaco (41,911 nodes) to the planet's [11,083,243,435](https://planet.openstreetmap.org/statistics/data_stats.html) |
 | tags of OSM: names, heights, kinds | ? | **not measured** |
-| heights, 30 m, none off by more than 1 m | 21 to 28 | **scaled** from [four degrees](parts/heights.md#four-degrees): flat land, forest, two of mountains; 30 to 40 with 0.5 m |
+| heights, 30 m, none off by more than 1 m | 23 to 29 | **scaled** from [seven degrees](parts/heights.md#seven-degrees): flat land, forest, dunes, ice, three of mountains; 33 to 41 with 0.5 m |
 | floor of the sea, cells of 1.6 km | 0.1 | **measured**, 123,170,206 bytes with the land in it |
 | land cover, 20 m, patches under 8 cells gone | 9 to 13 | **scaled** from one file (N42 E006), by the sizes of all; 23 to 33 at 10 m, 3 to 5 at 40 m |
 | heights of trees, 100 m, 8 steps | 0.7 | **guess**; 5.5 at 30 m |
 | climate, seasons, lights, the inside, all coarse | 0.03 | **guess** |
-| **sum of the base** | **54 to 81** | without tags, models, textures and letters |
+| **sum of the base** | **56 to 82** | without tags, models, textures and letters |
 | outlines beyond OSM: 1.83 billion, [Overture's](https://docs.overturemaps.org/blog/2026/12/16/release-notes/) 2,545,042,161 less its 714,375,390 of OSM | 23 | **scaled** from Luxembourg: 12.3 bytes each, 221,465 buildings; a made-up village has 8, Monaco 23 |
 
-**It does not surely fit.** With the outlines beyond OSM it is 77 to 104 GB, with the finer choices named in
-the table up to 141, and nobody has measured the tags. So the base goes without those outlines, and 19 to
-46 GB are left for tags, models, textures and letters. The houses of OSM are in its shapes as plain lines;
+**It does not surely fit.** With the outlines beyond OSM it is 79 to 105 GB, with the finer choices named in
+the table up to 142, and nobody has measured the tags. So the base goes without those outlines, and 18 to
+44 GB are left for tags, models, textures and letters. The houses of OSM are in its shapes as plain lines;
 told as buildings with roofs they would be 9 GB, scaled from Luxembourg, not to be added a second time.
 
 **Land cover at 20 m** (level 11, cells of 17.6 m on average) was measured on 52 pieces of ground of that

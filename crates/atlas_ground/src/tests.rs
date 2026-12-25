@@ -192,7 +192,7 @@ fn a_surface_has_the_heights_that_it_was_given() {
     let mut maker = Maker::new(3);
     maker.add(tile, &grid(height));
     // Tiles that do not belong to it change nothing.
-    maker.add(Tile { level: 2, ..tile }, &grid(|_, _| 100.0));
+    maker.add(Tile { level: 2, y: 3, ..tile }, &grid(|_, _| 100.0));
     maker.add(Tile { x: 8, ..tile }, &grid(|_, _| 100.0));
     maker.add(Tile { face: 6, ..tile }, &grid(|_, _| 100.0));
     let (ground, surface) = maker.finish().unwrap();
