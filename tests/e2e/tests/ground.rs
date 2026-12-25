@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
+use atlas_engine::vulkan_trace::answers::{Report, change_reports};
 use atlas_engine::{Engine, GpuError, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_gate::Heights;
@@ -12,6 +13,7 @@ use atlas_geo::{Geodetic, Place, ecef_to_geodetic, enu_basis, geodetic_to_ecef, 
 use atlas_globe::LAND_ALBEDO;
 use atlas_ground::{Ground, Maker, STEP, Surface};
 use atlas_measure::{AllocScope, heap_tracking_active};
+use atlas_vk::VK_FORMAT_D32_SFLOAT_S8_UINT;
 use e2e::ground::{Globe, Look, Seen, rough_degree, whole_globe};
 use e2e::land::{World, from};
 use e2e::life::told;
@@ -381,6 +383,50 @@ fn e2e_the_ground_costs_what_it_says() {
     assert_eq!((stats.passes, stats.draw_calls), (1, pieces + 1));
     assert_eq!(stats.vertices, pieces * atlas_ground::NUMBERS as u32 + 3);
     assert_eq!(stats.push_constant_bytes, frame.push_bytes());
+}
+
+/// Whoever wants to know what it costs to count behind the ground gets the same picture, out of twice as many triangles and a depth buffer
+/// that has more in it. Whoever does not is told nothing of it, and a device that has no such buffer goes on as before.
+#[test]
+fn e2e_counting_behind_the_ground_changes_no_picture() {
+    let _gpu = gpu_lock();
+    let sdr = OutputMode::SdrSrgb;
+    let mut eng = engine(SIZE.0, SIZE.1, sdr);
+    eng.count_behind_ground(true).expect("there is nothing to do without a ground");
+    eng.set_ground(Some(&shipped().surface)).unwrap();
+    let frame = frame_of(&places()[0].1, Features::ALL.with(Features::GROUND), sdr);
+    let pieces = frame.pieces().len() as u32;
+    eng.render(&frame).unwrap();
+    let (plain, before, as_told) = (eng.pixels().to_vec(), eng.gpu_stats(), told(&mut eng, &frame));
+
+    let none = change_reports(|report| {
+        if let Report::Format(VK_FORMAT_D32_SFLOAT_S8_UINT, about) = report {
+            about.optimalTilingFeatures = 0;
+        }
+    });
+    assert!(matches!(eng.count_behind_ground(true), Err(GpuError::UnsupportedFormat(VK_FORMAT_D32_SFLOAT_S8_UINT))));
+    drop(none);
+    assert_eq!((told(&mut eng, &frame), eng.gpu_stats()), (as_told.clone(), before), "refused, and something is new");
+
+    for _ in 0..2 {
+        eng.count_behind_ground(true).unwrap();
+        for _ in 0..3 {
+            eng.render(&frame).unwrap();
+        }
+        let steady = eng.gpu_stats();
+        let stats = eng.render(&frame).unwrap();
+        assert_eq!((stats.heap_allocs, eng.gpu_stats()), (0, steady));
+        assert_eq!((stats.passes, stats.draw_calls), (1, 2 * pieces + 1), "each piece once more, in the same pass");
+        assert!(eng.pixels() == plain, "another picture");
+        // (A count for each pixel. How a driver packs the two is its own business.)
+        assert!(steady.live_bytes >= before.live_bytes + u64::from(SIZE.0 * SIZE.1), "{steady:?} after {before:?}");
+
+        eng.count_behind_ground(false).unwrap();
+        eng.render(&frame).unwrap();
+        assert_eq!(told(&mut eng, &frame), as_told, "something of it is still there");
+        let now = eng.gpu_stats();
+        assert_eq!((now.live_bytes, now.live_objects), (before.live_bytes, before.live_objects));
+    }
 }
 
 /// The height that the ground is kept in is that of the file, to half a step of it.

@@ -169,115 +169,6 @@ mod own {
 
 pub use own::*;
 
-/// What a question by HTTPS takes (`connection.rs`): Network.framework makes the connection and keeps it secret,
-/// Security judges the certificate, and the system's queues call what is said to them.
-#[cfg(target_os = "macos")]
-#[allow(non_upper_case_globals)] // they have the names that the headers give them
-mod connection {
-    use super::*;
-    use crate::connection::Closure;
-
-    // Things that the system counts: whoever has made or copied one gives it back once.
-    pub type Endpoint = *mut c_void;
-    pub type Parameters = *mut c_void;
-    pub type Privacy = *mut c_void;
-    pub type Connection = *mut c_void;
-    pub type Context = *mut c_void;
-    pub type Failure = *mut c_void;
-    pub type ProtocolOptions = *mut c_void;
-    pub type SecretOptions = *mut c_void;
-    pub type Metadata = *mut c_void;
-    pub type Shown = *mut c_void;
-    pub type Trust = *mut c_void;
-    pub type Reason = *mut c_void;
-    pub type Queue = *mut c_void;
-    pub type HowQueue = *mut c_void;
-    pub type Data = *mut c_void;
-    pub type Dispatched = *mut c_void;
-
-    // Closures of C, which it calls blocks: what the system calls gets the closure itself first, and then what the headers
-    // say. (How one lies in memory is in `connection.rs`. That is a promise of the compiler's, and in no header.)
-    pub type Itself = *const c_void;
-    pub type ToConfigure = unsafe extern "C" fn(Itself, ProtocolOptions);
-    pub type ToJudge = unsafe extern "C" fn(Itself, Metadata, Shown, *const Closure<ToSay>);
-    pub type ToSay = unsafe extern "C" fn(Itself, bool);
-    pub type WhenChanged = unsafe extern "C" fn(Itself, State, Failure);
-    pub type WhenSent = unsafe extern "C" fn(Itself, Failure);
-    pub type WhenReceived = unsafe extern "C" fn(Itself, Data, Context, bool, Failure);
-    pub type ToFree = unsafe extern "C" fn(Itself);
-
-    pub type State = c_uint;
-    pub type Domain = c_uint;
-    pub type Version = u16;
-    pub const nw_connection_state_waiting: State = 1;
-    pub const nw_connection_state_ready: State = 3;
-    pub const nw_connection_state_failed: State = 4;
-    pub const nw_error_domain_posix: Domain = 1;
-    pub const nw_error_domain_dns: Domain = 2;
-    pub const nw_error_domain_tls: Domain = 3;
-    pub const tls_protocol_version_TLSv12: Version = 0x303;
-    pub const EPERM: c_int = 1;
-    pub const EADDRNOTAVAIL: c_int = 49;
-    pub const ENETDOWN: c_int = 50;
-    pub const ENETUNREACH: c_int = 51;
-    pub const EHOSTDOWN: c_int = 64;
-    pub const EHOSTUNREACH: c_int = 65;
-
-    #[link(name = "Network", kind = "framework")]
-    unsafe extern "C" {
-        pub static _nw_parameters_configure_protocol_default_configuration: *const Closure<ToConfigure>;
-        pub static _nw_content_context_default_message: Context;
-        pub fn nw_endpoint_create_host(host: *const c_char, port: *const c_char) -> Endpoint;
-        pub fn nw_parameters_create_secure_tcp(tls: *const Closure<ToConfigure>, tcp: *const Closure<ToConfigure>) -> Parameters;
-        pub fn nw_parameters_set_privacy_context(parameters: Parameters, privacy: Privacy);
-        pub fn nw_privacy_context_create(name: *const c_char) -> Privacy;
-        pub fn nw_privacy_context_disable_logging(privacy: Privacy);
-        pub fn nw_privacy_context_flush_cache(privacy: Privacy);
-        pub fn nw_tls_copy_sec_protocol_options(options: ProtocolOptions) -> SecretOptions;
-        pub fn nw_connection_create(endpoint: Endpoint, parameters: Parameters) -> Connection;
-        pub fn nw_connection_set_queue(connection: Connection, queue: Queue);
-        pub fn nw_connection_set_state_changed_handler(connection: Connection, call: *const Closure<WhenChanged>);
-        pub fn nw_connection_start(connection: Connection);
-        pub fn nw_connection_send(connection: Connection, data: Data, context: Context, whole: bool, call: *const Closure<WhenSent>);
-        pub fn nw_connection_receive(connection: Connection, least: u32, most: u32, call: *const Closure<WhenReceived>);
-        pub fn nw_connection_cancel(connection: Connection);
-        pub fn nw_error_get_error_domain(failure: Failure) -> Domain;
-        pub fn nw_error_get_error_code(failure: Failure) -> c_int;
-        pub fn nw_release(object: *mut c_void);
-    }
-
-    #[link(name = "Security", kind = "framework")]
-    unsafe extern "C" {
-        pub fn sec_protocol_options_set_tls_server_name(options: SecretOptions, name: *const c_char);
-        pub fn sec_protocol_options_set_min_tls_protocol_version(options: SecretOptions, version: Version);
-        pub fn sec_protocol_options_set_tls_tickets_enabled(options: SecretOptions, yes: bool);
-        pub fn sec_protocol_options_set_tls_resumption_enabled(options: SecretOptions, yes: bool);
-        pub fn sec_protocol_options_set_verify_block(options: SecretOptions, call: *const Closure<ToJudge>, queue: Queue);
-        pub fn sec_release(object: *mut c_void);
-        pub fn sec_trust_copy_ref(shown: Shown) -> Trust;
-        pub fn SecTrustSetNetworkFetchAllowed(trust: Trust, yes: u8) -> i32;
-        pub fn SecTrustEvaluateWithError(trust: Trust, why: *mut Reason) -> bool;
-    }
-
-    #[link(name = "CoreFoundation", kind = "framework")]
-    unsafe extern "C" {
-        pub fn CFRelease(object: *const c_void);
-    }
-
-    #[link(name = "System")]
-    unsafe extern "C" {
-        /// What a block that is on the stack begins with.
-        pub static _NSConcreteStackBlock: [*mut c_void; 32];
-        pub fn dispatch_queue_create(name: *const c_char, how: HowQueue) -> Queue;
-        pub fn dispatch_data_create(bytes: *const c_void, count: usize, queue: Queue, free: *const Closure<ToFree>) -> Data;
-        pub fn dispatch_data_create_map(data: Data, bytes: *mut *const c_void, count: *mut usize) -> Data;
-        pub fn dispatch_release(object: Dispatched);
-    }
-}
-
-#[cfg(target_os = "macos")]
-pub use connection::*;
-
 pub const O_RDONLY: c_int = 0;
 pub const O_WRONLY: c_int = 1;
 pub const O_RDWR: c_int = 2;
@@ -293,7 +184,6 @@ pub const SIGPIPE: c_int = 13;
 pub const SIG_IGN: Handler = 1;
 
 pub const ENOENT: c_int = 2;
-pub const EEXIST: c_int = 17;
 pub const EINTR: c_int = 4;
 pub const EIO: c_int = 5;
 pub const EBADF: c_int = 9;

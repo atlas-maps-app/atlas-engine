@@ -1,7 +1,7 @@
 //! Reads a package back: whether everything is in there that should be, and nothing else, and whether
 //! a phone would install it and load what is in it.
 
-use super::{LIBRARY, PLACE, Tools, read, run, shipped, write};
+use super::{File, LIBRARY, PLACE, Tools, read, run, shipped, write};
 use atlas_gate::unzip;
 use atlas_window::ndk::OLDEST;
 use std::collections::BTreeSet;
@@ -18,9 +18,9 @@ use std::{env, fmt};
 /// multiple of that. So both got room again, for northern lights in an image of their own, which came next. That was 520,000 and
 /// 10,120,000 until there were buildings. What reads and draws them takes 70,616 of the library. It was 592,000 and
 /// 10,190,000 until the ground had a surface, which takes 27,440, and 616,000 and 10,210,000 until that had finer levels for a part
-/// of the Earth, which take 20,320. And all of it was 10,230,000 until all low land was land, which takes 6,984 in the heights,
-/// and 16,384 here: the library begins at a multiple of that.)
-pub const LARGEST_LIBRARY: usize = 636_000;
+/// of the Earth, which take 20,320. 4,536 more are for asking a phone what all that costs, which made it 640,000. And all of it was
+/// 10,230,000 until all low land was land, which takes 6,984 in the heights, and 16,384 here: the library begins at a multiple of that.)
+pub const LARGEST_LIBRARY: usize = 640_000;
 pub const LARGEST_PACKAGE: usize = 10_250_000;
 
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
@@ -55,23 +55,38 @@ impl fmt::Display for Found {
 
 /// Reads a package back. What had to be unpacked for that is left in the folder `work`.
 pub fn package(root: &Path, tools: &Tools, package: &Path, work: &Path) -> Result<Found, String> {
+    package_with(root, tools, package, work, &[])
+}
+
+/// The same for one with some more files in it: these, which do not count against its budget, and nothing else.
+pub fn package_with(root: &Path, tools: &Tools, package: &Path, work: &Path, more: &[File]) -> Result<Found, String> {
     let wrong = |what: String| format!("apk: {}: {what}", package.display());
     let bytes = read(package)?;
-    if bytes.len() > LARGEST_PACKAGE {
-        return Err(wrong(format!("{} bytes are more than its budget of {LARGEST_PACKAGE}", bytes.len())));
+    let largest = LARGEST_PACKAGE + more.iter().map(|(name, bytes)| 2 * name.len() + bytes.len() + 128).sum::<usize>();
+    if bytes.len() > largest {
+        return Err(wrong(format!("{} bytes are more than its budget of {largest}", bytes.len())));
     }
     let there = files(&bytes).map_err(wrong)?;
     let plain = without_signature(&bytes, there.last().map_or(0, |(_, place)| place.end));
     let shipped = shipped(root);
-    let is_known = |name: &str| ["AndroidManifest.xml", PLACE].contains(&name) || shipped.iter().any(|(known, _)| known == name);
+    let is_known = |name: &str| {
+        ["AndroidManifest.xml", PLACE].contains(&name)
+            || shipped.iter().any(|(known, _)| known == name)
+            || more.iter().any(|(known, _)| known == name)
+    };
     if let Some((name, _)) = there.iter().find(|(name, _)| !is_known(name)) {
         return Err(wrong(format!("{name} has no business in there")));
     }
     // The gate looks at the whole archive, whichever file it is asked for.
-    let inside = |name: &str| unzip(&plain, name, LARGEST_PACKAGE).map_err(|refused| wrong(format!("{name}: {refused}")));
+    let inside = |name: &str| unzip(&plain, name, largest).map_err(|refused| wrong(format!("{name}: {refused}")));
     for (name, file) in &shipped {
         if inside(name)? != read(file)? {
             return Err(wrong(format!("{name} is not what {} is", file.display())));
+        }
+    }
+    for (name, bytes) in more {
+        if inside(name)? != *bytes {
+            return Err(wrong(format!("{name} is not what it should be")));
         }
     }
     let (manifest, library) = (inside("AndroidManifest.xml")?, inside(PLACE)?);

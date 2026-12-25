@@ -1,8 +1,0 @@
-# Of a file that is damaged it is believed that nobody was ever asked.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_file_that_is_damaged_is_as_good_as_none
---- find
-self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, ..Kept::default() });
---- replace
-self.keep(around, &Kept { asked: now, again: now, used: now, ..Kept::default() });
---- end

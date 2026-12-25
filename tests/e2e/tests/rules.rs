@@ -217,12 +217,10 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
     // and below, with `trace` and with the table for the comparison with Vulkan's headers.)
     ("crates/atlas_gpu/src/lib.rs", &[("atlas_sys::program_file", 1), ("std", 2)]),
-    // The thread that asks others, and what is kept of that on the disk, which goes through the gate...
+    // The thread that asks others, and what is kept of that on the disk, which goes through the gate.
+    // Nothing in the program uses either yet.
     ("crates/atlas_live/src/lib.rs", &[("atlas_sys::Thread", 1)]),
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
-    // ...and the one place from which something is sent to somebody. What that is, is looked at below
-    // (`e2e_one_place_sends_and_only_what_may_be_asked`). Nothing in the program uses it yet.
-    (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
     // The functions are in a list of their own, below.
     (
         SYSTEM,
@@ -236,10 +234,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("cfg_attr(target_env=\"gnu\",link(name=\"pthread\"))", 1),
             ("cfg_attr(target_env=\"gnu\",link_name=\"__xpg_strerror_r\")", 1),
             ("cfg_attr(target_os=\"android\",link_name=\"__errno\")", 1),
-            ("link(name=\"CoreFoundation\",kind=\"framework\")", 1),
-            ("link(name=\"Network\",kind=\"framework\")", 1),
-            ("link(name=\"Security\",kind=\"framework\")", 1),
-            ("link(name=\"System\")", 2),
+            ("link(name=\"System\")", 1),
             ("link(name=\"c\")", 1),
             ("link(name=\"m\")", 1),
             ("link_name=\"__error\"", 1),
@@ -365,25 +360,15 @@ const SYSTEM: &str = "crates/atlas_sys/src/c.rs";
 
 /// These functions. They have names that other things have too, so that they are not looked for in the
 /// other files; nobody outside of `atlas_sys` can call them.
-const FUNCTIONS: &str = "CFRelease SecTrustEvaluateWithError SecTrustSetNetworkFetchAllowed \
-    _NSConcreteStackBlock _NSGetExecutablePath __sincos_stret _nw_content_context_default_message \
-    _nw_parameters_configure_protocol_default_configuration abort acos asin atan atan2 calloc ceil clock_gettime \
-    close cos dispatch_data_create dispatch_data_create_map dispatch_queue_create dispatch_release errno exp \
-    exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc nw_connection_cancel \
-    nw_connection_create nw_connection_receive nw_connection_send nw_connection_set_queue \
-    nw_connection_set_state_changed_handler nw_connection_start nw_endpoint_create_host nw_error_get_error_code \
-    nw_error_get_error_domain nw_parameters_create_secure_tcp nw_parameters_set_privacy_context \
-    nw_privacy_context_create nw_privacy_context_disable_logging nw_privacy_context_flush_cache nw_release \
-    nw_tls_copy_sec_protocol_options open posix_memalign pow pread pthread_attr_destroy pthread_attr_init \
-    pthread_attr_setstacksize pthread_cond_broadcast pthread_cond_destroy pthread_cond_init \
-    pthread_cond_timedwait pthread_cond_wait pthread_condattr_destroy pthread_condattr_init \
-    pthread_condattr_setclock pthread_create pthread_detach pthread_getspecific pthread_join pthread_key_create \
-    pthread_key_delete pthread_mutex_destroy pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock \
-    pthread_mutexattr_destroy pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np \
-    pthread_setspecific readlink realloc rename round sec_protocol_options_set_min_tls_protocol_version \
-    sec_protocol_options_set_tls_resumption_enabled sec_protocol_options_set_tls_server_name \
-    sec_protocol_options_set_tls_tickets_enabled sec_protocol_options_set_verify_block sec_release \
-    sec_trust_copy_ref signal sin sincos sqrt stat strerror_r tan unlink write";
+const FUNCTIONS: &str = "_NSGetExecutablePath __sincos_stret abort acos asin atan atan2 calloc ceil \
+    clock_gettime close cos errno exp exp2 expm1 fcntl flock floor free fsync getenv hypot log log2 lseek malloc open \
+    posix_memalign pow pread pthread_attr_destroy pthread_attr_init pthread_attr_setstacksize \
+    pthread_cond_broadcast pthread_cond_destroy pthread_cond_init pthread_cond_timedwait pthread_cond_wait \
+    pthread_condattr_destroy pthread_condattr_init pthread_condattr_setclock pthread_create pthread_detach \
+    pthread_getspecific pthread_join pthread_key_create pthread_key_delete pthread_mutex_destroy \
+    pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_mutexattr_destroy \
+    pthread_mutexattr_init pthread_mutexattr_settype pthread_self pthread_setname_np \
+    pthread_setspecific readlink realloc rename round signal sin sincos sqrt stat strerror_r tan unlink write";
 
 /// What `atlas_sys` has for the rest of the program that leads nowhere: numbers, clocks, memory, what
 /// is printed, what threads share, and names for things. (A `Thread` is not among them: where one
@@ -783,73 +768,6 @@ fn e2e_nobody_else_knows_whom_to_ask() {
     assert_eq!(of_others(&text), [""; 0], "{ASK} needs somebody else");
 }
 
-/// The one file from which something is sent to somebody.
-const WIRE: &str = "crates/atlas_live/src/wire.rs";
-/// Where the system does it, for whoever says to whom and what.
-const CONNECTION: &str = "crates/atlas_sys/src/connection.rs";
-
-/// What stands between the brackets of each call of a function, without spaces.
-fn handed_over(text: &str, function: &str) -> Vec<String> {
-    let tokens = lex(text).unwrap();
-    let calls = (0..tokens.len())
-        .filter(|&i| tokens[i].is(function) && tokens.get(i + 1).is_some_and(|t| t.is("(")) && !(i > 0 && tokens[i - 1].is("fn")));
-    calls.map(|i| tokens[i + 2..group_end(&tokens, i + 1).unwrap() - 1].iter().map(|t| t.text).collect()).collect()
-}
-
-/// Nothing else can leave the program than what stands in `ask.rs`: the function that sends something takes any text for
-/// anybody, and is called in one place, which has nothing but an `Ask` to say. And that is all there is: nobody else has the
-/// functions of the system for it.
-#[test]
-fn e2e_one_place_sends_and_only_what_may_be_asked() {
-    let two = "fn send(a: u8) {} fn f() { send(a.b( c ), 1); x::send() }";
-    assert_eq!(handed_over(two, "send"), ["a.b(c),1", ""]);
-    let root = root();
-    let sources: Vec<(String, String)> = files(&root, &|f| f.starts_with("crates/") && f.contains("/src/") && f.ends_with(".rs"))
-        .into_iter()
-        .map(|file| (file.clone(), read(&root, &file)))
-        .collect();
-    let calls = |function: &str| -> Vec<(&str, String)> {
-        let all = sources.iter().flat_map(|(file, text)| handed_over(text, function).into_iter().map(move |what| (file.as_str(), what)));
-        all.collect()
-    };
-    // (That `atlas_sys::https` is not taken anywhere under another name is in the list above.)
-    let from_an_ask = "ask.source().about().host,ask.text().as_bytes(),room,limit,wanted";
-    assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
-    let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
-    assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
-    assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr(),PORT.as_ptr()".to_string())]);
-    for (file, text) in sources.iter().filter(|(file, _)| ![SYSTEM, CONNECTION].contains(&file.as_str())) {
-        let of_a_connection = |t: &&Token| ["nw_", "sec_", "SecTrust"].iter().any(|begin| name_of(Some(t)).starts_with(begin));
-        let tokens = lex(text).unwrap();
-        assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
-    }
-    // Who has it asked.
-    let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
-    let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
-    assert_eq!(who, ["crates/atlas_live/src/lib.rs", WIRE], "CLAUDE.md rule 9: who lets the program ask somebody");
-}
-
-/// What a test opens is for this machine only, also for a moment: whoever is in the same network could talk to it. (What the system's
-/// server opens is looked at while it runs: `near.rs`.)
-#[test]
-fn e2e_tests_open_nothing_to_others() {
-    let opens = |text: &str| -> Vec<String> {
-        let code: String = lex(text).unwrap().iter().map(|t| t.text).collect();
-        code.split("::bind(").skip(1).map(|rest| rest.split(')').next().unwrap().to_string()).collect()
-    };
-    let two = "fn f() { TcpListener::bind(\"127.0.0.1:0\"); UdpSocket :: bind( (\"0.0.0.0\", 1) ) } // ::bind(x)";
-    assert_eq!(opens(two), ["\"127.0.0.1:0\"", "(\"0.0.0.0\",1"]);
-    let root = root();
-    let mut seen = 0;
-    for file in files(&root, &|f| f.ends_with(".rs") && f != "tests/e2e/tests/rules.rs") {
-        for door in opens(&read(&root, &file)) {
-            assert_eq!(door, "\"127.0.0.1:0\"", "{file}: others could get to it");
-            seen += 1;
-        }
-    }
-    assert!(seen >= 3, "{seen}: they are not found any more");
-}
-
 /// The functions in which the driver is told what to answer, as in `"vkAllocateMemory 2 1 -2"`.
 fn answering(text: &str) -> Vec<String> {
     let tokens = lex(text).unwrap();
@@ -873,9 +791,8 @@ fn e2e_what_ships_can_be_tested() {
     let (mut starts, mut starting, mut answered) = (0, BTreeSet::new(), BTreeSet::new());
     for file in files(&root, &|f| f.ends_with(".rs")) {
         let text = read(&root, &file);
-        // (`phones` and `asks` are tools of the tests' and never ship.)
-        let of_tests = ["\"CARGO_BIN_EXE_phones\"", "\"CARGO_BIN_EXE_asks\""];
-        let ships = |name: &str| name.starts_with("\"CARGO_BIN_EXE_") && !of_tests.contains(&name);
+        // (`phones` is a tool of the tests' and never ships.)
+        let ships = |name: &str| name.starts_with("\"CARGO_BIN_EXE_") && name != "\"CARGO_BIN_EXE_phones\"";
         let by_name = lex(&text).unwrap().iter().filter(|t| ships(t.text)).count();
         // (A test of the other program has no engine at hand, nor what comes with it. So it has that function itself.)
         let asked = if file == "tests/ends/tests/ends.rs" {

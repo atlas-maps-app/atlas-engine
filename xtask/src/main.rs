@@ -1462,11 +1462,9 @@ mod mutants {
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
-    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
-    /// the connection by which somebody is asked, which only a Mac has so far (`wire`).
-    const OF_A_MAC: [&str; 7] = [
+    /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other.
+    const OF_A_MAC: [&str; 6] = [
         "window",
-        "wire",
         "night",
         "bundle",
         "e2e_a_program_in_a_bundle_looks_nowhere_else",
@@ -1940,7 +1938,6 @@ mod tests {
             one("driver", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry e2e_a_program_in_a_bundle_looks_nowhere_else"),
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
             one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
-            one("wire", "crates/atlas_sys/src/connection.rs", "-p e2e --test wire"),
             one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
         ];
@@ -1950,8 +1947,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 

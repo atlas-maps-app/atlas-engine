@@ -118,6 +118,39 @@ A file with finer ground may have 4,096 tiles, and one with more is refused befo
 few bytes it has in the file, and a tile of flat ground has some 50. So 4,096 of them are 143 MB, out of a file of 0.2 MB. A degree with
 cells of 30 m has 624.
 
+## What a phone is asked
+
+Everything here was built and tried on SwiftShader, which draws with a processor. What it costs on a phone decides how it goes on. Nothing finer than
+12.5 km ships, so whoever wants to see mountains makes [a file](heights.md#a-part-of-the-earth) and a package with it, for themselves:
+
+```sh
+cargo run --release -p xtask -- apk --finer everest.heights --out FOLDER      # FOLDER/atlas-with-finer-ground.apk
+adb install -r FOLDER/atlas-with-finer-ground.apk
+adb shell "setprop debug.atlas ' --finer finer --lat 27.85 --lon 86.8 --alt 6500 --heading 39 --pitch 0 --time 1.79281e9'"
+adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
+```
+
+`finer` is what the file is called in there, whatever it was called before. Beside it is `finer.txt` with the notice. A package that ships has
+neither, and `xtask release` cannot make one that has. With `' --finer finer --measure'` it measures itself
+([how](android.md#the-first-run-on-a-phone)), and all lines are about the ground then: from one place south-west of Mount Everest, on a morning
+in October.
+
+| line | what it says |
+|---|---|
+| (nothing), each quality | what people get, and below it how many pieces and triangles that was |
+| `no ground` | the same view of a flat Earth, with its air out of a table |
+| `no air table` | the same, and the air of each pixel worked out by itself, as with the ground |
+| `2k triangles` | one piece: beside `no air table` it says what the pass with depth costs. A driver that joins its two parts needs next to nothing for that; one that does not writes depth to memory and reads it, 8 bytes for each pixel |
+| `100k triangles`, `1M triangles`, `2M triangles` | 49, 489 and 977 pieces, those in sight or the same ones again: beside the line before, what so many small triangles cost with depth only |
+| `2k counted`, `100k counted`, `1M counted` | the same, and all pieces drawn once more to count in each pixel what is behind the ground: twice as many triangles, and a depth buffer with a count in it (`D32_SFLOAT_S8_UINT`) |
+| `again` | the first once more. If it is slower the phone has got warm |
+
+Before all that the log says whether there is such a buffer. If not the lines with a count are left out.
+
+**Counting** is how land, lakes and ice are to come onto the ground: as walls around them, of which it is counted how many are behind the ground.
+`Engine::count_behind_ground` draws the pieces a second time in place of these, with a test for depth and a count that goes up for one side of a triangle
+and down for the other. Nobody reads the count, so no picture changes. It is there to be measured, and nothing of it exists until somebody measures.
+
 ## Beside other parts
 
 - **Land, lakes, ice and lines** are drawn on the ellipsoid, and would lie under the mountains. An engine has either a land or such a
@@ -144,6 +177,9 @@ cells of 30 m has 624.
   ends and another begins. (Off by 0.08 % of full sunlight at most.)
 - `e2e_finer_ground_and_its_walls_are_where_64_bits_see_them`: the same from four places around and in a made-up degree of Tibet
   that is so rough that nothing coarser will do, with walls up to 1,500 m high where it ends. (Off by 0.3 % at most.)
+- `e2e_counting_behind_the_ground_changes_no_picture`: nor does it leave anything behind, and a device without such a buffer refuses. That the count
+  is right is not tested, because nobody can read it.
+- `e2e_on_android_the_ground_says_what_triangles_cost`: all lines of the table, on a phone's window that is made up.
 - `e2e_a_ground_that_is_off_is_absent`, `e2e_there_are_no_buildings_where_the_ground_has_a_surface`, `e2e_the_ground_costs_what_it_says`: what
   they say.
 - That each place in a picture is drawn once, by a piece that is off by no more than a pixel, and that walls close every gap between two
@@ -167,7 +203,7 @@ cells of 30 m has 624.
 - **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
 - **The camera** keeps 2 m from the ellipsoid, not from the ground. Whoever flies low flies into a mountain, and then sees through it
   from below, as its lower side is not drawn.
-- **No phone has drawn it.** Nobody knows what so many small triangles cost there.
+- **No phone has drawn it.** Nobody knows what so many small triangles cost there. That has to be [asked](#what-a-phone-is-asked).
 
 ## Where to look
 

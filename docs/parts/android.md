@@ -112,6 +112,8 @@ What can be done about it depends on how much of that is `made in`, and only a p
 to 91 characters of them. (The space before the first one is for Android 10, whose `setprop` would
 take it for an option of [its
 own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/android10-release/lib/args.c).)
+With `--ground` and `--measure` all lines are about [the ground with a surface](ground.md#what-a-phone-is-asked), and `xtask apk --finer FILE`
+makes a package that has finer ground in it for one part of the Earth.
 `--requests` draws nothing and writes [every request that the program could ever
 send](ask.md) into the log.
 
@@ -399,9 +401,9 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 631,616 |
-| gaps, the directory, the signature | 22,705 |
-| all of it (budget: 10,250,000, of which the library 636,000) | 10,240,948 |
+| `lib/arm64-v8a/libatlas_android.so` | 636,152 |
+| gaps, the directory, the signature | 22,265 |
+| all of it (budget: 10,250,000, of which the library 640,000) | 10,245,044 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -411,7 +413,8 @@ all of it was over its 10,100,000. So both budgets became larger, 520,000 and 10
 [northern lights](aurora.md#out-of-an-image) has taken 3,568 of that. They were 592,000 and 10,190,000 once there were
 [buildings](houses.md): what reads and draws them takes 70,616 here, and 63,100 on a Mac, though none come with it. And they
 were 616,000 and 10,210,000 once [the ground had a surface](ground.md) if somebody asks for it: 27,440 here, and 18,600 on a Mac. Its finer
-levels for a part of the Earth take 20,320 more, and 18,800 on a Mac.
+levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a phone what all that costs takes 4,536 here, and the library may have
+640,000 since then.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
 library begins at a multiple of that.
 

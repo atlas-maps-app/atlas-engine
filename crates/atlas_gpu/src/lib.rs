@@ -537,6 +537,9 @@ enum Paints {
     Stands,
     /// The same, but nothing is shaded, and there is no colour: only how far away it is.
     Depth,
+    /// Nothing is shaded or hidden. It is counted how many triangles are farther away than what is there: up for
+    /// one side, down for the other.
+    CountsBehind,
 }
 
 /// A Vulkan device with one graphics queue. Its fields are private: a safe
@@ -1616,7 +1619,7 @@ impl Gpu {
         // is destroyed once, after its only use.
         unsafe {
             let vert = self.create_shader_module(desc.vert)?;
-            let pipeline = if matches!(paints, Paints::Counts | Paints::Depth) {
+            let pipeline = if matches!(paints, Paints::Counts | Paints::Depth | Paints::CountsBehind) {
                 self.create_pipeline(vert, None, desc, paints)
             } else {
                 self.create_shader_module(desc.frag).and_then(|frag| {
@@ -1668,14 +1671,18 @@ impl Gpu {
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
             ),
             Paints::Counts => (layer::SAMPLES, 0),
-            Paints::Depth => (VK_SAMPLE_COUNT_1_BIT, 0),
+            Paints::Depth | Paints::CountsBehind => (VK_SAMPLE_COUNT_1_BIT, 0),
             Paints::Counted { .. } => (layer::SAMPLES, VK_COLOR_COMPONENT_R_BIT),
             Paints::Most(lines) => (VK_SAMPLE_COUNT_1_BIT, lines.written()),
         };
         let samples = if desc.deep { layer::SAMPLES } else { samples };
         let multisample =
             VkPipelineMultisampleStateCreateInfo { rasterizationSamples: samples, ..VkPipelineMultisampleStateCreateInfo::new() };
-        let tests = if desc.deep || paints == Paints::Depth { Some(depth::state(paints)) } else { layer::stencil_state(paints) };
+        let tests = if desc.deep || matches!(paints, Paints::Depth | Paints::CountsBehind) {
+            Some(depth::state(paints))
+        } else {
+            layer::stencil_state(paints)
+        };
         // All of what is written, and with it so much of what is there.
         let mixed = |there, op| VkPipelineColorBlendAttachmentState {
             blendEnable: VK_TRUE,
@@ -1691,7 +1698,13 @@ impl Gpu {
             // (The factors are of no meaning then.)
             Paints::Most(_) | Paints::Brightest => mixed(VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX),
             Paints::Over => mixed(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD),
-            Paints::Color | Paints::Counts | Paints::Counted { .. } | Paints::Stands | Paints::Depth | Paints::Pages => {
+            Paints::Color
+            | Paints::Counts
+            | Paints::Counted { .. }
+            | Paints::Stands
+            | Paints::Depth
+            | Paints::CountsBehind
+            | Paints::Pages => {
                 VkPipelineColorBlendAttachmentState { colorWriteMask: writes, ..VkPipelineColorBlendAttachmentState::zeroed() }
             }
         };
@@ -1700,7 +1713,7 @@ impl Gpu {
         let blend = VkPipelineColorBlendStateCreateInfo {
             attachmentCount: match paints {
                 Paints::Pages => PAGES as u32,
-                Paints::Depth => 0,
+                Paints::Depth | Paints::CountsBehind => 0,
                 _ => 1,
             },
             pAttachments: blend_attachments.as_ptr(),

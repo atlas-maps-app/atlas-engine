@@ -131,9 +131,3 @@ fn gfz_with(ask: Ask, now: i64, number: impl Fn(i64) -> Option<u8>) -> Vec<u8> {
 pub fn answer(status: u16, content: &str) -> Vec<u8> {
     format!("HTTP/1.1 {status} So\r\nContent-Length: {}\r\n\r\n{content}", content.len()).into_bytes()
 }
-
-/// How often it was asked within 24 hours, whenever they begin.
-pub fn most_in_24_hours(asked: &[i64]) -> usize {
-    let after = |from: &i64| asked.partition_point(|time| *time < from + DAY);
-    asked.iter().enumerate().map(|(n, from)| after(from) - n).max().unwrap_or(0)
-}

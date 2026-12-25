@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_two_copies_of_the_program_share_what_they_know
 --- find
-(Some(index), there.answered, None);
+(Some(index), known.answered, None);
 --- replace
-(Some(index), there.answered, self.told.wrong.take());
+(Some(index), known.answered, self.told.wrong.take());
 --- end

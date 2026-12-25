@@ -1,7 +1,6 @@
 //! What the program asks of the operating system, and nothing more than it needs: files, the two
 //! clocks, arguments and the environment, output, memory, threads. (Vulkan's loader and the window
-//! have their own ways.) On a Mac also one question to a server at a time. And the functions of numbers that
-//! come with the system.
+//! have their own ways.) And the functions of numbers that come with the system.
 //!
 //! The program is made without Rust's standard library, which is compiled beforehand and brings
 //! 138 KB along whatever one uses of it. `docs/parts/sys.md` lists what that library does without
@@ -15,8 +14,6 @@ extern crate alloc;
 compile_error!("atlas_sys is for macOS, Linux and Android. Compare c.rs with the headers of another system first: docs/parts/sys.md");
 
 mod c;
-#[cfg(target_os = "macos")]
-mod connection;
 mod file;
 mod memory;
 mod number;
@@ -25,8 +22,6 @@ mod start;
 mod thread;
 mod time;
 
-#[cfg(target_os = "macos")]
-pub use connection::{NoAnswer, https};
 pub use file::{Alone, Error, File, Path, read_file, replace_file, write_file};
 pub use memory::{PerThread, System};
 pub use number::Float;

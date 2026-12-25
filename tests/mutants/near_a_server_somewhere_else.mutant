@@ -1,9 +1,0 @@
-# The server of a test listens at another address than the one that it should. (It is one that nobody else gets to either: a
-# planted bug should not open anything.)
-file: tests/e2e/src/near.rs
-killed-by: -p e2e --test wire e2e_nobody_else_gets_to_the_servers_of_these_tests
---- find
-nw_endpoint_create_host(c"127.0.0.1".as_ptr(), c"0".as_ptr())
---- replace
-nw_endpoint_create_host(c"::1".as_ptr(), c"0".as_ptr())
---- end

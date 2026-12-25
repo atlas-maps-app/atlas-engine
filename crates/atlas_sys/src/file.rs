@@ -18,9 +18,6 @@ pub enum Error {
 }
 
 impl Error {
-    /// There is nothing of that name.
-    pub const NOT_THERE: Self = Self::System(c::ENOENT);
-
     /// Why the system's last function failed.
     pub(crate) fn last() -> Self {
         Self::System(c::last_error())
@@ -279,34 +276,19 @@ fn synced(file: c_int) -> Result<(), Error> {
 /// for as long as this is there. The system gives it back as well when the program ends, however it does. (If a
 /// program starts another one, that has it too, until it has begun. So it may be taken a moment longer.)
 #[derive(Debug)]
-pub struct Alone {
-    #[allow(dead_code, reason = "it is what is locked, and it is closed when this goes")]
-    file: File,
-    first: bool,
-}
+pub struct Alone(#[allow(dead_code, reason = "it is what is locked, and it is closed when this goes")] File);
 
 impl Alone {
     /// Makes the file, which stays, and locks it. `None` if somebody else has it. Nobody waits here.
     pub fn at(path: &Path) -> Result<Option<Self>, Error> {
-        let path = path.for_the_system()?;
         // (A pipe that is opened for both does not wait for anybody.)
-        let (file, first) = match open(&path, c::O_RDWR | c::O_CREAT | c::O_EXCL, ITS_USER_ALONE) {
-            Err(Error::System(c::EEXIST)) => (open(&path, c::O_RDWR, 0)?, false),
-            made => (made?, true),
-        };
-        let file = File(file);
+        let file = File(open(&path.for_the_system()?, c::O_RDWR | c::O_CREAT, ITS_USER_ALONE)?);
         // SAFETY: an open file.
         match undisturbed(|| unsafe { c::flock(file.0, c::LOCK_EX | c::LOCK_NB) } as isize) {
-            Ok(_) => Ok(Some(Self { file, first })),
+            Ok(_) => Ok(Some(Self(file))),
             Err(Error::System(c::EWOULDBLOCK)) => Ok(None),
             Err(e) => Err(e),
         }
-    }
-
-    /// Whether the file was not there before: nobody ever had this. (Of two who come at the same moment one may have made it, and the
-    /// other one has it. Then neither is told so.)
-    pub fn is_first(&self) -> bool {
-        self.first
     }
 }
 

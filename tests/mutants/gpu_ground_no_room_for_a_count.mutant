@@ -1,0 +1,10 @@
+# The image has depth and nothing else, and the pass counts in it.
+file: crates/atlas_gpu/src/ground.rs
+killed-by: -p e2e --test ground e2e_counting_behind_the_ground_changes_no_picture
+--- find
+            format: format(counts),
+            usage
+--- replace
+            format: format(false),
+            usage
+--- end

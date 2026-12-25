@@ -53,17 +53,6 @@ fn this_linux() -> Option<Target> {
     if cfg!(all(target_os = "linux", target_env = "gnu")) { linux(std::env::consts::ARCH) } else { None }
 }
 
-/// Those that only a Mac has: where its loader is, and what a question by HTTPS takes.
-const OF_A_MAC: [&str; 7] = [
-    "Block.h",
-    "CoreFoundation/CoreFoundation.h",
-    "Network/Network.h",
-    "Security/Security.h",
-    "dispatch/dispatch.h",
-    "mach-o/dyld.h",
-    "stdbool.h",
-];
-
 const HEADERS: [&str; 15] = [
     "errno.h",
     "fcntl.h",
@@ -165,7 +154,6 @@ fn items(text: &str) -> Vec<Item> {
             continue;
         }
         if rest.starts_with("use ") || rest.starts_with("pub use ") {
-            attributes.clear();
             rest = rest.split_once(';').expect("the end of `use`").1.trim_start();
             continue;
         }
@@ -200,8 +188,6 @@ struct Declared {
     structures: BTreeMap<String, Vec<(String, String)>>,
     /// The name that is linked, the types of the arguments, and that of the result.
     functions: Vec<(String, Vec<String>, String)>,
-    /// Name and type.
-    variables: Vec<(String, String)>,
 }
 
 impl Declared {
@@ -235,7 +221,6 @@ impl Declared {
                     let (is, value) = of(&rest, "=");
                     self.numbers.push([name, is, value]);
                 }
-                ("static", None) => self.variables.push(pair(what, ":")),
                 ("struct", Some(body)) => {
                     drop(self.structures.insert(what.to_string(), split(&body).iter().map(|f| pair(f, ":")).collect()))
                 }
@@ -274,16 +259,6 @@ impl Declared {
     /// A type as C, by its name in the headers if it has one there.
     fn c_type(&self, rust: &str, target: &Target) -> String {
         let c = |rust: &str| self.c_type(rust, target);
-        // The function of a closure gets the closure itself first, of which C says nothing.
-        if let Some(function) = rust.strip_prefix("*const Closure<").and_then(|r| r.strip_suffix('>')) {
-            let function = self.types.get(function).unwrap_or_else(|| panic!("{DECLARED}: what is `{function}`?"));
-            let without = function.replace("(Itself, ", "(").replace("(Itself)", "()");
-            assert!(without != *function, "{DECLARED}: `{function}` does not get its closure first");
-            return c(&without).replace("(*)()", "(*)(void)").replacen("(*)", "(^)", 1);
-        }
-        if let Some((of, count)) = rust.strip_prefix('[').and_then(|r| r.strip_suffix(']')).and_then(|r| r.split_once("; ")) {
-            return format!("{} [{count}]", c(of));
-        }
         if let Some(to) = rust.strip_prefix("*const ") {
             return format!("{} const *", c(to));
         }
@@ -339,27 +314,6 @@ impl Declared {
             "Condition" => "pthread_cond_t",
             "HowCondition" => "pthread_condattr_t",
             "HowThread" => "pthread_attr_t",
-            "bool" => "bool",
-            "i32" => "int32_t",
-            "Endpoint" => "nw_endpoint_t",
-            "Parameters" => "nw_parameters_t",
-            "Privacy" => "nw_privacy_context_t",
-            "Connection" => "nw_connection_t",
-            "Context" => "nw_content_context_t",
-            "Failure" => "nw_error_t",
-            "ProtocolOptions" => "nw_protocol_options_t",
-            "SecretOptions" => "sec_protocol_options_t",
-            "Metadata" => "sec_protocol_metadata_t",
-            "Shown" => "sec_trust_t",
-            "Trust" => "SecTrustRef",
-            "Reason" => "CFErrorRef",
-            "Queue" => "dispatch_queue_t",
-            "HowQueue" => "dispatch_queue_attr_t",
-            "Data" => "dispatch_data_t",
-            "Dispatched" => "dispatch_object_t",
-            "State" => "nw_connection_state_t",
-            "Domain" => "nw_error_domain_t",
-            "Version" => "tls_protocol_version_t",
             other => match self.types.get(other) {
                 Some(is) => return c(is),
                 None => panic!("{DECLARED}: what is `{other}` in C?"),
@@ -404,7 +358,7 @@ impl Declared {
             } else if theirs != c(is) {
                 assert(format!("sizeof({}) == sizeof({theirs})", c(is)));
                 // An address has no sign.
-                if !["Handler", "ThreadId"].contains(&name.as_str()) && !is.starts_with('*') {
+                if !["Handler", "ThreadId"].contains(&name.as_str()) {
                     assert(format!("(({})-1 < 0) == (({theirs})-1 < 0)", c(is)));
                 }
             }
@@ -420,9 +374,6 @@ impl Declared {
         // No header has the name of a number that is ours, and is called after another one. But the list of what was accepted
         // has it, so that nobody can call it after a third one without being heard.
         out.extend(called_after.iter().map(|[name, _, value]| format!("enum {{ {name} = {value} }};")));
-        for (name, is) in &self.variables {
-            out.push(format!("_Static_assert(__builtin_types_compatible_p(__typeof__({name}), {}), \"\");", c(is)));
-        }
         for (name, arguments, result) in &self.functions {
             let arguments: Vec<String> = arguments.iter().map(|a| if a == "..." { a.clone() } else { c(a) }).collect();
             let arguments = if arguments.is_empty() { "void".to_string() } else { arguments.join(", ") };
@@ -491,8 +442,8 @@ fn complaint(dir: &Path, target: &Target, lines: &[String]) -> Result<Option<Str
     let system = if target.os == "linux" { "#define _XOPEN_SOURCE 700\n" } else { "" };
     for (define, lines) in [(system, rest), ("#define _GNU_SOURCE\n", theirs)] {
         let mut c = define.to_string();
-        let of_a_mac = if target.os == "macos" { &OF_A_MAC[..] } else { &[] };
-        HEADERS.iter().chain(of_a_mac).for_each(|header| writeln!(c, "#include <{header}>").unwrap());
+        let dyld = if target.os == "macos" { Some("mach-o/dyld.h") } else { None };
+        HEADERS.iter().copied().chain(dyld).for_each(|header| writeln!(c, "#include <{header}>").unwrap());
         lines.iter().for_each(|line| writeln!(c, "{line}").unwrap());
         let file = dir.join(format!("{}.c", target.name));
         fs::write(&file, c).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -508,7 +459,7 @@ fn complaint(dir: &Path, target: &Target, lines: &[String]) -> Result<Option<Str
 /// Declarations with one mistake in them, for each kind there is: what it is, a target where it matters, what
 /// stands in `c.rs` and what stands there instead. If one of them is accepted the comparison is worth nothing.
 /// (Those for Android matter on another Linux as well.)
-const MISTAKES: [(&str, &str, &str, &str); 19] = [
+const MISTAKES: [(&str, &str, &str, &str); 14] = [
     ("another value", "macos-arm64", "O_CREAT: c_int = 0x200", "O_CREAT: c_int = 0x40"),
     ("the value of the other system", "android-arm64", "O_CLOEXEC: c_int = 0x8_0000", "O_CLOEXEC: c_int = 0x100_0000"),
     ("an argument too few", "macos-x86_64", "most: usize, at: Offset) -> isize", "most: usize) -> isize"),
@@ -533,21 +484,6 @@ const MISTAKES: [(&str, &str, &str, &str); 19] = [
     ("too little room", "macos-arm64", "UnsafeCell<[u64; 8]>", "UnsafeCell<[u64; 7]>"),
     ("a lock for a condition", "android-arm64", "pthread_cond_wait(changed: *mut Condition,", "pthread_cond_wait(changed: *mut Lock,"),
     ("a number of another size", "macos-x86_64", "type ThreadKey = core::ffi::c_ulong", "type ThreadKey = c_uint"),
-    ("a closure that is told less", "macos-arm64", "fn(Itself, State, Failure)", "fn(Itself, State)"),
-    (
-        "a closure for something else",
-        "macos-x86_64",
-        "whole: bool, call: *const Closure<WhenSent>",
-        "whole: bool, call: *const Closure<ToFree>",
-    ),
-    (
-        "one thing of the system for another",
-        "macos-arm64",
-        "nw_connection_cancel(connection: Connection)",
-        "nw_connection_cancel(connection: Endpoint)",
-    ),
-    ("a variable that is something else", "macos-arm64", "default_message: Context", "default_message: Connection"),
-    ("the state before", "macos-arm64", "nw_connection_state_ready: State = 3", "nw_connection_state_ready: State = 2"),
 ];
 
 /// Lets the compilers judge everything, and the mistakes. Returns what was compared.
@@ -743,9 +679,6 @@ mod tests {
             let renamed = ["errno", "pthread_cond_timedwait"];
             if let Some(name) = function.filter(|name| !renamed.contains(name)) {
                 assert!(table.contains(&format!("p_{name})(")), "{name} is not compared");
-            }
-            if let Some(name) = name("pub static ") {
-                assert!(table.contains(&format!("__typeof__({name})")), "{name} is not compared");
             }
             if let Some(name) = number {
                 let lines = [format!("(long long)({name}) == "), format!("enum {{ {name} = ")];

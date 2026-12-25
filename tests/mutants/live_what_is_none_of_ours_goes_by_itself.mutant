@@ -1,8 +1,0 @@
-# There is something else in the place of the file, and nobody replaces it: nobody is ever asked again.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_without_a_disk_nobody_is_asked
---- find
-Err(_) => return Found::Wrong,
---- replace
-Err(_) => return Found::Unreadable,
---- end

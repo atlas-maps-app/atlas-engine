@@ -1,9 +1,0 @@
-# That the disk has forgotten something is written down only when it is time to ask. A copy that is started before that does not
-# know of it.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test copies e2e_who_sees_that_the_disk_has_forgotten_tells_all_others
---- find
-if found == Found::Last && quiet > 0 {
---- replace
-if quiet > 0 {
---- end

@@ -3,7 +3,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_starting_again_and_again_asks_nobody_again
 --- find
-        if !self.keep(around, &asked) {
+        if !self.keep(&asked) {
             return self.no_disk();
         }
 

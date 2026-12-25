@@ -1,8 +1,0 @@
-# An answer that is of no use takes nothing of the day.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_whatever_comes_of_it_an_attempt_takes_its_part_of_the_day
---- find
-                Kept { again: after(longer(LONG, refusals, LONGEST)), failures: 0, refusals, ..asked }
---- replace
-                Kept { again: after(longer(LONG, refusals, LONGEST)), used: before.used.max(now), failures: 0, refusals, ..asked }
---- end

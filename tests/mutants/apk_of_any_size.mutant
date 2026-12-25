@@ -3,7 +3,7 @@
 file: xtask/src/apk/check.rs
 killed-by: -p xtask a_package_that_is_not_right_is_refused
 --- find
-if bytes.len() > LARGEST_PACKAGE {
+if bytes.len() > largest {
 --- replace
-if bytes.len() / 2 > LARGEST_PACKAGE {
+if bytes.len() / 2 > largest {
 --- end

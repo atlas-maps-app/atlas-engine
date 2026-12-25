@@ -5,16 +5,21 @@
 //! quality, and then without one part after another. All of that twice. First with the display, as
 //! people see it: a GPU that has time to spare slows down then, and takes longer for the same
 //! picture. The second time nothing waits for the display, which shows what the GPU can do.
+//!
+//! If the ground has a surface (`--ground`, docs/parts/ground.md) all of it is about that, at one place in front of mountains: as people
+//! see it, without it, and with as many triangles as it says.
 
 use super::{App, PATIENCE, Scene, angle_along};
 use crate::{Args, Made, moon_at, say, view_from};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
+use atlas_engine::GpuError;
 use atlas_frame::Features;
 use atlas_geo::Geodetic;
 use atlas_globe::MAX_TIER;
 use atlas_globe::look::{Eyes, exposure_for, light_in_view_with};
+use atlas_ground::{NUMBERS, WALLS};
 use atlas_measure::FrameStats;
 use atlas_sys::{Float, Instant};
 use atlas_window::Event;
@@ -35,7 +40,7 @@ struct Place {
 const DAY: f64 = 1.75e9;
 const NIGHT: f64 = 1.7661e9;
 
-const PLACES: [Place; 4] = [
+const PLACES: [Place; 5] = [
     // All of the Earth, as people see it first.
     Place { name: "globe", lat: 20.0, lon: 10.0, height: 1.7e7, heading: 0.0, pitch: -90.0, time: DAY },
     // Straight down on some of everything that there is on the ground, with the most triangles, and with
@@ -45,6 +50,25 @@ const PLACES: [Place; 4] = [
     Place { name: "Finland", lat: 60.2, lon: 22.0, height: 2.0e4, heading: 0.0, pitch: -20.0, time: DAY },
     // Northern lights along the edge of the Earth, and stars above it.
     Place { name: "aurora", lat: 60.0, lon: 20.0, height: 4.0e5, heading: 0.0, pitch: -15.0, time: NIGHT },
+    // Mount Everest from the south-west, on a morning in October. Only if the ground has a surface, and then nothing else.
+    Place { name: "Everest", lat: 27.85, lon: 86.80, height: 6500.0, heading: 34.0, pitch: 2.0, time: 1.792_809_3e9 },
+];
+const MOUNTAINS: &Place = &PLACES[4];
+
+/// What is measured there after what people see. Without the surface air comes out of a table where it can, and once it does not,
+/// like in all the others. The least number of triangles is one piece: that is what the pass alone costs. More of them than there are
+/// to see are the same ones again, and the most are nearly as many as a frame has room for. "Counted" are those that are drawn once more, to count in each pixel what is behind the ground, as areas
+/// on it will be: that is twice as many triangles, and a depth buffer with a count in it.
+const ON_THE_GROUND: [(&str, &[Features], Option<usize>, bool); 9] = [
+    ("no ground", &[Features::GROUND], None, false),
+    ("no air table", &[Features::GROUND, Features::AIR_TABLE], None, false),
+    ("2k triangles", &[], Some(1), false),
+    ("100k triangles", &[], Some(49), false),
+    ("1M triangles", &[], Some(489), false),
+    ("2M triangles", &[], Some(977), false),
+    ("2k counted", &[], Some(1), true),
+    ("100k counted", &[], Some(49), true),
+    ("1M counted", &[], Some(489), true),
 ];
 
 /// What is left out, and at which of these places, to see what it costs there.
@@ -88,25 +112,38 @@ struct Case {
     what: &'static str,
     tier: u8,
     parts: Features,
+    /// So many pieces of the ground's surface, or as many as there are to see.
+    pieces: Option<usize>,
+    /// Whether it is also counted what is behind them.
+    counts: bool,
 }
 
-/// All that is measured, in its order. `parts` are on. With `--tier` it is that tier alone.
-fn cases(args: &Args, mut parts: Features) -> Vec<Case> {
+/// All that is measured, in its order. `parts` are on. With `--tier` it is that tier alone. Nothing is counted if the GPU cannot.
+fn cases(args: &Args, mut parts: Features, can_count: bool) -> Vec<Case> {
     if !parts.contains(Features::LAND) {
         // The lines are on the land.
         parts = parts.without(Features::RIVERS).without(Features::BORDERS);
     }
     let best = if args.tier_given { args.tier.min(MAX_TIER) } else { MAX_TIER };
     let tiers = if args.tier_given { best..=best } else { 0..=best };
-    let everywhere = PLACES.iter().flat_map(|place| tiers.clone().map(move |tier| Case { place, what: "", tier, parts }));
+    let as_seen = |place| tiers.clone().map(move |tier| Case { place, what: "", tier, parts, pieces: None, counts: false });
+    if parts.contains(Features::GROUND) {
+        let others = ON_THE_GROUND.iter().filter(|(.., counts)| can_count || !counts).map(|(what, missing, pieces, counts)| {
+            let parts = missing.iter().fold(parts, |parts, part| parts.without(*part));
+            Case { place: MOUNTAINS, what, tier: best, parts, pieces: *pieces, counts: *counts }
+        });
+        let again = Case { place: MOUNTAINS, what: "again", tier: best, parts, pieces: None, counts: false };
+        return as_seen(MOUNTAINS).chain(others).chain([again]).collect();
+    }
+    let everywhere = PLACES[..4].iter().flat_map(as_seen);
     let without = WITHOUT.iter().map(|(place, what, missing)| {
         let parts = missing.iter().fold(parts, |parts, part| parts.without(*part));
-        Case { place: &PLACES[*place], what, tier: best, parts }
+        Case { place: &PLACES[*place], what, tier: best, parts, pieces: None, counts: false }
     });
     // (What is not there cannot be left out.)
     let mut cases: Vec<Case> = everywhere.chain(without.filter(|case| case.parts != parts)).collect();
     // The first one once more: a phone that gets warm gets slower.
-    cases.push(Case { place: &PLACES[0], what: "again", tier: best, parts });
+    cases.push(Case { place: &PLACES[0], what: "again", tier: best, parts, pieces: None, counts: false });
     cases
 }
 
@@ -168,7 +205,8 @@ pub fn everything(app: &mut App) -> Result<(), String> {
     app.engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
     // (The engine has all of light and shadow already. What they were made of can go.)
     app.feed(Duration::MAX)?;
-    let (begin, cases) = (Instant::now(), cases(app.args, app.features));
+    let can_count = app.features.contains(Features::GROUND) && can_count(app)?;
+    let (begin, cases) = (Instant::now(), cases(app.args, app.features, can_count));
     say(format_args!("measures how many milliseconds a picture takes, in twice {} lines, and ends by itself", cases.len()));
     // Of each place, as well as it is measured: as far as pictures do not take too long.
     let mut best = [MAX_TIER; PLACES.len()];
@@ -197,6 +235,11 @@ pub fn everything(app: &mut App) -> Result<(), String> {
                 return Err(format!("no picture of {} in {} seconds", case.place.name, AT_MOST.as_secs()));
             }
             say(format_args!("{}", costs.line(case)));
+            if vsync && case.what.is_empty() && case.parts.contains(Features::GROUND) {
+                let pieces = app.frame.pieces();
+                let numbers: usize = pieces.iter().map(|piece| NUMBERS + if piece.has_walls { WALLS } else { 0 }).sum();
+                say(format_args!("(at its end with {} pieces of the ground, which are {} triangles)", pieces.len(), numbers / 3));
+            }
             // (Half of them, for something else may hold up any one.)
             let usual = nanoseconds_up_to(0.5, &mut costs.every).unwrap_or(0);
             if usual as f64 * 1.0e-9 > TOO_LONG {
@@ -210,12 +253,26 @@ pub fn everything(app: &mut App) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the GPU has a depth buffer with a count in it. The log says so, for nobody knows it of a phone before.
+fn can_count(app: &mut App) -> Result<bool, String> {
+    let made = app.engine.count_behind_ground(true);
+    let can = !matches!(made, Err(GpuError::UnsupportedFormat(_)));
+    if can {
+        made.and_then(|()| app.engine.count_behind_ground(false)).map_err(|e| e.to_string())?;
+    }
+    say(format_args!("depth with a count in it (D32_SFLOAT_S8_UINT): {}", if can { "there is one" } else { "there is none" }));
+    Ok(can)
+}
+
 /// Flies over one place. Nothing: somebody has ended the program.
 fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
     // If somebody has said how many pictures should count they are always the same ones, a sixtieth
     // of a second apart.
     let counted = app.args.frames > 1;
     let (gets_ready, takes) = if counted { (0.0, 0.0) } else { (GETS_READY, COUNTS) };
+    if case.parts.contains(Features::GROUND) {
+        app.engine.count_behind_ground(case.counts).map_err(|e| e.to_string())?;
+    }
     let (mut costs, mut last) = (Costs::default(), Instant::now());
     // How long this takes already. (If all of the program stands still for a while, that does not count.)
     let (mut takes_already, mut round) = (Duration::ZERO, Instant::now());
@@ -284,6 +341,9 @@ fn scene(app: &mut App, case: &Case, seconds: f64) -> Scene {
     let (place, size) = (case.place, app.engine.size());
     app.camera = place.camera(seconds, angle_along(app.args, size));
     (app.time, app.sky, app.features) = (place.time, place.time + seconds, case.parts);
+    if let Some(given) = &mut app.ground {
+        given.ground.measure(case.pieces);
+    }
     let view = view_from(app.camera, size, 1.0, app.time, 1.0);
     let light = light_in_view_with(&view, app.features, moon_at(app.features, app.time));
     app.eyes = Eyes::used_to(exposure_for(light));
@@ -309,7 +369,7 @@ mod tests {
             costs.count(&FrameStats { gpu_ns, cpu_build_ns, cpu_record_ns, ..FrameStats::default() }, Duration::from_micros(16_670 * n));
         }
         costs.made = Made { programs: 23, time: 1_234_000_000, longest: 456_000_000 };
-        let line = costs.line(&Case { place: &PLACES[2], what: "no air", tier: 3, parts: Features::ALL });
+        let line = costs.line(&Case { place: &PLACES[2], what: "no air", tier: 3, parts: Features::ALL, pieces: None, counts: false });
         assert_eq!(line.split_at(22).0.trim_end(), "Finland no air");
         let mut from = 22;
         for (word, number) in [

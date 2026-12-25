@@ -1,8 +1,0 @@
-# What a test listens at can be reached by everybody in the same network. (Only the text is looked at here, and nothing is opened.)
-file: tests/e2e/src/near.rs
-killed-by: -p e2e --test rules e2e_tests_open_nothing_to_others
---- find
-let door = TcpListener::bind("127.0.0.1:0")
---- replace
-let door = TcpListener::bind("0.0.0.0:0")
---- end

@@ -152,11 +152,6 @@ open a small window for about ten seconds each, several at a time, without takin
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
 
-The tests of the connection by which the program asks somebody (`tests/e2e/tests/wire.rs`) need a Mac, with macOS 15 for most of
-them, and what is on every Mac: `openssl` for the certificates, and `sandbox-exec`, the fence that lets nothing out of this machine.
-Nobody else is asked anything, whatever goes wrong in them, and nobody else gets to their servers. Certificates and keys are made anew
-each time, and no list and no keychain of the system's knows of them. An older Mac says what it has not looked at. Elsewhere these tests require that the program says that it has no connection.
-
 Not covered: real GPUs of any kind, a roadmap item. Correct Vulkan usage rests on
 review, on the argument checks, on the asserted command lists, on the order watch,
 and on the validation layer. The command lists say what the author believes the
@@ -250,7 +245,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 107 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
+That is 89 that only a Mac shows, in its windows and bundles, in where it looks for libraries and in what its
 own calculates, and those
 in shaders wherever the compiler makes other words of the shaders than the ones in the repository. GitHub's
 machines have the very compiler that made these.
@@ -438,8 +433,7 @@ mapped) so a failure can be looked at.
 | area | tests |
 |------|-------|
 | Vulkan ABI | layouts and constants, field types, function signatures against `vulkan_core.h`; with three deliberately wrong sets of each of the last two rejected |
-| System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 19 wrong ones rejected |
-| Whoever is asked | on a Mac, with servers on the same machine: every byte that leaves the program, and what the server gets, which is the question and nothing else; none of it to a server with another name, an unknown authority, a certificate that is over or a version that is too old; nobody is asked about a certificate; no question knows of the one before; no redirect is followed; one time for the whole, whatever the server does ([ask](parts/ask.md#the-connection)) |
+| System | the functions of numbers bit for bit as std's; files, pipes and signals; no call to wake up lost between threads; how a program ends that fails, runs out of memory or stack, or whose output nobody reads; its declarations against the headers of macOS and Android on seven kinds of machine, with 14 wrong ones rejected |
 | Sun | within 0.015° of a VSOP87 series from 1950 to 2050, sidereal time within 0.03 s of its definition; brightness of ground and sky in proportion to its illuminance |
 | Ellipsoid | silhouette to a tenth of a pixel in 75 poses; closed-form limb size; horizon within 1 px from 2 m, also at 0.25° field of view; colours from orbit; flattening (a sphere fails); 48 random poses from 30 m to 30 000 km at any attitude |
 | Graticule | lines on *geodetic* parallels and meridians (geocentric fails by about 11 px), centres within 0.04 px and widths of 2 px seen from above, near the corner of a 90° picture and down to 3° above the horizon; meridians end at 85°; colour in all channels |

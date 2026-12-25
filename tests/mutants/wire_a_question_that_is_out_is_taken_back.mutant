@@ -1,8 +1,0 @@
-# The connection goes while the server answers, and the program says that nothing was sent: the server has the question.
-file: crates/atlas_sys/src/connection.rs
-killed-by: -p e2e --test wire e2e_a_question_that_is_out_is_not_taken_back
---- find
-        return Err(Unanswered(happened.why()));
---- replace
-        return Err(Unsent(happened.why()));
---- end

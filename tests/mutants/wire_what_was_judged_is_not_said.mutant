@@ -1,8 +1,0 @@
-# The certificate is not good, and the system is told that it is.
-file: crates/atlas_sys/src/connection.rs
-killed-by: -p e2e --test wire e2e_a_server_that_is_not_who_it_should_be_hears_nothing
---- find
-((*answer).call)(answer.cast(), good);
---- replace
-((*answer).call)(answer.cast(), true);
---- end

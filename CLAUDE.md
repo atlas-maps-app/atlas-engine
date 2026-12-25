@@ -69,9 +69,7 @@ See `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
    opens nothing itself: the application opens the files that somebody names,
    and hands it their bytes. Outgoing requests are built only by that module
    from an allow-list; no other crate may open sockets or files of foreign
-   origin. On macOS the system makes the encrypted connection for them: one
-   place, `crates/atlas_live/src/wire.rs`, hands `atlas_sys` a request of that
-   list and nothing else, and what comes back goes to the gate.
+   origin.
 
 10. **World-space math is `f64`; `f32` exists only in GPU packets.** Each part
     narrows precision at exactly one documented place.

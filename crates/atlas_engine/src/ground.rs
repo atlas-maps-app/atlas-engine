@@ -23,6 +23,9 @@ pub(crate) struct GroundLayer {
     format: u32,
     pub pass: VkRenderPass,
     program: VkPipeline,
+    /// Whether all pieces are drawn once more, to count what is behind the ground, and the program for that. Else that is null.
+    counts: bool,
+    counting: VkPipeline,
     /// How far away it is. As large as the target, and null while that has no size.
     depth: Image,
     /// One for each image of the target.
@@ -44,6 +47,8 @@ impl GroundLayer {
             format: VK_FORMAT_UNDEFINED,
             pass: VkRenderPass::NULL,
             program: VkPipeline::NULL,
+            counts: false,
+            counting: VkPipeline::NULL,
             depth: Image::NULL,
             framebuffers: [VkFramebuffer::NULL; MAX_SWAPCHAIN_IMAGES],
         };
@@ -70,13 +75,30 @@ impl GroundLayer {
         }
         self.release_pass(gpu);
         let vert = packed::whole(&packed::GROUND_VERT)?;
-        self.pass = gpu.create_ground_render_pass(format, end)?;
+        self.pass = gpu.create_ground_render_pass(format, end, self.counts)?;
         // SAFETY: the pass was just made, and the layout is the layer's own. The program is what `glslc` produced from
         // this repository's shader for Vulkan 1.1, and the device is no older. It has an entry point `main` and uses of the
         // layout the push constants and the buffer at binding 0.
         self.program = unsafe { gpu.create_ground_pipeline(&vert, self.bindings.layout, self.pass)? };
+        if self.counts {
+            // SAFETY: the same.
+            self.counting = unsafe { gpu.create_counting_pipeline(&vert, self.bindings.layout, self.pass)? };
+        }
         self.format = format;
         Ok(())
+    }
+
+    /// The same for a pass that counts, or for one that does not. The device can count then.
+    pub fn count(&mut self, gpu: &mut Gpu, counts: bool, end: PassEnd) -> Result<(), GpuError> {
+        let format = self.format;
+        self.release(gpu);
+        self.release_pass(gpu);
+        self.counts = counts;
+        self.paint_on(gpu, format, end)
+    }
+
+    pub fn counts(&self) -> bool {
+        self.counts
     }
 
     /// Makes the image of depth, and connects it with those of the target: all, or after an error none. `views` are live,
@@ -92,7 +114,7 @@ impl GroundLayer {
     }
 
     fn make_images(&mut self, gpu: &mut Gpu, views: &[VkImageView], width: u32, height: u32) -> Result<(), GpuError> {
-        self.depth = gpu.create_ground_image(width, height)?;
+        self.depth = gpu.create_ground_image(width, height, self.counts)?;
         for (framebuffer, view) in self.framebuffers.iter_mut().zip(views) {
             // SAFETY: the layer's own pass, a view as the contract above says, and the image just made for this size.
             *framebuffer = unsafe { gpu.create_ground_framebuffer(self.pass, *view, &self.depth, width, height)? };
@@ -121,6 +143,7 @@ impl GroundLayer {
         // SAFETY: as in `release`; the program before the pass that it was made for.
         unsafe {
             gpu.destroy_pipeline(core::mem::replace(&mut self.program, VkPipeline::NULL));
+            gpu.destroy_pipeline(core::mem::replace(&mut self.counting, VkPipeline::NULL));
             gpu.destroy_render_pass(core::mem::replace(&mut self.pass, VkRenderPass::NULL));
         }
     }
@@ -174,19 +197,21 @@ impl GroundLayer {
         unsafe {
             (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
             (self.l.vkCmdBindIndexBuffer)(cmd, self.words.buffer, 4 * self.heights as u64, VK_INDEX_TYPE_UINT16);
-            (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, self.program);
-            stats.pipeline_binds += 1;
-            let mut face = None;
-            for piece in frame.pieces() {
-                if face.replace(piece.face) != Some(piece.face) {
-                    push(0, &frame.ground.push[piece.face as usize], stats);
+            for program in [self.program, self.counting].into_iter().filter(|program| !program.is_null()) {
+                (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, program);
+                stats.pipeline_binds += 1;
+                let mut face = None;
+                for piece in frame.pieces() {
+                    if face.replace(piece.face) != Some(piece.face) {
+                        push(0, &frame.ground.push[piece.face as usize], stats);
+                    }
+                    push(FACE_WORDS, &piece.push, stats);
+                    // (Those of the walls come last.)
+                    let numbers = if piece.has_walls { NUMBERS + WALLS } else { NUMBERS } as u32;
+                    (self.l.vkCmdDrawIndexed)(cmd, numbers, 1, 0, 0, 0);
+                    stats.vertices += numbers;
+                    stats.draw_calls += 1;
                 }
-                push(FACE_WORDS, &piece.push, stats);
-                // (Those of the walls come last.)
-                let numbers = if piece.has_walls { NUMBERS + WALLS } else { NUMBERS } as u32;
-                (self.l.vkCmdDrawIndexed)(cmd, numbers, 1, 0, 0, 0);
-                stats.vertices += numbers;
-                stats.draw_calls += 1;
             }
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);
         }

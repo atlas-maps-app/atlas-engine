@@ -1,0 +1,8 @@
+# Vulkan promises no depth buffer with a count, and a phone without one ends there.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test ground e2e_counting_behind_the_ground_changes_no_picture
+--- find
+            self.gpu.check_counting()?;
+--- replace
+            let _ = self.gpu.check_counting();
+--- end

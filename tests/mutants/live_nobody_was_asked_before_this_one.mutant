@@ -1,9 +1,0 @@
-# A copy that has just been started finds nothing, and believes that nobody was ever asked. But there is the file that is
-# locked: somebody was, and what is kept was taken away since.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test copies e2e_who_starts_when_the_file_is_gone_knows_that_there_was_one
---- find
-Found::Nothing if self.kept.is_empty() && alone.1 => {}
---- replace
-Found::Nothing if self.kept.is_empty() => {}
---- end

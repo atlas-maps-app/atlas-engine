@@ -1,0 +1,8 @@
+# What it costs to count is in every line, and nobody sees it.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_ground_says_what_triangles_cost
+--- find
+count_behind_ground(case.counts)
+--- replace
+count_behind_ground(true)
+--- end

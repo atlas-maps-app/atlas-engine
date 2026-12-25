@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: live_a_damaged_file_is_no_question,live_a_day_after_the_other,live_a_day_is_written_without_the_lock,live_a_disk_is_not_needed,live_a_file_that_is_gone_is_no_question,live_a_gap_makes_a_good_server,live_a_later_record_is_always_right,live_all_copies_ask_at_once,live_an_empty_folder_is_a_first_start,live_an_old_file_is_believed,live_bytes_that_nobody_sent,live_kept_and_not_shown,live_nobody_was_asked_before_this_one,live_nobody_was_reached_and_nothing_counts,live_offline_is_a_failure,live_the_day_is_used_up_afterwards,live_the_disk_is_not_asked_again,live_the_lock_goes_before_the_question,live_what_cannot_be_read_is_as_it_was,live_what_cannot_be_read_is_replaced,live_what_is_gone_is_not_looked_for_again,live_what_is_gone_is_said_later,live_what_is_none_of_ours_goes_by_itself,live_what_is_remembered_is_put_back,live_what_was_wrong_stays,live_who_refuses_was_not_asked,live_who_slept_asks_all_the_same,live_who_slept_never_asks_again,live_who_waited_asks_as_well,live_written_down_afterwards,near_a_fence_with_a_hole,near_a_server_somewhere_else,rules_a_test_that_others_get_to,rules_another_text_is_sent,sys_everybody_is_the_first,sys_nobody_is_the_first
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

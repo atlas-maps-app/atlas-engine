@@ -1,8 +1,0 @@
-# A server that fails counts as a new one after each time that nobody was reached: it is asked more often than without these gaps.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_a_gap_in_the_connection_is_no_good_answer
---- find
-Kept { again: after(about.period), failures: before.failures, ..asked }
---- replace
-Kept { again: after(about.period), failures: 0, ..asked }
---- end

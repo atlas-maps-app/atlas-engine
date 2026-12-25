@@ -1,8 +1,0 @@
-# Somebody puts an old file back, and the program that runs goes by that and not by what it knows.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test copies e2e_whatever_the_disk_does_no_question_is_forgotten
---- find
-let lacks = there.asked < mine.asked || 
---- replace
-let lacks = 
---- end

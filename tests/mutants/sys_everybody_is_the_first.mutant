@@ -1,8 +1,0 @@
-# Whoever locks a file is told that there was none before.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --test alone
---- find
-(open(&path, c::O_RDWR, 0)?, false)
---- replace
-(open(&path, c::O_RDWR, 0)?, true)
---- end

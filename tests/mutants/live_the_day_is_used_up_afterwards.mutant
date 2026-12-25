@@ -1,8 +1,0 @@
-# What a question takes of the day is written down when its outcome is known, and not if the program ends before that.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --test rounds e2e_who_ends_while_it_asks_has_used_up_a_part_of_the_day
---- find
-if !self.keep(around, &asked) {
---- replace
-if !self.keep(around, &Kept { used: before.used.max(now), ..asked }) {
---- end

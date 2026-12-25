@@ -6,7 +6,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use atlas_gate::ask::{Ask, Source};
 use atlas_gate::{HTTP_HEAD, KEPT, Kept, Kp, KpIndex, Refused, Why, http, kept, kp_index};
-use atlas_sys::{Alone, Error, Path, read_file, replace_file};
+use atlas_sys::{Alone, Path, read_file, replace_file};
 
 const HOUR: u32 = 3600;
 const DAY: u32 = 24 * HOUR;
@@ -24,8 +24,6 @@ const LATER: u32 = 900;
 /// What is wrong with this machine, and may be over whenever somebody looks.
 const NO_CLOCK: &str = "the clock cannot be right";
 const NO_DISK: &str = "the disk does not keep when somebody was asked";
-/// (The connection says it in the same words.)
-const TOO_LATE: &str = "there was no whole answer in time";
 
 /// What [`Rounds`] has to know of the world, and whom it tells what it knows.
 pub trait Around {
@@ -39,25 +37,6 @@ pub trait Around {
     fn wanted(&self) -> bool;
     /// This is what is known now. It is also called just before somebody is asked, for that may take a while.
     fn tell(&self, told: &Told);
-
-    // The disk, which is the system's. (A test has one of its own, which fails when it wants it to.)
-
-    /// [`read_file`].
-    fn read(&self, file: &Path, most: usize) -> Result<Vec<u8>, Error> {
-        read_file(file, most)
-    }
-    /// [`replace_file`].
-    fn replace(&self, file: &Path, bytes: &[u8]) -> Result<(), Error> {
-        replace_file(file, bytes)
-    }
-    /// [`Alone::at`], and [`Alone::is_first`].
-    fn alone(&self, lock: &Path) -> Result<Option<(impl Sized, bool)>, Error> {
-        let alone = Alone::at(lock)?;
-        Ok(alone.map(|alone| {
-            let first = alone.is_first();
-            (alone, first)
-        }))
-    }
 }
 
 /// All that can be said of somebody who is asked.
@@ -67,13 +46,13 @@ pub struct Told {
     index: Option<KpIndex>,
     /// When it was asked for: seconds since the beginning of 1970, in UTC. 0 if there is none.
     pub answered: i64,
-    /// Since the program started: how often it asked or tried to, and what became of that.
+    /// Since the program started: how often it asked, and what became of that.
     pub asked: u32,
     pub answers: u32,
     pub failed: u32,
     pub refused: u32,
-    /// How often nothing was sent, since nobody was reached, or not the one who should be.
-    pub unsent: u32,
+    /// How often nobody was reached, since this machine has no connection.
+    pub offline: u32,
     /// Bytes that were sent and that came, without those that keep them secret.
     pub sent: u64,
     pub came: u64,
@@ -89,9 +68,9 @@ impl Told {
 
     /// One line, for `--measure`.
     pub fn line(&self, source: Source, now: i64) -> String {
-        let Self { asked, answers, failed, refused, unsent, sent, came, .. } = self;
+        let Self { asked, answers, failed, refused, offline, sent, came, .. } = self;
         let mut out = format!(
-            "asked {asked}, answered {answers}, failed {failed}, refused {refused}, not sent {unsent}, {sent} bytes out, {came} in"
+            "asked {asked}, answered {answers}, failed {failed}, refused {refused}, offline {offline}, {sent} bytes out, {came} in"
         );
         if self.answered != 0 {
             // (A `usize`, since the program can print that already.)
@@ -109,31 +88,18 @@ impl Told {
 enum Outcome {
     /// So many bytes at the beginning of the room, and what they say.
     Answer(usize, KpIndex),
-    /// Nothing was sent.
-    Unsent(&'static str),
+    /// Nobody was reached.
+    Offline(&'static str),
     /// There is no answer, or not a whole one, or the server has no time and wants to have so many seconds.
     Failed(String, u32),
     /// There is an answer, and it is not one to what was asked.
     Refused(String),
 }
 
-/// What there is on the disk of what is kept.
-#[derive(PartialEq)]
-enum Found {
-    /// The last question that somebody has written down. It is remembered now.
-    Last,
-    /// There is no file.
-    Nothing,
-    /// It is damaged, or none of ours, or whoever wrote it did not know what is remembered.
-    Wrong,
-    /// It cannot be read now. It may be a good one.
-    Unreadable,
-}
-
 /// Asks somebody, again and again, each time that [`round`](Self::round) is called and it is time to.
 ///
 /// What it goes by is on the disk, and looked at each time: the program may have been started anew, or
-/// twice. Whoever runs remembers it as well, and sees by that if the disk has forgotten something.
+/// twice.
 pub struct Rounds<W> {
     source: Source,
     file: Path,
@@ -143,8 +109,6 @@ pub struct Rounds<W> {
     /// For all that comes back, and one byte more: if that is used there was too much. It is there before
     /// anybody is asked.
     room: Vec<u8>,
-    /// What is known of the last question, as it was on the disk. Empty if nothing is.
-    kept: Vec<u8>,
     /// When somebody was asked last, by the clock that nobody can set.
     last: Option<u64>,
     told: Told,
@@ -154,16 +118,7 @@ impl<W: Wire> Rounds<W> {
     pub fn new(source: Source, folder: &Path, wire: W) -> Self {
         let about = source.about();
         let [file, lock] = ["kept", "lock"].map(|end| folder.join(&format!("{}.{end}", about.name)));
-        Self {
-            source,
-            file,
-            lock,
-            wire,
-            room: alloc::vec![0; HTTP_HEAD + about.most + 1],
-            kept: Vec::new(),
-            last: None,
-            told: Told::default(),
-        }
+        Self { source, file, lock, wire, room: alloc::vec![0; HTTP_HEAD + about.most + 1], last: None, told: Told::default() }
     }
 
     pub fn told(&self) -> &Told {
@@ -185,42 +140,24 @@ impl<W: Wire> Rounds<W> {
             self.told.wrong = Some(NO_CLOCK.to_string());
             return Some(LOOKS);
         };
-        let found = self.look(around, now);
-        if found == Found::Unreadable {
-            return self.no_disk();
-        }
+        let file = self.look(now);
         // Somebody may have set the clock forward. By the other one it may be too early.
         let since = self.last.map_or(u64::MAX, |last| around.steady().saturating_sub(last));
         let early = u64::from(about.pause).saturating_sub(since) as u32;
-        let quiet = self.quiet(&known(&self.kept, self.source), now).max(early);
-        if found == Found::Last && quiet > 0 {
+        let quiet = self.quiet(&known(&file, self.source), now).max(early);
+        if quiet > 0 {
             return Some(quiet);
         }
 
         // There is something to be done, and one at a time does it. Another one may have done it by now.
-        let lock = self.lock.clone();
-        let alone = match around.alone(&lock) {
+        let alone = match Alone::at(&self.lock) {
             Ok(Some(alone)) => alone,
             Ok(None) => return Some(LOOKS),
             Err(_) => return self.no_disk(),
         };
-        match self.look(around, now) {
-            Found::Last => {}
-            // Nobody was ever asked: whoever is needs the file that is locked, and there was none.
-            Found::Nothing if self.kept.is_empty() && alone.1 => {}
-            // Somebody was, and nobody can say when, and how often. What is remembered here is no help: others may have asked since.
-            // So a day has to go by. That is written down at once, for all others. (All of the day is used up in it, so that nobody
-            // finds that it lacks something, and writes the next one.)
-            Found::Nothing | Found::Wrong => {
-                let tomorrow = now + i64::from(DAY);
-                self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, ..Kept::default() });
-                return self.no_disk();
-            }
-            Found::Unreadable => return self.no_disk(),
-        }
-        let there = self.kept.clone();
-        let before = known(&there, self.source);
-        let quiet = self.quiet(&before, now).max(early);
+        let file = self.look(now);
+        let before = known(&file, self.source);
+        let quiet = self.quiet(&before, now);
         if quiet > 0 {
             return Some(quiet);
         }
@@ -238,7 +175,7 @@ impl<W: Wire> Rounds<W> {
                 ..before
             };
             let known = if (1..=now).contains(&before.doubted) { given_up } else { doubted };
-            return if self.keep(around, &known) { Some(self.quiet(&known, now)) } else { self.no_disk() };
+            return if self.keep(&known) { Some(self.quiet(&known, now)) } else { self.no_disk() };
         }
 
         // First it is written down, as if it had failed already. If the program ends in the middle of it,
@@ -247,7 +184,7 @@ impl<W: Wire> Rounds<W> {
         let wait = longer(about.pause, failures, LONG);
         let used = before.used.max(now) + self.share();
         let asked = Kept { asked: now, again: now + later(wait, chance), used, doubted: 0, failures, ..before };
-        if !self.keep(around, &asked) {
+        if !self.keep(&asked) {
             return self.no_disk();
         }
         self.told.asked += 1;
@@ -255,15 +192,7 @@ impl<W: Wire> Rounds<W> {
         around.tell(&self.told);
         let begin = around.steady();
         self.last = Some(begin);
-        // The machine may go to sleep at any moment, also while the server is looked for. If the question went out hours later, what is
-        // written down would be of a time long ago, and say too little of what is used up. So after its time nobody wants it any more.
-        let in_time = || (now..=now + i64::from(LIMIT)).contains(&around.now());
-        let came = self.wire.carry(ask, &mut self.room, LIMIT, &|| around.wanted() && in_time());
-        let came = came.map_err(|nothing| match nothing {
-            _ if in_time() => nothing,
-            Nothing::Unsent(_) => Nothing::Unsent(TOO_LATE),
-            Nothing::Unanswered(_) => Nothing::Unanswered(TOO_LATE),
-        });
+        let came = self.wire.carry(ask, &mut self.room, LIMIT, &|| around.wanted());
         let took = around.steady().saturating_sub(begin);
         if !around.wanted() {
             return None;
@@ -273,7 +202,7 @@ impl<W: Wire> Rounds<W> {
         let after = |seconds: u32| then + later(seconds, chance);
         self.told.wrong = None;
         let outcome = match self.read(ask, came) {
-            Outcome::Unsent(why) => Outcome::Unsent(why),
+            Outcome::Offline(why) => Outcome::Offline(why),
             _ if took > LIMIT.into() => Outcome::Failed("it took too long".to_string(), 0),
             outcome => outcome,
         };
@@ -289,12 +218,11 @@ impl<W: Wire> Rounds<W> {
                 let again = next.map_or_else(|| after(about.period), |next| next + i64::from(LATER) + part(3 * LATER, chance));
                 Kept { again, answered: now, failures: 0, refusals: 0, answer: &answer, ..asked }
             }
-            // The server has got nothing, so this says nothing of how it is. But what it took of the day is gone, as with all
-            // others: so there is one end to how often somebody tries, and nobody's word can break it.
-            Outcome::Unsent(why) => {
-                self.told.unsent += 1;
+            // That is no fault of the server, and it was not asked.
+            Outcome::Offline(why) => {
+                self.told.offline += 1;
                 self.told.wrong = Some(why.to_string());
-                Kept { again: after(about.period), failures: before.failures, ..asked }
+                Kept { again: after(about.pause), used: before.used.max(now), failures: before.failures, ..asked }
             }
             Outcome::Failed(why, pause) => {
                 self.told.failed += 1;
@@ -309,46 +237,29 @@ impl<W: Wire> Rounds<W> {
             }
         };
         // If this cannot be kept, what was written before still is: that somebody was asked.
-        if !self.keep(around, &known) {
+        if !self.keep(&known) {
             return self.no_disk();
         }
         drop(alone);
         Some(self.quiet(&known, now))
     }
 
-    /// Looks at what is on the disk, and remembers it. If there is an answer that is newer than the one that is shown, it is shown.
-    /// Nothing on the disk is changed.
-    fn look(&mut self, around: &impl Around, now: i64) -> Found {
-        let about = self.source.about();
-        let file = match around.read(&self.file, KEPT + about.most) {
-            Ok(file) => file,
-            Err(Error::NOT_THERE) => return Found::Nothing,
-            Err(Error::System(_)) => return Found::Unreadable,
-            // It is too large, or no file at all.
-            Err(_) => return Found::Wrong,
-        };
-        let Ok(there) = kept(&file, about.name) else { return Found::Wrong };
-        // Every question is written down over the one before, and takes its part of the day on top of what was taken by then. So an
-        // older one is wrong, and a later one that has less. (Nothing can be said if nothing is remembered, or if that is from a time
-        // that is not yet.)
-        let mine = known(&self.kept, self.source);
-        let least = (mine.used.max(there.asked) + self.share()).min(there.asked + i64::from(DAY));
-        let lacks = there.asked < mine.asked || there.asked > mine.asked && there.used < least;
-        if lacks && (1..=now).contains(&mine.asked) {
-            return Found::Wrong;
-        }
+    /// Reads what is on the disk. If there is an answer that is newer than the one that is shown, it is shown.
+    /// What cannot be read is as good as nothing.
+    fn look(&mut self, now: i64) -> Vec<u8> {
+        let file = read_file(&self.file, KEPT + self.source.about().most).unwrap_or_default();
+        let known = known(&file, self.source);
         // (Or if the one that is shown is from a time that is not yet.)
-        if there.answered > self.told.answered || self.told.answered > now {
-            if let Ok(index) = kp_index(there.answer) {
-                (self.told.index, self.told.answered, self.told.wrong) = (Some(index), there.answered, None);
+        if known.answered > self.told.answered || self.told.answered > now {
+            if let Ok(index) = kp_index(known.answer) {
+                (self.told.index, self.told.answered, self.told.wrong) = (Some(index), known.answered, None);
             }
         }
-        self.kept = file;
-        Found::Last
+        file
     }
 
-    /// Every attempt to ask takes this part of a day, whatever comes of it, and only what is left of a day can be
-    /// taken. So there are twelve at once at the most, and in any 24 hours twelve more: `a_day` of them.
+    /// Every question takes this part of a day, and only what is left of a day can be taken. So there are
+    /// twelve at once at the most, and in any 24 hours twelve more: `a_day` of them.
     fn share(&self) -> i64 {
         i64::from(2 * DAY / self.source.about().a_day)
     }
@@ -365,13 +276,8 @@ impl<W: Wire> Rounds<W> {
     }
 
     /// Writes down what has to be known later.
-    fn keep(&mut self, around: &impl Around, known: &Kept) -> bool {
-        let bytes = known.bytes(self.source.about().name);
-        let kept = around.replace(&self.file, &bytes).is_ok();
-        if kept {
-            self.kept = bytes;
-        }
-        kept
+    fn keep(&self, known: &Kept) -> bool {
+        replace_file(&self.file, &known.bytes(self.source.about().name)).is_ok()
     }
 
     /// Without a disk nobody is asked: the next start would not know of it.
@@ -384,8 +290,8 @@ impl<W: Wire> Rounds<W> {
     fn read(&mut self, ask: Ask, came: Result<usize, Nothing>) -> Outcome {
         let length = match came {
             Ok(length) => length,
-            Err(Nothing::Unsent(why)) => return Outcome::Unsent(why),
-            Err(Nothing::Unanswered(why)) => {
+            Err(Nothing::Offline(why)) => return Outcome::Offline(why),
+            Err(Nothing::Broken(why)) => {
                 self.told.sent += ask.text().len() as u64;
                 return Outcome::Failed(why.to_string(), 0);
             }
@@ -421,7 +327,7 @@ impl<W: Wire> Rounds<W> {
     }
 }
 
-/// What is kept, or that nobody was ever asked.
+/// What a file says, or that nothing is known.
 fn known(file: &[u8], source: Source) -> Kept<'_> {
     kept(file, source.about().name).unwrap_or_default()
 }

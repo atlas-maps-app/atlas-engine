@@ -1,15 +1,14 @@
 //! When the program asks somebody for something new, what it keeps of the answer, and the thread that
 //! does it, so that no picture waits for a server (`docs/parts/ask.md`).
 //!
-//! Whoever starts this brings a [`Wire`]: tests bring servers that are functions, and [`Https`] is the connection that a Mac has.
-//! The program does not know this crate yet.
+//! **There is no connection in here.** Whoever starts this brings a [`Wire`]. So far only tests have
+//! one, and the program does not know this crate.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
 mod rounds;
-mod wire;
 
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
@@ -18,7 +17,6 @@ use atlas_sys::{Instant, Path, Shared, Thread, unix_time};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use core::time::Duration;
 pub use rounds::{Around, Rounds, Told};
-pub use wire::{CONNECTS, Https};
 
 /// Whatever carries a request to a server, and back what it answers.
 pub trait Wire: Send + 'static {
@@ -38,19 +36,18 @@ pub trait Wire: Send + 'static {
     /// - There is no proxy, unless the user has told the system of one.
     ///
     /// It ends after so many `seconds`, wherever it is then. (An answer that comes later is not looked at.)
-    /// `wanted` has to be asked now and then, and always right before the text is sent: once it says no, it ends as well,
-    /// and what was not sent yet is not sent any more.
+    /// `wanted` has to be asked now and then: once it says no, it ends as well.
     fn carry(&mut self, ask: Ask, room: &mut [u8], seconds: u32, wanted: &dyn Fn() -> bool) -> Result<usize, Nothing>;
 }
 
 /// Why nothing has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nothing {
-    /// Nothing of it was sent: this machine has no connection, nobody tells it where the server is or answers there,
-    /// or that one is not who it should be.
-    Unsent(&'static str),
-    /// It went out, or that cannot be said, and there is no answer.
-    Unanswered(&'static str),
+    /// This machine reaches nobody: it has no connection, or nobody tells it where the server is. The server
+    /// has got nothing, not even the beginning of a connection.
+    Offline(&'static str),
+    /// All else: the server does not want to, or does not go on, or is not the one that it should be.
+    Broken(&'static str),
 }
 
 /// Seconds after which the thread looks at the clock again. The machine may have slept meanwhile, and

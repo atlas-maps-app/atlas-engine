@@ -1,8 +1,0 @@
-# A server that speaks TLS 1.1 only gets the question, by a way that is not secret enough.
-file: crates/atlas_sys/src/connection.rs
-killed-by: -p e2e --test wire e2e_a_server_that_is_not_who_it_should_be_hears_nothing
---- find
-c::sec_protocol_options_set_min_tls_protocol_version(options, c::tls_protocol_version_TLSv12);
---- replace
-c::sec_protocol_options_set_min_tls_protocol_version(options, 0x301);
---- end
