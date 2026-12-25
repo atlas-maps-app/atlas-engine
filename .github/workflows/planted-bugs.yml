@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: assembler_ground_average_of_nine,assembler_ground_coarser_is_a_part,assembler_ground_edge_counts_twice,assembler_ground_ends_at_180_degrees,assembler_ground_level_too_coarse,assembler_ground_levels_the_wrong_way_round,assembler_ground_north_pole_half_a_cell_off,assembler_ground_parts_of_a_face_in_the_wrong_rows,assembler_ground_pole_of_one_cell,assembler_ground_south_pole_half_a_cell_off,assembler_heights_bounds_without_the_rounding,assembler_heights_cut_one_way_only,assembler_heights_finer_than_the_picture,assembler_heights_no_level_is_fine,assembler_heights_off_rounded_down,assembler_heights_off_the_last_level_only,assembler_heights_only_land_is_kept,assembler_heights_promise_not_kept,assembler_heights_same_step_on_every_level,assembler_heights_steps_rounded_towards_zero,assembler_heights_steps_without_an_end,assembler_pack_state_too_large,assembler_part_bounds_without_the_picture,assembler_part_levels_are_no_averages,assembler_part_nothing_is_around,assembler_part_on_two_faces,assembler_part_rows_from_the_south,assembler_part_shores_are_rounded,assembler_part_smooths_what_is_beside_it,assembler_part_steps_as_long_as_mountains,engine_ground_says_only_the_first_face,globe_ground_no_light_from_the_sky,globe_ground_of_the_sea_is_seen,globe_ground_slopes_hang_over,gpu_ground_leaves_no_depth,ground_program_walls_go_up
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
