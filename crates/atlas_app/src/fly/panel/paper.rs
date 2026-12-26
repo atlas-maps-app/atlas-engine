@@ -9,11 +9,16 @@ use core::fmt;
 /// a finger needs (Android asks for 48), and more than the round corners of displays take away.
 const FINGER: f64 = 48.0;
 const OFF_THE_CORNER: f64 = 24.0;
+/// Where Android has three buttons to go back and home it may lay a bar with them over the picture, so high or wide, in points: below,
+/// and at one side of a small display that lies. Nobody can press what is under it. So the panel is a little more than a half.
+const BAR: f64 = 48.0;
+/// A display with so many points along its shorter side has it below, however it is held.
+const LARGE: f64 = 600.0;
 /// So many characters across, and so many rows, are enough: a page with more of them is moved with a finger. If fewer fit, letters
 /// are smaller, down to half of what the display would have them.
 pub const MADE_FOR: [u32; 2] = [36, 18];
 /// A page that is alone and is not moved has room for this many characters in all, if letters may be smaller for that.
-const ALONE: u32 = 1000;
+const ALONE: u32 = 1100;
 /// With fewer than so many across there is none: what is on its buttons would not fit.
 const LEAST_ACROSS: u32 = 33;
 /// And never more than this.
@@ -40,18 +45,27 @@ fn whole(x: f64) -> u32 {
 
 impl Place {
     /// Of an open one in a picture of this size with so many pixels to a point: the lower half, or the left one if it is wider
-    /// than high, and that is wide enough. Nothing, if there is too little room for anything.
+    /// than high, and that is wide enough, and what a bar of the system may take of it. Nothing, if there is too little room for
+    /// anything.
     pub fn open(size: (u32, u32), density: f64) -> Option<Self> {
         let left = if size.0 > size.1 { Self::half(size, density, true) } else { None };
         left.or_else(|| Self::half(size, density, false))
     }
 
-    /// Of a page that has all of the picture to itself: in the middle of it, and off its corners. Its letters are as large as there is
-    /// room for all of it.
+    /// Of a page that has all of the picture to itself: in the middle of it, off its corners, and nowhere under a bar of the system. Its
+    /// letters are as large as there is room for all of it.
     pub fn alone((width, height): (u32, u32), density: f64) -> Self {
-        let corner = whole(Float::ceil(OFF_THE_CORNER * density));
-        let room = [width, height].map(|side| side.saturating_sub(2 * corner));
-        let count = |scale: u32| [0, 1].map(|side| (room[side] / (CELL[side] * scale)).clamp(1, MOST[side]));
+        let is_large = f64::from(width.min(height)) >= LARGE * density;
+        let room = [(width, width > height), (height, width <= height || is_large)].map(|(side, has_bar)| {
+            let off = if has_bar { BAR } else { OFF_THE_CORNER };
+            side.saturating_sub(2 * whole(Float::ceil(off * density)))
+        });
+        // (If somebody has everything enlarged, few letters are in a row, and it takes more rows than anywhere else.)
+        let count = |scale: u32| {
+            let columns = (room[0] / (CELL[0] * scale)).clamp(1, MOST[0]);
+            let most = if columns < MADE_FOR[0] { MAX_CELLS as u32 / columns } else { MOST[1] };
+            [columns, (room[1] / (CELL[1] * scale)).clamp(1, most)]
+        };
         let is_enough = |scale: &u32| count(*scale)[0] >= MADE_FOR[0] && count(*scale).iter().product::<u32>() >= ALONE;
         let wanted = whole(density + 0.5).max(1);
         let least = wanted.div_ceil(2);
@@ -69,16 +83,20 @@ impl Place {
         let (across, down) = (CELL[0] * scale, CELL[1] * scale);
         // The side along the edge of the picture is covered to the last pixel, though a character may not fit any more.
         let (columns, rows) = if lies { (most.0 / across, height.div_ceil(down)) } else { (width.div_ceil(across), most.1 / down) };
-        let (columns, rows) = (columns.min(MOST[0]), rows.min(MOST[1]));
         let button = Self::button(density, scale);
-        // On a display that lies the corners are at the left end of every row; upright below the last one.
-        let corner = OFF_THE_CORNER * density;
-        let over_the_edge = [(columns * across).saturating_sub(if lies { most.0 } else { width }), (rows * down).saturating_sub(height)];
+        // What stays free, and so much of that is no part of the half: the rest only keeps text off the corners of the display, which are
+        // at the left end of every row if it lies, and else below the last one.
+        let cells = |points: f64, cell: u32| whole(Float::ceil(points * density / f64::from(cell)));
+        let corner = if lies { cells(OFF_THE_CORNER, across) } else { cells(0.75 * OFF_THE_CORNER, down).min(rows / 8) };
+        let bar = cells(BAR, if lies { across } else { down }).max(corner);
+        let (columns, rows) = if lies { (columns + bar - corner, rows) } else { (columns, (rows + bar - corner).min(height / down)) };
+        let (columns, rows) = (columns.min(MOST[0]), rows.min(MOST[1]));
         let free = if lies {
-            [whole(Float::ceil(corner / f64::from(across))), 0, over_the_edge[1].div_ceil(down)]
+            let is_large = f64::from(height) >= LARGE * density;
+            let below = if is_large { whole(Float::ceil(BAR * density)) } else { 0 };
+            [bar, 0, (rows * down + below).saturating_sub(height).div_ceil(down)]
         } else {
-            let below = whole(Float::ceil(corner * 0.75 / f64::from(down)));
-            [0, over_the_edge[0].div_ceil(across), below.min(rows / 8)]
+            [0, (columns * across).saturating_sub(width).div_ceil(across), bar]
         };
         let at = if lies { [0, 0] } else { [0, height - rows * down] };
         let place = Self { at, columns, rows, scale, free, button };
@@ -88,11 +106,12 @@ impl Place {
     /// Of the button that opens it.
     pub fn closed((width, height): (u32, u32), density: f64) -> Option<Self> {
         let scale = Self::open((width, height), density)?.scale;
-        let corner = whole(Float::ceil(OFF_THE_CORNER * density));
+        let [corner, bar] = [OFF_THE_CORNER, BAR].map(|points| whole(Float::ceil(points * density)));
+        let left = if width > height { bar } else { corner };
         let wide = whole(Float::ceil(FINGER * density / f64::from(CELL[0] * scale))).max(8);
         let button = Self::button(density, scale).max(4);
-        let place = Self { at: [corner; 2], columns: wide, rows: button, scale, free: [0; 3], button };
-        let fits = corner + wide * CELL[0] * scale <= width && corner + button * CELL[1] * scale <= height;
+        let place = Self { at: [left, corner], columns: wide, rows: button, scale, free: [0; 3], button };
+        let fits = left + wide * CELL[0] * scale <= width && corner + button * CELL[1] * scale <= height;
         fits.then_some(place)
     }
 

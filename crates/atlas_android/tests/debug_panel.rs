@@ -51,16 +51,16 @@ struct Display {
 /// Turned in every way, with one to four pixels to a point. (With three and with four a picture as large as a phone's would take
 /// too long here. So these are smaller than any phone, and there is more to a page than there is room for.)
 const DISPLAYS: [Display; 10] = [
-    on((360, 800, 0), 1, ([24, 24], 8, 4, 1), ([0, 400], 45, 25, 1)),
-    on((800, 360, 1), 1, ([24, 24], 8, 4, 1), ([0, 0], 50, 23, 1)),
-    on((360, 800, 2), 1, ([24, 24], 8, 4, 1), ([0, 400], 45, 25, 1)),
-    on((800, 360, 3), 1, ([24, 24], 8, 4, 1), ([0, 0], 50, 23, 1)),
-    on((720, 1600, 0), 2, ([48, 48], 8, 4, 2), ([0, 800], 45, 25, 2)),
-    on((1600, 720, 3), 2, ([48, 48], 8, 4, 2), ([0, 0], 50, 23, 2)),
-    on((540, 1200, 2), 3, ([72, 72], 9, 5, 2), ([0, 624], 34, 18, 2)),
-    on((1240, 560, 1), 3, ([72, 72], 9, 5, 2), ([0, 0], 38, 18, 2)),
-    on((720, 1600, 2), 4, ([96, 96], 12, 6, 2), ([0, 800], 45, 25, 2)),
-    on((1600, 720, 1), 4, ([96, 96], 12, 6, 2), ([0, 0], 50, 23, 2)),
+    on((360, 800, 0), 1, ([24, 24], 8, 4, 1), ([0, 384], 45, 26, 1)),
+    on((800, 360, 1), 1, ([48, 24], 8, 4, 1), ([0, 0], 53, 23, 1)),
+    on((360, 800, 2), 1, ([24, 24], 8, 4, 1), ([0, 384], 45, 26, 1)),
+    on((800, 360, 3), 1, ([48, 24], 8, 4, 1), ([0, 0], 53, 23, 1)),
+    on((720, 1600, 0), 2, ([48, 48], 8, 4, 2), ([0, 768], 45, 26, 2)),
+    on((1600, 720, 3), 2, ([96, 48], 8, 4, 2), ([0, 0], 53, 23, 2)),
+    on((540, 1200, 2), 3, ([72, 72], 9, 5, 2), ([0, 528], 34, 21, 2)),
+    on((1240, 560, 1), 3, ([144, 72], 9, 5, 2), ([0, 0], 42, 18, 2)),
+    on((720, 1600, 2), 4, ([96, 96], 12, 6, 2), ([0, 704], 45, 28, 2)),
+    on((1600, 720, 1), 4, ([192, 96], 12, 6, 2), ([0, 0], 56, 23, 2)),
 ];
 
 type Where = ([u32; 2], u32, u32, u32);
@@ -82,6 +82,8 @@ struct Person<'a> {
     /// Where a page is that has all of the display to itself, painted by hand.
     by_hand: Option<Where>,
     fingers: Fingers,
+    /// It taps so quickly that a finger is gone again when the program looks. A machine that has much to do makes that of any tap.
+    is_quick: bool,
 }
 
 impl Drop for Person<'_> {
@@ -104,7 +106,7 @@ impl<'a> Person<'a> {
         // SAFETY: it is the function of that name.
         let activity = unsafe { phone.launch_again(left, ANativeActivity_onCreate) };
         activity.open(display.shape);
-        Self { phone, activity, display, is_open: false, by_hand: None, fingers: Fingers::default() }
+        Self { phone, activity, display, is_open: false, by_hand: None, fingers: Fingers::default(), is_quick: false }
     }
 
     /// What people see: width and height, and red, green and blue of each pixel.
@@ -206,9 +208,13 @@ impl<'a> Person<'a> {
     /// Taps on the middle of this word, once it is there.
     fn taps(&mut self, what: &str) {
         let at = self.waits_for(what);
-        let at = self.middle(at, what);
-        self.down(0, at);
-        self.up(0);
+        let (x, y) = self.middle(at, what);
+        let tap = [self.fingers.after(0.05).down(0, x, y), self.fingers.after(0.05).up(0)];
+        if self.is_quick {
+            self.activity.inputs(tap.into());
+        } else {
+            tap.into_iter().for_each(|input| self.activity.input(input));
+        }
     }
 
     /// Moves a finger to and fro, that is down here already: for a second, and for as long as it takes until there were some pictures of
@@ -417,7 +423,7 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
         there.get().expect("a sign")
     };
     // The map is above the panel.
-    let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 400].to_vec();
+    let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 384].to_vec();
     for (name, key, shows) in [
         ("land", Key::C, true),
         ("lakes", Key::K, true),
@@ -598,6 +604,28 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
     }
 }
 
+/// The lowest button can be pressed down to its last pixel, for it ends above the bar that Android may lay over the lowest 48 points. And
+/// what is below it is no button.
+#[test]
+fn e2e_on_android_the_lowest_button_is_above_the_bar() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let phone = phone(display, PLAIN);
+    let mut person = Person::new(&phone, display);
+    person.opens();
+    person.page("PARTS");
+    let at = person.waits_for(" 4 ");
+    let (x, _) = person.middle(at, " 4 ");
+    for (y, quality) in [(800.0 - 24.0, "1 of 4, fixed"), (800.0 - 49.0, "4 of 4, fixed")] {
+        person.down(0, (x, y));
+        person.up(0);
+        person.page("NOW");
+        person.waits_for(quality);
+        person.page("PARTS");
+    }
+    person.ends();
+}
+
 /// At rest nothing is drawn, whatever page is open. While something moves the page about numbers says how fast, and when it
 /// is over it goes on saying what that was. Closed it is the button that does.
 #[test]
@@ -670,6 +698,8 @@ fn e2e_on_android_northern_lights_are_not_slow() {
     let display = DISPLAYS[0];
     let phone = phone(display, "--time 1.75e9 --no-dither --no-atmosphere --no-stars");
     let mut person = Person::new(&phone, display);
+    // (Or the picture of a finger on the button would be between, and nobody would see whether the one before it was the best.)
+    person.is_quick = true;
     person.opens();
     // (The first pictures are quick ones, and so is whatever comes within 0.3 s of one. Here the best one would look the same, and then it
     // is not drawn. So the page with the mark has to come later than that, or what is on show stays a quick one.)
@@ -750,10 +780,8 @@ fn e2e_on_android_a_quick_tap_is_enough() {
     person.brings("measure it");
     person.rests();
     assert!(person.finds("Mark it at once").is_none(), "what is said is in sight: {:#?}", person.reads());
-    let at = person.waits_for("save the log");
-    let (x, y) = person.middle(at, "save the log");
-    let tap = vec![person.fingers.after(0.05).down(0, x, y), person.fingers.after(0.05).up(0)];
-    person.activity.inputs(tap);
+    person.is_quick = true;
+    person.taps("save the log");
     person.waits("a file", |_| phone.shared_files().len() == 1);
     person.ends();
     std::fs::remove_dir_all(&folder).expect("nothing is left");
@@ -1030,7 +1058,7 @@ fn e2e_on_android_names_go_up_and_down_with_the_surface() {
         // (Light and shadow would come little by little.)
         person.key(Key::J);
         person.page("PARTS");
-        let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 400].to_vec();
+        let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 384].to_vec();
         let sign = |person: &Person<'_>| ['●', '○'].into_iter().find(|sign| person.finds(&format!("{sign}surface ")).is_some());
         let (mut now, mut maps) = (first, vec![]);
         for nth in 0..=taps {
@@ -1092,6 +1120,18 @@ fn after_a_failed_start(name: &str, log: &str) -> (std::path::PathBuf, [std::pat
     (folder, folders)
 }
 
+/// How many seconds the processors have worked for this process.
+fn worked() -> f64 {
+    if let Ok(stat) = std::fs::read_to_string("/proc/self/stat") {
+        // (Behind the name, which may have anything in it: the 14th and the 15th, a hundred to a second.)
+        let numbers = stat.rsplit_once(") ").expect("a name").1.split(' ');
+        return numbers.skip(11).take(2).map(|ticks| ticks.parse::<f64>().expect("a number")).sum::<f64>() / 100.0;
+    }
+    let ps = std::process::Command::new("ps").args(["-o", "time=", "-p", &std::process::id().to_string()]).output().expect("ps");
+    let time = String::from_utf8(ps.stdout).expect("a time");
+    time.trim().split(':').fold(0.0, |sum, part| 60.0 * sum + part.parse::<f64>().expect("a number"))
+}
+
 /// Whatever has ended a start before there was anything to see may do so again. So the next one asks nothing of the GPU: a page that is
 /// painted by hand says how the last one has ended, and saves the log if somebody wants that. Then it ends, and the one after it is
 /// like any other.
@@ -1113,6 +1153,11 @@ fn e2e_on_android_after_a_failed_start_there_is_a_page() {
             let words = person.reads().join(" ");
             words.split_whitespace().collect::<Vec<_>>().join(" ").contains("The last that it has said: makes a program: land")
         });
+        // Nobody works for it while nothing happens.
+        let before_that = worked();
+        std::thread::sleep(Duration::from_secs(2));
+        let took = worked() - before_that;
+        assert!(took < 0.1, "a page at rest takes {took} s of 2");
         // When the phone is turned it is painted for the new window.
         let (display, place) = displays[1 - nth];
         person.activity.reshape(display.shape);
@@ -1191,6 +1236,13 @@ fn e2e_on_android_a_second_tap_does_not_close_the_page() {
         person.by_hand = Some(place);
         let at = person.waits_for("SAVE AND SHARE");
         let at = person.middle(at, "SAVE AND SHARE");
+        // Somebody goes to another program with a finger on it, and comes back: that finger has pressed nothing, and it looks so.
+        person.down(0, at);
+        person.waits("it looks pressed", |person| person.is_pressed(at));
+        person.activity.does(Do::Focus(false));
+        person.waits("it does not look pressed any more", |person| !person.is_pressed(at));
+        person.up(0);
+        person.activity.does(Do::Focus(true));
         person.down(0, at);
         person.up(0);
         person.waits_for("Getting the log ready");

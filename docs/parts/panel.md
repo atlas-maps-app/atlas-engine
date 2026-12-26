@@ -9,9 +9,16 @@ characters over the picture, and buttons for fingers.
 ## What people see (`atlas_app/src/fly/panel.rs`)
 
 It is there on phones alone. **Closed** it is a button in the upper left corner, 24 points off it, with the pictures a second and the GPU's time of the
-last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies. The other
+last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies, and a little more. The other
 half goes on being a map (one that is hardly wider than high has it below as well): a finger belongs to where it went down, until it leaves. One that began on the panel never moves the
 camera, wherever it goes, and one that began on the map never presses a button.
+
+**A little more**, for phones with three buttons to go back and home may have a bar with them over the picture, 48 points high: below,
+or at one side of a phone that lies. Nobody can press what is under it. So that much of the panel is empty, below or on the left. On
+a usual phone it begins two rows higher for that, or is three letters wider, and the closed button of one that lies is 48 points off
+the left edge. A large display (600 points and more along its shorter side) has the bar below however it is held. The page after a
+failed start stays off it as well. The program does not know whether there is such a bar, for only Java could ask. (That is worked
+out from how Android lays them. No phone with three buttons has shown it yet.)
 
 Letters have as many pixels to a dot as the display has to a point, rounded: 9 points wide and 18 high on a phone with 2.6. If
 36 characters and 18 rows do not fit they are smaller, down to half of that. Every button is at least 48 points high. What has
@@ -126,7 +133,7 @@ and the next start is one like any other. (`crates/atlas_app/src/fly/panel/faile
 | the program for everybody | nothing, tested call by call |
 | the GPU | for each pixel under it three words out of a buffer and whole numbers, no image, no loop |
 
-Open on a phone that stands (1080 × 2340) that is a little less than half of all pixels, closed one in 70. On SwiftShader the
+Open on a phone that stands (1080 × 2340) that is 53 % of all pixels, closed one in 70. On SwiftShader, when it was two rows less, the
 quickest of 60 pictures of that size with land, lines and names took 179.9 ms without a panel, 176.7 ms with a closed one and
 179.5 ms with an open one, on a machine that had much else to do: what it takes is less than what one picture differs from the
 next. That is no phone. There the panel can say it itself: the GPU's time with it open and closed.
@@ -155,7 +162,12 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   is drawn at rest.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.
-- No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory.
+- No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory. Nothing
+  is under the bar of the system either, and a finger presses the lowest button on its last row of pixels.
+- A driver without a GPU may take seconds for a picture. So these tests ask whether it is at work (`vulkan_trace::is_at_work`)
+  before they say that nothing is drawn any more, and a finger waits for a picture in each place that it goes to. And a machine
+  that has much to do sees a tap only when it is over. Two of them tap so quickly on purpose (`Person::is_quick`).
+- Every number of NOW and every bar of its graph is worked out by hand once more.
 
 ## Known flaws
 
@@ -164,7 +176,5 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - What a finger does on it is seen with a picture of the best quality if the map is at rest: on a phone that takes 0.4 seconds for
   one that is how much later a button looks pressed, and the log moves twice a second.
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
-- Where three buttons take the place of gestures, Android 15 and later lay their bar over the panel's lowest rows: on a usual phone
-  held upright over the newest line of LOG and over more than half of the lowest buttons. (Reckoned, not seen.)
 - No phone has drawn it yet.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

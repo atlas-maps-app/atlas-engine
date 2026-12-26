@@ -1508,21 +1508,41 @@ fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
 /// may have been in the middle of asking for memory, and another one in the middle of writing a line. If somebody asks for a
 /// lock then, or for memory, he may wait for ever, and nobody hears of the crash. So all is here by name, and whoever adds a
 /// name has looked at what it does. (That it takes no memory is measured too, in `debug_crash.rs`.)
+const ON_A_CRASH: &str = "crates/atlas_window/src/android/debug/crash.rs";
 #[rustfmt::skip]
-const ON_A_CRASH: (&str, &[&str]) = (
-    "crates/atlas_window/src/android/debug/crash.rs",
-    &[
-        // What stands there itself, and where all is that was made ready before.
-        "address", "copy_lines_of", "decimal", "digits", "kept", "library", "number", "on_crash", "say", "time",
-        "without_signature",
-        // The system: at most a call of its kernel each. (`add` is a `write`, and `read_at` a `pread`.)
-        "add", "getpid", "gettid", "nanosleep", "read_at", "sigaction", "syscall", "unix_time",
-        // Numbers, bytes that are there, and places in memory.
-        "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "div_euclid", "enumerate", "find",
-        "from", "get", "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "rem_euclid", "store", "swap",
-        "unsigned_abs", "unwrap_or_default", "zip",
-    ],
-);
+const CALLED_THERE: &[&str] = &[
+    // What stands there itself, and where all is that was made ready before.
+    "address", "copy_lines_of", "decimal", "digits", "kept", "library", "number", "on_crash", "say", "time",
+    "without_signature",
+    // The system: at most a call of its kernel each. (`add` is a `write`, and `read_at` a `pread`.)
+    "add", "getpid", "gettid", "nanosleep", "read_at", "sigaction", "syscall", "unix_time",
+    // Numbers, bytes that are there, and places in memory.
+    "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "div_euclid", "enumerate", "find",
+    "from", "get", "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "rem_euclid", "store", "swap",
+    "unsigned_abs", "unwrap_or_default", "zip",
+];
+
+/// What of that is ours and stands in another file, each with all that it calls itself. A lock could be behind one of these names, too.
+#[rustfmt::skip]
+const ALSO_CALLED_THERE: [(&str, &str, &[&str]); 12] = [
+    ("crates/atlas_window/src/android/debug/kept.rs", "kept", &["Acquire", "as_ref", "load"]),
+    ("crates/atlas_window/src/ndk/debug.rs", "library", &[]),
+    ("crates/atlas_window/src/ndk/debug.rs", "read", &["add", "cast", "read"]),
+    ("crates/atlas_window/src/ndk/debug.rs", "without_signature", &["arch", "asm!", "cfg", "inout", "not", "options"]),
+    ("crates/atlas_sys/src/file.rs", "add", &["write_all"]),
+    ("crates/atlas_sys/src/file.rs", "write_all", &[
+        "EIO", "Err", "Ok", "System", "as_ptr", "cast", "is_empty", "len", "min", "undisturbed", "write",
+    ]),
+    ("crates/atlas_sys/src/file.rs", "read_at", &[
+        "EINVAL", "Offset", "Ok", "System", "and_then", "as_mut_ptr", "cast", "checked_add", "len", "min", "ok", "ok_or", "pread",
+        "try_from", "undisturbed",
+    ]),
+    ("crates/atlas_sys/src/file.rs", "undisturbed", &["EINTR", "Err", "Ok", "ask", "last", "last_error", "try_from"]),
+    ("crates/atlas_sys/src/file.rs", "last", &["System", "last_error"]),
+    ("crates/atlas_sys/src/c.rs", "last_error", &["errno"]),
+    ("crates/atlas_sys/src/time.rs", "unix_time", &["CLOCK_REALTIME", "read"]),
+    ("crates/atlas_sys/src/time.rs", "read", &["Moment", "clock_gettime"]),
+];
 
 /// See above.
 #[test]
@@ -1546,15 +1566,33 @@ fn e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken() {
         }
         out
     }
+    /// What stands in the braces of the one function with this name.
+    fn body<'a, 'b>(tokens: &'a [Token<'b>], function: &str) -> &'a [Token<'b>] {
+        let all: Vec<usize> = (1..tokens.len()).filter(|&i| tokens[i - 1].is("fn") && tokens[i].is(function)).collect();
+        let [begin] = all[..] else { panic!("{function}: there are {} of that name", all.len()) };
+        let open = (begin..tokens.len()).find(|&i| tokens[i].is("{")).expect("a body");
+        let mut deep = 0;
+        let end = (open..tokens.len()).find(|&i| {
+            deep += i32::from(tokens[i].is("{")) - i32::from(tokens[i].is("}"));
+            deep == 0
+        });
+        &tokens[open..end.expect("an end")]
+    }
     // The check itself first.
     let found = |text: &str| names(&lex(text).unwrap()).into_iter().collect::<Vec<_>>();
     assert_eq!(found("fn a(b: u8) -> u8 { if (b != 1) { c(b) } else { d.lock().e } }"), ["c", "lock"]);
+    let one = lex("fn a(b: B) { c() } fn d() -> E { if f { g() } h() } fn i() { j() }").unwrap();
+    assert_eq!(names(body(&one, "d")).into_iter().collect::<Vec<_>>(), ["g", "h"]);
     assert_eq!(found("fn a() { b::<u8>(); c.map(String::from); vec![1]; let (d, e) = (1, 2); }"), ["b", "from", "map", "vec!"]);
 
-    let text = read(&root(), ON_A_CRASH.0);
+    let text = read(&root(), ON_A_CRASH);
     let tokens = lex(&text).unwrap();
     let begin = (1..tokens.len()).find(|&i| tokens[i - 1].is("fn") && tokens[i].is("on_crash")).expect("it has another name by now");
-    assert_eq!(names(&tokens[begin..]), ON_A_CRASH.1.iter().map(|name| name.to_string()).collect());
+    assert_eq!(names(&tokens[begin..]), CALLED_THERE.iter().map(|name| name.to_string()).collect());
+    for (file, function, calls) in ALSO_CALLED_THERE {
+        let text = read(&root(), file);
+        assert_eq!(names(body(&lex(&text).unwrap(), function)), calls.iter().map(|name| name.to_string()).collect(), "{file}: {function}");
+    }
 }
 
 /// What only the debug package for phones has (docs/parts/debug.md) is behind the features `debug` and `panel`. Who wants

@@ -154,6 +154,7 @@ pub fn shows(window: &mut Window, how: &str) -> Result<bool, String> {
             is_new = true;
             continue;
         }
+        // (Not before the page says so. If there is no window now that waits for one: nobody can choose whom to give it to without it.)
         if page.log == Log::Wanted && !is_new {
             let about = format!("This start has drawn nothing. {how}\n");
             (page.log, page.said) = match window.export(Export::Share, &about) {

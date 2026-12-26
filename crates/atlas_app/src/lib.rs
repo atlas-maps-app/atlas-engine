@@ -87,7 +87,8 @@ atlas - globe renderer
                          with the program
   --ground               a first try: the ground as a surface with real heights, out of
                          the file of --heights, with cells of 12.5 km. So far without
-                         land, its lines and buildings on it, and only up to 2000 km
+                         land, its lines and buildings on it. From above 2000 km all
+                         is sea
   --finer FILE           finer ground for a part of it, as `xtask heights` makes it of a
                          map, and with that --ground. In a package that has one the name
                          is finer

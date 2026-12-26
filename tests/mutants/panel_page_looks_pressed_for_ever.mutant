@@ -1,0 +1,8 @@
+# Whoever leaves the page after a failed start with a finger on a button finds it pressed when they come back.
+file: crates/atlas_app/src/fly/panel/failed.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_second_tap
+--- find
+Event::FocusLost => is_new |= page.held.take().is_some(),
+--- replace
+Event::FocusLost => {}
+--- end

@@ -1,0 +1,8 @@
+# The memory of the GPU is said to be a thousand times as much.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel every_number_is_the_right_one
+--- find
+facts.bytes as f64 * 1.0e-6
+--- replace
+facts.bytes as f64 * 1.0e-3
+--- end
