@@ -1,0 +1,8 @@
+# The world's pass leaves its image as if it was copied next, and the barrier says something else.
+file: crates/atlas_gpu/src/lib.rs
+killed-by: -p e2e --test commands e2e_an_enlarged_frame_is_these_commands_in_this_order
+--- find
+PassEnd::Drawn => VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+--- replace
+PassEnd::Drawn => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+--- end

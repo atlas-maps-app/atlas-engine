@@ -190,9 +190,8 @@ fn save(java: &Java, context: jobject, name: &CStr, text: &[u8]) -> Result<jobje
             // SAFETY: Java has just said that this is its number. It stays open until it is told to close it.
             unsafe { write_to(number, text) }.map_err(|why| format!("{why}"))
         });
-        // (It is closed either way. If both go wrong, what has gone wrong first is what matters.)
-        let closed = java.call(&CLOSE, open, &[]);
-        written.and(closed)?;
+        java.call(&CLOSE, open, &[])?;
+        written?;
         let done = java.object(&NEW_VALUES, null_mut(), &[])?;
         pending(done, 0)?;
         match java.number(&UPDATE, resolver, &[thing(file), thing(done), nothing, nothing])? {

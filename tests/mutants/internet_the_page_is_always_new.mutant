@@ -1,8 +1,0 @@
-# Twice a second there is a picture for a page on which nothing has changed.
-file: crates/atlas_app/src/fly/internet/page.rs
-killed-by: -p atlas_android --features internet,e2e/internet --test internet_page e2e_on_android_the_page_rests
---- find
-panel.sheet.show(place, is_other);
---- replace
-panel.sheet.show(place, true);
---- end

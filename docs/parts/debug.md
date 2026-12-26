@@ -130,11 +130,7 @@ something is wrong:
   file says when one of the two ends. (While something moves that is 100 bytes twice a second, so it takes more than an
   hour.) The oldest files go. Beside them there is what the system's log had of the last crash (below), 1,500 lines at
   most.
-- **A phone that is full loses no log.** The old files move on only once there is something in the new one. If nothing
-  can be written this start has none, and the system's log says why. (Without a file there is no page either
-  [after a start that has failed](#after-a-start-that-has-not-gone-well), neither in this one nor because of it.)
-- **A line asks for no memory.** If the phone gets full while the program runs, the log says so once, and the program
-  goes on.
+- **A line asks for no memory**, and if there is nothing to write to, the log says why, and the program goes on.
 
 ## What it says when it crashes
 

@@ -7,8 +7,6 @@ use atlas_window::android::stand_in::{Activity, Crash, Do, Exit, Fingers, Model,
 use atlas_window::debug::{Export, LONG_ENOUGH, last_start_failed};
 use atlas_window::{Event, Window, WindowConfig, log, log_error};
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -352,34 +350,20 @@ fn e2e_debug_the_end_of_a_long_log_is_read() {
     }
 }
 
-/// A phone may get full while a program runs, and then nothing more can be written. A start that goes well takes its file away then:
-/// else the next one would say that it has failed. (This test starts itself once more, on a phone that has little room for each file,
-/// and none any more for this one.)
+/// On a phone that is full nothing can be written. A start that goes well takes its file away then: else every second one would say
+/// that the last one has failed. (This test starts itself once more, and lets that one have files of no bytes at most.)
 #[test]
 fn e2e_debug_a_start_goes_well_on_a_phone_that_is_full() {
     const ITSELF: &str = "e2e_debug_a_start_goes_well_on_a_phone_that_is_full";
     const IS_FULL: &str = "ATLAS_WINDOW_TEST_IS_FULL";
     if std::env::var_os(IS_FULL).is_some() {
         let folder = Folder::new("full");
-        let phone = Phone::new(&folder.model(NEVER));
-        let (go, goes) = channel::<()>();
-        let (activity, _) = start(&phone, move |_| goes.recv().expect("not before the phone is full"));
-        // (By the number that it has in the program: macOS looks only at what was written through that one.)
-        let path = folder.0.join("own/starting");
-        let itself = fs::metadata(&path).expect("it is there").ino();
-        let open = |number: i32| fs::OpenOptions::new().append(true).open(format!("/dev/fd/{number}")).ok();
-        let file = (3..200).filter_map(open).find(|file| file.metadata().is_ok_and(|about| about.ino() == itself));
-        let mut file = file.expect("the program has it open");
-        assert!((0..2000).any(|_| file.write_all(b"x").is_err()), "there is still room");
-        go.send(()).expect("it waits");
-        activity.end();
-        drop(phone);
-        assert!(!path.exists());
+        assert!(fs::write(folder.0.join("own/file"), "x").is_err(), "there is room");
         assert_eq!(folder.next_two(), [None, None]);
         return;
     }
     let mut full = std::process::Command::new("/bin/sh");
-    full.args(["-c", "ulimit -f 1 && trap '' XFSZ && exec \"$0\" \"$@\""]).arg(std::env::current_exe().expect("this program"));
+    full.args(["-c", "ulimit -f 0 && trap '' XFSZ && exec \"$0\" \"$@\""]).arg(std::env::current_exe().expect("this program"));
     let full = full.args([ITSELF, "--exact", "--nocapture"]).env(IS_FULL, "").output().expect("a shell");
     let said = [full.stdout, full.stderr].map(|said| String::from_utf8_lossy(&said).into_owned());
     assert!(full.status.success() && said[0].contains("1 passed"), "{}{}", said[0], said[1]);

@@ -1,8 +1,0 @@
-# The large button is under the bar with which some phones go back and home.
-file: crates/atlas_app/src/fly/sheet/paper.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page everything_has_its_place
---- find
-.min(room(&it)) + it.free[2];
---- replace
-.min(room(&it));
---- end

@@ -1,8 +1,0 @@
-# The newest picture is on the left of the graph.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_graph_says_when_it_was_too_much
---- find
-paper.put(across - back, TOP + row,
---- replace
-paper.put(back - 1, TOP + row,
---- end

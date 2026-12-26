@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fifteen programs have 169,008 bytes. In the application they take 56,020 (`pack.rs`). A word
+The fifteen programs have 169,024 bytes. In the application they take 56,027 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -64,7 +64,8 @@ made. What comes out is what `xtask` made, word for word: tests look at each of 
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
 `…_of_names_as_they_are`, `…_of_buildings_without_what_is_off`, `…_the_program_of_the_ground_as_it_is`, and the one below for the globe's and
 those that fill the table of the air). On Android there are two more, for names on a display that is
-turned: 13,388 bytes, packed 4,246 (`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes
+turned: 13,388 bytes, packed 4,246 (`e2e_names_have_a_program_for_each_way_a_display_is_turned`). And there are two that
+[enlarge a world](pace.md#a-smaller-world-enlarged) which is drawn smaller: 1,492 bytes, packed 517. Bytes
 that are no packed program are an error, as everything is here that cannot happen.
 
 The seven programs that there were before names, in other ways:
@@ -141,30 +142,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 15,060 | |
-| all | 11,503 | 1,390 |
-| all but the roads | 11,461 | 1,384 |
-| nor relief | 10,739 | 1,275 |
-| nor the planets | 10,456 | 1,238 |
-| nor the Moon | 9,295 | 1,068 |
-| nor rivers and borders | 9,193 | 1,058 |
-| nor ice | 9,125 | 1,048 |
-| nor any land | 8,974 | 1,034 |
-| nor the sun | 8,667 | 991 |
-| aurora | 6,263 | 638 |
-| atmosphere and graticule | 4,968 | 431 |
-| atmosphere | 4,381 | 337 |
-| atmosphere out of a table | 3,977 | 265 |
-| relief | 3,286 | 187 |
-| Moon | 3,480 | 218 |
-| planets | 2,847 | 115 |
-| sun | 2,871 | 121 |
-| graticule | 3,151 | 172 |
-| land, rivers, borders and roads | 2,859 | 108 |
-| land, rivers and borders | 2,817 | 102 |
-| land and ice | 2,783 | 102 |
-| land | 2,715 | 92 |
-| none | 2,564 | 78 |
+| the whole shader | 15,064 | |
+| all | 11,505 | 1,390 |
+| all but the roads | 11,463 | 1,384 |
+| nor relief | 10,741 | 1,275 |
+| nor the planets | 10,458 | 1,238 |
+| nor the Moon | 9,297 | 1,068 |
+| nor rivers and borders | 9,195 | 1,058 |
+| nor ice | 9,127 | 1,048 |
+| nor any land | 8,976 | 1,034 |
+| nor the sun | 8,669 | 991 |
+| aurora | 6,265 | 638 |
+| atmosphere and graticule | 4,970 | 431 |
+| atmosphere | 4,383 | 337 |
+| atmosphere out of a table | 3,979 | 265 |
+| relief | 3,288 | 187 |
+| Moon | 3,482 | 218 |
+| planets | 2,849 | 115 |
+| sun | 2,873 | 121 |
+| graticule | 3,153 | 172 |
+| land, rivers, borders and roads | 2,861 | 108 |
+| land, rivers and borders | 2,819 | 102 |
+| land and ice | 2,785 | 102 |
+| land | 2,717 | 92 |
+| none | 2,566 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and

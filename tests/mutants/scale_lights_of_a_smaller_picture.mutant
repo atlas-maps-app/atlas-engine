@@ -1,0 +1,9 @@
+# The image of the northern lights is taken to have room for the world that is drawn, and not for the whole picture: in a smaller
+# world they are somewhere else, and larger.
+file: shaders/globe.frag
+killed-by: -p e2e --test scaled e2e_a_street_lights_and_mountains_are_drawn_in_a_picture_of_its_size
+--- find
+vec2 size = vec2(textureSize(u_aurora, 0));
+--- replace
+vec2 size = floor(v_picture.xy) + 2.0;
+--- end

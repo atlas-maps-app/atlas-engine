@@ -1,8 +1,0 @@
-# A processor works for the page after a failed start as long as it is there.
-file: crates/atlas_app/src/fly/panel/failed.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_after_a_failed_start
---- find
-window.wait(Duration::from_secs(60));
---- replace
-window.wait(Duration::ZERO);
---- end

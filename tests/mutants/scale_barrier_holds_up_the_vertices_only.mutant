@@ -1,0 +1,8 @@
+# The enlarging waits with its corners, and not with its pixels, for the world to be drawn.
+file: crates/atlas_gpu/src/picture.rs
+killed-by: -p e2e --test commands e2e_an_enlarged_frame_is_these_commands_in_this_order
+--- find
+(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+--- replace
+(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0x8)
+--- end

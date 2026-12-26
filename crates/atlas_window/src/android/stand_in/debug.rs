@@ -166,8 +166,6 @@ pub(super) struct Things {
     reports: Vec<Report>,
     /// What is to happen when a function is called, and in which call from now on.
     hooks: HashMap<&'static str, (usize, Hook)>,
-    /// How long all threads together wanted to sleep.
-    slept: Duration,
     reader: Reader,
     /// How often that was started; who still runs, for how many looks, and how it ends; and what the next one is to do first.
     started: usize,
@@ -206,7 +204,6 @@ impl Things {
             sent: Vec::with_capacity(16),
             reports: Vec::with_capacity(16),
             hooks: HashMap::new(),
-            slept: Duration::ZERO,
             reader,
             started: 0,
             children: HashMap::new(),
@@ -349,11 +346,6 @@ impl Phone {
         self.android.things().debug.reports.clone()
     }
 
-    /// How long the threads of the program wanted to sleep by now, all together. (On a busy machine it is longer.)
-    pub fn slept(&self) -> Duration {
-        self.android.things().debug.slept
-    }
-
     /// This happens in the next call of the function with this name, on the thread that calls it.
     pub fn in_the_next(&self, function: &'static str, happens: impl FnOnce() + Send + 'static) {
         self.in_call(1, function, happens);
@@ -460,10 +452,9 @@ pub mod system {
     /// # Safety
     /// See above.
     pub unsafe extern "C" fn nanosleep(how_long: *const Pause, _: *mut Pause) -> c_int {
+        passing("nanosleep");
         // SAFETY: per the contract of the real one it is there.
         let how_long = unsafe { Duration::new((*how_long).tv_sec as u64, (*how_long).tv_nsec as u32) };
-        android().things().debug.slept += how_long;
-        passing("nanosleep");
         std::thread::sleep(how_long);
         0
     }

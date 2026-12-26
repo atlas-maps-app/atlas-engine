@@ -150,12 +150,7 @@ fn ci(root: &Path) -> Result<(), String> {
         run(cargo(root).args(["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]));
         // Code that exists in debug builds only leaves other warnings behind.
         run(cargo(root).args(["clippy", "-q", "--release", "-p", "atlas_app", "--", "-D", "warnings"]));
-        for apart in [&DEBUG[..], &INTERNET[..]] {
-            run(cargo(root).args(["clippy", "-q"]).args(apart).args(["--all-targets", "--", "-D", "warnings"]));
-        }
-        // (With both there is no page about the internet, and so none of its tests.)
-        let both = ["--lib", "--test", "both*", "--", "-D", "warnings"];
-        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(INTERNET).args(both));
+        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(["--all-targets", "--", "-D", "warnings"]));
         Ok("clean".into())
     })?;
     step("release build", &|| {
@@ -174,7 +169,7 @@ fn ci(root: &Path) -> Result<(), String> {
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
     step("Android package", &|| apk::ci(root))?;
-    let more = || Ok::<_, String>([ships(root)?, apart(root)?].into_iter().flatten().collect());
+    let more = || Ok::<_, String>([ships(root)?, debug(root)?].into_iter().flatten().collect());
     step("tests", &|| ledger::run_tests(root, more()?, beside::at_once()?, &mut std::io::stdout()))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
@@ -328,6 +323,8 @@ const SHADERS: &[Shader] = &[
     ),
     ("air_table.vert", "AIR_TABLE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
     ("air_table.frag", "AIR_TABLE_FRAG", "crates/atlas_globe/src/shaders_gen.rs", &[]),
+    ("enlarge.vert", "ENLARGE_VERT", "crates/atlas_engine/src/shaders_gen.rs", &[]),
+    ("enlarge.frag", "ENLARGE_FRAG", "crates/atlas_engine/src/shaders_gen.rs", &[]),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     // For land alone, for land with ice, and for ice.
@@ -874,8 +871,7 @@ fn android(root: &Path) {
             // that do something on some of them.)
             let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
             let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
-            let [debug, internet] = ["atlas_android/debug", "atlas_android/internet"];
-            for package in [&[][..], &["--features", debug], &["--features", internet], &["--features", debug, "--features", internet]] {
+            for package in [&[][..], &["--features", "atlas_android/debug"]] {
                 run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(package).args(lints));
             }
         }
@@ -887,7 +883,7 @@ fn android(root: &Path) {
 /// the rest is tried all the same: whoever reads the log of another machine wants to know all of it.
 fn tests(root: &Path) -> Result<(), String> {
     let (mut more, mut wrong) = (Vec::new(), String::new());
-    for some in [ships(root), apart(root)] {
+    for some in [ships(root), debug(root)] {
         match some {
             Ok(runs) => more.extend(runs),
             Err(why) => wrong += &format!("\n{why}"),
@@ -942,28 +938,15 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// The same for what only the packages with internet have (docs/parts/internet.md), and its feature `internet`.
-#[rustfmt::skip]
-const INTERNET: [&str; 8] = [
-    "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
-    "--features", "atlas_app/internet,atlas_android/internet,e2e/internet",
-];
-
-/// What cargo is asked for to build all tests that `cargo test --workspace` leaves out, one call after the other: those of either, and what is
-/// only there with both.
-fn apart_tests() -> [Vec<&'static str>; 3] {
-    let debug = [&DEBUG[..], &["--test", "debug*"]].concat();
-    let internet = [&INTERNET[..], &["--test", "internet*"]].concat();
-    let both = [&DEBUG[..], &INTERNET[..], &["--test", "both*"]].concat();
-    [debug, internet, both]
+/// What cargo is asked for to build these tests, which `cargo test --workspace` leaves out.
+fn debug_tests() -> Vec<&'static str> {
+    [&DEBUG[..], &["--test", "debug*"]].concat()
 }
 
-fn apart(root: &Path) -> Result<Vec<beside::Run>, String> {
+fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
     let mut runs = Vec::new();
-    for asked in apart_tests() {
-        for file in ledger::built(root, &asked)? {
-            runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
-        }
+    for file in ledger::built(root, &debug_tests())? {
+        runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
     }
     Ok(runs)
 }
@@ -994,9 +977,10 @@ const STARTING: [&str; 15] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 16] = [
+const ANSWERED: [&str; 18] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_a_table_of_the_air_that_cannot_be_made_is_said",
+    "e2e_a_world_that_cannot_be_enlarged_is_said",
     "e2e_no_memory_for_the_buildings_is_said",
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
@@ -1005,6 +989,7 @@ const ANSWERED: [&str; 16] = [
     "e2e_one_file_shows_its_land_without_a_table_of_the_air",
     "e2e_window_at_rest_shows_names_that_come_late",
     "e2e_window_at_rest_shows_relief_that_comes_late",
+    "e2e_window_enlarges_a_smaller_world",
     "e2e_window_goes_on_when_the_names_cannot_come",
     "e2e_window_goes_on_when_the_stars_cannot_come",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_air",

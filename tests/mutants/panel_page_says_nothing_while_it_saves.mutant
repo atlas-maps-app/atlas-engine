@@ -1,8 +1,0 @@
-# The page after a failed start is not painted any more once somebody has asked for the log, and nobody knows that the tap was seen.
-file: crates/atlas_app/src/fly/panel/failed.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_second_tap
---- find
-let can = window.paint(is_new, &mut
---- replace
-let can = window.paint(is_new && page.log != Log::Wanted, &mut
---- end

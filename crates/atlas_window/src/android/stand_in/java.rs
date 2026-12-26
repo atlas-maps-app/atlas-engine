@@ -52,8 +52,6 @@ pub struct Intent {
 pub enum Refusal {
     /// It throws something.
     Throws,
-    /// The same, and once more after so many steps: when it is asked what that was.
-    ThrowsTwice(usize),
     /// It gives nothing, where there is something at other times.
     GivesNothing,
 }
@@ -277,11 +275,7 @@ impl Java {
     /// Something is asked for that can be refused. Whether it is to be, and how.
     fn refused(&mut self) -> Option<Refusal> {
         self.asked += 1;
-        let (_, how) = self.refuse.take_if(|(at, _)| *at == self.asked)?;
-        if let Refusal::ThrowsTwice(after) = how {
-            self.refuse = Some((self.asked + 1 + after, Refusal::Throws));
-        }
-        Some(how)
+        self.refuse.filter(|(at, _)| *at == self.asked).map(|(_, how)| how)
     }
 
     /// The numbers and things that a method was given, if they are what its signature says.

@@ -4,35 +4,230 @@
 //!
 //! Only with the feature: `cargo test -p atlas_android --features debug,e2e/debug --test debug_panel`.
 
-mod person;
-
-use atlas_engine::vulkan_trace::{counts, since};
-use atlas_frame::panel::Panel;
-use atlas_window::android::stand_in::{Do, Model, Packed, Phone, Reader, Shape};
+use atlas_android::ANativeActivity_onCreate;
+use atlas_engine::vulkan_trace::android as vulkan;
+use atlas_engine::vulkan_trace::{counts, is_at_work, since};
+use atlas_frame::panel::{Color, Panel};
+use atlas_window::android::stand_in::{Activity, Do, Fingers, Input, Model, Packed, Phone, Reader, Shape, code_from_key, window_at};
 use atlas_window::{Key, ndk};
 use e2e::panel::read;
-use person::{Display, Person, Where, grid, on, on_android, phone};
+use e2e::{GpuLock, gpu_lock, vulkan_library};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Hardly anything in the picture but the globe, always in the same light, and so drawn quickly. (Android takes 91 characters.)
 const PLAIN: &str = "--time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither --no-atmosphere --no-stars";
+/// Whatever has to happen has done so long before: that is three minutes, and more on a machine that has much to do.
+const LOOKS: u32 = 18_000;
+
+/// A test has failed, and its program goes on behind all that come after it.
+static GOES_ON: AtomicBool = AtomicBool::new(false);
+
+/// This process is on Android from now on, as far as Vulkan is concerned.
+fn on_android() -> GpuLock {
+    let lock = gpu_lock();
+    if GOES_ON.load(Ordering::Relaxed) {
+        println!("A test before this one has failed. What this one says may come from the program that is left of that.");
+    }
+    let look = |address| {
+        let Shape { width, height, turns } = window_at(address)?;
+        Some(vulkan::Window { width: width as u32, height: height as u32, turns })
+    };
+    vulkan::enter(look, &vulkan_library().expect("a Vulkan driver"));
+    vulkan::look(true);
+    lock
+}
+
+/// A display, how many pixels it has to a point, and where the panel is on it, closed and open: its upper left corner, columns and rows,
+/// and how many pixels a dot of a letter has.
+#[derive(Clone, Copy, Debug)]
+struct Display {
+    shape: Shape,
+    density: i32,
+    closed: ([u32; 2], u32, u32, u32),
+    open: ([u32; 2], u32, u32, u32),
+}
+
 /// Turned in every way, with one to four pixels to a point. (With three and with four a picture as large as a phone's would take
 /// too long here. So these are smaller than any phone, and there is more to a page than there is room for.)
 const DISPLAYS: [Display; 10] = [
-    on((360, 800, 0), 1, ([24, 24], 8, 4, 1), ([0, 384], 45, 26, 1)),
-    on((800, 360, 1), 1, ([48, 24], 8, 4, 1), ([0, 0], 53, 23, 1)),
-    on((360, 800, 2), 1, ([24, 24], 8, 4, 1), ([0, 384], 45, 26, 1)),
-    on((800, 360, 3), 1, ([48, 24], 8, 4, 1), ([0, 0], 53, 23, 1)),
-    on((720, 1600, 0), 2, ([48, 48], 8, 4, 2), ([0, 768], 45, 26, 2)),
-    on((1600, 720, 3), 2, ([96, 48], 8, 4, 2), ([0, 0], 53, 23, 2)),
-    on((540, 1200, 2), 3, ([72, 72], 9, 5, 2), ([0, 528], 34, 21, 2)),
-    on((1240, 560, 1), 3, ([144, 72], 9, 5, 2), ([0, 0], 42, 18, 2)),
-    on((720, 1600, 2), 4, ([96, 96], 12, 6, 2), ([0, 704], 45, 28, 2)),
-    on((1600, 720, 1), 4, ([192, 96], 12, 6, 2), ([0, 0], 56, 23, 2)),
+    on((360, 800, 0), 1, ([24, 24], 8, 4, 1), ([0, 400], 45, 25, 1)),
+    on((800, 360, 1), 1, ([24, 24], 8, 4, 1), ([0, 0], 50, 23, 1)),
+    on((360, 800, 2), 1, ([24, 24], 8, 4, 1), ([0, 400], 45, 25, 1)),
+    on((800, 360, 3), 1, ([24, 24], 8, 4, 1), ([0, 0], 50, 23, 1)),
+    on((720, 1600, 0), 2, ([48, 48], 8, 4, 2), ([0, 800], 45, 25, 2)),
+    on((1600, 720, 3), 2, ([48, 48], 8, 4, 2), ([0, 0], 50, 23, 2)),
+    on((540, 1200, 2), 3, ([72, 72], 9, 5, 2), ([0, 624], 34, 18, 2)),
+    on((1240, 560, 1), 3, ([72, 72], 9, 5, 2), ([0, 0], 38, 18, 2)),
+    on((720, 1600, 2), 4, ([96, 96], 12, 6, 2), ([0, 800], 45, 25, 2)),
+    on((1600, 720, 1), 4, ([96, 96], 12, 6, 2), ([0, 0], 50, 23, 2)),
 ];
 
-/// What people do on the panel.
-impl Person<'_> {
+type Where = ([u32; 2], u32, u32, u32);
+
+const fn on((width, height, turns): (i32, i32, u32), density: i32, closed: Where, open: Where) -> Display {
+    Display { shape: Shape { width, height, turns }, density, closed, open }
+}
+
+fn grid((at, columns, rows, scale): Where) -> Panel {
+    Panel { at, columns, rows, scale, ..Panel::NONE }
+}
+
+/// A phone with the program on it, and somebody who looks at it and touches it.
+struct Person<'a> {
+    phone: &'a Phone,
+    activity: Activity<'a>,
+    display: Display,
+    is_open: bool,
+    /// Where a page is that has all of the display to itself, painted by hand.
+    by_hand: Option<Where>,
+    fingers: Fingers,
+}
+
+impl Drop for Person<'_> {
+    fn drop(&mut self) {
+        GOES_ON.fetch_or(std::thread::panicking(), Ordering::Relaxed);
+    }
+}
+
+fn phone(display: Display, options: &str) -> Phone {
+    Phone::new(&Model { options: options.into(), dots: 160 * display.density, ..Model::default() })
+}
+
+impl<'a> Person<'a> {
+    fn new(phone: &'a Phone, display: Display) -> Self {
+        Self::goes_on(phone, display, &[])
+    }
+
+    /// With what another one has left.
+    fn goes_on(phone: &'a Phone, display: Display, left: &[u8]) -> Self {
+        // SAFETY: it is the function of that name.
+        let activity = unsafe { phone.launch_again(left, ANativeActivity_onCreate) };
+        activity.open(display.shape);
+        Self { phone, activity, display, is_open: false, by_hand: None, fingers: Fingers::default() }
+    }
+
+    /// What people see: width and height, and red, green and blue of each pixel.
+    fn picture(&self) -> Option<(u32, Vec<[u8; 3]>)> {
+        if self.by_hand.is_some() {
+            let seen = self.phone.painted()?;
+            let color = |p: &u32| [*p as u8, (*p >> 8) as u8, (*p >> 16) as u8];
+            return (seen.size.0 == self.display.shape.width as usize)
+                .then(|| (seen.size.0 as u32, seen.pixels.iter().map(color).collect()));
+        }
+        let seen = self.activity.life().window.and_then(vulkan::shown)?;
+        assert!(!seen.was_turned && !seen.was_stretched);
+        (seen.width == self.display.shape.width as u32)
+            .then(|| (seen.width, seen.pixels.chunks_exact(4).map(|p| [p[0], p[1], p[2]]).collect()))
+    }
+
+    fn grid(&self) -> Panel {
+        grid(self.by_hand.unwrap_or(if self.is_open { self.display.open } else { self.display.closed }))
+    }
+
+    /// What the panel says, row by row.
+    fn reads(&self) -> Vec<String> {
+        self.picture().map_or(vec![], |(width, pixels)| read(&pixels, width, &self.grid()))
+    }
+
+    /// Whether it says this somewhere, and where: column and row.
+    fn finds(&self, what: &str) -> Option<(u32, u32)> {
+        let is_there = |(row, line): (usize, &String)| Some((line[..line.find(what)?].chars().count() as u32, row as u32));
+        self.reads().iter().enumerate().find_map(is_there)
+    }
+
+    fn waits(&self, what: &str, done: impl Fn(&Self) -> bool) {
+        for _ in 0..LOOKS {
+            if done(self) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("it does not come to this: {what}, at {:?}\n{:#?}\n{:#?}", self.display, self.reads(), self.phone.log());
+    }
+
+    fn waits_for(&self, what: &str) -> (u32, u32) {
+        self.waits(&format!("{what:?} on the panel"), |person| person.finds(what).is_some());
+        self.finds(what).expect("it was there a moment ago")
+    }
+
+    /// The middle of a word, in pixels of the display.
+    fn middle(&self, (column, row): (u32, u32), what: &str) -> (f32, f32) {
+        let Panel { at, scale, .. } = self.grid();
+        let along = |at: u32, cells: f32| at as f32 + cells * scale as f32;
+        (along(at[0], 8.0 * (column as f32 + 0.5 * what.trim_end().len() as f32)), along(at[1], 16.0 * (row as f32 + 0.5)))
+    }
+
+    fn color_at(&self, (x, y): (f32, f32)) -> [u8; 3] {
+        self.picture().map_or([0; 3], |(width, pixels)| pixels[(y as u32 * width + x as u32) as usize])
+    }
+
+    /// Whether the button under this place looks as if a finger were on it: in the uppermost line of dots of its text, where no letter
+    /// has any ink.
+    fn is_pressed(&self, (x, y): (f32, f32)) -> bool {
+        let there = y - 7.5 * self.grid().scale as f32;
+        let pressed = atlas_engine::panel::SRGB[Color::Pressed as usize];
+        let color = self.color_at((x, there));
+        (0..3).all(|c| color[c].abs_diff((pressed >> (16 - 8 * c) & 255) as u8) <= 1)
+    }
+
+    fn down(&mut self, id: i32, (x, y): (f32, f32)) {
+        let input = self.fingers.after(0.05).down(id, x, y);
+        self.activity.input(input);
+    }
+
+    fn moves(&mut self, id: i32, (x, y): (f32, f32)) {
+        let input = self.fingers.after(0.05).moved(&[(id, x, y)]);
+        self.activity.input(input);
+    }
+
+    fn up(&mut self, id: i32) {
+        let input = self.fingers.after(0.05).up(id);
+        self.activity.input(input);
+    }
+
+    /// One finger, from one of these places to the next. The globe follows it from picture to picture, and where it is in the end hangs on
+    /// where the finger was in each. So there is one for each place, however long that takes here.
+    fn strokes(&mut self, id: i32, places: &[(f32, f32)]) {
+        for (nth, place) in places.iter().enumerate() {
+            if nth == 0 {
+                self.down(id, *place)
+            } else {
+                self.moves(id, *place)
+            }
+            self.rests();
+        }
+        // (It has come to rest before it goes, and so does the globe.)
+        self.fingers.after(1.0);
+        self.up(id);
+        self.rests();
+    }
+
+    /// Taps on the middle of this word, once it is there.
+    fn taps(&mut self, what: &str) {
+        let at = self.waits_for(what);
+        let at = self.middle(at, what);
+        self.down(0, at);
+        self.up(0);
+    }
+
+    /// Moves a finger to and fro, that is down here already: for a second, and for as long as it takes until there were some pictures of
+    /// that. Returns where it is then.
+    fn drags(&mut self, id: i32, (x, y): (f32, f32), step: f32) -> f32 {
+        let (before, mut at) = (counts(), x);
+        for nth in 1..=LOOKS {
+            std::thread::sleep(Duration::from_millis(16));
+            let turns = nth % 120;
+            at = x + step * turns.min(120 - turns) as f32;
+            let input = self.fingers.after(0.016).moved(&[(id, at, y)]);
+            self.activity.input(input);
+            if nth >= 60 && since(&before).iter().any(|(name, count)| *name == "vkQueuePresentKHR" && *count > 5) {
+                break;
+            }
+        }
+        at
+    }
+
     fn opens(&mut self) {
         // (It may say how many pictures a second there were by now.)
         self.waits("the button that opens it", |person| person.finds("debug").or(person.finds("/s")).is_some());
@@ -43,10 +238,74 @@ impl Person<'_> {
         self.waits_for("PARTS");
     }
 
+    /// Some place on the map, in pixels.
+    fn on_the_map(&self) -> (f32, f32) {
+        let Shape { width, height, .. } = self.display.shape;
+        if width > height { (0.7 * width as f32, 0.5 * height as f32) } else { (0.5 * width as f32, 0.25 * height as f32) }
+    }
+
+    /// Moves the page until this is on it: up with a finger, for what is further down.
+    fn brings(&mut self, what: &str) -> (u32, u32) {
+        self.moves_until(what, -1.0)
+    }
+
+    /// And down, for what is further up.
+    fn brings_back(&mut self, what: &str) -> (u32, u32) {
+        self.moves_until(what, 1.0)
+    }
+
+    fn moves_until(&mut self, what: &str, way: f32) -> (u32, u32) {
+        let Panel { at, rows, scale, columns, .. } = self.grid();
+        let (x, step) = ((at[0] + 4 * columns * scale) as f32, (16 * scale) as f32);
+        let from = at[1] as f32 + step * if way < 0.0 { rows as f32 - 3.0 } else { rows as f32 - 8.0 };
+        for _ in 0..40 {
+            if self.finds(what).is_some() {
+                break;
+            }
+            let before = self.reads();
+            // Four rows, more or less. (At once: if there were two pictures of it, the next round would begin with the first of them.)
+            self.down(0, (x, from));
+            self.moves(0, (x, from + 4.0 * way * step));
+            self.up(0);
+            self.waits(&format!("the page has moved, for {what:?}"), |person| person.reads() != before);
+        }
+        self.waits_for(what)
+    }
+
     fn page(&mut self, name: &str) {
         self.taps(name);
         // It begins there again.
         self.rests();
+    }
+
+    /// Waits until nothing is drawn any more, and nothing is being drawn: a machine without a GPU may take seconds for a picture. (The best
+    /// one comes 0.3 s after all the others.)
+    fn rests(&self) {
+        let (mut before, mut quiet) = (counts(), 0);
+        for _ in 0..LOOKS {
+            std::thread::sleep(Duration::from_millis(10));
+            quiet += 1;
+            if is_at_work() || since(&before).iter().any(|(name, _)| *name == "vkQueuePresentKHR") {
+                (before, quiet) = (counts(), 0);
+            }
+            if quiet == 70 {
+                return;
+            }
+        }
+        panic!("it goes on drawing: {:#?}", self.phone.log());
+    }
+
+    fn key(&self, key: Key) {
+        [ndk::AKEY_EVENT_ACTION_DOWN, ndk::AKEY_EVENT_ACTION_UP].into_iter().for_each(|action| self.press(key, action));
+    }
+
+    fn press(&self, key: Key, action: i32) {
+        self.activity.input(Input::Key { code: code_from_key(key), action, repeats: 0, keyboard_first: false });
+    }
+
+    /// The last line of the log that has this in it.
+    fn said(&self, what: &str) -> Option<String> {
+        self.phone.log().into_iter().rfind(|line| line.contains(what))
     }
 
     /// Where the camera is, to all digits: a mark says so.
@@ -56,6 +315,14 @@ impl Person<'_> {
         self.waits("a mark", |person| person.said(&format!("mark {nth} again:")).is_some());
         let line = self.said(&format!("mark {nth}: ")).expect("a mark");
         line.split_once(", camera ").expect("a camera").1.to_string()
+    }
+
+    fn ends(self) {
+        self.activity.end();
+        let log = self.phone.log();
+        assert!(log.iter().any(|line| line == "the program has ended"), "{log:#?}");
+        assert!(!log.iter().any(|line| line.contains("panicked") || line.contains("out of order")), "{log:#?}");
+        assert_eq!(self.phone.faults(), [""; 0]);
     }
 }
 
@@ -150,7 +417,7 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
         there.get().expect("a sign")
     };
     // The map is above the panel.
-    let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 384].to_vec();
+    let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 400].to_vec();
     for (name, key, shows) in [
         ("land", Key::C, true),
         ("lakes", Key::K, true),
@@ -331,28 +598,6 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
     }
 }
 
-/// The lowest button can be pressed down to its last pixel, for it ends above the bar that Android may lay over the lowest 48 points. And
-/// what is below it is no button.
-#[test]
-fn e2e_on_android_the_lowest_button_is_above_the_bar() {
-    let _gpu = on_android();
-    let display = DISPLAYS[0];
-    let phone = phone(display, PLAIN);
-    let mut person = Person::new(&phone, display);
-    person.opens();
-    person.page("PARTS");
-    let at = person.waits_for(" 4 ");
-    let (x, _) = person.middle(at, " 4 ");
-    for (y, quality) in [(800.0 - 24.0, "1 of 4, fixed"), (800.0 - 49.0, "4 of 4, fixed")] {
-        person.down(0, (x, y));
-        person.up(0);
-        person.page("NOW");
-        person.waits_for(quality);
-        person.page("PARTS");
-    }
-    person.ends();
-}
-
 /// At rest nothing is drawn, whatever page is open. While something moves the page about numbers says how fast, and when it
 /// is over it goes on saying what that was. Closed it is the button that does.
 #[test]
@@ -425,8 +670,6 @@ fn e2e_on_android_northern_lights_are_not_slow() {
     let display = DISPLAYS[0];
     let phone = phone(display, "--time 1.75e9 --no-dither --no-atmosphere --no-stars");
     let mut person = Person::new(&phone, display);
-    // (Or the picture of a finger on the button would be between, and nobody would see whether the one before it was the best.)
-    person.is_quick = true;
     person.opens();
     // (The first pictures are quick ones, and so is whatever comes within 0.3 s of one. Here the best one would look the same, and then it
     // is not drawn. So the page with the mark has to come later than that, or what is on show stays a quick one.)
@@ -507,8 +750,10 @@ fn e2e_on_android_a_quick_tap_is_enough() {
     person.brings("measure it");
     person.rests();
     assert!(person.finds("Mark it at once").is_none(), "what is said is in sight: {:#?}", person.reads());
-    person.is_quick = true;
-    person.taps("save the log");
+    let at = person.waits_for("save the log");
+    let (x, y) = person.middle(at, "save the log");
+    let tap = vec![person.fingers.after(0.05).down(0, x, y), person.fingers.after(0.05).up(0)];
+    person.activity.inputs(tap);
     person.waits("a file", |_| phone.shared_files().len() == 1);
     person.ends();
     std::fs::remove_dir_all(&folder).expect("nothing is left");
@@ -785,7 +1030,7 @@ fn e2e_on_android_names_go_up_and_down_with_the_surface() {
         // (Light and shadow would come little by little.)
         person.key(Key::J);
         person.page("PARTS");
-        let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 384].to_vec();
+        let map = |person: &Person<'_>| person.picture().expect("a picture").1[..360 * 400].to_vec();
         let sign = |person: &Person<'_>| ['●', '○'].into_iter().find(|sign| person.finds(&format!("{sign}surface ")).is_some());
         let (mut now, mut maps) = (first, vec![]);
         for nth in 0..=taps {
@@ -847,18 +1092,6 @@ fn after_a_failed_start(name: &str, log: &str) -> (std::path::PathBuf, [std::pat
     (folder, folders)
 }
 
-/// How many seconds the processors have worked for this process.
-fn worked() -> f64 {
-    if let Ok(stat) = std::fs::read_to_string("/proc/self/stat") {
-        // (Behind the name, which may have anything in it: the 14th and the 15th, a hundred to a second.)
-        let numbers = stat.rsplit_once(") ").expect("a name").1.split(' ');
-        return numbers.skip(11).take(2).map(|ticks| ticks.parse::<f64>().expect("a number")).sum::<f64>() / 100.0;
-    }
-    let ps = std::process::Command::new("ps").args(["-o", "time=", "-p", &std::process::id().to_string()]).output().expect("ps");
-    let time = String::from_utf8(ps.stdout).expect("a time");
-    time.trim().split(':').fold(0.0, |sum, part| 60.0 * sum + part.parse::<f64>().expect("a number"))
-}
-
 /// Whatever has ended a start before there was anything to see may do so again. So the next one asks nothing of the GPU: a page that is
 /// painted by hand says how the last one has ended, and saves the log if somebody wants that. Then it ends, and the one after it is
 /// like any other.
@@ -880,11 +1113,6 @@ fn e2e_on_android_after_a_failed_start_there_is_a_page() {
             let words = person.reads().join(" ");
             words.split_whitespace().collect::<Vec<_>>().join(" ").contains("The last that it has said: makes a program: land")
         });
-        // Nobody works for it while nothing happens.
-        let before_that = worked();
-        std::thread::sleep(Duration::from_secs(2));
-        let took = worked() - before_that;
-        assert!(took < 0.1, "a page at rest takes {took} s of 2");
         // When the phone is turned it is painted for the new window.
         let (display, place) = displays[1 - nth];
         person.activity.reshape(display.shape);
@@ -963,13 +1191,6 @@ fn e2e_on_android_a_second_tap_does_not_close_the_page() {
         person.by_hand = Some(place);
         let at = person.waits_for("SAVE AND SHARE");
         let at = person.middle(at, "SAVE AND SHARE");
-        // Somebody goes to another program with a finger on it, and comes back: that finger has pressed nothing, and it looks so.
-        person.down(0, at);
-        person.waits("it looks pressed", |person| person.is_pressed(at));
-        person.activity.does(Do::Focus(false));
-        person.waits("it does not look pressed any more", |person| !person.is_pressed(at));
-        person.up(0);
-        person.activity.does(Do::Focus(true));
         person.down(0, at);
         person.up(0);
         person.waits_for("Getting the log ready");

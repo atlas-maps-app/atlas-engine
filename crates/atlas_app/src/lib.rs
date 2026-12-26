@@ -8,13 +8,9 @@ extern crate alloc;
 
 mod buildings;
 mod fly;
-/// What only some packages have, for its tests.
-#[cfg(feature = "internet")]
-pub use fly::internet;
+/// What only the debug package has, for its tests.
 #[cfg(feature = "debug")]
 pub use fly::panel;
-#[cfg(feature = "panel")]
-pub use fly::sheet;
 mod ground;
 mod kp;
 mod land;
@@ -30,7 +26,7 @@ use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
 use atlas_engine::{Engine, EngineConfig, Entry, GpuError, PixelLayout, Scene, Settings, SurfaceSource};
-use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View};
+use atlas_frame::{Features, Frame, MAX_DENSITY, OutputMode, Sky, View, scale};
 use atlas_geo::planets::{Light, planets};
 use atlas_geo::stars::{Stars, to_ecef};
 use atlas_geo::{Geodetic, moon::moon_ecef, sun::sun_direction_ecef};
@@ -61,6 +57,9 @@ atlas - globe renderer
   --time UNIX_SECONDS    moment (of sun, Moon and all else in the sky) [now]
   --exposure X           linear exposure (a window adapts)   [1]
   --tier N               quality tier 0..3 (a window chooses) [2]
+  --scale S              draw the world at S times the width and height, 0.5 to 1,
+                         and enlarge it; names stay sharp. From 0.9 on it is
+                         drawn at 0.9, and at 1 as large as the picture [1]
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
                          (a window shows them where it is dark enough)   [3]
   --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
@@ -91,8 +90,7 @@ atlas - globe renderer
                          with the program
   --ground               a first try: the ground as a surface with real heights, out of
                          the file of --heights, with cells of 12.5 km. So far without
-                         land, its lines and buildings on it. From above 2000 km all
-                         is sea
+                         land, its lines and buildings on it, and only up to 2000 km
   --finer FILE           finer ground for a part of it, as `xtask heights` makes it of a
                          map, and with that --ground. In a package that has one the name
                          is finer
@@ -145,6 +143,8 @@ struct Args {
     tier: u8,
     /// The tier was given, not left to the default.
     tier_given: bool,
+    /// How large the world is drawn against the picture ([`Frame::scale`]).
+    scale: f32,
     features: Features,
     /// Geomagnetic activity, for the aurora.
     kp: f32,
@@ -260,6 +260,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         exposure_given: false,
         tier: 2,
         tier_given: false,
+        scale: 1.0,
         features: [
             Features::AIR_TABLE,
             Features::SUN,
@@ -359,6 +360,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
                     return Err(format!("--tier goes from 0 to {MAX_TIER}"));
                 }
             }
+            "--scale" => a.scale = real(scale::SMALLEST.into(), 1.0)? as f32,
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
@@ -566,6 +568,7 @@ fn run(a: &Args) -> Result<(), String> {
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
 
     let mut frame = Frame::new();
+    frame.scale = a.scale;
     let mut first = FrameStats::default();
     let mut last = FrameStats::default();
     let mut gpu_ns = Vec::with_capacity(a.frames as usize);
@@ -588,6 +591,11 @@ fn run(a: &Args) -> Result<(), String> {
         let mut drawn = engine.render(&frame);
         if let Some(why) = drawn.as_ref().err().filter(|_| engine.lacks_table()) {
             settings.features = without_a_table(settings.features, why);
+            land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
+            drawn = engine.render(&frame);
+        }
+        if frame.world.is_some() && drawn.as_ref().err() == Some(&GpuError::NoTarget) {
+            as_large_as_the_picture(&mut frame);
             land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
             drawn = engine.render(&frame);
         }
@@ -662,6 +670,9 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
             on(Features::LAND.with(Features::ROADS)),
         );
+        if let Some([width, height]) = frame.world {
+            println!("world            {width}x{height}, enlarged");
+        }
         if let Some(kp) = a.kp_from.filter(|_| !a.live && features.contains(Features::AURORA)) {
             println!("kp               {}", kp::from(kp));
         }
@@ -748,6 +759,12 @@ fn complain(what: &str, why: &str) {
 fn without_a_table(features: Features, why: &GpuError) -> Features {
     complain("no table of the air", &why.to_string());
     features.without(Features::AIR_TABLE)
+}
+
+/// From now on the world is drawn as large as the picture: the GPU could not make what it takes to enlarge a smaller one.
+fn as_large_as_the_picture(frame: &mut Frame) {
+    complain("the world is not enlarged", "the GPU could not make what it needs");
+    frame.scale = 1.0;
 }
 
 /// Says which program the GPU's driver makes now, and once it is there how long that took. If a driver

@@ -2,8 +2,7 @@
 file: crates/atlas_window/src/android/debug/export.rs
 killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_that_cannot_be_written_leaves_nothing
 --- find
-        written.and(closed)?;
+        written?;
 --- replace
         let _ = written;
-        closed?;
 --- end

@@ -20,9 +20,10 @@ use std::{env, fmt};
 /// 10,190,000 until the ground had a surface, which takes 27,440, and 616,000 and 10,210,000 until that had finer levels for a part
 /// of the Earth, which take 20,320. 4,536 more are for asking a phone what all that costs, which made it 640,000. And all of it was
 /// 10,230,000 until all low land was land, which takes 6,984 in the heights, and 16,384 here: the library begins at a multiple of that.
-/// These were 640,000 and 10,250,000 until fingers held the ground and the camera stayed above it, which takes 11,592.)
-pub const LARGEST_LIBRARY: usize = 656_000;
-pub const LARGEST_PACKAGE: usize = 10_262_000;
+/// These were 640,000 and 10,250,000 until fingers held the ground and the camera stayed above it, which takes 11,592,
+/// and 656,000 and 10,262,000 until the world could be drawn smaller than the picture, which takes 9,160.)
+pub const LARGEST_LIBRARY: usize = 665_000;
+pub const LARGEST_PACKAGE: usize = 10_274_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 119,349, and the names of its functions, which take 256,299. The rest is for what is still to come.

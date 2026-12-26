@@ -1,8 +1,0 @@
-# On a narrow page the address of the licence is in two rows: nobody can write it down as it is.
-file: crates/atlas_app/src/fly/internet/page.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page a_number_is_never_without_whose_it_is
---- find
-LICENCE.len() as u32 + 2 * LEFT, most
---- replace
-33, most
---- end

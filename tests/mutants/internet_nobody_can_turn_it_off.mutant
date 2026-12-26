@@ -1,8 +1,0 @@
-# The large button turns it on, and on once more.
-file: crates/atlas_app/src/fly/internet/page.rs
-killed-by: -p atlas_android --features internet,e2e/internet --test internet_page e2e_on_android_the_internet_is_off_until
---- find
-What::Turn(!state.on));
---- replace
-What::Turn(true));
---- end

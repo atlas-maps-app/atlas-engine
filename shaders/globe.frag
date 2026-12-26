@@ -932,8 +932,9 @@ void main() {
     if (AURORA_IMAGE == 1) {
         // The first texel has its middle at the corner of the picture. (The image has room for one
         // for 2 x 2 pixels, and there is one behind the last pixel: atlas_globe::aurora. How many
-        // of them are drawn on goes by how fine it has to be.)
-        vec2 size = floor(v_picture.xy) + 2.0;
+        // of them are drawn on goes by how fine it has to be, and by how large the world is drawn. So it is
+        // asked how large the image is, and not reckoned from the picture.)
+        vec2 size = vec2(textureSize(u_aurora, 0));
         vec4 there = textureLod(u_aurora, (gl_FragCoord.xy * pc.cam_f.w + 0.5) / size, 0.0) * (sun_e / PI);
         front = there.xy;
         if (!hit) {

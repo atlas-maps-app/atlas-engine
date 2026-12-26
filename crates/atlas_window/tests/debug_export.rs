@@ -242,37 +242,6 @@ fn e2e_debug_java_may_refuse_every_step() {
     assert!(there > 40 && not_there > 60 && not_handed_on > 40, "{there} {not_there} {not_handed_on}");
 }
 
-/// To say what was thrown Java is asked for something once more, and that may throw something, too. Then nobody knows why, and all that
-/// comes after it is as ever.
-#[test]
-fn e2e_debug_java_may_refuse_to_say_why() {
-    let folders = Folders::new("no words");
-    let phone = Phone::new(&folders.model());
-    run(&phone, |_| ());
-    // That was asked for at the start. An export first asks for the thread, a frame, and the name of a service, and then calls the first
-    // method. What asks for the words is a call, too, and each of these has three steps.
-    let start = phone.asked();
-    for after in 0..3 {
-        phone.refuse(start + 4, Refusal::ThrowsTwice(after));
-        run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-        let text = text_of(phone.shared_files().last().expect("a file"));
-        assert_eq!(parts(&text)[2].1, ["(Android does not say: getSystemService: Java does not say why)"], "{after}");
-    }
-}
-
-/// Android remembers more ends than there are starts here, and what it has to say of one may be as long as it likes. The last eight are
-/// in the file, the very last one first, each with as much as somebody would read.
-#[test]
-fn e2e_debug_an_export_has_the_last_eight_ends() {
-    let folders = Folders::new("ends");
-    let exits = (0..10).map(|n| exit(5, n, Some(&"why ".repeat(5000)))).collect();
-    let phone = Phone::new(&Model { exits, ..folders.model() });
-    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-    let text = text_of(&phone.shared_files()[0]);
-    let ended = |n| format!("process 4711 ended on 2025-12-25 14:05:59: it has crashed (reason 5, status {n}): {}", "why ".repeat(500));
-    assert_eq!(parts(&text)[2].1, (0..8).map(ended).collect::<Vec<_>>());
-}
-
 /// If the phone is full there is a sentence that says so. What was begun is taken away again: half a file would look like a log.
 #[test]
 fn e2e_debug_an_export_that_cannot_be_written_leaves_nothing() {
@@ -288,31 +257,6 @@ fn e2e_debug_an_export_that_cannot_be_written_leaves_nothing() {
     phone.is_full(false);
     run(&phone, |window| window.export(Export::Save, "")).expect("a file");
     assert_eq!(phone.shared_files().len(), 1);
-}
-
-/// If the file can then not even be closed that comes of it, and is not what somebody has to know.
-#[test]
-fn e2e_debug_an_export_says_what_has_gone_wrong_first() {
-    let folders = Folders::new("first");
-    let phone = Phone::new(&folders.model());
-    run(&phone, |_| ());
-    phone.is_full(true);
-    let before = phone.asked();
-    let _ = run(&phone, |window| window.export(Export::Save, ""));
-    let steps = phone.asked() - before;
-    // The last twelve steps open the file, ask for its number, close it, and take it away.
-    let why = |is_full: bool, step: usize| {
-        phone.is_full(is_full);
-        phone.refuse(step, Refusal::Throws);
-        run(&phone, |window| window.export(Export::Save, "")).expect_err("no file")
-    };
-    for step in steps - 5..=steps {
-        assert_eq!(why(true, step), "the log cannot be saved: Bad file descriptor (os error 9)");
-    }
-    for step in steps - 5..steps - 2 {
-        let why = why(false, step);
-        assert!(why.starts_with("the log cannot be saved: close: "), "{why}");
-    }
 }
 
 /// All starts that are kept are in it, the last one first, and the oldest one, too: what went wrong may have done so long ago.

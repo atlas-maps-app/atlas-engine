@@ -1,8 +1,0 @@
-# NOW of the debug package says how strong the lights are though nobody has measured it.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel now_says_how_it_stands
---- find
-if state.on || !name.is_empty() {
---- replace
-if state.on || usual > &0.0 {
---- end

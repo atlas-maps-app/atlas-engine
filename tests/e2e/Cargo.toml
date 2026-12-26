@@ -9,11 +9,7 @@ publish.workspace = true
 
 [features]
 # For tests of what only the debug package draws. They are built apart from all others (see docs/parts/debug.md).
-debug = ["panel"]
-# The same for what only the package with internet has (docs/parts/internet.md).
-internet = ["panel"]
-# What lies over a picture in both.
-panel = ["atlas_engine/panel"]
+debug = ["atlas_engine/panel"]
 
 [[test]]
 name = "debug_panel"

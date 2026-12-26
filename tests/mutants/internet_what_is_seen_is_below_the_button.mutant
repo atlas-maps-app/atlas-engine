@@ -1,8 +1,0 @@
-# On a small display the button TURN ON is there, and a part of what is to be known before is out of sight.
-file: crates/atlas_app/src/fly/internet/page.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page nobody_can_turn_it_on_while_something_is_out_of_sight
---- find
-[if state.on { stands } else { all }, all].map(
---- replace
-[stands, all].map(
---- end

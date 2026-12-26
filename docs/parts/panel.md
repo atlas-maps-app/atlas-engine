@@ -3,26 +3,15 @@
 A phone in the hand has no terminal and no keyboard. The panel is what stands in for both in [the debug package](debug.md):
 characters over the picture, and buttons for fingers.
 
-**The package without internet has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
-`atlas_frame`, which `atlas_app/panel` enables. Two things enable that, and nothing else does: `atlas_app/debug`, for the panel that this
-page is about, and `atlas_app/internet`, for [the page on which somebody turns the internet on](internet.md). What the two share is there once.
+**The program for everybody has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
+`atlas_frame`, which `atlas_app/debug` enables and nothing else does.
 
 ## What people see (`atlas_app/src/fly/panel.rs`)
 
-(What is not about its four pages has a file of its own, `atlas_app/src/fly/sheet.rs`: where it lies, what is written on it, its
-buttons, the fingers on it, and when there is a picture for it. The page about the internet is made of that as well.)
-
 It is there on phones alone. **Closed** it is a button in the upper left corner, 24 points off it, with the pictures a second and the GPU's time of the
-last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies, and a little more. The other
+last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies. The other
 half goes on being a map (one that is hardly wider than high has it below as well): a finger belongs to where it went down, until it leaves. One that began on the panel never moves the
 camera, wherever it goes, and one that began on the map never presses a button.
-
-**A little more**, for phones with three buttons to go back and home may have a bar with them over the picture, 48 points high: below,
-or at one side of a phone that lies. Nobody can press what is under it. So that much of the panel is empty, below or on the left. On
-a usual phone it begins two rows higher for that, or is three letters wider, and the closed button of one that lies is 48 points off
-the left edge. A large display (600 points and more along its shorter side) has the bar below however it is held. The page after a
-failed start stays off it as well. The program does not know whether there is such a bar, for only Java could ask. (That is worked
-out from how Android lays them. No phone with three buttons has shown it yet.)
 
 Letters have as many pixels to a dot as the display has to a point, rounded: 9 points wide and 18 high on a phone with 2.6. If
 36 characters and 18 rows do not fit they are smaller, down to half of that. Every button is at least 48 points high. What has
@@ -32,7 +21,7 @@ as long as those of today all of it fits but the log; on one of 16 to 9 pages ha
 | page | what is on it |
 |---|---|
 | NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
-| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. In a package that has the internet as well, a switch for that. Over them what a picture takes now, so that everybody sees what a part costs |
+| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. Over them what a picture takes now, so that everybody sees what a part costs |
 | LOG | The last 200 lines, moved with a finger. What comes meanwhile does not move what somebody reads |
 | DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was), five places to go to, home, and a crash on purpose, which takes two taps in a row |
 
@@ -137,7 +126,7 @@ and the next start is one like any other. (`crates/atlas_app/src/fly/panel/faile
 | the program for everybody | nothing, tested call by call |
 | the GPU | for each pixel under it three words out of a buffer and whole numbers, no image, no loop |
 
-Open on a phone that stands (1080 × 2340) that is 53 % of all pixels, closed one in 70. On SwiftShader, when it was two rows less, the
+Open on a phone that stands (1080 × 2340) that is a little less than half of all pixels, closed one in 70. On SwiftShader the
 quickest of 60 pictures of that size with land, lines and names took 179.9 ms without a panel, 176.7 ms with a closed one and
 179.5 ms with an open one, on a machine that had much else to do: what it takes is less than what one picture differs from the
 next. That is no phone. There the panel can say it itself: the GPU's time with it open and closed.
@@ -166,12 +155,7 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   is drawn at rest.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.
-- No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory. Nothing
-  is under the bar of the system either, and a finger presses the lowest button on its last row of pixels.
-- A driver without a GPU may take seconds for a picture. So these tests ask whether it is at work (`vulkan_trace::is_at_work`)
-  before they say that nothing is drawn any more, and a finger waits for a picture in each place that it goes to. And a machine
-  that has much to do sees a tap only when it is over. Two of them tap so quickly on purpose (`Person::is_quick`).
-- Every number of NOW and every bar of its graph is worked out by hand once more.
+- No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory.
 
 ## Known flaws
 
@@ -180,5 +164,7 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - What a finger does on it is seen with a picture of the best quality if the map is at rest: on a phone that takes 0.4 seconds for
   one that is how much later a button looks pressed, and the log moves twice a second.
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
+- Where three buttons take the place of gestures, Android 15 and later lay their bar over the panel's lowest rows: on a usual phone
+  held upright over the newest line of LOG and over more than half of the lowest buttons. (Reckoned, not seen.)
 - No phone has drawn it yet.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

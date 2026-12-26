@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 use atlas_camera::Camera;
+use atlas_engine::shaders_gen::{ENLARGE_FRAG, ENLARGE_VERT};
 use atlas_engine::vulkan_trace::answers::change_programs;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
@@ -470,6 +471,11 @@ fn e2e_the_document_says_how_large_the_programs_are() {
     let mut right = vec![
         format!("The fifteen programs have {} bytes. In the application they take {} ", commas(bytes), commas(packed)),
         format!("| the whole shader | {} | |", commas(GLOBE_FRAG.len())),
+        format!(
+            "which is drawn smaller: {} bytes, packed {}. ",
+            commas(4 * (ENLARGE_VERT.len() + ENLARGE_FRAG.len())),
+            commas(atlas_spirv::packed_len(&ENLARGE_VERT) + atlas_spirv::packed_len(&ENLARGE_FRAG))
+        ),
     ];
     let (all, land) = (Features::ALL.with(Features::AURORA).with(Features::SUN), Features::LAND);
     let on_land = all.with(land).with(Features::ICE);
@@ -605,7 +611,7 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
 /// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
 #[test]
 fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 19] = [
+    let programs: [(&str, &[u32]); 21] = [
         ("globe.vert", &GLOBE_VERT),
         ("globe.frag", &GLOBE_FRAG),
         ("air_table.vert", &AIR_TABLE_VERT),
@@ -625,6 +631,8 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         ("ground.vert", &GROUND_VERT),
         ("ground.frag", &GROUND_FRAG),
         ("house.frag", &HOUSE_FRAG),
+        ("enlarge.vert", &ENLARGE_VERT),
+        ("enlarge.frag", &ENLARGE_FRAG),
     ];
     let mut questions = 0;
     for (name, program) in programs {
@@ -866,6 +874,29 @@ fn e2e_the_driver_gets_the_program_of_the_ground_as_it_is() {
             "{asked:?}: how far away the ground is and which way is up, for a picture with none"
         );
     }
+}
+
+/// Nor have those that enlarge a world which is drawn smaller. The driver hears of them with the first frame that has one, and
+/// of no other: the globe is drawn into that world by the program that drew it into the picture.
+#[test]
+fn e2e_the_driver_gets_the_programs_that_enlarge_as_they_are() {
+    let _gpu = gpu_lock();
+    let mut eng = e2e::engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    let mut frame = Frame::new();
+    let mut draw = |scale: f32| {
+        frame.scale = scale;
+        let settings = Settings { features: Features::NONE, tier: 0, output: OutputMode::SdrSrgb };
+        build_frame_with(&mut frame, &norway(0, SIZE), &Scene::default(), &settings).unwrap();
+        assert_eq!(frame.world.is_some(), scale < 1.0);
+        handed_over(|| {
+            eng.render(&frame).unwrap();
+        })
+    };
+    assert_eq!(draw(1.0).len(), 2, "those of the globe");
+    let programs = draw(0.6);
+    assert_eq!(programs.len(), 2, "one for each stage");
+    assert!(programs[0][..] == ENLARGE_VERT[..] && programs[1][..] == ENLARGE_FRAG[..], "other programs than the shipped ones");
+    assert!(draw(0.8).is_empty() && draw(1.0).is_empty(), "once");
 }
 
 /// The program without the images it looks at whose binding is `first` or a later one: 1 is the

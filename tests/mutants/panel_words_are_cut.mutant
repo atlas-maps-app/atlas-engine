@@ -1,5 +1,5 @@
 # A long line ends its rows in the middle of words, though there are spaces.
-file: crates/atlas_app/src/fly/sheet/paper.rs
+file: crates/atlas_app/src/fly/panel/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_text_is_cut
 --- find
 .unwrap_or(end);

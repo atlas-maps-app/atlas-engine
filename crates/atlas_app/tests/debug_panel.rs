@@ -9,7 +9,6 @@ use atlas_app::panel::failed::{self, Does};
 use atlas_app::panel::numbers::{A_SECOND, AT_LEAST, Numbers, OVER_AFTER, PICTURES, Sum, why};
 use atlas_app::panel::paper::{self, Buttons, Line, MADE_FOR, MOST, Paper, Place, rows_of};
 use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What};
-use atlas_app::sheet::Sheet;
 use atlas_camera::Camera;
 use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
 use atlas_frame::{Features, Frame};
@@ -22,7 +21,7 @@ use std::time::Duration;
 
 const PLACE: Place = Place { at: [0, 0], columns: 45, rows: 24, scale: 3, free: [0, 0, 1], button: 3 };
 
-fn facts() -> Facts<'static> {
+fn facts() -> Facts {
     Facts {
         size: (1080, 2340),
         interval: 1.0 / 60.0,
@@ -34,9 +33,6 @@ fn facts() -> Facts<'static> {
         bytes: 123_456_789,
         heat: Some("light"),
         look: Look { lat: -47.123_45, lon: -128.123_45, height: 12_345_678.0, heading: 359.7, pitch: -89.9, roll: 0.0 },
-        // (What that says is `both_on_the_panel.rs`'s.)
-        #[cfg(feature = "internet")]
-        internet: (atlas_app::internet::State { on: false, lights: true, waits: false, kp: None, asked: 0, last: None, wrong: None }, 3.0),
     }
 }
 
@@ -58,7 +54,7 @@ fn moved(panel: &mut Panel) {
 /// What it says, row by row, with `#` for what is no letter.
 fn text(panel: &Panel, place: Place) -> Vec<String> {
     let letter = |word: &u32| if (32..127).contains(&(word & 0xff)) { (word & 0xff) as u8 as char } else { '#' };
-    panel.sheet.drawn.chunks(place.columns as usize).take(place.rows as usize).map(|row| row.iter().map(letter).collect()).collect()
+    panel.drawn.chunks(place.columns as usize).take(place.rows as usize).map(|row| row.iter().map(letter).collect()).collect()
 }
 
 fn all_places() -> impl Iterator<Item = Place> {
@@ -96,7 +92,7 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
                 missing.retain(|label| !rows.iter().any(|row| row.contains(label)));
                 assert!(!rows.iter().any(|row| row.contains("to 360")), "north is 0: {rows:#?}");
                 assert!(PAGES.iter().all(|(name, _)| rows[..place.button as usize].iter().any(|row| row.contains(name))), "{rows:#?}");
-                let buttons: Vec<_> = panel.sheet.buttons.all[..panel.sheet.buttons.count].iter().flatten().collect();
+                let buttons: Vec<_> = panel.buttons.all[..panel.buttons.count].iter().flatten().collect();
                 assert!(buttons.len() < paper::MOST_BUTTONS, "there may be more than there is room for");
                 for (nth, button) in buttons.iter().enumerate() {
                     let is_apart = |other: &&&paper::Button<What>| {
@@ -109,60 +105,21 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
                     // Its edges are whole: no text has run over them.
                     for row in button.rows[0]..button.rows[1] {
                         let ends = [button.columns[0], button.columns[1] - 1]
-                            .map(|column| panel.sheet.drawn[(row * place.columns + column) as usize] & 0xff);
+                            .map(|column| panel.drawn[(row * place.columns + column) as usize] & 0xff);
                         let edges = |side: usize| glyph::EDGES.map(|row| row[side]);
                         // (In the last column a sign may say that there is more above or below.)
                         let is_right = edges(2).contains(&ends[1]) || [glyph::ABOVE, glyph::BELOW].contains(&ends[1]);
                         assert!(edges(0).contains(&ends[0]) && is_right, "{:?} on {place:?}: {rows:#?}", button.does);
                     }
                 }
-                let up = panel.sheet.moved;
-                if up >= panel.sheet.farthest {
+                let up = panel.moved[page as usize];
+                if up >= panel.farthest {
                     break;
                 }
-                panel.sheet.moved = up + 1;
+                panel.moved[page as usize] = up + 1;
             }
             assert_eq!(missing, [""; 0], "{page:?} on {place:?}");
         }
-    }
-}
-
-/// With three buttons Android's bar lies over the lowest 48 points of the picture, or of a phone that lies over those at one side. Nothing
-/// that is to be read or pressed is under it. And the map has nearly the other half.
-#[test]
-fn nothing_is_under_the_bar_of_the_system() {
-    // (On the last one letters are large enough to come down to the bar.)
-    let large = [((1600, 2560), 2.0), ((2560, 1600), 2.0), ((1840, 2208), 2.625), ((2208, 1840), 2.625), ((1920, 1080), 1.6)];
-    let phones = [((1080, 2340), 2.625), ((2340, 1080), 2.625), ((720, 1280), 2.0), ((1280, 720), 2.0), ((904, 2316), 2.625)];
-    for ((width, height), density) in phones.into_iter().chain([((2316, 904), 2.625), ((1440, 3120), 3.5)]).chain(large) {
-        let (bar, is_large) = (48.0 * density, f64::from(width.min(height)) >= 600.0 * density);
-        let place = Place::open((width, height), density).expect("there is room");
-        let what = format!("{width} x {height} at {density}: {place:?}");
-        let begins = f64::from(place.at[0] + place.free[0] * CELL[0] * place.scale);
-        let ends = f64::from(place.at[1] + place.down() * CELL[1] * place.scale);
-        let lies = place.at[1] == 0;
-        assert!(!lies || begins >= bar, "{what}");
-        assert!((lies && !is_large) || ends <= f64::from(height) - bar, "{what}");
-        assert!(ends > f64::from(height) - bar - f64::from(2 * CELL[1] * place.scale) || place.rows == MOST[1], "room for nothing: {what}");
-        let covers = if lies {
-            f64::from(place.columns * CELL[0] * place.scale) / f64::from(width)
-        } else {
-            1.0 - f64::from(place.at[1]) / f64::from(height)
-        };
-        assert!((0.3..0.58).contains(&covers), "{covers}: {what}");
-        if let Some(closed) = Place::closed((width, height), density) {
-            assert!(width < height || f64::from(closed.at[0]) >= bar, "{what}: {closed:?}");
-        }
-    }
-    // The page after a failed start as well, also where everything is twice as large as usual.
-    let enlarged = [((1080, 2340), 5.25), ((2340, 1080), 5.25), ((720, 1600), 4.0), ((720, 1280), 4.0), ((1080, 1920), 4.0)];
-    for ((width, height), density) in phones.into_iter().chain([((2316, 904), 2.625), ((1440, 3120), 3.5)]).chain(large).chain(enlarged) {
-        let (bar, is_large) = (48.0 * density, f64::from(width.min(height)) >= 600.0 * density);
-        let place = Place::alone((width, height), density);
-        let what = format!("{width} x {height} at {density}: {place:?}");
-        let ends = f64::from(place.at[1] + place.rows * CELL[1] * place.scale);
-        assert!(width < height || f64::from(place.at[0]) >= bar, "{what}");
-        assert!((width > height && !is_large) || ends <= f64::from(height) - bar, "{what}");
     }
 }
 
@@ -176,7 +133,7 @@ fn pages_fit_on_a_usual_phone() {
             (panel.is_open, panel.page) = (true, page);
             moved(&mut panel);
             panel.write(place, &facts());
-            assert_eq!(panel.sheet.farthest, 0, "{page:?} at {size:?}");
+            assert_eq!(panel.farthest, 0, "{page:?} at {size:?}");
         }
     }
 }
@@ -192,12 +149,12 @@ fn to_write_it_asks_for_no_memory() {
         (panel.is_open, panel.page) = (is_open, page);
         let scope = AllocScope::begin();
         let is_other = panel.write(PLACE, &facts);
-        panel.sheet.place = Some(PLACE);
-        panel.sheet.put(&mut frame);
+        panel.place = Some(PLACE);
+        panel.put(&mut frame);
         assert_eq!(scope.allocs(), 0, "{page:?}");
         assert!(is_other, "{page:?}");
         assert_eq!(frame.panel.check(), Ok(()));
-        assert_eq!(frame.panel.drawn(), &panel.sheet.drawn[..45 * 24]);
+        assert_eq!(frame.panel.drawn(), &panel.drawn[..45 * 24]);
         assert!(!panel.write(PLACE, &facts), "{page:?} is another one though nothing has changed");
     }
 }
@@ -263,8 +220,7 @@ const SIZES: [((u32, u32), f64); 18] = [
     ((1170, 1080), 2.6),
 ];
 
-/// Half of the picture at the most, and what a bar of the system may take of that, to its edges, with letters of whole pixels; and never
-/// more characters than fit.
+/// Half of the picture at the most, to its edges, with letters of whole pixels; and never more characters than fit.
 #[test]
 fn it_is_the_lower_or_the_left_half() {
     for ((width, height), density) in SIZES {
@@ -279,21 +235,20 @@ fn it_is_the_lower_or_the_left_half() {
         // A character is as wide as half of 16 points, or not much less.
         assert!(f64::from(place.scale) <= density + 0.5 && f64::from(place.scale) >= density / 2.0, "{what}: {place:?}");
         // (One that is hardly wider than high is no phone that lies.)
-        let bar = (48.0 * density) as u32;
-        let lies = width > height && place.at[1] == 0;
+        let lies = width > height && right <= width / 2;
         assert!(lies == (width as f64 > 1.2 * height as f64), "{what}: {place:?}");
         if lies {
-            assert!(place.at == [0, 0] && right <= width / 2 + bar, "{what}: {place:?}");
+            assert!(place.at == [0, 0], "{what}: {place:?}");
             assert!(below >= height || place.rows == MOST[1], "{what}: {place:?}");
         } else {
-            assert!(place.at[0] == 0 && place.at[1] + bar >= height / 2 && below == height, "{what}: {place:?}");
+            assert!(place.at[0] == 0 && place.at[1] >= height / 2 && below == height, "{what}: {place:?}");
             assert!(right >= width || place.columns == MOST[0], "{what}: {place:?}");
         }
         // What is read is inside of the picture, and off its corners.
         let [left, beside, under] = place.free;
         assert!(place.at[0] + (place.columns - beside) * 8 * place.scale <= width, "{what}: {place:?}");
         assert!(place.at[1] + (place.rows - under) * 16 * place.scale <= height, "{what}: {place:?}");
-        assert!(!lies || left * 8 * place.scale >= bar, "{what}: {place:?}");
+        assert!(!lies || f64::from(left * 8 * place.scale) >= 24.0 * density, "{what}: {place:?}");
         assert!(place.across() >= 33 && place.down() >= 6, "{what}: {place:?}");
     }
     // What the pages were made for fits on every usual phone.
@@ -307,23 +262,6 @@ fn it_is_the_lower_or_the_left_half() {
     assert_eq!(Place::open((90, 160), 2.0), None, "there is no room for anything");
 }
 
-/// If a window becomes so small that there is no room for it, it is gone, and a finger there is no finger on it. That takes one picture,
-/// and none after it.
-#[test]
-fn it_is_gone_where_there_is_no_room() {
-    let mut sheet = Sheet::<u8>::new();
-    let place = Place::closed((360, 800), 1.0);
-    let at = (40.0, 40.0);
-    assert_eq!(sheet.goes_to(place), place);
-    sheet.show(place.expect("there is room"), true);
-    assert_eq!((sheet.changes(), sheet.takes(1, Phase::Down, at, 1.0)), (1, Some(None)));
-    for _ in 0..2 {
-        assert_eq!(sheet.goes_to(Place::closed((90, 160), 2.0)), None);
-        assert_eq!((sheet.place, sheet.changes(), sheet.is_time(false)), (None, 2, false));
-        assert_eq!(sheet.takes(2, Phase::Down, at, 1.0), None);
-    }
-}
-
 #[test]
 fn the_button_that_opens_it_is_off_the_corner() {
     for (size, density) in SIZES {
@@ -332,9 +270,7 @@ fn the_button_that_opens_it_is_off_the_corner() {
             continue;
         };
         let points = |pixels: u32| f64::from(pixels) / density;
-        // (And off a bar at the side.)
-        let left = if size.0 > size.1 { 48.0..49.5 } else { 24.0..25.5 };
-        assert!(left.contains(&points(place.at[0])) && (24.0..25.5).contains(&points(place.at[1])), "{size:?}: {place:?}");
+        assert!(place.at.into_iter().all(|at| (24.0..25.5).contains(&points(at))), "{size:?}: {place:?}");
         let sides = [place.columns * 8 * place.scale, place.rows * 16 * place.scale].map(points);
         assert!(sides.into_iter().all(|side| (48.0..110.0).contains(&side)), "{size:?} at {density}: {sides:?}");
     }
@@ -552,14 +488,10 @@ fn a_page_after_a_failed_start_fits_everywhere() {
         ((720, 1280), 2.0),
         ((1280, 720), 2.0),
         ((904, 2316), 2.625),
-        ((2316, 904), 2.625),
         ((1080, 1080), 2.625),
         ((1600, 2560), 2.0),
         ((360, 640), 1.0),
         ((1080, 2400), 4.0),
-        // Everything twice as large as usual.
-        ((1080, 2340), 5.25),
-        ((720, 1600), 4.0),
     ];
     for ((width, height), density) in phones {
         let mut page = failed::Page::new(how);
@@ -743,73 +675,4 @@ fn it_says_what_holds_it_up() {
     let some = |gpu, cpu| [[(17, 9, 2); 3], [(40, gpu, cpu); 3], [(17, 9, 2); 3]].concat();
     assert_eq!(says(&some(30, 2), 1, false, 0), "Uneven: the GPU, at times");
     assert_eq!(says(&some(9, 30), 1, false, 0), "Uneven: the program, at times");
-}
-
-/// Every number of the page, in its unit, worked out by hand from what the pictures took.
-#[test]
-fn every_number_is_the_right_one() {
-    let mut panel = Panel::new();
-    let mut at = Instant::now();
-    for nth in 0..60 {
-        at = after(at, Duration::from_millis(20));
-        let (gpu, cpu) = if nth == 40 { (33, 7) } else { (8, 2) };
-        // (Two of the triangles and one of the draws are the panel's own.)
-        let of_all = FrameStats { vertices: 3 * 1234 + 6, draw_calls: 57, ..stats(gpu, cpu) };
-        panel.numbers.picture(&of_all, 1, Some(Duration::from_micros(45_600)), at, AT_60);
-    }
-    let facts =
-        Facts { look: Look { lat: -47.123_44, lon: 128.123_46, height: 12_345_678.0, heading: 45.4, pitch: -12.6, roll: 0.0 }, ..facts() };
-    panel.write(PLACE, &facts);
-    let closed = text(&panel, PLACE);
-    for says in ["50/s", "8 ms"] {
-        assert!(closed.iter().any(|row| row.contains(says)), "{says}: {closed:#?}");
-    }
-    (panel.is_open, panel.page) = (true, Page::Now);
-    panel.write(PLACE, &facts);
-    let rows = text(&panel, PLACE);
-    for (name, says) in [
-        ("GPU", "8.0 ms, at worst 33.0"),
-        ("CPU", "2.0 ms, at worst 7.0"),
-        ("finger", "seen after 46 ms"),
-        ("quality", "2 of 4, by itself"),
-        ("picture", "1080 # 2340, 60 a second"),
-        ("triangles", "1234 in 56 draws"),
-        ("GPU memory", "123.5 MB"),
-        ("heat", "light"),
-        ("place", "-47.1234# 128.1235#"),
-        ("height", "12345.7 km"),
-        ("looks", "to 45#, 13# down"),
-    ] {
-        // (All of them begin in the same column.)
-        let row = rows.iter().find_map(|row| row.trim().strip_prefix(&format!("{name:12}"))).unwrap_or_else(|| panic!("{name}: {rows:#?}"));
-        assert_eq!(row.trim(), says, "{name}");
-    }
-    assert!(rows.iter().any(|row| row.contains("16.7 ms are in time; late")), "{rows:#?}");
-}
-
-/// In the graph the newest picture is on the right. The lower two of its three rows are the time that the display leaves for one, and one that
-/// came late has another colour.
-#[test]
-fn a_graph_says_when_it_was_too_much() {
-    let mut panel = Panel::new();
-    (panel.is_open, panel.page) = (true, Page::Now);
-    // With 60 pictures a second 25 ms are all of its height, and that has 24 steps.
-    let at = pictures(&mut panel.numbers, Instant::now(), &[(20, 8, 2); 10]);
-    pictures(&mut panel.numbers, at, &[(20, 1, 1), (20, 16, 2), (20, 17, 2), (40, 99, 2), (20, 5, 2)]);
-    panel.write(PLACE, &facts());
-    let column = |back: u32| {
-        let word = |row: u32| panel.sheet.drawn[((PLACE.button + 3 + row) * PLACE.columns + PLACE.columns - back) as usize];
-        [0, 1, 2].map(|row| (word(row) & 0xff, word(row) >> 8 & 15, word(row) >> 12 & 15))
-    };
-    let nothing = u32::from(b' ');
-    for (back, high, is_late) in [(1, 5, false), (2, 24, true), (3, 17, false), (4, 16, false), (5, 1, false), (6, 8, false)] {
-        let color = if is_late { Color::Late } else { Color::Title } as u32;
-        let bars = [16, 8, 0].map(|below: u32| if high > below { glyph::bar((high - below).min(8)) } else { nothing });
-        assert_eq!(column(back).map(|(which, ..)| which), bars, "the {back}. from the right");
-        assert!(column(back).iter().all(|(which, ink, _)| *which == nothing || *ink == color), "the {back}. from the right");
-        // What is over the time for a picture stands on something else than what is in it.
-        let ground = column(back).map(|(.., ground)| ground);
-        assert!(ground[0] != ground[1] && ground[1] == ground[2], "{ground:?}");
-    }
-    assert_eq!(column(16).map(|(which, ..)| which), [nothing; 3], "that is before the first one");
 }

@@ -10,27 +10,34 @@
 
 pub mod failed;
 pub mod numbers;
+pub mod paper;
 
 pub use super::measure::PLACES;
 use super::measure::{self, MOUNTAINS};
-pub use super::sheet::paper;
-use super::sheet::{EVERY, Sheet};
 use super::{App, Scene, looks_the_same, toggle};
 use crate::ground::{self, Given};
 use crate::{complain, harmless, now, say};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
-use atlas_frame::Features;
-use atlas_frame::panel::{Color, Look as Letters, glyph};
+use atlas_frame::panel::{CELL, Color, Look as Letters, MAX_CELLS, Panel as Grid, glyph};
+use atlas_frame::{Features, Frame};
 use atlas_globe::MAX_TIER;
 use atlas_measure::FrameStats;
 use atlas_sys::{Float, Instant};
-use atlas_window::Key;
 use atlas_window::debug::{self, Export};
+use atlas_window::{Key, Phase};
 use core::fmt::Write as _;
+use core::time::Duration;
 use numbers::{Numbers, OVER_AFTER, Sum, why};
-use paper::{INDENT, LEFT, Line, Paper, Place, on, plain, rows_of};
+use paper::{Buttons, INDENT, LEFT, Line, Paper, Place, on, plain, rows_of};
+
+/// It is written anew after so long, if nobody touches it.
+const EVERY: Duration = Duration::from_millis(500);
+/// A finger that moves so far on a page, in points, moves the page, and presses nothing any more.
+const MOVES: f64 = 10.0;
+/// More fingers than people have.
+const FINGERS: usize = 12;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
@@ -51,9 +58,6 @@ pub enum What {
     /// The ground's surface, and the table that air comes out of. (No key does that.)
     Surface,
     Table,
-    /// Somebody may be asked for something, or nobody any more. (What the package for everybody has a page for: `super::internet`.)
-    #[cfg(feature = "internet")]
-    Internet,
     Mark,
     Measure,
     Export(Export),
@@ -95,10 +99,38 @@ pub const SWITCHES: [(&str, What, Features); 18] = [
 const QUALITIES: [(&str, Key); 5] = [("auto", Key::Digit0), ("1", Key::Digit1), ("2", Key::Digit2), ("3", Key::Digit3), ("4", Key::Digit4)];
 pub const PAGES: [(&str, Page); 4] = [("NOW", Page::Now), ("PARTS", Page::Parts), ("LOG", Page::Log), ("DO", Page::Do)];
 
+/// A finger that presses, or moves the page.
+#[derive(Clone, Copy)]
+struct Held {
+    id: u32,
+    /// Where it went down, and where it was last: down the picture, in pixels.
+    from: f64,
+    last: f64,
+    moves: bool,
+    does: Option<What>,
+}
+
 pub struct Panel {
     pub page: Page,
     pub is_open: bool,
-    pub sheet: Sheet<What>,
+    /// Where it is, once it was written.
+    pub place: Option<Place>,
+    /// What is drawn, and what is written until it is clear whether that is anything else.
+    pub drawn: [u32; MAX_CELLS],
+    next: [u32; MAX_CELLS],
+    /// Changes with what is drawn.
+    changes: u64,
+    pub buttons: Buttons<What>,
+    /// Something was touched since it was written.
+    is_old: bool,
+    written: Option<Instant>,
+    /// Fingers that went down on it, wherever they are now, and the first of them.
+    fingers: [Option<u32>; FINGERS],
+    held: Option<Held>,
+    /// By how many rows each page is moved up; the log, down.
+    pub moved: [u32; 4],
+    /// How far a page can be moved.
+    pub farthest: u32,
     /// The newest line that the page with the log has shown.
     line: u64,
     pub numbers: Numbers,
@@ -130,7 +162,17 @@ impl Panel {
         Self {
             page: Page::Now,
             is_open: false,
-            sheet: Sheet::new(),
+            place: None,
+            drawn: [0; MAX_CELLS],
+            next: [0; MAX_CELLS],
+            changes: 0,
+            buttons: Buttons::NONE,
+            is_old: true,
+            written: None,
+            fingers: [None; FINGERS],
+            held: None,
+            moved: [0; 4],
+            farthest: 0,
             line: 0,
             numbers: Numbers::new(),
             on_show: MAX_TIER,
@@ -142,6 +184,32 @@ impl Panel {
             may_crash: false,
             wants: None,
         }
+    }
+
+    /// Which one of all that it has looked like so far is to be drawn.
+    pub fn changes(&self) -> u64 {
+        self.changes
+    }
+
+    /// Puts it into a frame.
+    pub fn put(&self, frame: &mut Frame) {
+        let Some(place) = self.place else { return };
+        let Grid { at, columns, rows, scale, cells } = &mut frame.panel;
+        (*at, *columns, *rows, *scale) = (place.at, place.columns, place.rows, place.scale);
+        let count = (place.columns * place.rows) as usize;
+        cells[..count].copy_from_slice(&self.drawn[..count]);
+    }
+
+    /// Nothing of it is drawn, until it is written again.
+    fn vanish(&mut self) {
+        (self.place, self.is_old) = (None, true);
+        self.changes += 1;
+        self.let_go();
+    }
+
+    /// The system took the fingers for something else.
+    pub fn let_go(&mut self) {
+        (self.fingers, self.held, self.is_old) = ([None; FINGERS], None, true);
     }
 
     /// The seconds of the time that are only there for the place where somebody has gone to look.
@@ -156,27 +224,108 @@ impl Panel {
         if self.numbers.are_over() { soon } else { soon.min(OVER_AFTER.as_secs_f64()) }
     }
 
+    fn page_moved(&mut self) -> &mut u32 {
+        &mut self.moved[self.page as usize]
+    }
+
+    /// One of its own fingers does something.
+    fn finger(&mut self, id: u32, phase: Phase, (x, y): (f64, f64), density: f64) -> Option<What> {
+        let does = self.place.and_then(|place| place.cell((x, y))).and_then(|cell| self.buttons.at(cell));
+        if phase == Phase::Down {
+            // (Another one beside the first has nothing to do.)
+            if self.held.is_none_or(|held| held.id == id) {
+                self.held = Some(Held { id, from: y, last: y, moves: false, does });
+                self.is_old = true;
+            }
+            return None;
+        }
+        let mut held = self.held.filter(|held| held.id == id)?;
+        if !held.moves && (y - held.from).abs() > MOVES * density && self.farthest > 0 {
+            (held.moves, held.does, held.last, self.is_old) = (true, None, held.from, true);
+        }
+        if held.moves {
+            let row = f64::from(CELL[1] * self.place.map_or(1, |place| place.scale));
+            let rows = ((held.last - y) / row) as i32;
+            if rows != 0 {
+                held.last -= f64::from(rows) * row;
+                // (The log is moved from its end.)
+                let rows = i64::from(if self.page == Page::Log { -rows } else { rows });
+                let farthest = i64::from(self.farthest);
+                let moved = self.page_moved();
+                *moved = (i64::from(*moved) + rows).clamp(0, farthest) as u32;
+                self.is_old = true;
+            }
+        }
+        self.held = Some(held);
+        match phase {
+            Phase::Up => {
+                (self.held, self.is_old) = (None, true);
+                held.does.filter(|pressed| does == Some(*pressed))
+            }
+            Phase::Cancelled => {
+                (self.held, self.is_old) = (None, true);
+                None
+            }
+            Phase::Down | Phase::Moved => None,
+        }
+    }
+
     fn says(&mut self, what: core::fmt::Arguments<'_>) {
-        (self.said, self.sheet.is_old) = ((Color::Title, Line::of(what)), true);
+        (self.said, self.is_old) = ((Color::Title, Line::of(what)), true);
     }
 
     /// The same of what could not be done.
     fn regrets(&mut self, what: core::fmt::Arguments<'_>) {
-        (self.said, self.sheet.is_old) = ((Color::Late, Line::of(what)), true);
+        (self.said, self.is_old) = ((Color::Late, Line::of(what)), true);
     }
 }
 
+/// A finger did something at this place of the picture, in points. Whether that is the panel's.
+pub(super) fn takes(app: &mut App, id: u32, phase: Phase, (x, y): (f64, f64)) -> bool {
+    let (size, points) = (app.engine.size(), app.size_in_points());
+    if points.0 <= 0.0 || points.1 <= 0.0 {
+        return false;
+    }
+    let at = (x * f64::from(size.0) / points.0, y * f64::from(size.1) / points.1);
+    let panel = &mut app.panel;
+    let known = panel.fingers.iter().position(|finger| *finger == Some(id));
+    let known = match phase {
+        // (Its number may be that of one whose end nobody has heard of.)
+        Phase::Down => {
+            if let Some(known) = known {
+                panel.fingers[known] = None;
+            }
+            let is_on_it = panel.place.is_some_and(|place| place.cell(at).is_some());
+            let room = panel.fingers.iter().position(Option::is_none).filter(|_| is_on_it);
+            if let Some(room) = room {
+                panel.fingers[room] = Some(id);
+            }
+            room
+        }
+        _ => known,
+    };
+    let Some(known) = known else { return false };
+    if matches!(phase, Phase::Up | Phase::Cancelled) {
+        panel.fingers[known] = None;
+    }
+    if let Some(what) = panel.finger(id, phase, at, f64::from(size.0) / points.0) {
+        act(app, what);
+    }
+    true
+}
+
 /// Does what a button is for.
-pub(super) fn act(app: &mut App, what: What) {
+fn act(app: &mut App, what: What) {
     let panel = &mut app.panel;
     let may_crash = core::mem::take(&mut panel.may_crash);
-    (panel.said, panel.sheet.is_old) = ((Color::Title, Line::EMPTY), true);
+    (panel.said, panel.is_old) = ((Color::Title, Line::EMPTY), true);
     match what {
         What::Open => panel.is_open = true,
         What::Close => panel.is_open = false,
         What::Page(page) => {
             // (Whoever is there already wants to see its beginning, or the newest line.)
-            (panel.page, panel.sheet.moved) = (page, 0);
+            panel.page = page;
+            *panel.page_moved() = 0;
         }
         What::Key(key) => switch(app, key),
         What::Surface => {
@@ -193,28 +342,16 @@ pub(super) fn act(app: &mut App, what: What) {
             app.features = toggle(app.features, Features::AIR_TABLE);
             app.wanted = with(app.wanted, Features::AIR_TABLE, app.features.contains(Features::AIR_TABLE));
         }
-        #[cfg(feature = "internet")]
-        What::Internet => {
-            let on = !app.lights.state().on;
-            app.lights.turn(on);
-            let about = atlas_gate::ask::Source::Kp.about();
-            match on {
-                true => {
-                    app.panel.says(format_args!("GFZ Potsdam ({}) is asked now, at most {} times in 24 hours.", about.host, about.a_day))
-                }
-                false => app.panel.says(format_args!("Nobody is asked any more.")),
-            }
-        }
         What::Mark => mark(app),
         What::Measure => {
             panel.says(format_args!("It flies by itself now, for some minutes."));
             panel.wants = Some((Long::Measure, app.drawn));
-            panel.sheet.wants_a_picture(); // for it waits for a picture, though all of that may be out of sight
+            panel.changes += 1; // for it waits for a picture, though all of that may be out of sight
         }
         What::Export(how) => {
             panel.says(format_args!("{}", if how == Export::Save { "Saving the log ..." } else { "Getting the log ready ..." }));
             panel.wants = Some((Long::Export(how), app.drawn));
-            panel.sheet.wants_a_picture();
+            panel.changes += 1;
         }
         What::Go(place) => {
             let Some(place) = PLACES.get(place) else { return };
@@ -499,7 +636,7 @@ pub(super) fn works(app: &mut App) -> Result<bool, String> {
 /// Measures, as `--measure` does, and goes back to where it was.
 fn measures(app: &mut App) -> Result<(), String> {
     app.panel.wants = None;
-    app.panel.sheet.vanish();
+    app.panel.vanish();
     let begin = Instant::now();
     let before = (app.camera, app.features, app.eyes, app.sky);
     let result = measure::everything(app);
@@ -512,7 +649,7 @@ fn measures(app: &mut App) -> Result<(), String> {
     app.window.let_screen_go_dark();
     // What fingers did meanwhile nobody has looked at.
     app.hands = Default::default();
-    app.panel.sheet.let_go();
+    app.panel.let_go();
     match result {
         Ok(()) if app.quit => {}
         Ok(()) => app.panel.says(format_args!("Measured, in {} seconds: it is in the log.", begin.elapsed().as_secs())),
@@ -543,33 +680,32 @@ pub(super) fn look(app: &mut App, moving: bool) {
     let (size, density) = (app.engine.size(), app.window.density());
     let place = if app.panel.is_open { Place::open(size, density) } else { Place::closed(size, density) };
     if !moving && app.panel.numbers.rests(Instant::now()) {
-        app.panel.sheet.is_old = true;
+        app.panel.is_old = true;
     }
-    if place == app.panel.sheet.place && !app.panel.sheet.is_time(moving || app.panel.is_open) {
+    let is_time = app.panel.written.is_none_or(|written| written.elapsed() >= EVERY);
+    let is_other = place != app.panel.place;
+    if !(app.panel.is_old || is_other || is_time && (moving || app.panel.is_open)) {
         return;
     }
-    let Some(place) = app.panel.sheet.goes_to(place) else { return };
-    let App { panel, engine, window, .. } = app;
-    let facts = Facts {
-        size,
-        interval: 1.0 / window.refresh_rate(),
-        fixed_tier: app.fixed_tier,
-        features: app.features,
-        wanted: app.wanted,
-        has_table: app.has_table,
-        exposure_by_itself: app.fixed_exposure.is_none(),
-        bytes: engine.gpu_stats().live_bytes,
-        heat: window.heat(),
-        look: Look::of(&app.camera),
-        #[cfg(feature = "internet")]
-        internet: (app.lights.state(), app.args.kp),
+    (app.panel.is_old, app.panel.written) = (false, Some(Instant::now()));
+    let Some(place) = place else {
+        if app.panel.place.take().is_some() {
+            app.panel.changes += 1;
+        }
+        return;
     };
-    let is_other = panel.write(place, &facts);
-    panel.sheet.show(place, is_other);
+    if is_other {
+        app.panel.held = None; // what it was on is somewhere else
+    }
+    let facts = Facts::of(app);
+    if app.panel.write(place, &facts) || is_other {
+        app.panel.place = Some(place);
+        app.panel.changes += 1;
+    }
 }
 
 /// What the pages say of the program.
-pub struct Facts<'a> {
+pub struct Facts {
     pub size: (u32, u32),
     pub interval: f64,
     pub fixed_tier: Option<u8>,
@@ -578,25 +714,38 @@ pub struct Facts<'a> {
     pub has_table: bool,
     pub exposure_by_itself: bool,
     pub bytes: u64,
-    pub heat: Option<&'a str>,
+    pub heat: Option<&'static str>,
     pub look: Look,
-    /// How it stands with what is asked for, and how strong the northern lights are if nobody is.
-    #[cfg(feature = "internet")]
-    pub internet: (crate::live::State<'a>, f32),
+}
+
+impl Facts {
+    fn of(app: &App) -> Self {
+        Self {
+            size: app.engine.size(),
+            interval: 1.0 / app.window.refresh_rate(),
+            fixed_tier: app.fixed_tier,
+            features: app.features,
+            wanted: app.wanted,
+            has_table: app.has_table,
+            exposure_by_itself: app.fixed_exposure.is_none(),
+            bytes: app.engine.gpu_stats().live_bytes,
+            heat: app.window.heat(),
+            look: Look::of(&app.camera),
+        }
+    }
 }
 
 impl Panel {
     /// Writes all of it. Whether anything is another character than what is drawn.
-    pub fn write(&mut self, place: Place, facts: &Facts<'_>) -> bool {
+    pub fn write(&mut self, place: Place, facts: &Facts) -> bool {
         let (is_open, page) = (self.is_open, self.page);
-        let up = self.sheet.moved;
-        self.sheet.is_from_the_end = page == Page::Log; // that is where the newest line is
-        let mut paper = self.sheet.paper(place);
+        let pressed = self.held.filter(|held| !held.moves).and_then(|held| held.does);
+        let Self { next, buttons, .. } = self;
+        let mut paper = Paper::new(next, buttons, place, pressed);
         let (sum, tabs) = (self.numbers.sum(), paper.button_rows());
-        // (Closed it is as far up as it will be when it is open again.)
-        let (mut moved, mut farthest) = (up, 0);
         if !is_open {
             closed(&mut paper, &sum, self.numbers.are_over());
+            self.farthest = 0;
         } else {
             // Four pages and a cross.
             let (across, cross) = (paper.across(), (paper.across() / 7).max(5));
@@ -605,9 +754,10 @@ impl Panel {
                 paper.button([nth * wide, 0], wide, name, if of == page { Color::ButtonOn } else { Color::Button }, What::Page(of));
             }
             paper.button([4 * wide, 0], across - 4 * wide, "×", Color::Button, What::Close);
+            let up = self.moved[page as usize];
             if page == Page::Log {
                 paper.below(tabs, 0);
-                (moved, farthest) = log(&mut paper, up, &mut self.line);
+                (self.moved[page as usize], self.farthest) = log(&mut paper, up, &mut self.line);
             } else {
                 paper.below(tabs, up);
                 match page {
@@ -615,17 +765,20 @@ impl Panel {
                     Page::Parts => parts(&mut paper, &self.numbers, &sum, facts, self.refused, &self.said),
                     Page::Do | Page::Log => what_to_do(&mut paper, &self.said, self.may_crash),
                 }
-                farthest = paper.wanted.saturating_sub(paper.seen());
-                paper.more(up > 0, up < farthest);
-                moved = up.min(farthest);
+                self.farthest = paper.wanted.saturating_sub(paper.seen());
+                if up > self.farthest {
+                    // (There is less of it than before, or more room.)
+                    (self.moved[page as usize], self.is_old) = (self.farthest, true);
+                }
+                paper.more(up > 0, up < self.farthest);
             }
         }
-        if moved < up && page != Page::Log {
-            // (There is less of it than before, or more room.)
-            self.sheet.is_old = true;
+        let count = (place.columns * place.rows) as usize;
+        let is_other = self.drawn[..count] != self.next[..count];
+        if is_other {
+            self.drawn[..count].copy_from_slice(&self.next[..count]);
         }
-        (self.sheet.moved, self.sheet.farthest) = (moved, farthest);
-        self.sheet.is_other(place)
+        is_other
     }
 }
 
@@ -672,7 +825,7 @@ const TOP: u32 = 3;
 const GRAPH: u32 = 3;
 const IN_TIME: u32 = 2;
 
-fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>) {
+fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts) {
     // (What it was then: a display that nobody touches may have become slower.)
     let interval = if sum.pictures > 0 { numbers.interval } else { facts.interval };
     let (color, sentence) = why(sum, interval, numbers.tier, facts.fixed_tier.is_some());
@@ -760,16 +913,6 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'
     let heading = (heading + 0.5) as u32 % 360;
     row(paper, at, "looks", format_args!("to {heading}°, {:.0}° {}", pitch.abs(), if pitch < 0.0 { "down" } else { "up" }));
     row(paper, at, "commit", format_args!("{}", debug::COMMIT));
-    // (Whoever has made a number has to be named where it is shown. As long as it is off that is all there is to say.)
-    #[cfg(feature = "internet")]
-    {
-        let ((state, usual), mut name) = (&facts.internet, "internet");
-        super::internet::how_it_stands(state, *usual, |_, line| {
-            if state.on || !name.is_empty() {
-                row(paper, at, core::mem::take(&mut name), format_args!("{}", line.text()));
-            }
-        });
-    }
 }
 
 /// So many rows above the buttons of a page say something, whatever that is: a button never moves away from under a finger.
@@ -795,12 +938,12 @@ fn result(paper: &mut Pages<'_>, above: u32, (color, said): &(Color, Line)) -> b
     !said.text().is_empty()
 }
 
-fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>, refused: Features, said: &(Color, Line)) {
+fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts, refused: Features, said: &(Color, Line)) {
     let (across, high) = (paper.across(), paper.button_rows());
     // (The longest name has eight letters, and there are its sign and two edges.)
     let in_a_row = (across / 11).clamp(1, 5);
     let wide = across / in_a_row;
-    let rows = (SWITCHES.len() as u32 + 1 + u32::from(cfg!(feature = "internet"))).div_ceil(in_a_row);
+    let rows = (SWITCHES.len() as u32 + 1).div_ceil(in_a_row);
     let mut at = above(paper, (rows + 1) * high);
     if !result(paper, at, said) {
         match sum.gpu.filter(|_| sum.tells) {
@@ -822,10 +965,7 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
     };
     let switches = SWITCHES.into_iter().map(|(name, what, part)| (name, what, facts.features.contains(part), is_missing(part)));
     let exposure = ("exposure", What::Key(Key::X), facts.exposure_by_itself, false);
-    let switches = switches.chain([exposure]);
-    #[cfg(feature = "internet")]
-    let switches = switches.chain([("internet", What::Internet, facts.internet.0.on, false)]);
-    for ((name, what, is_on, is_missing), nth) in switches.zip(0..) {
+    for ((name, what, is_on, is_missing), nth) in switches.chain([exposure]).zip(0..) {
         let (sign, color) = match (is_on, is_missing) {
             (_, true) => ('–', Color::Button),
             (true, _) => ('●', Color::ButtonOn),

@@ -2,7 +2,7 @@
 file: xtask/src/main.rs
 killed-by: -p e2e --test rules e2e_what_ships_can_be_tested
 --- find
-    let more = || Ok::<_, String>([ships(root)?, apart(root)?].into_iter().flatten().collect());
+    let more = || Ok::<_, String>([ships(root)?, debug(root)?].into_iter().flatten().collect());
 --- replace
-    let more = || Ok::<_, String>([apart(root)?].into_iter().flatten().collect());
+    let more = || Ok::<_, String>([debug(root)?].into_iter().flatten().collect());
 --- end

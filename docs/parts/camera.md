@@ -122,8 +122,6 @@ All of the above takes the Earth for an ellipsoid. Where somebody has ground tha
 - No "orbit a point", "follow a vehicle" or "fly to" modes yet.
 - Where the ground right behind the camera is steeper than the way to what a finger holds, that cannot be pushed away: the camera would have to climb for
   kilometres within one picture. It goes no farther back, and the view turns.
-- A finger that drags while a key presses the camera onto a slope makes the picture tremble: 594 of 60,000 such steps go back against the one before, in 53
-  of 200 drags. Nobody gets under the ground by that.
 - A key can take the camera below a mountain that a finger holds. The finger then takes hold of what it is on, which turns the view: from below there is
   nothing to go around.
 - Following the ground is parallel transport: after a closed loop over the

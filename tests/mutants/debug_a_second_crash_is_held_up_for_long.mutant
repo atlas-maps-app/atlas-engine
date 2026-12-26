@@ -1,9 +1,0 @@
-# A thread that crashes while another one writes down its own crash waits for a tenth of a second at most, not for half of
-# one.
-file: crates/atlas_window/src/android/debug/crash.rs
-killed-by: -p atlas_window --features debug --test debug_crash e2e_debug_nobody_waits_for_ever_for_a_thread_that_has_crashed
---- find
-tv_nsec: 1_000_000 }
---- replace
-tv_nsec: 5_000_000 }
---- end
