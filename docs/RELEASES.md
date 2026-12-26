@@ -94,7 +94,7 @@ Every other workflow of this repository may only read. This one has to write, so
   in their place.
 - It asks whoever starts it for nothing, because that would become part of a command.
 - One step is told two secrets, the key of Android's packages and what opens it. The job that this step is in may write nothing, and what
-  has been fetched from others for it is Rust's library alone. What opens the key is told to the program that signs, and to none of the
+  has been fetched from others for it is Rust's library alone. (GitHub's own step that keeps the packages for the last job comes when the key is gone.) What opens the key is told to the program that signs, and to none of the
   others that are started there.
 
 `e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place` holds the file to its last word.
@@ -102,7 +102,7 @@ Every other workflow of this repository may only read. This one has to write, so
 ## Known flaws
 
 - **Whoever has the key of Android's packages, and what opens it, can make one that a phone takes for a newer Atlas.** Nobody can take that back: Android
-  asks nobody whether a key is still good. And if both were lost, there would be no newer Atlas that goes over the one on a phone. (Android has a way
+  asks nobody whether a key is still good. Whoever can change `main` can use it, too. And if both were lost, there would be no newer Atlas that goes over the one on a phone. (Android has a way
   to go on with another key. The old one is needed for that, and nothing here does it.)
 - **Apple does not know the program.** There is no certificate behind it, so macOS refuses to start what a browser has
   fetched until somebody says that they want it. The `README.txt` says how, and what macOS says.

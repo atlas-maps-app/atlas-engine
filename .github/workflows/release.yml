@@ -88,9 +88,9 @@ jobs:
           rustc --version
       - name: Fetch what Rust needs for phones
         run: rustup target add aarch64-linux-android
-      - name: Build what makes them, as long as there is no key here
+      - name: Build what makes them before the key is here
         run: cargo build --locked -q -p xtask
-      - name: Make the three packages, sign them and read them back
+      - name: Make the three packages and sign them and read them back
         env:
           ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
           ATLAS_KEY: ${{ runner.temp }}/key.p12
