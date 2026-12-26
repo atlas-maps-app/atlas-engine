@@ -1,0 +1,8 @@
+# A number may name a text that comes only after the next one.
+file: crates/atlas_gate/src/lzw.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
+--- find
+if number >= next {
+--- replace
+if number > next {
+--- end

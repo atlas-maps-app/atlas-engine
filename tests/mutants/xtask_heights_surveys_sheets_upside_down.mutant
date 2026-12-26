@@ -1,0 +1,8 @@
+# The sheets of a survey stand in the wrong order from north to south.
+file: xtask/src/heights/surveys.rs
+killed-by: -p xtask heights::surveys::tests::sheets_of_surveys_and_pictures_become_one_ground
+--- find
+first: [left + i64::from(column), i64::from(row) - up],
+--- replace
+first: [left + i64::from(column), i64::from(row) + up],
+--- end

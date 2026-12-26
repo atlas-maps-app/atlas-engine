@@ -1,0 +1,8 @@
+# What LZW makes a little larger is refused.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test survey e2e_a_survey_comes_out_as_it_went_in
+--- find
+bytes.saturating_add(bytes / 2 + 100)
+--- replace
+bytes.saturating_add(bytes / 100 + 100)
+--- end

@@ -1,0 +1,8 @@
+# Finer ground that is larger than what the GPU reads at once is handed to it all the same, and the program ends with its error.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_app --lib ground::tests::finer_ground_that_a_gpu_cannot_take_is_left_out
+--- find
+if takes <= most || finer.is_empty() {
+--- replace
+if takes <= 2 * most || finer.is_empty() {
+--- end

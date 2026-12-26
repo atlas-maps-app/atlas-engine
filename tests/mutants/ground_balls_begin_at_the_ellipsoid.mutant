@@ -1,0 +1,8 @@
+# On a high mountain the ball of each piece is as large as the mountain, so most pieces of a picture are beside it.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib ground_far_above_the_sea_takes_no_more_pieces
+--- find
+[lowest, highest].map(|steps| f64::from(steps) * STEP)
+--- replace
+[0, highest].map(|steps| f64::from(steps) * STEP)
+--- end

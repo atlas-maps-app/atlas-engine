@@ -1,0 +1,8 @@
+# A square of 16 x 16 cells counts as whole when it has one of them.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_surveys_are_in_the_heights_of_all_levels
+--- find
+*cells == whole).collect()
+--- replace
+*cells > 0).collect()
+--- end

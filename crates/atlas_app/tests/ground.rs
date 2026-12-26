@@ -207,3 +207,29 @@ fn e2e_no_file_of_finer_ground_takes_all_memory() {
     }
     std::fs::remove_dir_all(&home).expect("clean up");
 }
+
+/// All files that are named have no more than 4,096 tiles together. One that no longer fits is left out, which is said, and what was named after it is drawn if there
+/// is room for that.
+#[test]
+fn e2e_files_of_finer_ground_that_no_longer_fit_are_left_out() {
+    let _gpu = gpu_lock();
+    let home = e2e::source::artefacts("many files of finer ground");
+    std::fs::create_dir_all(&home).expect("a folder");
+    let ships = e2e::source::root().join("assets/ground.heights");
+    let ships = ships.to_str().expect("a path of letters");
+    let named =
+        [("wide", 5, [[16, 16], [32, 32], [44, 60]]), ("wide too", 4, [[4, 4], [8, 8], [10, 10]]), ("small", 3, [[4, 4], [8, 8], [8, 12]])]
+            .map(|(name, face, sizes)| {
+                let path = home.join(name);
+                std::fs::write(&path, flat(face, sizes)).expect("write");
+                path.to_str().expect("a path of letters").to_string()
+            });
+    let [wide, wide_too, small] = named.each_ref().map(String::as_str);
+    let (ended_well, _, [said, complaint]) = draw(&home, &["--finer", wide, "--finer", wide_too, "--finer", small, "--heights", ships]);
+    assert!(ended_well && complaint.is_empty(), "{said}{complaint}");
+    let lines: Vec<&str> = said.lines().filter(|line| line.starts_with("ground: ")).collect();
+    // (3,920 are there. The second one has 180 more, and the third 176.)
+    let left_out = format!("ground: {wide_too} is left out, because with it there would be 4100 tiles, and no more than 4096 are taken");
+    assert_eq!(lines, [&left_out[..], "ground: flat"]);
+    std::fs::remove_dir_all(&home).expect("clean up");
+}

@@ -2,7 +2,7 @@
 // The ground as a surface with real heights (atlas_ground): where a corner of a piece is, and how steep the ground is there.
 //
 // All lengths are parts of the Earth's radius at the equator, all ways are in the axes of a face of the cube. Every place is
-// counted from one that is close to the viewer, and never from the centre of the Earth: docs/parts/ground.md says why, and
+// counted from one that is close to the viewer, as high as they are, and never from the centre of the Earth: docs/parts/ground.md says why, and
 // `corner` in crates/atlas_ground/src/tests.rs is the same in the same order, held against 64 bits.
 
 layout(push_constant) uniform Ground {
@@ -10,7 +10,7 @@ layout(push_constant) uniform Ground {
     vec4 right_unit;    // xyz: the way to the right of the picture  w: how long a step of the grid is on the face
     vec4 down_u;        // xyz: the way down in it  w: where the first place is on the face, across
     vec4 ahead_v;       // xyz: the way ahead  w: the same, up
-    vec4 offset_metre;  // xyz: the first place, seen from the viewer  w: how long a step of heights is
+    vec4 offset_base;   // xyz: the first place, seen from the viewer  w: how high over the ellipsoid it is, in steps
     vec4 squash_near;   // xyz: how long the Earth is along each axis  w: where the picture begins
     vec2 part;          // How much of a step the first place is beyond a whole one
     // The piece.
@@ -34,6 +34,7 @@ const int WIDE = SIDE + 2;
 const int ZERO = 4096; // keep in sync with atlas_ground
 const int CORNERS = SIDE * SIDE;
 const float OUT = 0.1; // keep in sync with atlas_ground
+const float STEP = 0.25 / 6378137.0; // How long a step of heights is: keep in sync with atlas_ground
 
 int height(int number) {
     return int((two[pc.first + uint(number >> 1)] >> (16 * (number & 1))) & 0xffffu);
@@ -54,9 +55,9 @@ void main() {
         deeper = height(WIDE * WIDE);
     }
     number = (at.y + 1) * WIDE + at.x + 1;
-    float h = float(height(number) - ZERO - deeper) * pc.offset_metre.w;
-    float to_right = float(height(number + 1) - height(number - 1)) * pc.offset_metre.w;
-    float upwards = float(height(number + WIDE) - height(number - WIDE)) * pc.offset_metre.w;
+    float steps = float(height(number) - ZERO - deeper);
+    float to_right = float(height(number + 1) - height(number - 1)) * STEP;
+    float upwards = float(height(number + WIDE) - height(number - WIDE)) * STEP;
     vec3 d = vec3((pc.corner + (vec2(at) + beside) * pc.cell - pc.part) * pc.right_unit.w, 0.0);
     vec3 place = vec3(pc.down_u.w, pc.ahead_v.w, 1.0);
     vec3 squash = pc.squash_near.xyz;
@@ -78,7 +79,9 @@ void main() {
     longer = sqrt(1.0 + more);
     vec3 turned = (d - up * (more / (longer + 1.0))) / longer;
 
-    vec3 p = pc.offset_metre.xyz + up * h + x * squash + turned * h;
+    // How much higher it is than the first place, and how high. (Both are whole numbers of steps, so nothing is lost in between. They are worked out here and
+    // no earlier: until then it keeps one number, and not two.)
+    vec3 p = pc.offset_base.xyz + up * ((steps - pc.offset_base.w) * STEP) + x * squash + turned * (steps * STEP);
     gl_Position = vec4(dot(pc.right_unit.xyz, p), dot(pc.down_u.xyz, p), pc.squash_near.w, dot(pc.ahead_v.xyz, p));
 
     // From the corner on its left to that on its right the ground goes so far along the Earth and so far up, and as much from the one

@@ -1,0 +1,8 @@
+# Green ends at a line, and not over 700 m.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_the_ground_is_green_rock_and_snow_where_it_should_be
+--- find
+smoothstep(trees - 350.0, trees + 350.0, metres)
+--- replace
+step(trees, metres)
+--- end

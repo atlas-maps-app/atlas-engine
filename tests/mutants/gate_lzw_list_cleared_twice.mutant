@@ -1,0 +1,8 @@
+# Nobody asks why a list of texts is cleared that has nothing in it.
+file: crates/atlas_gate/src/lzw.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
+--- find
+if begun && before.is_none() {
+--- replace
+if begun && before.is_none() && next > FIRST {
+--- end

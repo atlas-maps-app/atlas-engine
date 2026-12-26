@@ -1,0 +1,8 @@
+# The survey is only asked up to 50 m from the shore of the picture: what that has beside its place farther away stays there.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_a_shore_may_be_almost_100_m_beside_that_of_the_picture
+--- find
+const NEAR: f64 = 100.0;
+--- replace
+const NEAR: f64 = 50.0;
+--- end

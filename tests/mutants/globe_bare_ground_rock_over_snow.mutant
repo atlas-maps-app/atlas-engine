@@ -1,0 +1,8 @@
+# What is higher than the snow line is as dark as rock.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_the_ground_is_green_rock_and_snow_where_it_should_be
+--- find
+mix(mix(LAND_ALBEDO, ROCK_ALBEDO, rock), ICE_ALBEDO, snow)
+--- replace
+mix(mix(LAND_ALBEDO, ICE_ALBEDO, snow), ROCK_ALBEDO, rock)
+--- end

@@ -1,0 +1,8 @@
+# Where a survey has nothing the ground is at -9999 m.
+file: crates/atlas_gate/src/tiff/survey.rs
+killed-by: -p atlas_gate --test survey e2e_a_survey_comes_out_as_it_went_in
+--- find
+(*height != self.nothing).then_some(*height)
+--- replace
+Some(*height)
+--- end

@@ -213,6 +213,112 @@ Drawn by [the ground](ground.md) and held against rays in `f64` through the pict
 6,500 m, through a lens of 40 degrees, the skyline is in the same row of 900 in every column, or in the next one. The summit is in row 356, and
 in 355 by the rays. (Through a lens of 10 degrees up to three rows off: a cell of level 11 is up to 49 m wide, and has the average of what is in it.)
 
+## Surveys, on planes in metres
+
+Whoever surveys a country does it in metres on a plane, and the files with cells of 2 m are on such planes. `to_plane` and `from_plane`
+(`assembler/src/planes.rs`) say where a latitude, a longitude and a height are there, and back. They are in the assembler only: the engine
+knows no planes, and what it reads is in tiles of the globe.
+
+| plane | what it is | formulas and numbers from |
+|---|---|---|
+| Switzerland, LV95 ([EPSG 2056](https://epsg.io/2056)) | an oblique Mercator projection of Bessel's ellipsoid of 1841, by way of a sphere | swisstopo, ["Formulas and constants for the calculation of the Swiss conformal cylindrical projection"](https://www.swisstopo.admin.ch/dam/en/sd-web/c46Fz-MHIc3u/refsys-EN.pdf), chapters 1.4, 2 and 3 |
+| the Arctic ([EPSG 3413](https://epsg.io/3413)) | a polar stereographic projection of WGS84's ellipsoid, true at 70° north, with 45° west downwards | EPSG guidance note 7-2, [variant B](https://epsg.io/9829-method) |
+
+- **The formulas are right to a hundredth of a millimetre.** Fifteen places were worked out with 50 digits by a second program, step by step as the
+  two documents write them (`assembler/tests/data/ask_planes.py`). None is farther off than that, there and back, from Geneva to the Engadin and
+  from one metre beside the pole down to 60° north.
+- **They are the right formulas.** The five points of swisstopo's own example (Zimmerwald, Chrischona, Pfänder, La Givrine, Monte Generoso)
+  come out within the millimetre to which they are printed.
+- **A height has a part in it.** Bessel's ellipsoid is 787 m away from that of WGS84, so the two do not agree about what is straight up. A place
+  at 4,500 m is 11 cm away from where it would be at 0. So `to_plane` asks for the height.
+- **What the shift itself is worth.** Between LV95 and the system of Europe, ETRS89, it is exact, for LV95 was made with it. But ETRS89 moves with
+  Europe, [some 2.5 cm in a year](https://en.wikipedia.org/wiki/European_Terrestrial_Reference_System_1989), and what satellites say today does not. Since 1989
+  that has become 0.9 m to the north-east. swisstopo's heights are where ETRS89 has them. ArcticDEM is on WGS84 itself, as satellites see it, and
+  there is nothing to shift. Nobody will see that on ground with cells of 2 m, but a place out of a phone's receiver is off by it.
+
+## Several maps, one ground
+
+`heights_of_surveys` makes the file of a part of the Earth out of surveys with cells of a few metres and of the picture of the ground around
+them (`assembler/src/surveys.rs`). It is a file like that of one picture, read by the same `Heights`, with levels down to 15 at most: cells of
+3 m in the middle of a face, of 2.6 x 2.8 m on the Lofoten islands, and of 1.6 x 2.2 m at Zermatt, close to the edge of one. Each level has a
+rectangle of tiles of its own, and from level 12 on it is where a survey is.
+
+- **At each place the finest survey counts that has a height there**, else the next one, else the picture, else what ships.
+- **A survey is taken on the first level whose cells are nowhere longer than its own**, between the four of its cells around a place. For cells of 2 m that is
+  the 16th. That level is never written: every coarser one is an average of the next finer one, as in all files here. So on level 15 a height stands
+  for what lies in its cell, and no single point of a survey is taken for a whole slope.
+- **An average is taken where any of its nine places is a survey's.** Elsewhere a coarse level has what the picture has, and not an average of what was
+  put between its cells.
+- **From one map to the next it goes over 100 m.** Where a survey has nothing, or less than one cell away from there, it does not count, and 100 m further
+  in it alone does. What it has is known in squares of 16 x 16 cells: one without all of its cells counts as empty.
+- **What heights are over is made the same first.** Those of ArcticDEM are over the ellipsoid, and become heights over the geoid EGM2008, as the 30 m picture has
+  them (`--geoid`). Those of swisstopo are over the sea by the levelling of 1902, LN02. That is not the same: at the five points of
+  swisstopo's example it is 0.04 to 0.49 m higher than EGM2008. Nothing is taken off for that. It is the height that stands on Swiss maps and signposts.
+- **The sea is where the picture has it.** Whatever a survey says further than 100 m out in it does not count. ArcticDEM is made of photographs,
+  and a cloud over the water is a mountain in it.
+- **Within 100 m of the picture's shore, on both sides, the survey says where the sea is**, for a cell of the picture is as wide as a small
+  island. How low the survey has to be there depends on the picture. On its land what is at 0.1 m or lower is sea. In its sea everything up to
+  3 m is, because around Reine ArcticDEM has the water up to 2 m too high. Between a cell of the one and one of the other the limit goes from
+  0.1 to 3 m. All other land is at least 0.1 m high.
+- **The steps** double from the last level (`metres`) on, but they are no longer than 2 m up to the 11th level, and no longer than 16 m before that.
+- **What a tile knows of the ground in it** (`Bounds` and `off`) comes from all cells of the surveys, also where the file has no finer tile.
+
+### Zermatt and Reine
+
+Two places have been made in this way, to see what it takes. Neither ships, and no file of theirs is in this repository. swissALTI3D is a folder of sheets, ArcticDEM one file:
+
+```
+cargo run --release -p xtask -- heights --survey swissalti3d --levels 12 --step 0.5 --part 7.35,45.82,7.97,46.2 \
+  --within 15 7.645,45.966,7.788,46.03 --to zermatt.heights --notice "NOTICE" Copernicus_DSM_COG_10_N4{5,6}_00_E007_00_DEM.tif
+cargo run --release -p xtask -- heights --survey 28_61_1_2_2m_v4.1_dem.tif --geoid us_nga_egm08_25.tif --levels 12 --step 0.5 --part 12.5,67.6,14.0,68.3 \
+  --within 12 12.65,67.82,13.65,68.1 --within 14 12.97,67.88,13.25,67.97 --to lofoten.heights --notice "NOTICE" Copernicus_DSM_COG_10_*.tif
+```
+
+- `--survey` is a file or a folder of sheets, and may be there more than once, the finest one first. `--geoid` is for heights over the ellipsoid.
+- `--part` is how much is taken of the pictures. There may be several, side by side, and where none has anything is the sea: the makers of the Copernicus DEM
+  leave out every sheet without land.
+- `--within` says that from a level on there are only the tiles of a rectangle. All four numbers are degrees: west, south, east, north.
+
+| | Zermatt, with the Matterhorn | Lofoten, around Reine |
+|---|---|---|
+| survey | [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d), 120 sheets of 1 km2 | [ArcticDEM 4.1](https://www.pgc.umn.edu/data/arcticdem/), one sheet of 50 x 50 km |
+| made of | light that a plane sent down: the ground without trees and houses | photographs of satellites: what is on the ground is in it |
+| levels 14 and 15 | 157 km2 and 103 km2 | 183 km2 |
+| tiles | 3,093 | 3,478 |
+| size | 5,765,800 bytes | 3,749,955 bytes |
+| bits for a height on level 15 | 0.86 | 0.58, with much water |
+| off the survey, on level 15 | 0.41 m rms, half within 0.12 m, 99% within 1.4 m | 0.38 m, 0.12 m and 1.5 m |
+| the worst of 8,053 and 5,098 places | 12.8 m | 4.5 m |
+| off it on the finest level of the rest | level 14: 0.64 m rms | level 13: 1.33 m rms |
+
+- **What is off** is the average of a cell on the Swiss worst place: in the survey one cell has 3,781 m there and one 4 m beside it 3,905 m, in a wall of the Matterhorn. Steps of 0.5 m are up
+  to 0.25 m of it everywhere.
+- **The Matterhorn** has [4,477.54 m](https://www.swissinfo.ch/eng/banking-fintech/controversy-over-matterhorn-resolved/1405682), as measured in 1999. The highest cell of the survey has 4,477.22 m, for it stands for 2 x 2 m
+  of a sharp ridge, and level 15 says 4,476.7 m at that place. The Copernicus DEM has no more than 4,330 m within 200 m of it.
+- **The Gornergrat** has [3,135 m](https://en.wikipedia.org/wiki/Gornergrat) on maps. The survey has 3,133.6 m, level 15 3,133.3 m. (The often named 3,089 m are those of
+  [the station](https://www.gornergratbahn.ch/en/about-the-gornergrat-bahn/) below.)
+- **Reinebringen**, above Reine, has [448 m](https://peakbook.org/peakbook-element/51905/Reinebringen.html). The survey has 487.5 m over the ellipsoid, which is 448.0 m over the geoid, and level 15 447.8 m. The
+  Copernicus DEM has 439 m. Olstinden, 3 km north of it, has [675 m](https://peakbook.org/peakbook-element/11236/Olstinden.html), the survey 672.7 m and level 15 672.1 m.
+- **From level to level a peak sinks**, for each has averages of the one before it:
+
+  | level | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|
+  | Matterhorn, m | 4,476.7 | 4,475.1 | 4,472.0 | 4,467.2 | 4,455.2 | 4,429.4 | 4,367.9 | 4,180.9 |
+  | Reinebringen, m | 447.8 | 447.4 | 446.1 | 442.4 | 426.9 | 382.0 | 305.8 | |
+
+- **Steps** say what the last level costs. All else being equal, at Zermatt:
+
+  | steps on level 15 | size of the file | bits for a height on level 15 | off the survey there, rms | half within |
+  |---|---:|---:|---:|---:|
+  | 1 m | 4,533,326 bytes | 0.66 | 0.45 m | 0.20 m |
+  | 0.5 m | 5,765,800 bytes | 0.86 | 0.41 m | 0.12 m |
+  | 0.25 m | 7,699,284 bytes | 1.20 | 0.39 m | 0.09 m |
+
+  Most of what is off comes from the averages and not from the steps, and the survey itself is good to [0.3 to 0.5 m](https://www.swisstopo.admin.ch/dam/de/sd-web/F0vPpwM1b1Ax/swissALTI3D-release-2025_1_de_bf.pdf)
+  where a laser has measured it. So it is 0.5 m.
+- **What 20 x 20 km cost**: at Zermatt level 15 takes 31 KB for each km2 and levels 12 to 14 another 10 KB, so it is 16 to 17 MB. Around Reine, where much is water, it is 10 KB and 3 KB, so 5 MB. A hundred
+  such places would be 0.5 to 1.7 GB. At Zermatt a cell of level 15 has 3.4 m2. In the middle of a face it has 9.2 m2, and the same ground takes 2.7 times fewer heights there.
+
 ## How this was chosen
 
 In experiments outside of this repository, on grids of two kinds: Monaco's degree with cells of 24,
@@ -518,9 +624,9 @@ What it takes to correct that, all of it together with the picture, before anyth
   gate can read it as it is.
 - A smaller one is that of the PROJ library,
   [`us_nga_egm08_25.tif`](https://cdn.proj.org/us_nga_egm08_25.tif), 80,585,622 bytes, with cells of
-  2.5 minutes. That is enough for something so smooth, but the gate would have to learn it.
+  2.5 minutes. That is enough for something so smooth, and the gate reads it, for [surveys over the ellipsoid](#several-maps-one-ground).
 
-Neither has been downloaded. With one of them the sea is no longer at 0: whoever draws its surface has
+With one of them the sea is no longer at 0: whoever draws its surface has
 to know the geoid as well. So it may be better to keep it apart, in some levels of its own. The file says
 over what its heights are, and a reader that does not know it refuses the file. So heights over the
 ellipsoid can never be taken for these.
@@ -569,9 +675,9 @@ ellipsoid can never be taken for these.
   the ground is as high on a coast with the sea in the east as on one with the sea in the west, both are at
   the same place. Over 800,000 km of coast the ground is 0.4 km too far west and 0.4 km too far south, for
   cells of 12.5 km. If it were 5 km off the test would say so (it tries).
-- 176 deliberate defects in `tests/mutants` (`geo_heights_*`, `geo_tile_*`, `gate_heights_*`,
-  `gate_tiff_*`, `assembler_ground_*`, `assembler_heights_*`, `assembler_pack_*`, `xtask_heights_*`) are
-  noticed by these tests.
+- 234 deliberate defects in `tests/mutants` (`geo_heights_*`, `geo_tile_*`, `gate_heights_*`, `gate_tiff_*`, `planes_*`, `surveys_*`,
+  `assembler_ground_*`, `assembler_heights_*`, `assembler_pack_*`, `xtask_heights_*`) are
+  noticed by these tests, and those that are about planes by `assembler/tests/planes.rs`.
 - **During development** the file with all detail was compared with the picture itself, on 27,880 random
   places of all levels, in a second program with averages of its own: off by at most 112.7, 63.7, 31.8,
   15.95, 7.998, 3.999 and 2.0001 m on the levels 0 to 6, where 128, 64, 32, 16, 8, 4 and 2 are promised.
@@ -582,6 +688,13 @@ ellipsoid can never be taken for these.
 
 - **A part of the Earth** (`assembler/tests/part.rs`): its heights are held against averages of the picture in `f64`, those beside it against what is
   said to be there, and on all levels from 4 to 11 land is land and water is water in a plain with a coast.
+- **Several maps** (`assembler/tests/surveys.rs`): surveys whose heights are a formula, on both planes, one with a hole, one within another, one over an ellipsoid that is 37 m
+  lower. What the file should have is worked out place by place in `f64`: the four cells around each place, the distance to the nearest square with a hole, the averages.
+  At thousands of places on each level it is held against the file, and all neighbours against each other. At a shore the map around the survey is wrong by up to 60 m to
+  both sides, and has no more than the survey's shore in the end. There is a cloud out in the sea, too, and a pit on land. Single cells that are 40 m lower or higher than flat ground are in the bounds of
+  all tiles that they are in. Where the shore of the picture is 95 m beside that of the survey, in the sea or on land, the ground has that of the survey.
+- **Several files** (`xtask/src/heights/surveys.rs`): sheets of two surveys beside and over each other, and pictures that end at each other. Four pictures and a survey are one steep slope
+  (`every_picture_stands_where_it_says`): one that stood a single cell beside its place would be 9 m off or more, and 2 m are allowed.
 
 ## What drawing them will need
 
@@ -623,6 +736,13 @@ while it turns (a tile has 32,768).
   they are at the same place ([above](#how-it-is-judged)), but not everywhere: with cells of 12.5 km there
   is land below 0 and sea above it. A quarter of the Netherlands is really lower than the sea behind its dikes. Lakes are what they are in ETOPO: the Caspian Sea and Lake Superior
   have their floor, Lake Victoria and Lake Titicaca their surface.
+- **A survey across 180 degrees east** would have the 30 m map in a strip up to 32 places wide there: where they are is worked out for every 32nd place, and what is between two of them goes straight, from +180 to
+  -180 degrees as well. ArcticDEM has such places, on Wrangel Island for one. That was read in the program and not tried.
+- **A rock that is lower than 3 m** and close to a shore is not there if the 30 m map does not know it, and land within 100 m of one that is not higher than 0.1 m is water, a
+  flat quay for instance ([why](#several-maps-one-ground)).
+- **What the satellites have wrong is in it.** On steep slopes ArcticDEM has waves and steps that are not there, and its water is up to 2 m off. Lakes are ground, as high as their surface was.
+- **swissALTI3D has no trees, houses or bridges**, and ArcticDEM has some of them, as lumps. Where they are is not said.
+- **Heights of two countries do not meet.** LN02 is up to half a metre above EGM2008, and nothing is taken off.
 - **Neither this file nor what makes it is for 30 m.** What the file says about each tile has to be in
   memory as a whole, 18 bytes for each: 0.6 MB up to level 6, 604 MB up to level 11. There [the world's
   container](../ROADMAP.md) has to take over. A tile is a block that can be read on its own, once the
