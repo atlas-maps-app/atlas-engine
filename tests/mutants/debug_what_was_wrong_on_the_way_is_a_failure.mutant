@@ -1,9 +1,0 @@
-# Something was wrong at first and the program went on without it. When somebody ends it with the
-# gesture for that, the next start calls that a failure.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_ends_in_good_order_has_not_failed
---- find
-        if was_told || !start.was_wrong {
---- replace
-        if !start.was_wrong {
---- end

@@ -23,7 +23,7 @@ use answers::Returned;
 use journal::Describe;
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicPtr, AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 /// Storage of one command table.
@@ -85,31 +85,6 @@ pub fn since(before: &[(&'static str, u64)]) -> Vec<(&'static str, u64)> {
         .collect()
 }
 
-/// How many calls the driver has not returned from yet.
-static UNDER_WAY: AtomicU32 = AtomicU32::new(0);
-
-/// Whether the driver is at something right now. One that has no GPU may take seconds to make a program or for a picture, and nothing
-/// is counted meanwhile: whoever waits for a program to come to rest has to know.
-pub fn is_at_work() -> bool {
-    UNDER_WAY.load(Ordering::Relaxed) > 0
-}
-
-/// A call, for as long as it takes.
-struct Call;
-
-impl Call {
-    fn begins() -> Self {
-        UNDER_WAY.fetch_add(1, Ordering::Relaxed);
-        Self
-    }
-}
-
-impl Drop for Call {
-    fn drop(&mut self) {
-        UNDER_WAY.fetch_sub(1, Ordering::Relaxed);
-    }
-}
-
 macro_rules! trampolines {
     ($( $name:ident ( $($a:ident : $A:ident),* ); )*) => {$(
         /// Counts the call, writes it down if a journal is kept, and
@@ -121,7 +96,6 @@ macro_rules! trampolines {
         pub unsafe extern "system" fn $name<T: Table, const I: usize, R: Returned, $($A: Describe),*>($($a: $A),*) -> R {
             let (slots, hits) = T::slots();
             hits[I].fetch_add(1, Ordering::Relaxed);
-            let _call = Call::begins();
             // SAFETY: these are the command's arguments, and what the command
             // may read behind them may be read here.
             unsafe { journal::call(T::NAMES[I], |j| { $( j.argument(&$a); )* }) };

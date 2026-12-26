@@ -1,8 +1,0 @@
-# A finger lies still for a moment in the middle of a movement, and the picture after that is late.
-file: crates/atlas_app/src/fly/panel/numbers.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel who_waits_for_the_finger
---- find
-|every| !has_waited || *every < LIES_STILL
---- replace
-|_| true
---- end

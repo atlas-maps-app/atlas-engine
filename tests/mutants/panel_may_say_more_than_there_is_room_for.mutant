@@ -1,8 +1,0 @@
-# So many columns and rows that their number has no room in 32 bits are few again, and are let through.
-file: crates/atlas_frame/src/panel.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_that_cannot
---- find
-self.columns.checked_mul(self.rows).is_none_or(|count| count as usize > MAX_CELLS)
---- replace
-self.columns.wrapping_mul(self.rows) as usize > MAX_CELLS
---- end

@@ -25,11 +25,11 @@ pub(crate) struct LastPart {
 /// Kinds of passes: one without land, one with, and one with lines, too. In all passes of a kind the
 /// part that draws what is seen has the same number, so that tells them apart. There are as many again in
 /// which something stands.
-pub(crate) const KINDS: usize = 3;
+const KINDS: usize = 3;
 
 /// The ways in which a display can be turned. Names stand upright in what people see, so for each of
 /// them there are other programs. All else is drawn for a view that is turned.
-pub(crate) const TURNS: usize = if surface::TURNS { 4 } else { 1 };
+const TURNS: usize = if surface::TURNS { 4 } else { 1 };
 
 /// How large the type of a name may be, and at the most how far from the picture's corner its first letter,
 /// in pixels: whoever makes a frame by hand can say anything. (With such numbers the programs never come to
@@ -54,7 +54,7 @@ pub(crate) struct NameLayer {
 }
 
 /// Which of the programs of a layer draws there.
-pub(crate) fn place(to: LastPart) -> (usize, usize) {
+fn place(to: LastPart) -> (usize, usize) {
     (if surface::TURNS { to.turn as usize } else { 0 }, to.subpass as usize + if to.deep { KINDS } else { 0 })
 }
 

@@ -2,11 +2,9 @@
 //! and a way to hand on all of it without a cable (`Window::export`).
 
 use alloc::boxed::Box;
-use alloc::string::String;
 use atlas_sys::Shared;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicPtr, Ordering};
-use core::time::Duration;
 
 /// The commit that this was built from, as `xtask` says it.
 pub const COMMIT: &str = match option_env!("ATLAS_COMMIT") {
@@ -22,24 +20,6 @@ pub enum Export {
     /// The same, and then the phone asks whom to give it to.
     Share,
 }
-
-/// A start goes well when its first picture has been there for so long. A driver may fail with the second one as well, or when more
-/// comes into the picture a moment later, and nobody opens a panel as quickly as that.
-pub const LONG_ENOUGH: Duration = Duration::from_secs(10);
-
-/// How the last start has ended, in one line, if it had not gone well by then: it has crashed, or could not go on, or whoever has
-/// waited for it has given up. This one is there to say so ([`Window::paint`](crate::Window::paint)), and the next one is one like
-/// any other, whatever becomes of this. To be asked before anything else is done.
-pub fn last_start_failed() -> Option<String> {
-    #[cfg(any(target_os = "android", feature = "stand-in"))]
-    return crate::android::last_start_failed();
-    #[cfg(not(any(target_os = "android", feature = "stand-in")))]
-    None
-}
-
-/// Whoever paints a picture by hand: gets its size, how many pixels of memory a row takes, and the pixels row by row, 0xAABBGGRR,
-/// with anything in them.
-pub type Painter<'a> = dyn FnMut((u32, u32), usize, &mut [u32]) + 'a;
 
 /// So many lines are kept, and so many bytes of them. A line of the log has 999 at the most.
 const LINES: usize = 200;

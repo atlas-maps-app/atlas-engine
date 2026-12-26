@@ -24,7 +24,7 @@ pub fn give(args: &mut Args) -> Result<(), String> {
         return Err(wrong(format!("there is no number for this moment in it, the last one begins {hours} h {far} it")));
     };
     args.kp = kp.value();
-    args.kp_from = Some(kp);
+    args.kp_from = Some(from(kp));
     Ok(())
 }
 

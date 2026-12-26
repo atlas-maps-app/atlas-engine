@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/live.rs
 killed-by: -p atlas_app --test live e2e_the_northern_lights_are_as_strong_as_they_are_now
 --- find
-self.known().filter(|_| self.wanted)
+self.live.as_ref().and(self.kp)
 --- replace
-self.known().filter(|_| self.wanted && false)
+self.live.as_ref().and(self.kp).filter(|_| false)
 --- end

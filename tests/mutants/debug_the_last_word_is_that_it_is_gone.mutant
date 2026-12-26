@@ -1,9 +1,0 @@
-# The program has given up, and says why. But the next start goes by the end of the log, where Android
-# has taken the window away since then.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_what_a_start_has_ended_with_is_known_to_the_next_one
---- find
-            let _ = file.add(last_words(&kept.folder, 0).as_bytes());
---- replace
-            let _ = file;
---- end

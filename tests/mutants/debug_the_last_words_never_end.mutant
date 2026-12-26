@@ -1,8 +1,0 @@
-# The driver has said a lot, and the page has no room for its buttons.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_the_last_words_of_a_start_are_few
---- find
-    while words.len() > LONGEST {
---- replace
-    while words.len() > LONGEST * 9 {
---- end

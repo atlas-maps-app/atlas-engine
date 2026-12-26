@@ -1,8 +1,0 @@
-# Nobody can be asked any more, and the first picture after that is still one of the number that was known before.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test live e2e_window_no_number_is_left_when_nobody_can_be_asked_any_more
---- find
-        (self.kp, self.glide) = (None, Glide::at(self.given));
---- replace
-        self.kp = None;
---- end

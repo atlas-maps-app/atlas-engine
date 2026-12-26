@@ -1,8 +1,0 @@
-# It is drawn anew twice a second for as long as it is open, whether anything on it has changed or not.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_panel_rests
---- find
-if app.panel.write(place, &facts) || is_other {
---- replace
-if app.panel.write(place, &facts) || is_other || is_time {
---- end

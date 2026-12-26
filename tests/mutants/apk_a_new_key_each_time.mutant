@@ -3,7 +3,7 @@
 file: xtask/src/apk.rs
 killed-by: -p xtask a_package_has_what_a_phone_needs_and_nothing_else
 --- find
-("--strip-all", key(work)?)
+&key(work)?)?;
 --- replace
-("--strip-all", key(&parts)?)
+&key(&parts)?)?;
 --- end

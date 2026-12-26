@@ -1,8 +1,0 @@
-# With the number of the package for everybody a phone would not go back to one from an older version.
-file: xtask/src/apk/debug.rs
-killed-by: -p xtask the_debug_package_is_another_program_out_of_the_same_files
---- find
-    ("\"@CODE@\"", "\"1\""),
---- replace
-    ("\"@CODE@\"", "\"@CODE@\""),
---- end

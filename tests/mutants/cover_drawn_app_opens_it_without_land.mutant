@@ -1,0 +1,8 @@
+# The file is looked for though there is nothing that it could cover.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test cover e2e_cover_has_its_option
+--- find
+a.cover.as_ref().filter(|_| a.features.contains(Features::LAND))
+--- replace
+a.cover.as_ref()
+--- end

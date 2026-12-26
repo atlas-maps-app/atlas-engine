@@ -1,9 +1,0 @@
-# The program was to end while it measured itself from its button, and waits for ever for what it has heard already: the phone says that it does not answer.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_whatever_takes_long
---- find
-                app.quit = true;
-
---- replace
-
---- end

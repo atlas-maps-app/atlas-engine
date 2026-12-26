@@ -1,8 +1,0 @@
-# What is on show is out of a file, and nobody says who has measured it.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test requests e2e_an_answer_that_was_fetched_makes_the_aurora
---- find
-        self.kp.or(self.of_a_file)
---- replace
-        self.kp
---- end

@@ -1,8 +1,0 @@
-# The camera gives up going back before it has come to rest on a slope that is gentle enough for that.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch e2e_touch_a_slope_behind_the_camera_throws_nobody
---- find
-        const ROUNDS: u32 = 24;
---- replace
-        const ROUNDS: u32 = 4;
---- end

@@ -1,8 +1,0 @@
-# A picture that has -9999 where it knows nothing, and does not say so, gets a pit 10 km deep there.
-file: assembler/src/part.rs
-killed-by: -p atlas_assembler --test part e2e_a_part_that_cannot_be_made_is_refused
---- find
-const LOWEST_LAND: f32 = -500.0;
---- replace
-const LOWEST_LAND: f32 = -12_000.0;
---- end

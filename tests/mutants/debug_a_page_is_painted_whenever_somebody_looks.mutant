@@ -1,8 +1,0 @@
-# The page is painted again with every touch and every word of the system, and nothing on it is new.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_painted_by_hand
---- find
-|| !(self.wants_picture() || is_new) {
---- replace
-|| !(self.wants_picture() || is_new || true) {
---- end

@@ -8,8 +8,6 @@
 #![forbid(unsafe_code)]
 
 pub mod adaptive;
-#[cfg(feature = "panel")]
-pub mod panel;
 pub mod queue;
 
 use atlas_camera::Camera;
@@ -46,7 +44,7 @@ pub const MAX_PIECES: usize = 1024;
 pub const FACE_WORDS: usize = 22;
 pub const PIECE_WORDS: usize = 4;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 24;
+pub const MAX_SPEC_WORDS: usize = 25;
 /// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
 pub const AIR_WORDS: usize = 8;
 /// And the image of its aurora (`atlas_globe::aurora`).
@@ -98,6 +96,9 @@ impl Features {
     pub const BUILDINGS: Self = Self(1 << 17);
     /// The ground as a surface with real heights. No effect without the data (`atlas_ground`).
     pub const GROUND: Self = Self(1 << 18);
+    /// Land in the colours of what covers it: woods, fields, towns, rock. No effect without the data (`atlas_cover`), or without
+    /// the land.
+    pub const COVER: Self = Self(1 << 19);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -458,6 +459,8 @@ pub struct Frame {
     /// How many cells the image has along a face that says how steep the ground is (`atlas_relief`). 0: the
     /// frame has no light and shadow. The engine draws them only out of an image with so many.
     pub relief: u32,
+    /// Whether the land can have the colours of what covers it: the engine has tiles of that (`atlas_cover`).
+    pub cover: bool,
     /// What the table is filled from that the packets read, if they read one.
     pub air: Option<[f32; AIR_WORDS]>,
     /// The same for the light of the Moon in that air, if there is any.
@@ -488,9 +491,6 @@ pub struct Frame {
     /// numbers of names are the same however far, since those stand upright in the picture that people
     /// see. All others were made for a view that is turned ([`View::turned`]).
     pub turned: u32,
-    /// Over all else, and upright as names are. The engine has to have what it takes (`Engine::set_panel`).
-    #[cfg(feature = "panel")]
-    pub panel: panel::Panel,
 }
 
 impl Default for Frame {
@@ -513,6 +513,7 @@ impl Frame {
             drawn: [NameDraw::EMPTY; MAX_NAMES],
             names: NamesDraw::EMPTY,
             relief: 0,
+            cover: false,
             air: None,
             moon_air: None,
             aurora: None,
@@ -527,8 +528,6 @@ impl Frame {
             target: FrameTarget { width: 0, height: 0, output: OutputMode::SdrSrgb },
             may_come: Features::NONE,
             turned: 0,
-            #[cfg(feature = "panel")]
-            panel: panel::Panel::NONE,
         }
     }
     #[inline]
@@ -537,13 +536,10 @@ impl Frame {
         (self.tiles_len, self.lines_len) = ([0; Layer::ALL.len()], [0; Line::ALL.len()]);
         (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
         self.relief = 0;
+        self.cover = false;
         (self.air, self.moon_air, self.aurora) = (None, None, None);
         (self.standing_len, self.houses, self.deep) = (0, HousesDraw::EMPTY, false);
         (self.pieces_len, self.ground) = (0, GroundDraw::EMPTY);
-        #[cfg(feature = "panel")]
-        {
-            (self.panel.columns, self.panel.rows) = (0, 0);
-        }
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -681,9 +677,6 @@ impl Frame {
         let draws = self.standing_len + self.drawn_houses().iter().filter(|house| house.curved).count();
         let houses = if draws == 0 { 0 } else { 4 * (HOUSES_WORDS + draws * HOUSE_WORDS) };
         let ground = 4 * (self.face_changes() * FACE_WORDS + self.pieces_len * PIECE_WORDS);
-        // (And of the panel.)
-        #[cfg(feature = "panel")]
-        let ground = ground + if self.panel.drawn().is_empty() { 0 } else { 4 * panel::PANEL_WORDS };
         self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses + ground) as u32
     }
 }
@@ -825,16 +818,18 @@ mod tests {
     #[test]
     fn relief_is_gone_with_the_next_frame() {
         let mut f = Frame::new();
-        assert_eq!(f.relief, 0);
-        f.relief = 1024;
-        // It is nothing that is drawn, and nothing that is sent.
+        assert_eq!((f.relief, f.cover), (0, false));
+        (f.relief, f.cover) = (1024, true);
+        // It is nothing that is drawn, and nothing that is sent. So it is with what covers the land.
         assert_eq!((f.has_ground(), f.push_bytes(), f.packets().len()), (false, 0, 0));
         f.reset();
-        assert_eq!(f.relief, 0);
+        assert_eq!((f.relief, f.cover), (0, false));
         // Its switch is that of no other part.
         let others = Layer::ALL.map(Layer::feature).into_iter().chain(Line::ALL.map(Line::feature));
         let more = [Features::ALL, Features::AURORA, Features::DITHER, Features::SUN, Features::NAMES];
         assert!(others.chain(more).all(|part| part.0 & Features::RELIEF.0 == 0));
+        assert_eq!(Features::COVER.0 & (Features::COVER.0 - 1), 0);
+        assert!((0..18).all(|bit| Features::COVER.0 != 1 << bit), "the switch of another part");
     }
 
     #[test]

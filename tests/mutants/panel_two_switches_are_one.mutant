@@ -1,8 +1,0 @@
-# The switch of the planets switches the stars.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel signs_are_there
---- find
-What::Key(Key::O), Features::PLANETS
---- replace
-What::Key(Key::O), Features::STARS
---- end

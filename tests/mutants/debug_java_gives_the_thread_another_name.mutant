@@ -1,9 +1,0 @@
-# The thread comes to Java without saying what it is called. Java calls it "Thread-5"
-# then, and so does Android's report of every crash after that.
-file: crates/atlas_window/src/android/debug/java.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_handed_on_by_the_phone
---- find
-(vm, &mut jni, (&raw mut called).cast())
---- replace
-(vm, &mut jni, { let _ = &mut called; null_mut() })
---- end

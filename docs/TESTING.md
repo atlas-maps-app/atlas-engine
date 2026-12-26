@@ -147,7 +147,7 @@ another application's bundle is loaded into the test process. Set
 `ATLAS_VK_LIB` to choose.
 
 The window tests (`window.rs`, `night.rs` and some in `names.rs`, `moon.rs`, `planets.rs`, `stars.rs`,
-`relief.rs`, `live.rs` and `world.rs`, all in `crates/atlas_app/tests`)
+`relief.rs`, `cover.rs`, `live.rs` and `world.rs`, all in `crates/atlas_app/tests`)
 open a small window for about ten seconds each, several at a time, without taking the keyboard. They need somebody
 logged in at the screen, which may be locked. On platforms without window code they require the
 program to say so.
@@ -252,7 +252,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 128 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
+That is 125 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
 own calculates and in whom it asks for something, and those in shaders wherever the compiler makes other
 words of the shaders than the ones in the repository. GitHub's machines have the very compiler that made these.
 
@@ -270,9 +270,8 @@ A run may do nothing to the repository and is told no secrets. It takes nothing 
 Mesa's drivers, no ready-made steps either, and nothing in it runs what somebody proposes. (A proposal can
 bring a file of its own that does. Whether GitHub then waits for an approval is a setting of the
 repository's owner; such a run can do no more than read.)
-`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There are two more workflows.
-They test nothing and have rules of their own: one publishes [releases](RELEASES.md), and the other makes
-[Atlas Debug](parts/debug.md), a package for phones that stays with its run.)
+`e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing` holds the files to that. (There is one more workflow,
+which tests nothing: it publishes [releases](RELEASES.md), and has rules of its own.)
 
 ## The validation layer
 
@@ -289,11 +288,10 @@ SDK is the folder with the SDK's `lib` and `share` in it (on a Mac the one calle
 test file that draws, but the one that compares times, through the SDK's loader and
 the layer, its check for missing synchronisation switched on, and fails if a test
 fails or if the layer says anything that is not in a short list with a reason
-(`EXPECTED` in `xtask/src/validate.rs`). What only the debug package for phones has is looked at,
-too: its tests are built in a call of their own, as in `ci`. In that list are fourteen tests that tell the
+(`EXPECTED` in `xtask/src/validate.rs`). In that list are thirteen tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
 them runs by itself, and its messages have to come. (A test of `xtask` finds whoever does the first
-and is not on the list.) So has the one message that the three files
+and is not on the list.) So has the one message that the two files
 bring whose tests play Android: it has the formats of phones, which the driver's surface has
 not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
 test starts the program and keeps what that prints. And it says of every engine that it is
@@ -469,12 +467,13 @@ mapped) so a failure can be looked at.
 | GPU time | absent until asked for; the right frame's; the size of the work |
 | Commands | steady offscreen, presented and captured frames, command by command with every argument; render passes, pipeline state, pool; the swapchain against what the surface offers, HDR included; pixel layouts |
 | Start-up | every call failing in turn, at the start, in the first frame and in a rebuild, leaves nothing behind; lower limits, other queue families, memory that is not coherent, too many images; the choice of a device and of extensions, on tables |
-| GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets and relief, those with lines or the Moon, with one of the four outputs each, one in four of the 576 with planets, stars or both, and one in five of the 1,152 with relief); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
+| GPU programs | what the driver gets in both stages, for every set of parts, with every output: the code that can run and no other (480 of the 576 sets without planets and relief, those with lines or the Moon, with one of the four outputs each, one in four of the 576 with planets, stars or both, and one in five of the 1,152 with relief; roads and what covers the ground with every set of what is on the land); no image that it does not look at; the same pictures as from the whole program; every rule of the cutting on small programs, and everything it must refuse |
 | Unusual answers | suboptimal, out of date, surface lost and replaced, waiting failed, no area, too large, one deadline for all waits; timeouts followed by a resize or a capture |
 | Drivers | a loader and four kinds of driver entered the right way, a refusal reported; an application bundle runs on its own driver and no other |
 | What programs cost on phones | as a made-up driver tells it, with the names of three families of GPUs and numbers that are all different: each stands beside the program and the part that it is of, and those are the programs that frames need; what a driver prints by itself is not taken for any of it; what a compiler goes down with gets a second try, and what cannot be had is an error; no frame asks |
 | Registers | no program of the GPU keeps so many numbers at a time that a phone may have no room for two pixels or corners side by side, with any set of parts, but for those that are named with their number, and these keep just that; every program that the engine carries is counted; the count itself, on small programs: parts of vectors, copies, constants, arrays, images, loops, branches, choices with only one way left, numbers that need not be exact |
 | Soundness | exact command lists, creations = destructions, timeouts, refused targets, frames and packets, `unsafe` only where it belongs; semaphores, fences, command buffers and destroyed objects used in order, and that every misuse would be noticed |
+| What covers the ground | every pixel has the colour of what is there, on grounds that are made up, on all six faces; how far borders are from where they belong, and how sharp; from picture to picture nothing jumps; from afar the mixture; what is not there yet is coarser; tiles of one class look as with cells; sea and ice as without it, to the bit; which tiles a picture reads, against a second way, ray by ray; every place holds what the table says; the colours, for people who see fewer of them |
 | Land in the picture | against Natural Earth's own polygons, and close to the ground and from afar against the outlines of the finest tiles, in whole pictures: every pixel that is not on a coast, and how much of the others is land; at the edge of the globe too; nothing open between tiles, squares, levels and faces, nor at the horizon, also through a telescope; every sample land or sea; 26 places everybody can look up; its colour under lines and air |
 | Lakes and ice in the picture | against made-up outlines in latitude and longitude, and against those of the finest tiles from close by and from afar: how much of every pixel is water, land and ice, at the edge of the globe too, and where a tongue of ice is thinner than a pixel, what each of its four samples shows; a lake takes away the land under it and no more, ice covers what is under it and no more, sample by sample; the same picture however a GPU rounds the mask; 39 places everybody can look up; the ice's colour in the same light |
 | Rivers and borders in the picture | against 64 rays for every pixel that know nothing of tiles or triangles, in 3,706 pictures: made-up lines, the longest edges of every level and those that ship, from 10 cm to 30,000 km, up to the horizon, ahead and back along a line and around the viewer's feet, through lenses of up to 170 degrees, in flat and in upright pictures and on screens with up to 8 pixels for one, as far as a picture can show lines that are so wide, and with lines beside the picture that reach into it: how much of every pixel is covered, by lines as wide as they should be from there; none where none is; dashes with gaps between them, the same on any screen and as long in any picture; nothing appears at once when somebody comes closer, nothing but dashes jumps where tiles change, no pixel of a straight line changes by more than a quarter there, and nothing flashes when they turn; on every output in the light of the ground, rivers under the ice and the graticule, borders over both; 22 lines and 5 places without any that everybody can look up |

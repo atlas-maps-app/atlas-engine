@@ -276,13 +276,6 @@ fn e2e_a_part_that_cannot_be_made_is_refused() {
     let mut high = flat([80.0, 20.0]);
     high.heights[100] = 9001.0;
     assert!(refused(&high, [4, 5], 1.0).contains("a height of 9001 m"));
-    // The sign for a place that a picture knows nothing of, if the picture does not say that it is one. The Dead Sea is no such place.
-    for nothing in [-9999.0, -32767.0, -501.0] {
-        high.heights[100] = nothing;
-        assert!(refused(&high, [4, 5], 1.0).contains(&format!("a height of {nothing} m")), "{nothing}");
-    }
-    high.heights[100] = -430.0;
-    assert_eq!(made(&high, [4, 5], 1.0).map(|_| ()), Ok(()));
     for (columns, heights) in [(31, 31 * 31 - 1), (1, 40), (40, 40), (0, 0)] {
         let cutout = Cutout { columns, heights: vec![0.0; heights], ..flat([80.0, 20.0]) };
         assert!(refused(&cutout, [4, 5], 1.0).contains("without cells"), "{columns} {heights}");

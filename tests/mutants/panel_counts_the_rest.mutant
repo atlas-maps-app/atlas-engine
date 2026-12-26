@@ -1,8 +1,0 @@
-# The time in which nothing moved is taken for one slow picture.
-file: crates/atlas_app/src/fly/panel/numbers.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_sum_is_of_the_last_second
---- find
-filter(|_| !is_first).map(
---- replace
-map(
---- end

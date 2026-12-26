@@ -162,7 +162,7 @@ fn e2e_debug_an_export_has_all_that_is_known() {
 
     assert_eq!((phone.started(), phone.asked_for_its_log()), (vec![], 2));
     assert_eq!(phone.log().iter().filter(|line| line.contains(&name)).count(), 1, "the log says where it is");
-    assert_eq!(folders.own(), ["log.0", "log.1", "starting", "system.1"]);
+    assert_eq!(folders.own(), ["log.0", "log.1", "system.1"]);
 }
 
 /// If it is to be handed on, the phone asks whom to: whoever they choose may read this one file.
@@ -240,97 +240,6 @@ fn e2e_debug_java_may_refuse_every_step() {
     }
     println!("{steps} steps: {there} files there, {not_there} not, {not_handed_on} not handed on");
     assert!(there > 40 && not_there > 60 && not_handed_on > 40, "{there} {not_there} {not_handed_on}");
-}
-
-/// To say what was thrown Java is asked for something once more, and that may throw something, too. Then nobody knows why, and all that
-/// comes after it is as ever.
-#[test]
-fn e2e_debug_java_may_refuse_to_say_why() {
-    let folders = Folders::new("no words");
-    let phone = Phone::new(&folders.model());
-    run(&phone, |_| ());
-    // That was asked for at the start. An export first asks for the thread, a frame, and the name of a service, and then calls the first
-    // method. What asks for the words is a call, too, and each of these has three steps.
-    let start = phone.asked();
-    for after in 0..3 {
-        phone.refuse(start + 4, Refusal::ThrowsTwice(after));
-        run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-        let text = text_of(phone.shared_files().last().expect("a file"));
-        assert_eq!(parts(&text)[2].1, ["(Android does not say: getSystemService: Java does not say why)"], "{after}");
-    }
-}
-
-/// Android remembers more ends than there are starts here, and what it has to say of one may be as long as it likes. The last eight are
-/// in the file, the very last one first, each with as much as somebody would read.
-#[test]
-fn e2e_debug_an_export_has_the_last_eight_ends() {
-    let folders = Folders::new("ends");
-    let exits = (0..10).map(|n| exit(5, n, Some(&"why ".repeat(5000)))).collect();
-    let phone = Phone::new(&Model { exits, ..folders.model() });
-    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-    let text = text_of(&phone.shared_files()[0]);
-    let ended = |n| format!("process 4711 ended on 2025-12-25 14:05:59: it has crashed (reason 5, status {n}): {}", "why ".repeat(500));
-    assert_eq!(parts(&text)[2].1, (0..8).map(ended).collect::<Vec<_>>());
-}
-
-/// If the phone is full there is a sentence that says so. What was begun is taken away again: half a file would look like a log.
-#[test]
-fn e2e_debug_an_export_that_cannot_be_written_leaves_nothing() {
-    let folders = Folders::new("full");
-    let phone = Phone::new(&folders.model());
-    let why = "the log cannot be saved: Bad file descriptor (os error 9)".to_string();
-    phone.is_full(true);
-    for how in [Export::Save, Export::Share] {
-        assert_eq!(run(&phone, move |window| window.export(how, "")), Err(why.clone()));
-    }
-    assert_eq!((phone.shared_files(), phone.started()), (vec![], vec![]));
-    assert_eq!(phone.log().iter().filter(|line| **line == why).count(), 2);
-    phone.is_full(false);
-    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-    assert_eq!(phone.shared_files().len(), 1);
-}
-
-/// If the file can then not even be closed that comes of it, and is not what somebody has to know.
-#[test]
-fn e2e_debug_an_export_says_what_has_gone_wrong_first() {
-    let folders = Folders::new("first");
-    let phone = Phone::new(&folders.model());
-    run(&phone, |_| ());
-    phone.is_full(true);
-    let before = phone.asked();
-    let _ = run(&phone, |window| window.export(Export::Save, ""));
-    let steps = phone.asked() - before;
-    // The last twelve steps open the file, ask for its number, close it, and take it away.
-    let why = |is_full: bool, step: usize| {
-        phone.is_full(is_full);
-        phone.refuse(step, Refusal::Throws);
-        run(&phone, |window| window.export(Export::Save, "")).expect_err("no file")
-    };
-    for step in steps - 5..=steps {
-        assert_eq!(why(true, step), "the log cannot be saved: Bad file descriptor (os error 9)");
-    }
-    for step in steps - 5..steps - 2 {
-        let why = why(false, step);
-        assert!(why.starts_with("the log cannot be saved: close: "), "{why}");
-    }
-}
-
-/// All starts that are kept are in it, the last one first, and the oldest one, too: what went wrong may have done so long ago.
-#[test]
-fn e2e_debug_an_export_has_every_start_that_is_kept() {
-    let folders = Folders::new("starts");
-    // (The oldest one makes room for this one.)
-    for start in 1..=8 {
-        folders.has(&format!("log.{}", start - 1), format!("14:05:59.071 this is start {start}\n"));
-    }
-    let phone = Phone::new(&folders.model());
-    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
-    let text = text_of(&phone.shared_files()[0]);
-    let mut starts = parts(&text);
-    starts.retain(|(title, _)| title.ends_with(" before this one"));
-    let expected: Vec<_> = (1..=7).map(|n| (format!("{n} before this one"), format!("14:05:59.071 this is start {n}"))).collect();
-    let expected: Vec<_> = expected.iter().map(|(title, line)| (title.as_str(), vec![line.as_str()])).collect();
-    assert_eq!(starts, expected);
 }
 
 /// There is an end to it: a megabyte, whatever is there. Of what is too long the beginning is in it and the end, in whole lines,
@@ -451,40 +360,36 @@ fn e2e_debug_an_export_without_a_folder_has_the_last_lines() {
 }
 
 /// At each start the log says why the one before it has ended, in words, from Android 11 on. If something has gone wrong then,
-/// the system is asked for its log as well, although the program itself knows of no crash. (Java is asked on the main thread, which
-/// comes from there and has to go back.)
+/// the system is asked for its log as well, although the program itself knows of no crash.
 #[test]
 fn e2e_debug_a_start_says_why_the_last_one_has_ended() {
     let reasons = [
-        (0, 0, false, "Android does not know why"),
-        (1, 9, false, "it has ended itself"),
-        (2, 11, true, "a signal has ended it"),
-        // (That is how a phone says that it needed the memory if it cannot say so. The program has made no mistake then, and what
-        // the system's log had of a crash before that stays: it is what somebody still looks for.)
-        (2, 9, false, "a signal has ended it"),
-        (3, 9, false, "Android needed the memory"),
-        (4, 0, true, "it has crashed in Java"),
-        (5, 9, true, "it has crashed"),
-        (6, 0, true, "it did not answer any more"),
-        (7, 0, true, "it could not begin"),
-        (8, 0, false, "a permission was changed"),
-        (9, 0, false, "it took too much of something"),
-        (10, 0, false, "somebody has ended it, or it was installed anew"),
-        (11, 0, false, "whoever used the phone has gone"),
-        (12, 0, false, "something that it needs has ended"),
-        (13, 0, false, "Android has ended it for another reason"),
-        (14, 0, false, "it was asked for something while it was frozen"),
-        (15, 0, false, "its package was changed"),
-        (16, 0, false, "its package was replaced by another one"),
-        (17, 0, false, "for a reason that is new"),
+        (0, false, "Android does not know why"),
+        (1, false, "it has ended itself"),
+        (2, true, "a signal has ended it"),
+        (3, false, "Android needed the memory"),
+        (4, true, "it has crashed in Java"),
+        (5, true, "it has crashed"),
+        (6, true, "it did not answer any more"),
+        (7, true, "it could not begin"),
+        (8, false, "a permission was changed"),
+        (9, false, "it took too much of something"),
+        (10, false, "somebody has ended it, or it was installed anew"),
+        (11, false, "whoever used the phone has gone"),
+        (12, false, "something that it needs has ended"),
+        (13, false, "Android has ended it for another reason"),
+        (14, false, "it was asked for something while it was frozen"),
+        (15, false, "its package was changed"),
+        (16, false, "its package was replaced by another one"),
+        (17, false, "for a reason that is new"),
     ];
     for (level, remembers) in [(29, false), (30, true)] {
-        for (reason, status, is_bad, words) in reasons {
-            let folders = Folders::new(&format!("why-{level}-{reason}-{status}"));
+        for (reason, is_bad, words) in reasons {
+            let folders = Folders::new(&format!("why-{level}-{reason}"));
             // Only the last one is looked at.
-            let phone = Phone::new(&Model { level, exits: vec![exit(reason, status, None), exit(5, 9, None)], ..folders.model() });
+            let phone = Phone::new(&Model { level, exits: vec![exit(reason, 9, None), exit(5, 9, None)], ..folders.model() });
             run(&phone, |_| ());
-            let why = format!("the last time, process 4711 ended on 2025-12-25 14:05:59: {words} (reason {reason}, status {status})");
+            let why = format!("the last time, process 4711 ended on 2025-12-25 14:05:59: {words} (reason {reason}, status 9)");
             assert_eq!(phone.log().iter().filter(|line| **line == why).count(), usize::from(remembers), "{why}: {:#?}", phone.log());
             assert_eq!(phone.asked_for_its_log(), usize::from(is_bad && remembers), "{words}");
             assert_eq!(phone.asked() > 0, remembers, "Android {level} has nothing of that kind");

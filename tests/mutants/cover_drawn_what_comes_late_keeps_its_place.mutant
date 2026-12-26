@@ -1,0 +1,8 @@
+# A tile that comes when the camera has gone on counts as read, and one that is read finds no place.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test choice what_comes_late_is_in_nobodys_way
+--- find
+let read = if self.seen.contains(&tile) { self.picture } else { self.picture.saturating_sub(1) };
+--- replace
+let read = self.picture;
+--- end

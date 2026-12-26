@@ -1,8 +1,0 @@
-# A picture without the lights says who has measured how strong they are.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --test live e2e_window_no_number_is_left_when_nobody_can_be_asked_any_more
---- find
-self.known().filter(|_| self.wanted)
---- replace
-self.known()
---- end

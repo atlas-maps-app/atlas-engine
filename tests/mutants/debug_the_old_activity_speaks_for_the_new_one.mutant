@@ -1,9 +1,0 @@
-# The new activity has begun when the old one ends, in good order. That counts as the new one's end, and
-# if the new one fails nobody gets to know.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_is_on_its_way_out_has_not_failed
---- find
-    (start.of == activity as usize).then(|| work(kept, &mut start))
---- replace
-    (start.of != 0 && !activity.is_null()).then(|| work(kept, &mut start))
---- end

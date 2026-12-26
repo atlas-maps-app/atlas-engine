@@ -18,14 +18,13 @@
 
 mod again;
 mod measure;
-#[cfg(feature = "debug")]
-pub mod panel;
 
+use crate::cover::{self, Covering};
 use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
 use crate::live::{self, Lights};
 use crate::relief::{self, Relief};
-use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from, whose};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -120,9 +119,6 @@ struct Scene {
     slopes: u32,
     /// It is drawn as one of many, each of another place. That is all but the same picture.
     in_motion: bool,
-    /// Which one of all that the panel has looked like is over it.
-    #[cfg(feature = "debug")]
-    panel: u64,
 }
 
 /// What a look around found.
@@ -151,12 +147,16 @@ struct App<'a> {
     earth: Option<Earth>,
     /// Changes when more of the land is there than the last picture shows.
     news: u64,
+    /// The same for what covers it.
+    covered: u64,
     /// Likewise.
     names: Option<Names>,
     /// Likewise.
     stars: Option<Stars>,
     /// There until the engine has all of it.
     relief: Option<Relief>,
+    /// There if somebody named a file with it.
+    covering: Option<Covering>,
     /// There while its part is on.
     houses: Option<Houses>,
     /// The ground, if it has a surface.
@@ -195,8 +195,6 @@ struct App<'a> {
     began: Instant,
     /// Frames shown so far.
     drawn: u64,
-    #[cfg(feature = "debug")]
-    panel: panel::Panel,
 }
 
 fn toggle(features: Features, part: Features) -> Features {
@@ -265,8 +263,6 @@ impl App<'_> {
                 self.controls.release_all();
                 self.hands = Default::default();
                 self.time_keys = [false; 2];
-                #[cfg(feature = "debug")]
-                self.panel.let_go();
             }
             Event::Resized { .. } => {} // `follow_window` looks at the size itself
             Event::CloseRequested => self.quit = true,
@@ -276,10 +272,6 @@ impl App<'_> {
     fn touch(&mut self, Touch { finger: id, phase, x, y, time }: Touch) {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
-        #[cfg(feature = "debug")]
-        if panel::takes(self, id, phase, (x, y)) {
-            return;
-        }
         let finger = Finger { id, x, y, time };
         self.touched = [time; TOUCH_SCREENS];
         let over = Over { given: self.ground.as_ref(), size: self.engine.size() };
@@ -480,16 +472,25 @@ impl App<'_> {
         if let Some(Earth::World(world)) = &mut self.earth {
             self.news = world.look();
         }
+        if let (Some(covering), true) = (&mut self.covering, self.earth.is_some()) {
+            self.covered = covering.news();
+        }
+    }
+
+    /// What covers the land, while there is some. (Without land no picture takes what is on its way, and nobody has to wait for it.)
+    fn covers(&self) -> Option<&Covering> {
+        self.covering.as_ref().filter(|_| self.earth.is_some())
     }
 
     /// Whether more of the land is on its way.
     fn is_waiting(&self) -> bool {
-        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting())
+        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting()) || self.covers().is_some_and(Covering::is_waiting)
     }
 
     /// How long nobody has to look whether more of the land has come.
     fn nap(&self) -> Duration {
-        if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX }
+        let nap = if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX };
+        self.covers().map_or(nap, |covering| covering.nap().min(nap))
     }
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
@@ -596,11 +597,9 @@ impl App<'_> {
             time: self.time,
             sky: self.sky,
             exposure: self.exposure(),
-            news: self.news,
+            news: self.news + self.covered,
             slopes: self.relief.as_ref().map_or(0, Relief::given),
             in_motion,
-            #[cfg(feature = "debug")]
-            panel: self.panel.changes(),
         }
     }
 
@@ -620,11 +619,15 @@ impl App<'_> {
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
             relief: self.engine.relief(),
+            cover: self.covering.is_some(),
             // (On a phone a rest has the program of the flights around it. To make another one for what is in
             // sight here would hold up the next stroke, and save the GPU 0.2 % of its work.)
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
         let (earth, engine, frame) = (self.earth.as_mut(), &mut self.engine, &mut self.frame);
+        if let (Some(covering), Some(is_all), true) = (&mut self.covering, is_all, earth.is_some()) {
+            covering.bring(engine, &view, is_all)?;
+        }
         match is_all {
             Some(is_all) => land::build(earth, engine, frame, &view, shown, &settings, is_all),
             None => land::sketch(earth, engine, frame, &view, shown, &settings).map(Ok),
@@ -636,8 +639,6 @@ impl App<'_> {
         let begin = Instant::now();
         let ready = self.build(scene, Some(is_all))?;
         let built = begin.elapsed().as_nanos() as u64;
-        #[cfg(feature = "debug")]
-        self.panel.put(&mut self.frame);
         // (What a phone's GPU is late for may be corners that have just come.)
         let mut stats = match ready.and_then(|()| self.engine.render(&self.frame)) {
             Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
@@ -720,8 +721,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         Some(path) => Some(parse_script(&script(path)?)?),
         None => None,
     };
-    #[cfg(feature = "debug")]
-    let how_the_last_failed = atlas_window::debug::last_start_failed();
     let mut window = Window::open(&WindowConfig {
         title: "Atlas",
         width: args.width,
@@ -730,12 +729,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         take_focus: script.is_none(),
     })
     .map_err(|e| e.to_string())?;
-    #[cfg(feature = "debug")]
-    if let Some(how) = &how_the_last_failed {
-        if panel::failed::shows(&mut window, how)? {
-            return Ok(());
-        }
-    }
     let mut engine = engine_for(&mut window, args)?;
     if window.is_handheld() {
         // Whatever goes wrong from here on, its log says on what.
@@ -744,11 +737,8 @@ pub fn run(args: &Args) -> Result<(), String> {
     }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
+    let covering = cover::give(args.cover.as_ref(), cover::IN_FLIGHT, &mut engine)?;
     let earth = land::give(args, wanted, &mut engine)?;
-    #[cfg(feature = "debug")]
-    if window.is_handheld() {
-        engine.set_panel(true).map_err(|e| e.to_string())?;
-    }
     let mut names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let houses = buildings::give(args, wanted, &mut engine)?;
@@ -782,9 +772,11 @@ pub fn run(args: &Args) -> Result<(), String> {
         features: built(starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()), houses.as_ref()),
         earth,
         news: 0,
+        covered: 0,
         names,
         stars,
         relief,
+        covering,
         houses,
         ground,
         fixed_tier,
@@ -805,8 +797,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         has_table: true,
         began,
         drawn: 0,
-        #[cfg(feature = "debug")]
-        panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
     app.get_ready_for_houses()?;
@@ -938,11 +928,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     let mut woken = false;
     loop {
         app.poll();
-        #[cfg(feature = "debug")]
-        if panel::works(app)? {
-            // It was away for a while, and whatever is on show is another picture.
-            (shown, tiers_in_flight, last) = (None, [None; FRAMES_IN_FLIGHT], Instant::now());
-        }
         if app.quit || at_most.is_some_and(|t| begin.elapsed() > t) {
             return if matches!(until, Until::AtRestAfter(_)) { Err("the picture does not come to rest".into()) } else { Ok(ran) };
         }
@@ -954,8 +939,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         app.sky += passed;
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
-        #[cfg(feature = "debug")]
-        let by_hand = flying;
         // What tells how much time has passed stands still while a machine sleeps, and the Earth does not.
         // So the clock is asked each time anew.
         app.time = app.args.time.unwrap_or_else(|| now() + app.leapt) + app.moved;
@@ -988,16 +971,12 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         // just come more of it may follow.
         let held = core::mem::replace(&mut holds, app.hands.iter().any(Hand::holds));
         let lies = held || holds;
-        if moving || goes_on(shown.as_ref(), lies, app.news) {
+        if moving || goes_on(shown.as_ref(), lies, app.news + app.covered) {
             moved = Instant::now();
         }
         let left = MOMENT - moved.elapsed().as_secs_f64();
         let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
         let better_follows = left > 0.0 && !moving && app.fixed_tier.is_none();
-        #[cfg(feature = "debug")]
-        if app.window.is_handheld() {
-            panel::look(app, by_hand);
-        }
         let mut scene = app.scene(tier, seen, left > 0.0);
         // The movement of a finger that lies on the best picture would have to wait for the next best one. So
         // none is drawn only because the sun has gone on, until the finger moves or has left.
@@ -1022,8 +1001,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                 _ if better_follows => left,
                 _ => 1.0,
             };
-            #[cfg(feature = "debug")]
-            let nap = nap.min(app.panel.nap());
             let nap = nap_until(visible, nap, app.nap());
             woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
@@ -1033,10 +1010,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             continue; // the surface changed; the next round adapts
         }
         app.window.picture_shown();
-        // (A picture that is there for the panel alone says nothing new to the log. If it did there would be another line
-        // to show on it, and so on for ever.)
-        #[cfg(feature = "debug")]
-        let stats = panel::counts(app, &scene, shown.as_ref(), by_hand, stats);
         ran.tiers = (if shown.is_none() { tier } else { ran.tiers.0 }, tier);
         shown = Some(scene);
         if left > 0.0 {
@@ -1289,13 +1262,20 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 settle(app, "a new size", &|a| a.window.size() == (*w, *h))?;
             }
             Step::Capture(path) => {
+                // (A picture takes only some of what covers the land along.)
+                while app.covers().is_some() {
+                    present(app, tier, 0.0)?;
+                    if !app.is_waiting() {
+                        break;
+                    }
+                }
                 app.follow_window()?;
                 if !app.engine.capture_next_frame() {
                     return Err("this surface cannot be read back".into());
                 }
                 present(app, tier, 0.0)?;
-                let whose = app.lights.whose();
-                let notices = [app.ground.as_ref().and_then(|it| it.notice.as_deref()), whose.as_deref()];
+                let measured = app.lights.whose();
+                let notices = [whose(app.ground.as_ref(), app.covering.as_ref()), measured.as_deref()];
                 save_png(path, &app.engine, notices).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }
@@ -1377,8 +1357,6 @@ mod tests {
             news: 0,
             slopes: 0,
             in_motion: false,
-            #[cfg(feature = "debug")]
-            panel: 0,
         }
     }
 

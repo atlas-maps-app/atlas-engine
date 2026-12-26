@@ -17,14 +17,11 @@
 //! With `--finer FILE` there are finer heights for a part of the Earth in it as well (`docs/parts/ground.md`), and a text that
 //! says whose they are. That is for a phone of one's own: such a package has another name, and no release has them.
 //!
-//! With `--debug` it is another program beside that one, for whoever wants to know what goes wrong on a phone: `debug.rs`.
-//!
 //! That takes the NDK, the build-tools and one platform of the SDK, and Java, but neither Gradle
 //! nor anything from the net. What comes out is read back (`check`) before it gets its name. Why
 //! everything is as it is says `docs/parts/android.md`.
 
 mod check;
-mod debug;
 
 use crate::bundle::maps;
 use crate::{cargo, find_in_ndk, sdk_roots};
@@ -74,58 +71,12 @@ const FINER_NOTICE: &str = "assets/finer.txt";
 const LIBRARY: &str = "libatlas_android.so";
 const PLACE: &str = "lib/arm64-v8a/libatlas_android.so";
 
-/// Which of the two programs a package has in it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Kind {
-    /// The one that everybody gets.
-    ForEverybody,
-    /// The debug package's (`debug.rs`), and from which commit it is.
-    Debug(String),
-}
-
-impl Kind {
-    /// What the package is called.
-    fn file(&self, has_more: bool) -> &'static str {
-        match (self, has_more) {
-            (Self::ForEverybody, false) => PACKAGE,
-            (Self::ForEverybody, true) => PACKAGE_WITH_MORE,
-            (Self::Debug(_), false) => debug::PACKAGE,
-            (Self::Debug(_), true) => debug::PACKAGE_WITH_MORE,
-        }
-    }
-
-    /// The same where it leaves this repository. There may be many debug packages on a phone, so each says from which commit it is.
-    fn file_for_others(&self, has_more: bool) -> String {
-        let file = self.file(has_more);
-        match self {
-            Self::ForEverybody => file.to_string(),
-            Self::Debug(commit) => file.replace(".apk", &format!("-{commit}.apk")),
-        }
-    }
-
-    fn manifest(&self) -> String {
-        match self {
-            Self::ForEverybody => MANIFEST.to_string(),
-            Self::Debug(commit) => debug::manifest(commit),
-        }
-    }
-
-    /// Where it is put together. (Each has a folder of its own, for the names of its functions stay there.)
-    fn work(&self, root: &Path) -> PathBuf {
-        root.join(if *self == Self::ForEverybody { "target/apk" } else { "target/apk-debug" })
-    }
-}
-
-/// `apk [--debug] [--library FILE] [--out DIRECTORY] [--finer FILE]`, or `apk [--debug] --check FILE` for a package that is there.
+/// `apk [--library FILE] [--out DIRECTORY] [--finer FILE]`, or `apk --check FILE` for a package that is there.
 pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
-    let is_debug = options.contains(&"--debug");
-    let options: Vec<&str> = options.iter().copied().filter(|option| *option != "--debug").collect();
-    if let ["--check", package] = options[..] {
-        let (tools, file) = (Tools::find()?, Path::new(package));
-        let kind = if is_debug { Kind::Debug(debug::commit_of(&tools, file)?) } else { Kind::ForEverybody };
-        let work = kind.work(root);
+    let work = root.join("target/apk");
+    if let ["--check", package] = options {
         make_folder(&work)?;
-        println!("apk: {package}: {}", check::package_of(&kind, root, &tools, file, &work, &[])?);
+        println!("apk: {package}: {}", check::package(root, &Tools::find()?, Path::new(package), &work)?);
         return Ok(());
     }
     let (mut library, mut out, mut more) = (None, None, Vec::new());
@@ -139,29 +90,16 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         }
     }
     let tools = Tools::find()?;
-    let kind = if is_debug { Kind::Debug(debug::commit(root)) } else { Kind::ForEverybody };
-    let library = library.map_or_else(|| build(root, &tools, &kind), Ok)?;
-    let (mut package, found) = make_one(&kind, root, &tools, &library, &kind.work(root), &more)?;
+    let library = library.map_or_else(|| build(root, &tools), Ok)?;
+    let (mut package, found) = make_with(root, &tools, &library, &work, &more)?;
     if let Some(out) = out {
         make_folder(&out)?;
-        let to = out.join(kind.file_for_others(!more.is_empty()));
+        let to = out.join(package.file_name().unwrap_or_default());
         write(&to, &read(&package)?)?;
         package = to;
     }
-    println!("apk: {}: {found}\napk: its SHA-256: {}", package.display(), sum(&package)?);
-    println!("apk: to install it: adb install -r \"{}\"", package.display());
+    println!("apk: {}: {found}\napk: to install it: adb install -r \"{0}\"", package.display());
     Ok(())
-}
-
-/// The SHA-256 of a file, by the program with which others compare it (`docs/RELEASES.md`).
-fn sum(file: &Path) -> Result<String, String> {
-    let mut asking = if cfg!(target_os = "linux") { Command::new("sha256sum") } else { Command::new("shasum") };
-    if !cfg!(target_os = "linux") {
-        asking.args(["-a", "256"]);
-    }
-    let said = run(asking.arg(file))?;
-    let sum = said.get(..64).filter(|sum| sum.bytes().all(|c| c.is_ascii_hexdigit()));
-    sum.map(str::to_string).ok_or_else(|| format!("apk: {}: {said} is no SHA-256", file.display()))
 }
 
 /// Finer heights for a part of the Earth, and whose they are: nobody gets the one without the other.
@@ -173,14 +111,11 @@ fn finer(file: &Path) -> Result<Vec<File>, String> {
     Ok(vec![(FINER_NOTICE.to_string(), format!("{notice}\n").into_bytes()), (FINER.to_string(), bytes)])
 }
 
-/// For `ci`: the package that would be given to others, and the debug package.
+/// For `ci`: the package that would be given to others.
 pub fn ci(root: &Path) -> Result<String, String> {
     let tools = Tools::find()?;
-    let [found, debug] = [Kind::ForEverybody, Kind::Debug(debug::commit(root))].map(|kind| {
-        let library = build(root, &tools, &kind)?;
-        Ok::<_, String>(make_one(&kind, root, &tools, &library, &kind.work(root), &[])?.1)
-    });
-    Ok(format!("{}; the debug package {}", found?, debug?))
+    let (_, found) = make(root, &tools, &build(root, &tools)?, &root.join("target/apk"))?;
+    Ok(found.to_string())
 }
 
 /// Where the tools are.
@@ -272,14 +207,10 @@ fn make_folder(folder: &Path) -> Result<(), String> {
 }
 
 /// Links the library, with the names of all that is in it.
-fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
+fn build(root: &Path, tools: &Tools) -> Result<PathBuf, String> {
     let mut linking = cargo(root);
     linking.env("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", tools.ndk.join(format!("aarch64-linux-android{OLDEST}-clang")));
     linking.args(["rustc", "--release", "-p", "atlas_android", "--lib", "--crate-type", "cdylib"]);
-    if let Kind::Debug(commit) = kind {
-        // (`atlas_window::debug::COMMIT`: the first line of its log says it.)
-        linking.args(["--features", "debug"]).env("ATLAS_COMMIT", commit);
-    }
     linking.args(["--target", "aarch64-linux-android", "--", "-C", "strip=none"]);
     for option in [
         // What the oldest Android does not have is an error here, and not on a phone.
@@ -296,36 +227,26 @@ fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
     Ok(root.join("target/aarch64-linux-android/release").join(LIBRARY))
 }
 
-/// Makes the package for everybody in the folder `work`, around a library. The library with its names stays there
+/// Makes `atlas.apk` in the folder `work`, around a library. The library with its names stays there
 /// too: in the report of a crash there are only addresses, and `ndk-stack` looks them up in it.
-#[cfg(test)]
 fn make(root: &Path, tools: &Tools, linked: &Path, work: &Path) -> Result<(PathBuf, Found), String> {
     make_with(root, tools, linked, work, &[])
 }
 
 /// The same with some more files in it, and then it has another name.
-#[cfg(test)]
 fn make_with(root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[File]) -> Result<(PathBuf, Found), String> {
-    make_one(&Kind::ForEverybody, root, tools, linked, work, more)
-}
-
-/// The same for either of the two. (The debug package keeps the names of its functions, so that Android's own report has them.)
-fn make_one(kind: &Kind, root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[File]) -> Result<(PathBuf, Found), String> {
-    let (parts, symbols, package) = (work.join("parts"), work.join("symbols"), work.join(kind.file(!more.is_empty())));
+    let name = if more.is_empty() { PACKAGE } else { PACKAGE_WITH_MORE };
+    let (parts, symbols, package) = (work.join("parts"), work.join("symbols"), work.join(name));
     make_folder(&parts)?;
     make_folder(&symbols)?;
     write(&symbols.join(LIBRARY), &read(linked)?)?;
     let library = parts.join(LIBRARY);
-    let (less, key) = match kind {
-        Kind::ForEverybody => ("--strip-all", key(work)?),
-        Kind::Debug(_) => ("--strip-debug", root.join(debug::KEY)),
-    };
-    run(tools.ndk("llvm-strip").args([less, "-o"]).args([&library, linked]))?;
-    let mut files = contents(root, compiled(tools, &kind.manifest(), &parts)?, read(&library)?)?;
+    run(tools.ndk("llvm-strip").args(["--strip-all", "-o"]).args([&library, linked]))?;
+    let mut files = contents(root, compiled(tools, MANIFEST, &parts)?, read(&library)?)?;
     // (The library is the last one.)
     files.splice(files.len() - 1..files.len() - 1, more.iter().cloned());
-    let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key)?;
-    let found = check::package_of(kind, root, tools, &signed, &parts, more)?;
+    let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key(work)?)?;
+    let found = check::package_with(root, tools, &signed, &parts, more)?;
     fs::rename(&signed, &package).map_err(|e| format!("apk: {}: {e}", package.display()))?;
     fs::remove_dir_all(&parts).map_err(|e| format!("apk: {}: {e}", parts.display()))?;
     Ok((package, found))
@@ -450,15 +371,6 @@ mod tests {
         assert!(fs::read_to_string(crate::root().join("docs/TESTING.md")).unwrap().contains("r30 (30.0.16248370)"));
         let here = format!("apk: there is no Android NDK: Google makes none for {} on {}", env::consts::OS, env::consts::ARCH);
         assert!(said(false).starts_with(&here), "{}", said(false));
-    }
-
-    /// The example of the standard (FIPS 180-4).
-    #[test]
-    fn whoever_fetches_a_package_can_compare_it() {
-        let file = folder("sum").join("a file");
-        write(&file, b"abc").unwrap();
-        assert_eq!(sum(&file), Ok("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()));
-        assert!(sum(&file.with_file_name("no file")).is_err());
     }
 
     /// An empty folder for one test.
@@ -586,108 +498,6 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
         let whole = finer(&root.join("assets/ground.heights")).expect_err("the whole Earth");
         assert!(whole.contains("not the heights of a part of the Earth"), "{whole}");
         assert!(finer(&root.join("LICENSE")).is_err());
-    }
-
-    /// What follows `SMALL` in a library that says of itself what the debug package's does, from the commit `0123abcd`.
-    const WITH_A_LOG: &str = r#"
-__attribute__((used)) static const char *volatile words[] = {
-    "sigaction", "posix_spawn", "/system/bin/logcat", "The program has crashed", "getHistoricalProcessExitReasons",
-    "MARK THIS MOMENT IN THE LOG", "0123abcd"};
-"#;
-
-    /// The debug package is another program for Android, with the same files in it, so both can be there at once. It says from which commit
-    /// it is, and has the names of its functions. One can go from each of them to any other one: all have the same number and the
-    /// same key, wherever they are made.
-    #[test]
-    fn the_debug_package_is_another_program_out_of_the_same_files() {
-        let Some(tools) = tools() else { return };
-        let (root, work, elsewhere) = (crate::root(), folder("debug"), folder("debug elsewhere"));
-        let library = linked(&tools, &work, OLDEST, WITH_A_LOG, &[]);
-        let kind = Kind::Debug("0123abcd".into());
-        let (made, _) = make_one(&kind, &root, &tools, &library, &work, &[]).unwrap();
-        assert_eq!(made.file_name().unwrap(), "atlas-debug.apk");
-        let names = [false, true].map(|has_more| kind.file_for_others(has_more));
-        assert_eq!(names, ["atlas-debug-0123abcd.apk", "atlas-debug-with-finer-ground-0123abcd.apk"]);
-        let said = run(tools.build("aapt2").args(["dump", "badging"]).arg(&made)).unwrap();
-        for what in [
-            concat!(
-                "package: name='io.github.atlas_maps_app.atlas.debug' versionCode='1' versionName='",
-                env!("CARGO_PKG_VERSION"),
-                "-debug-0123abcd'"
-            ),
-            "application: label='Atlas Debug' ",
-        ] {
-            assert!(said.contains(what), "{what} is not in {said}");
-        }
-        assert_eq!(debug::commit_of(&tools, &made), Ok("0123abcd".into()));
-        assert!(read(&made).unwrap().windows(8).any(|part| part == b"\0numbers"), "the names of its functions");
-        let (again, _) = make_one(&kind, &root, &tools, &library, &elsewhere, &[]).unwrap();
-        assert!(read(&made).unwrap() == read(&again).unwrap(), "made in another place it is another one");
-
-        let plain = linked(&tools, &elsewhere, OLDEST, "", &[]);
-        let (everybodys, _) = make(&root, &tools, &plain, &elsewhere).unwrap();
-        let [ours, theirs] = [&made, &everybodys].map(|package| run(java("jar").arg("tf").arg(package)).unwrap());
-        assert_eq!(ours, theirs);
-        assert!(debug::commit_of(&tools, &everybodys).is_err());
-        for (text, _) in debug::INSTEAD {
-            assert_eq!(MANIFEST.matches(text).count(), 1, "{text}");
-        }
-    }
-
-    /// Neither of the two is taken for the other one, and none is signed with the other's key: if the package for everybody were
-    /// signed with the one that everybody has, anybody's could take its place.
-    #[test]
-    fn a_debug_package_that_is_not_right_is_refused() {
-        let Some(tools) = tools() else { return };
-        let (root, work, other) = (crate::root(), folder("wrong debug"), folder("wrong debug, the other library"));
-        let (with_a_log, plain) = (linked(&tools, &work, OLDEST, WITH_A_LOG, &[]), linked(&tools, &other, OLDEST, "", &[]));
-        let [all, debug, another] = [Kind::ForEverybody, Kind::Debug("0123abcd".into()), Kind::Debug("ffffffff".into())];
-        let (own, public) = (key(&work).unwrap(), root.join(debug::KEY));
-        let file = work.join("signed.apk");
-        let made = |kind: &Kind, library: &Path, key: &Path| {
-            let files = contents(&root, compiled(&tools, &kind.manifest(), &work).unwrap(), read(library).unwrap()).unwrap();
-            let made = signed(&tools, &aligned(&tools, &archive(&files), &work).unwrap(), key).unwrap();
-            assert_eq!(made, file);
-            check::package_of(kind, &root, &tools, &file, &work, &[])
-        };
-        made(&all, &plain, &own).unwrap();
-        for (kind, library, key, why) in [
-            (&all, &with_a_log, &own, "in its library is \"sigaction\", which only the debug package has"),
-            (&all, &plain, &public, "the key that everybody has"),
-            (&debug, &plain, &public, "in its library is no \"sigaction\""),
-            (&another, &with_a_log, &public, "in its library is no \"ffffffff\""),
-            (&debug, &with_a_log, &own, "the key that everybody has"),
-        ] {
-            let said = made(kind, library, key).expect_err(why);
-            assert!(said.contains(why), "{why}: {said}");
-        }
-        made(&debug, &with_a_log, &public).unwrap();
-        for (kind, why) in [(&all, "versionCode(0x0101021b)=1, and not"), (&another, "-debug-0123abcd\"), and not A: android:versionName")]
-        {
-            let said = check::package_of(kind, &root, &tools, &file, &work, &[]).expect_err(why);
-            assert!(said.contains(why), "{why}: {said}");
-        }
-    }
-
-    /// Whoever has changed something does not have what the commit has. And where nobody knows, that is said.
-    #[test]
-    fn a_package_says_from_which_commit_it_is() {
-        let folder = env::temp_dir().join(format!("atlas-commit-{}", std::process::id()));
-        make_folder(&folder).unwrap();
-        // (Whoever tests this may sign their commits with a key of their own. Nobody is to be asked for that here.)
-        let mine = ["-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false"];
-        let git = |words: &[&str]| run(Command::new("git").current_dir(&folder).args(mine).args(words)).unwrap();
-        assert_eq!(debug::commit(&folder), "unknown", "no repository");
-        git(&["init", "-q"]);
-        assert_eq!(debug::commit(&folder), "unknown", "nothing was ever committed");
-        write(&folder.join("a"), b"one").unwrap();
-        git(&["add", "a"]);
-        git(&["commit", "-q", "-m", "one"]);
-        let hash = git(&["rev-parse", "HEAD"]);
-        assert_eq!((hash.len(), debug::commit(&folder)), (40, hash[..8].to_string()));
-        write(&folder.join("a"), b"two").unwrap();
-        assert_eq!(debug::commit(&folder), format!("{}-changed", &hash[..8]));
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     /// Whatever could get into a package by mistake, or be missing, and that a phone may only say much

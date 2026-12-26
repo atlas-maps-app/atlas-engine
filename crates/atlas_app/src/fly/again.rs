@@ -16,7 +16,7 @@ use atlas_globe::MAX_TIER;
 use atlas_window::Window;
 
 /// The parts that there are, a bit each, up to the newest one.
-const PARTS: u32 = 2 * Features::GROUND.0 - 1;
+const PARTS: u32 = 2 * Features::BUILDINGS.0 - 1;
 
 /// Where the flight begins, and with which camera: where the options say, or where it was when the
 /// system ended the program.
@@ -40,9 +40,6 @@ pub fn start(window: &Window, args: &Args) -> (Flight, Camera) {
 pub fn keep(app: &App) {
     let Camera { pos, orient, .. } = app.camera;
     let (moved, exposure, parts, tier) = (app.moved, app.fixed_exposure, app.wanted.0, app.fixed_tier);
-    // (Where somebody has gone to look with the panel it is another time of day only as long as they do.)
-    #[cfg(feature = "debug")]
-    let moved = moved - app.panel.lent();
     app.window.keep(&Flight { pos, orient, moved, exposure, parts, tier }.bytes());
 }
 
@@ -57,7 +54,7 @@ mod tests {
         for height in ["-10000", "0", "2", "17000000", "1000000000"] {
             for (lat, lon) in [(-90, 0), (90, 180), (0, -180), (0, 0), (47, 8), (-33, 151)] {
                 let place = format!("--window --alt {height} --lat {lat} --lon {lon} --heading 350 --pitch -45 --roll 170");
-                for rest in ["", " --exposure 1e-6 --tier 0", " --exposure 1e9 --tier 3 --no-names --no-land", " --ground"] {
+                for rest in ["", " --exposure 1e-6 --tier 0", " --exposure 1e9 --tier 3 --no-names --no-land"] {
                     let args = parse_args((place.clone() + rest).split(' ').map(String::from), false).expect("they are right");
                     let Camera { pos, orient, .. } = args.camera();
                     let (exposure, tier) = (args.exposure_given.then_some(args.exposure), args.tier_given.then_some(args.tier));
@@ -71,10 +68,9 @@ mod tests {
     /// A part that is newer than what this file knows would make every flight begin anew.
     #[test]
     fn knows_every_part() {
-        // (Buildings are on as soon as somebody says where some are, and the ground is a surface if somebody asks for that. The two
-        // do not go together.)
-        let parts = |words: &str| parse_args(words.split(' ').map(String::from), false).expect("they are right").features.0;
-        let all = parts("--window --aurora 3 --buildings FILE") | parts("--window --ground");
+        // (Buildings are on as soon as somebody says where some are.)
+        let words = ["--window", "--aurora", "3", "--buildings", "FILE"];
+        let all = parse_args(words.map(String::from).into_iter(), false).expect("they are right").features.0;
         assert_eq!(all, PARTS, "all of them are on at first, and the newest is the last");
     }
 }

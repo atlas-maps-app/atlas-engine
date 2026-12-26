@@ -74,36 +74,17 @@ pub(super) fn ask(into: &Path) -> Result<(), String> {
     }
 }
 
-/// What is asked after something has gone wrong: once in a process.
-#[derive(Default)]
-pub(super) struct Asked {
-    has_begun: bool,
-    /// Who asks, as long as nobody has waited for it.
-    by: Option<Thread>,
-}
-
 /// If the program has crashed the last time, the system may still know something of that. A thread of its own asks, so that
 /// nothing waits for it.
-pub(in super::super) fn look_back() {
+pub(super) fn look_back() {
     let Some(kept) = kept() else { return };
-    let mut asked = kept.asked.lock();
-    if core::mem::replace(&mut asked.has_begun, true) {
-        return;
-    }
     let into = kept.folder.join(AFTERWARDS);
     let ask = move || match ask(&into) {
         Ok(()) => note(format_args!("what the system's log has of the crash is kept")),
         Err(why) => note(format_args!("what the system's log has of the crash is not known: {why}")),
     };
     match Thread::start(c"atlas log", 128 << 10, ask) {
-        Ok(thread) => asked.by = Some(thread),
+        Ok(thread) => *kept.asking.lock() = Some(thread),
         Err(why) => note(format_args!("nobody asks the system for its log: {why}")),
-    }
-}
-
-/// Waits until that is done, which it is after [`AT_MOST`].
-pub(super) fn wait() {
-    if let Some(thread) = kept().and_then(|kept| kept.asked.lock().by.take()) {
-        thread.wait();
     }
 }

@@ -1,8 +1,0 @@
-# The last row of a picture ends with its last pixel. Whoever takes it for as long as the others paints what is not theirs.
-file: crates/atlas_window/src/android/debug/paint.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_what_the_window_has_room_for
---- find
-        let long = stride as usize * (height as usize - 1) + width as usize;
---- replace
-        let long = stride as usize * height as usize;
---- end

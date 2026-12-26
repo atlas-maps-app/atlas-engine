@@ -1,8 +1,0 @@
-# Two fingers that ask for more height get none where the ground behind the camera is steep.
-file: crates/atlas_camera/src/touch.rs
-killed-by: -p atlas_camera --test touch e2e_touch_a_slope_behind_the_camera_throws_nobody
---- find
-        *camera = Camera { pos: ground_below(&self.earth, up) + up * height, ..*start };
---- replace
-        *camera = Camera { pos: ground_below(&self.earth, up) + up * height.min(stand(&self.earth, start).1), ..*start };
---- end

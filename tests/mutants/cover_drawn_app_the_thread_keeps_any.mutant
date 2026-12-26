@@ -1,0 +1,8 @@
+# The thread does not know which tiles were of use last, so what it has just read goes first, and is read again.
+file: crates/atlas_app/src/cover.rs
+killed-by: -p atlas_app --lib cover::
+--- find
+self.turn += 1;
+--- replace
+self.turn += 0;
+--- end

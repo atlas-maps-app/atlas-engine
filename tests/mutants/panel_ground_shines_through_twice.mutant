@@ -1,9 +1,0 @@
-# A ground that hides half of the picture is as bright as one that hides all of it: colours are not multiplied by how much
-# they hide.
-file: shaders/panel.frag
-killed-by: -p e2e --features debug --test debug_panel_turned e2e_every_dot_of_a_panel_is_where_it_was_asked_for
---- find
-/ 1023.0 * hides, hides);
---- replace
-/ 1023.0, hides);
---- end

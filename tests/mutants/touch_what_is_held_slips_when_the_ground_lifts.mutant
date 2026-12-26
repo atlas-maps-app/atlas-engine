@@ -2,7 +2,9 @@
 file: crates/atlas_camera/src/touch.rs
 killed-by: -p atlas_camera --test touch e2e_touch_what_is_held_stays_while_the_ground_lifts
 --- find
-            *camera = hold(&self.earth, camera, view, ground, place, stand(&self.earth, camera).1, 0.0);
+        for _ in 0..4 {
+            let before = camera.pos;
 --- replace
-            let _ = place;
+        for _ in 0..0 {
+            let before = camera.pos;
 --- end

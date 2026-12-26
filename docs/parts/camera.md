@@ -101,11 +101,8 @@ All of the above takes the Earth for an ellipsoid. Where somebody has ground tha
   under itself that way.
 - **Nobody is in the ground**, nor less than 2 m over it (`Camera::lift`). Whoever would be is lifted straight up, after every step of keys, fingers and glides.
   A glide goes on over a mountain, and stays as high as that has made it. What fingers hold stays under them meanwhile: from the new height the camera
-  goes to where that is so, and is lifted there once more if it has to be, until nothing changes any more. That does not come to rest where the ground
-  behind the camera is steeper than the way to what is held: farther back it is only higher, and one step went for up to five kilometres. So whoever has
-  not come to rest after 24 times, or would be a quarter farther from what is held than without the ground, goes no farther back at all, only as high as
-  two fingers ask for, and the view turns (`e2e_touch_a_slope_behind_the_camera_throws_nobody`, `e2e_no_stroke_in_the_mountains_throws_the_camera`). Two
-  fingers that raise the view raise it less then (`e2e_touch_what_is_held_stays_while_the_ground_lifts`).
+  goes to where that is so, and is lifted there once more if it has to be, four times at most. Two fingers that raise the view raise it less then
+  (`e2e_touch_what_is_held_stays_while_the_ground_lifts`).
 - The speed of keys and the greatest speed of a glide go by the height over the ground.
 
 `fly`, `step`, `down` and `up` are the same without any ground (`Flat`), and to the last bit what they were before there was any
@@ -120,10 +117,8 @@ All of the above takes the Earth for an ellipsoid. Where somebody has ground tha
 - Fingers are where they were when the system said so. Nothing is foretold, so
   the ground trails a fast finger by what the display takes to show a frame.
 - No "orbit a point", "follow a vehicle" or "fly to" modes yet.
-- Where the ground right behind the camera is steeper than the way to what a finger holds, that cannot be pushed away: the camera would have to climb for
-  kilometres within one picture. It goes no farther back, and the view turns.
-- A finger that drags while a key presses the camera onto a slope makes the picture tremble: 594 of 60,000 such steps go back against the one before, in 53
-  of 200 drags. Nobody gets under the ground by that.
+- Where the ground lifts the camera and is steep there, what fingers hold can be some points beside them: 0.2 in half of 243 random steps in which
+  it does (of 27,000), and up to 7 in nine tenths of them.
 - A key can take the camera below a mountain that a finger holds. The finger then takes hold of what it is on, which turns the view: from below there is
   nothing to go around.
 - Following the ground is parallel transport: after a closed loop over the

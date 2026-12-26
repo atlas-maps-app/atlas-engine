@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/live.rs
 killed-by: -p atlas_app --lib the_title_names_who_has_measured_it
 --- find
-{hour:02}:00 to {:02}:00 UTC, GFZ (CC BY 4.0){file}", kp.value(), hour + 3)
+{hour:02}:00 to {:02}:00 UTC, GFZ (CC BY 4.0)", kp.value(), hour + 3)
 --- replace
-{hour:02}:00 UTC, GFZ (CC BY 4.0){file}", kp.value())
+{hour:02}:00 UTC, GFZ (CC BY 4.0)", kp.value())
 --- end

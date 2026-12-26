@@ -1,8 +1,0 @@
-# The program has gone its usual way, and Vulkan has the window. A page is painted there all the same.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_comes_first_or_not_at_all
---- find
-        if !self.by_hand && debug::last_start_failed().is_none() {
---- replace
-        if false {
---- end

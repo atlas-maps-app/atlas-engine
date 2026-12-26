@@ -1,8 +1,0 @@
-# What somebody wants to hand on may have happened in the very first of the starts that are kept.
-file: crates/atlas_window/src/android/debug/export.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_every_start_that_is_kept
---- find
-    for start in 1..STARTS {
---- replace
-    for start in 1..STARTS - 1 {
---- end

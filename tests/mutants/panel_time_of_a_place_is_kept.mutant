@@ -1,9 +1,0 @@
-# A program that is started again goes on at the time of day of the last place that somebody has looked at with the panel.
-file: crates/atlas_app/src/fly/again.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_tap_shows_the_mountains
---- find
-    let moved = moved - app.panel.lent();
-
---- replace
-
---- end

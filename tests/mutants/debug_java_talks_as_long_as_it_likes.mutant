@@ -1,8 +1,0 @@
-# What Java says may be of any length, and it is taken into memory. So much of it is enough as somebody would read.
-file: crates/atlas_window/src/android/debug/java.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_the_last_eight_ends
---- find
-const LONGEST: i32 = 2000;
---- replace
-const LONGEST: i32 = 20_000;
---- end

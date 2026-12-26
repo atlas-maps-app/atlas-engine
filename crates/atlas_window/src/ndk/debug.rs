@@ -1,7 +1,6 @@
 //! What only the debug package asks of Android (docs/parts/debug.md). It is compared with the headers like all the rest, and
 //! the program for everybody has none of it.
 
-use super::{ANativeWindow, ARect};
 #[cfg(feature = "abi-table")]
 use super::{plain, signature};
 #[cfg(feature = "abi-table")]
@@ -44,27 +43,7 @@ structs! {
     struct sigset_t {
         sig: [c_ulong; 1],
     }
-
-    /// A picture in memory: its size in pixels, how many of them a row takes there, of which kind they are, and where the first is.
-    struct ANativeWindow_Buffer {
-        width: i32,
-        height: i32,
-        stride: i32,
-        format: i32,
-        bits: *mut c_void,
-        reserved: [u32; 6],
-    }
 }
-
-functions! { android: unsafe extern "C" {
-    /// How large the pictures are that are painted by hand for this window, and of which kind their pixels: 0 and 0 for the size of
-    /// the window. Not 0, but below, is what was wrong, as with the next two.
-    fn ANativeWindow_setBuffersGeometry(window: *mut ANativeWindow, width: i32, height: i32, format: i32) -> i32;
-    /// Gives the memory for the next one. From the first time on the window belongs to the processor, and Vulkan cannot have it.
-    fn ANativeWindow_lock(window: *mut ANativeWindow, picture: *mut ANativeWindow_Buffer, changed: *mut ARect) -> i32;
-    /// Shows it.
-    fn ANativeWindow_unlockAndPost(window: *mut ANativeWindow) -> i32;
-} }
 
 functions! { libc: unsafe extern "C" {
     /// What the clocks of this place say at a moment, in seconds since the beginning of 1970.
@@ -201,9 +180,6 @@ consts! {
     O_CREAT: c_int = 0x40;
     O_TRUNC: c_int = 0x200;
 
-    /// Red, green, blue, and how much it covers: a byte each.
-    WINDOW_FORMAT_RGBA_8888: i32 = 1;
-
     ATHERMAL_STATUS_NONE: c_int = 0;
     ATHERMAL_STATUS_LIGHT: c_int = 1;
     ATHERMAL_STATUS_MODERATE: c_int = 2;
@@ -244,7 +220,7 @@ pub fn without_signature(address: u64) -> u64 {
 /// As [`super::table`].
 #[cfg(feature = "abi-table")]
 pub(super) fn table(out: &mut Vec<String>) {
-    for part in [android, libc, callback, later, layouts, places, values] {
+    for part in [libc, callback, later, layouts, places, values] {
         part(out);
     }
     out.push("sig syscall fn(c_long, ...) -> c_long".into());

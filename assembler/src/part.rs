@@ -94,10 +94,6 @@ struct Heights {
     window: Window,
 }
 
-/// No land is lower than that, in metres: the shore of the Dead Sea is at -430. What a picture of land has below is its sign for a place that
-/// it knows nothing of, such as -9999, and not every picture says which number that is. (That of the whole Earth has the floor of the sea.)
-const LOWEST_LAND: f32 = -500.0;
-
 /// Makes a file about a part of the Earth, with the levels from `first` to `last`, and says what became of each. `metres` is a step of
 /// the last one, and on every level before it is twice as long, up to 16. On every level land is land and water is water. `notice` says where the heights come from.
 pub fn heights_of_a_part(
@@ -110,7 +106,7 @@ pub fn heights_of_a_part(
     if cutout.columns < 2 || cutout.heights.len() % cutout.columns != 0 || cutout.rows() < 2 || cutout.per_degree.contains(&0) {
         return Err("a picture without cells".into());
     }
-    let possible = LOWEST_LAND..=f32::from(*POSSIBLE.end());
+    let possible = f32::from(*POSSIBLE.start())..=f32::from(*POSSIBLE.end());
     if let Some(metres) = cutout.heights.iter().find(|metres| !possible.contains(metres)) {
         return Err(format!("a height of {metres} m in the picture"));
     }

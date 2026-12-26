@@ -100,9 +100,4 @@ impl Window {
 
     /// Takes [`keep_screen_on`](Self::keep_screen_on) back.
     pub fn let_screen_go_dark(&self) {}
-
-    /// A picture that is painted by hand. Nobody needs one here.
-    pub fn paint(&mut self, _: bool, _: &mut crate::debug::Painter<'_>) -> Result<bool, alloc::string::String> {
-        Ok(false)
-    }
 }

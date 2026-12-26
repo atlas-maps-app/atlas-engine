@@ -1,74 +1,9 @@
 # The debug package (`atlas_window::debug`)
 
-Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)).
-The debug package does it with a finger: another program beside the one for everybody, with [a panel](panel.md) over the
-picture, a log that is kept, and a way to hand it on. **No phone has run any of this yet.**
-
-## How to get one
-
-- **On GitHub** the workflow "debug package" (`.github/workflows/debug-package.yml`) makes it out of any branch, when
-  somebody of the project says so: `gh workflow run debug-package.yml`, or "Run workflow" on [its
-  page](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/debug-package.yml). The page of that run then
-  has it, for 90 days and for whoever is signed in to GitHub, as one file and not in an archive, and says its SHA-256.
-- **Here** `cargo run -p xtask -- apk --debug` makes it, out of what is here:
-
-```sh
-cargo run -p xtask -- apk --debug                    # makes target/apk-debug/atlas-debug.apk
-cargo run -p xtask -- apk --debug --out FOLDER       # and puts it there as atlas-debug-COMMIT.apk
-cargo run -p xtask -- apk --debug --finer FILE       # with finer ground for a part of the Earth in it
-cargo run -p xtask -- apk --debug --check FILE       # looks at one that is there
-```
-
-**How it gets onto a phone**, without a cable: open the page of the run in the phone's browser and tap the file, and
-then the file that it has fetched. Android asks once whether the browser may install programs, and each time whether
-this one is to be installed. It asks for no rights. (Android wants to know who has made a program, [from 2027
-on](https://developer.android.com/developer-verification) everywhere. Of this one nobody can say that. It will then take
-[`adb install`, or a switch for people who know what they do, which takes a
-day](https://developer.android.com/developer-verification/guides/faq).)
-
-## The package
-
-It is made as [the one for everybody](android.md#the-package) is, by the same compiler with the same settings, and out
-of the same files. So what it measures is what the other one would. What is not the same:
-
-| | for everybody | the debug package |
-|---|---|---|
-| what Android calls it | `io.github.atlas_maps_app.atlas` | `io.github.atlas_maps_app.atlas.debug` |
-| what is under its icon | Atlas | Atlas Debug |
-| its version | `0.1.0` | `0.1.0-debug-0123abcd`: from which commit it is |
-| its number for Android | a larger one for each version | always 1 |
-| the names of its functions | in a file beside it | in its library |
-| its key | of the machine that has made it | [in this repository](../../xtask/src/apk/public-key-proves-nothing.txt) |
-
-- **Both can be on one phone.** For Android they are two programs, each with files of its own.
-- **Each debug package takes the place of any other**, and the logs stay. For that Android wants [the same
-  key](https://developer.android.com/studio/publish/app-signing) and [no smaller
-  number](https://developer.android.com/studio/publish/versioning), so one can also go back to an older one. The key is
-  there for everybody, wherever a package is made. So **it says nothing about who has made one**: whoever wants to know
-  that has to compare the SHA-256 of the file with what its maker says. The one for everybody is refused if it is signed
-  with this key, for then anybody's could take its place.
-- **It says from which commit it is**, in its version, in the first line of its log and in the name of its file; if
-  something is in it that is in no commit, with `-changed` behind it. All three have to be the same.
-- **Android's report of a crash has the names of our functions**, for they stay in the library. That is what takes most
-  of what it is larger.
-- **Finer ground is there for whoever has a surface**, and needs no cable: if there is a file for that in the package,
-  the ground [with a surface](ground.md) has it, whether that was switched on in the panel (DO, Everest) or by
-  [`--ground`](android.md#what-else-is-asked-of-the-system). `--finer` can still name another one. The log says at each
-  start that it is there. If the file is damaged the panel says so, and the land stays. Nothing switches the surface on
-  by itself: such a package starts like every other, with land, lines and names. (Nothing lies on a surface yet, and
-  from 2,000 km up one sees only sea on it.)
-
-| bytes | for everybody | the debug package |
-|---|---|---|
-| the library | 655,064 | 1,030,712 |
-| of that: the log, the panel, and the page after a start that has failed | | 119,349 |
-| of that: the names of its functions | | 256,299 |
-| all of it | 10,261,428 | 10,638,260 |
-| budget for the library and for all of it | 656,000 and 10,262,000 | 1,100,000 and 10,710,000 |
-
-It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
-library there have to be some words that only the log has, and in the one for everybody there may be none of them.
-`xtask ci` makes and checks both, and `xtask release` cannot make this one.
+Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)). A
+debug package is to do it with a finger: another program beside the one for everybody, with a panel over the picture, a
+log that is kept, and a way to hand it on. **There is no such package yet, only what will be in it, and no phone has run
+any of this.**
 
 ## Off means absent
 
@@ -86,12 +21,11 @@ Cargo unites the features of all that it builds in one call. So no package asks 
 `tests/debug*.rs`, which cargo leaves out without the feature. `xtask tests` and `xtask ci` build and run them in a
 second call, and clippy looks at both programs, here and for Android.
 
-The library for everybody has none of it. It had as many bytes with the log and with handing it on as before, 636,152 at that
-time, and `xtask apk` refuses a package for everybody in whose library there is a word of the log, of the panel or of Java.
+The library for everybody has as many bytes as it had before any of this, 636,152. With the feature it has 664,816, and
+[handing on](#handing-it-on) is not among them yet: what nobody calls is not linked, and the panel is to call it.
 
 ```sh
 cargo test -p atlas_window --features debug --test 'debug*'
-cargo test -p atlas_android --features debug,e2e/debug --test debug_ground --test debug_finer
 ```
 
 What this package asks of Android beyond what every one does is declared in `ndk/debug.rs` and compared with the NDK's
@@ -128,13 +62,8 @@ something is wrong:
 - **There is an end to all of it.** Eight starts are kept, and 4 MB of all together. One of them has 1 MB: what is said
   again and again while something moves ends 256 KB before the rest does, and the last 8 KB are for a crash alone. The
   file says when one of the two ends. (While something moves that is 100 bytes twice a second, so it takes more than an
-  hour.) The oldest files go. Beside them there is what the system's log had of the last crash (below), 1,500 lines at
-  most.
-- **A phone that is full loses no log.** The old files move on only once there is something in the new one. If nothing
-  can be written this start has none, and the system's log says why. (Without a file there is no page either
-  [after a start that has failed](#after-a-start-that-has-not-gone-well), neither in this one nor because of it.)
-- **A line asks for no memory.** If the phone gets full while the program runs, the log says so once, and the program
-  goes on.
+  hour.) The oldest files go.
+- **A line asks for no memory**, and if there is nothing to write to, the log says why, and the program goes on.
 
 ## What it says when it crashes
 
@@ -168,7 +97,7 @@ This runs on the thread that has crashed, wherever it was, and is written with t
   it](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_create.cpp) one of [32
   KB](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/pthread_internal.h), and [the first
   one](https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/bionic/__libc_init_main_thread.cpp) too,
-  so also those of the driver and of Java. That is so in Android 10 as well. The handler takes 592 bytes of it, and what
+  so also those of the driver and of Java. That is so in Android 10 as well. The handler takes 576 bytes of it, and what
   it calls less than 200.
 - **It hands on.** Those who were called for these signals before come back first. To return would then be enough for
   what the processor has found wrong: it comes to the same place again. A signal that somebody has sent, as `abort`
@@ -220,48 +149,7 @@ the last of these in its log, with the reason in words:
 
 If something went wrong then, the system is asked for its log as after a crash that the program has seen itself. That is
 so for a signal, a crash, a program that did not answer any more, and one that could not begin; not if somebody has
-swept it away or Android needed the memory (which some phones [can only
-say](https://developer.android.com/reference/android/app/ApplicationExitInfo#REASON_LOW_MEMORY) as signal 9). A reason
-that is newer than this list stays a number.
-
-## After a start that has not gone well
-
-A driver that fails before there is anything to see does that each time, and nobody ever gets to a panel. So every start
-makes an empty file, `starting`, and writes into it once it is clear that it goes well:
-
-- when its first picture has been there for ten seconds, for a driver may also fail with the second one, or when more
-  comes into the picture a moment later;
-- when somebody has left the program, if there was a picture;
-- when it ends because it was told to, or because it had nothing more to do.
-
-A program that has ended itself because something was wrong does not count as good, whether there was a picture before
-that or not: Android says of that one, too, that it cannot be seen any more. It writes its last words into the file
-instead, for Android keeps the process, and there may be other starts in the same log soon. If the next start finds
-that, or an empty file, the last one has not gone well, and `debug::last_start_failed` says how it has ended: with these
-words, or, if it was cut off, with those at the end of its log, and whether it has crashed. (If the last one is still on
-its way out nothing was wrong with it: Android may begin a new activity before the old one is gone.)
-
-That is for a page that asks whether somebody wants to hand on the log. It may not need anything that the start before
-it has used, for that may be what fails:
-
-- **It is painted by hand** (`Window::paint`). Android has [functions for
-  that](https://developer.android.com/ndk/reference/group/a-native-window), which give the memory of a picture and show
-  it, and neither Vulkan nor the engine is asked for anything. That happens if something on the page is new or the
-  system wants a picture, and not again and again. What counts is what the window says of each picture, and not what was
-  asked for: if it is of another kind, or its rows are too short, nothing is written there.
-- **Nothing is asked before it is there**, neither how hot the phone is nor anything of Java. Then the system is asked
-  for its log, for there may be more in it than in ours.
-- **It comes once.** The empty file is taken away before anything else happens, and a start with a page makes none. So
-  the next one is like any other, whatever has become of the page, also if that has crashed itself.
-- **The program ends with it.** A window that was painted by hand is the processor's for as long as it is there, and
-  Vulkan [cannot have it](https://registry.khronos.org/vulkan/specs/latest/man/html/VkResult.html) any more.
-- **If a phone cannot do that**, the log says why, and the program does what it always does. That may fail just because
-  of this: Android [gives the window to the
-  processor](https://android.googlesource.com/platform/frameworks/native/+/android10-release/libs/gui/Surface.cpp)
-  before it looks for the memory. So this start makes no file either. Else the next one would try the page again, and
-  nobody would ever see the globe.
-- **If nobody shows a page** the start is like any other as soon as the window goes to Vulkan: only then does it ask how
-  hot the phone is, and how the last one has ended. From then on no page can come any more, whoever asks for one.
+swept it away or Android needed the memory. A reason that is newer than this list stays a number.
 
 ## How hot the phone is
 
@@ -274,11 +162,9 @@ do that for each picture. A step that is another one is a line of the log.
 
 `Window::export` puts all of this into one file of text in the folder `Download/Atlas`, where whoever has the phone
 finds it like any other file, and says how it is called: `atlas-log-20261225-140559.txt`. With `Export::Share` the phone
-then asks whom to give it to, and shows all programs that take a text. Neither of the two happens unless somebody asks
-for it. **The program sends nothing anywhere itself**, and cannot: it has no permission for that. (What it keeps is in
-its own folder. If its owner moves to a new phone Android may carry that over. This program does not want that, but [on
-the phones of some makers](https://developer.android.com/guide/topics/manifest/application-element) that is not for a
-program to say.)
+then asks whom to give it to, and shows all programs that take a text. **Nothing leaves the phone in any other way**,
+and neither of the two happens unless somebody asks for it. The program cannot send anything itself: it has no
+permission for that.
 
 What was last comes first in the file, for that is what one looks for:
 
@@ -320,10 +206,7 @@ what it takes and gives, as a text.
   looked.
 - **After each call it is asked whether something was thrown.** Then nothing else is asked, and what was thrown becomes
   a sentence, in Java's own words. If a method gives nothing where there has to be something, that is one, too.
-- **Nothing is kept.** The thread that asks says so before and after, and gives back all that it has got. It says what
-  it is called, too. Else [Java gives it another
-  name](https://android.googlesource.com/platform/art/+/refs/heads/main/runtime/thread.cc), which every report of a
-  crash would have from then on.
+- **Nothing is kept.** The thread that asks says so before and after, and gives back all that it has got.
 - **Java opens the file and closes it.** In between its number is asked for (`getFd`), and the program writes there
   itself. `detachFd` would be one call less, but then the one who keeps the files does not hear when it is done ("[You
   should not detach](https://developer.android.com/reference/android/os/ParcelFileDescriptor) when the original creator
@@ -341,16 +224,12 @@ once by giving nothing: every time there is either a whole file, or none and a s
 ## Known flaws
 
 - **What the stand-in cannot say:** that Android calls the handler as its sources say, that `/proc/self/maps` can be
-  read then, how long a phone takes for a line, whether its Java does what its documentation says, and how a window
-  looks that was painted by hand. No phone has run this.
-- **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, in which time
-  zone, and which places of the map it has shown. Its first lines say so.
+  read then, how long a phone takes for a line, and whether its Java does what its documentation says. No phone has run
+  this.
+- **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, and which places
+  of the map it has shown. Its first lines say so.
 - **An export takes as long as it takes**, and the picture stands still meanwhile: up to two seconds for the system's
-  log alone, if that hangs. After something has gone wrong it may be four, for the first question has to be answered
-  before the second one.
-- **Whoever leaves before there is a picture gets the page the next time**, and so does whoever sweeps the program away
-  in the first ten seconds. Nobody can tell that from a start that hangs, so the page may not say that the program has
-  crashed if nobody knows.
+  log alone, if that hangs.
 - **If the system ends the program without a signal that can be caught**, because it needs the memory or because
   somebody has swept it away, the file just ends.
 - **Nothing is written of what happens before the first line**: if Android cannot load the library, only its own log

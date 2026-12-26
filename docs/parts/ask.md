@@ -1,8 +1,7 @@
 # What the program may ask of others (`atlas_gate::ask`, `atlas_live`)
 
 **The program sends nothing to anybody, unless somebody has said `--live kp`.** Then it asks one server
-how strong the northern lights are, eight times a day if all goes well and never more than 24 times (but for [a clock that somebody
-keeps setting](#when-it-asks-atlas_live)), and that is all. This part says what it sends:
+how strong the northern lights are, eight times a day, and that is all. This part says what it sends:
 every request that there will ever be, word for word. `atlas --requests` prints the same. So far only
 a Mac has the connection that this takes. Elsewhere the program says so, and on Android it does not
 even ask the system for the permission.
@@ -153,11 +152,8 @@ moment that is shown.
 
       kp               3.00, which nobody has measured
 
-  If something is wrong, a line says that, for instance `--live kp: kp.gfz.de: nobody answers, or the connection was cut`.
-  So it is too if the lights come on again and nobody can be asked any more, since the folder is gone: the number that was known
-  before is not on show then, and is not named.
-- **A number out of a file** (`--kp`) somebody has measured as well, and the same places say so, with `--live kp` and without it. In
-  the title there is `from a file` behind it.
+  (or whose it is, if it is out of `--kp FILE`). If something is wrong, a line says that, for instance
+  `--live kp: kp.gfz.de: nobody answers, or the connection was cut`.
 - **A picture in a file** has the number, its hours and who has measured it as its copyright, a text that programs that show
   pictures know. If nobody has measured it there is no such text.
 - `--measure` says what was asked, and what came of it:
@@ -238,17 +234,14 @@ Whoever starts it brings something that carries a request (`Wire`): the program
   the same moment, or if the first one ends before it has written anything, or the disk does not take what it writes, that
   costs a day as well.)
 - **If the program runs twice, one of them asks** at a time, and the others see on the disk what
-  came of it. All copies together ask no more often than one, but for a clock that somebody keeps setting.
+  came of it. All copies together ask no more often than one, but for a clock that is set forward.
 - **A clock that was set back** makes nobody ask: what the disk says still holds. If the clock then
   stays before the time of the last question for a whole day, that time was the wrong one, and an
-  hour later it goes on. So a clock that was set back once, or is behind now and then, brings no more
-  questions, and it is not quiet for 40 years because a clock stood in 2066 once. **Setting it to and fro all day does
-  bring more**: the step from one wrong time to another one counts as the whole day then. 48 hours back for 5 minutes, 3 hours back
-  for 10, right for 15, and all of that again and again, were 48 or 49 questions in 24 hours in a trial.
-- **Setting the clock forward brings more as well**: the program takes it that so much time has gone by. As long as the lights are
-  on there are 15 minutes between two questions even so, by the clock that nobody can set. Switched off and on
-  again, or started anew, it does not know that clock's time of the last question any more. So who sets the clock forward by hours
-  again and again can have each copy that runs ask 96 times a day, and more if they do that as well.
+  hour later it goes on. So setting the clock back brings no more questions, and it is not quiet for
+  40 years because a clock stood in 2066 once. **Setting it forward does bring more**: the program
+  takes it that so much time has gone by. While it runs there are 15 minutes between two questions
+  even so, by the clock that nobody can set. So who sets the clock forward by hours again and again
+  can have each copy that runs ask 96 times a day, and more if they start it anew each time.
 
 **One thread does all of that**, with a stack of 256 KB. It sleeps, and looks at the clock and at
 the disk every five minutes, since the clock by which it sleeps stands still while the machine does.
@@ -353,7 +346,7 @@ library that compares words in any case (2 KB, to be fast with long texts), save
   clocks that cannot be right; that none has a line more than the three. In `ask.rs` itself: that
   each of the 65,536 numbers has a text of the list.
 - `crates/atlas_app/tests/requests.rs`: that this document has what the program prints; the picture
-  for a file against the one for its number, who has measured it, and what is said of files that are wrong.
+  for a file against the one for its number, and what is said of files that are wrong.
 - `crates/atlas_gate/tests/kp.rs` and `http.rs`: [the readers](gate.md#how-it-is-judged) of what
   comes back. One answer in there has the form of the first real one.
 - `crates/atlas_live/tests/rounds.rs`: when it asks, by a clock that the test sets, with servers
@@ -382,8 +375,8 @@ library that compares words in any case (2 KB, to be fast with long texts), save
   machine](#the-connection): the whole way from the question to the picture, which is the one of
   `--aurora` with the same number; what is said; what is on the disk, and who may read it; that the
   next start knows the number without asking; no answer, no folder, a moment of long ago; that nothing
-  is there without the option; in a window, that a new number glides in, the key, that no number is left when the folder is
-  gone, and that it closes while a question is on its way.
+  is there without the option; in a window, that a new number glides in, the key, and that it closes while a
+  question is on its way.
 - `crates/atlas_gate/tests/kept.rs` and `crates/atlas_sys/tests/{files,alone,unseen}.rs`: the file,
   how it takes the place of the old one, and the lock.
 - `rules.rs`: no other file of the program has an address in it, the name of a server, or HTTP's
@@ -404,9 +397,7 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
 - When GFZ puts a number out is not known here, but for the one that was there half an hour before its
   hours were over. If it is mostly more than a quarter of an hour after that, some questions come too
   early, and there are more than eight a day. Nor is it known how much a first number still changes.
-- Where a number is shown nothing says that it is an early one, only which hours it is for. Nor of which day they are. For one that was
-  asked for that is clear, since it is less than nine hours old. One out of a file stays on show in a window, however far somebody
-  turns the time.
+- Where a number is shown nothing says that it is an early one, only which hours it is for.
 - **What the program cannot know**, and so may ask too often: somebody deletes both files, or puts an older state of
   them back, and starts it after that. It takes that for the first start of all, and has a whole day to use up again:
   up to twelve questions more, each time. (Both files deleted twice, twelve hours apart, have brought 34 questions in 24

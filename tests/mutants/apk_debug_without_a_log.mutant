@@ -1,8 +1,0 @@
-# Its name says that it is for finding out what is wrong, and in it is the library that everybody has.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_debug_package_that_is_not_right_is_refused
---- find
-ONLY_FOR_DEBUG.iter().copied().chain([commit.as_str()])
---- replace
-[commit.as_str()].into_iter()
---- end

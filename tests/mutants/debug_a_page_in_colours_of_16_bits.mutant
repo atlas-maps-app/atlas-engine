@@ -1,9 +1,0 @@
-# Nobody has said what kind of pixels the page has. The system gives a window with 16 bits for each,
-# and there is no page.
-file: crates/atlas_window/src/android/debug/paint.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_painted_by_hand
---- find
-    let answer = unsafe { ANativeWindow_setBuffersGeometry(window, width as i32, height as i32, WINDOW_FORMAT_RGBA_8888) };
---- replace
-    let answer = unsafe { ANativeWindow_setBuffersGeometry(window, width as i32, height as i32, 0) };
---- end

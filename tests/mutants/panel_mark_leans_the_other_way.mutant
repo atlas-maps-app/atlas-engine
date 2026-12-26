@@ -1,8 +1,0 @@
-# The options that a mark leaves lead to a picture that leans to the other side.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_mark_leads_back
---- find
-Float::atan2(-right.dot(above), right.dot(level))
---- replace
-Float::atan2(right.dot(above), right.dot(level))
---- end

@@ -23,11 +23,9 @@ const ABOUT: usize = 16 << 10;
 /// What is in it, and what not. Whoever hands it on is to know that.
 const WHAT: &str = "\
 This is the log of Atlas, a map engine, from its package for debugging. It was written because somebody has asked for it
-with a finger. The program sends it nowhere, and neither does it send anything else. Look at it before you hand it on.
-In it are:
+with a finger, and goes nowhere by itself. Look at it before you hand it on. In it are:
 - the maker, the name and the chip of this phone, its version of Android, and what its GPU can do;
-- when the program was used, in which time zone, and which places of the map it has shown. It knows no more of where the
-  phone is;
+- when the program was used, and which places of the map it has shown. It does not know where the phone is;
 - what the program and the driver of the GPU have said, and why the program has ended before, as Android tells that.
 The program puts no names of people in it, no accounts, and no files, and Android gives it no lines of other programs.
 Where something was too long there is a line that says how much is left out.
@@ -150,8 +148,6 @@ unsafe fn text(activity: *mut ANativeActivity, level: i32, now: i64, about: &str
 /// `activity` is there for as long as this, and `level` is the API level of this Android.
 pub(in super::super) unsafe fn export(activity: *mut ANativeActivity, level: i32, how: Export, about: &str) -> Result<String, String> {
     let now = unix_time() as i64;
-    // (Whoever taps as soon as there is something to tap would get half of what was asked for when the program began.)
-    system_log::wait();
     // SAFETY: per the contract above.
     let (text, vm, context) = unsafe { (text(activity, level, now, about), (*activity).vm, (*activity).clazz) };
     let time = calendar(now);
@@ -190,9 +186,8 @@ fn save(java: &Java, context: jobject, name: &CStr, text: &[u8]) -> Result<jobje
             // SAFETY: Java has just said that this is its number. It stays open until it is told to close it.
             unsafe { write_to(number, text) }.map_err(|why| format!("{why}"))
         });
-        // (It is closed either way. If both go wrong, what has gone wrong first is what matters.)
-        let closed = java.call(&CLOSE, open, &[]);
-        written.and(closed)?;
+        java.call(&CLOSE, open, &[])?;
+        written?;
         let done = java.object(&NEW_VALUES, null_mut(), &[])?;
         pending(done, 0)?;
         match java.number(&UPDATE, resolver, &[thing(file), thing(done), nothing, nothing])? {

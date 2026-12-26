@@ -1,8 +1,0 @@
-# Two taps that slip a little are said to be a movement, and a slow one.
-file: crates/atlas_app/src/fly/panel/numbers.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel taps_tell_nothing
---- find
-let forgotten = if self.tells() { 0 } else { self.so_far.min(PICTURES) };
---- replace
-let forgotten = self.too_few();
---- end

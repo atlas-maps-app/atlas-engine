@@ -1,8 +1,0 @@
-# Somebody asks for a release of the debug package, and gets no answer to that.
-file: xtask/src/release.rs
-killed-by: -p xtask a_release_is_never_the_debug_package
---- find
-            "--out" => out = PathBuf::from(value),
---- replace
-            "--out" | "--debug" => out = PathBuf::from(value),
---- end

@@ -1,8 +1,0 @@
-# One tap crashes the program.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_what_can_be_done
---- find
-What::Crash if !may_crash =>
---- replace
-What::Crash if may_crash =>
---- end

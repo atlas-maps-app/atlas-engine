@@ -1,8 +1,0 @@
-# The last start has failed, and the program shows no page. Then nobody would ask the system for what it knows of that.
-file: crates/atlas_window/src/android/debug/mod.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_shows_no_page_is_like_any_other
---- find
-    if starts::last_start_failed().is_some() {
---- replace
-    if starts::last_start_failed().is_none() {
---- end

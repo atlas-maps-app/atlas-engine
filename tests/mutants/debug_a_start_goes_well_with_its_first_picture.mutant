@@ -1,9 +1,0 @@
-# A driver that crashes with its second picture, each time anew, is never found: the first one was
-# there.
-file: crates/atlas_window/src/android/debug/starts.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_was_cut_off_is_known_to_the_next_one
---- find
-        let more = long_enough().checked_sub(shown.elapsed()).filter(|more| !more.is_zero());
---- replace
-        let more = long_enough().checked_sub(shown.elapsed()).filter(|_| false);
---- end

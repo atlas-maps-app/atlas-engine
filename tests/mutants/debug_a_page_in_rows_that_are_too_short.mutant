@@ -1,8 +1,0 @@
-# The window says that its rows are shorter than the picture. They are painted all the same, one over the end of the other.
-file: crates/atlas_window/src/android/debug/paint.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_what_the_window_has_room_for
---- find
-height > 0 && stride >= width && !bits.is_null();
---- replace
-height > 0 && stride > 0 && !bits.is_null();
---- end

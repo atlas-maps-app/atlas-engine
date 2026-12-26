@@ -278,10 +278,17 @@ and numbers. It is bound twice, as what the vertex program reads and as the numb
 Their pipelines (`create_standing_pipeline`) leave out what is seen from behind, keep the nearest and
 write depth.
 
+[What covers the ground](cover.md) is an image with many places of one size (`create_sheets`), which fragment programs read four
+texels at a time, and words that say what is where. Places are filled while frames in flight read others (`record_cells` waits for
+those that read the same one, and has the programs wait for the copy). The words are in one buffer, once for each frame in flight,
+and whoever binds the set says which copy (`VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC`). So nobody writes what a frame on its way
+reads, and the watch over the order of commands knows which part of a buffer that is.
+
 ## Known flaws
 
-- One `VkDeviceMemory` per resource. Fine for the thirteen there are with land, lines, names, stars, relief (whose
-  tiles are all in one image) and a table of the air, three more by moonlight, one with northern lights, the two of
+- One `VkDeviceMemory` per resource. Fine for the sixteen there are with land, lines, names, stars, relief (whose
+  tiles are all in one image), [what covers
+  the ground](cover.md) (an image and two buffers) and a table of the air, three more by moonlight, one with northern lights, the two of
   depth and the one of buildings; a sub-allocator is needed before there are images or buffers that come and go.
 - One mask for all frames in flight, and one image for lines. Each frame waits until the one before
   has done with it, which it would have to on the way to one queue anyway.

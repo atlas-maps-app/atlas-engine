@@ -1,8 +1,0 @@
-# A finger that rolls off the glass by half a pixel is a movement of its own, and takes away all numbers of the one before.
-file: crates/atlas_app/src/fly/panel/numbers.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_finger_that_rolls_off
---- find
-if is_there && !self.tells() { self.so_far } else { 0 }
---- replace
-if is_there && !self.tells() { 0 } else { 0 }
---- end

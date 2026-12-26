@@ -175,7 +175,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
     against simpler options per device tier.
 11. ◻ **Water, vegetation, land cover.** Water surfaces and sea level /
     flood scenarios, instanced trees and forests from land-cover data,
-    ecosystems and climate layers, sun and wind by season.
+    ecosystems and climate layers, sun and wind by season. (The colours of what
+    covers the ground are there, out of [a file](parts/cover.md) that does not ship yet.)
 12. ◻ **Interiors and transparency**, building entry, see-through.
 13. ◻ **Below the surface.** Crust, plates, mantle, core as layers; robust
     geodesy near the centre.

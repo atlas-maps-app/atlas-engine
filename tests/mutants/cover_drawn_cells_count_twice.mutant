@@ -1,0 +1,8 @@
+# What is among the four nearest cells counts again with the outer ones.
+file: shaders/ground_cover.glsl
+killed-by: -p e2e --test cover e2e_borders_do_not_follow_the_cells
+--- find
+mix(vec2(-2.0), vec2(2.0), 
+--- replace
+mix(vec2(-1.0), vec2(1.0), 
+--- end

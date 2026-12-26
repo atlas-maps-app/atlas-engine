@@ -1,8 +1,0 @@
-# A row of memory is longer than a row of the picture, and the page is painted into all of it.
-file: crates/atlas_app/src/fly/panel/failed.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_page_after_a_failed_start_fits
---- find
-row.iter_mut().zip(0..width)
---- replace
-row.iter_mut().zip(0..)
---- end

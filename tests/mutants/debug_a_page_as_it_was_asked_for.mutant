@@ -1,8 +1,0 @@
-# The window has turned meanwhile. The page is painted for the one that there was.
-file: crates/atlas_window/src/android/debug/paint.rs
-killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_page_is_what_the_window_has_room_for
---- find
-painter((width as u32, height as u32), stride as usize, pixels);
---- replace
-painter(size, stride as usize, pixels);
---- end
