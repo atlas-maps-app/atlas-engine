@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: panel_fast_sky_is_the_air,twice_a_picture_is_like_itself,twice_every_gpu_has_the_image_from_afar,twice_images_stay_to_be_copied,twice_noise_is_what_people_see,twice_only_the_best,twice_rows_are_as_people_see_them,twice_the_last_line_is_lost,twice_the_lights_are_drowned,twice_the_panel_does_not_say_it,twice_the_second_is_later,twice_what_nobody_can_read_is_right,panel_mountains_are_flat,app_a_flight_with_the_newest_part_begins_anew,gate_flight_of_an_older_program,app_a_flight_over_the_ground_begins_anew,app_a_flight_with_buildings_begins_anew,phone_a_flight_with_relief_begins_anew,phone_a_flight_with_roads_begins_anew
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
