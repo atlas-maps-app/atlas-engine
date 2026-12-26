@@ -1,0 +1,8 @@
+# The program does not find the folder that Android has made for it. So it keeps nothing, and nobody is ever asked.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_android --features internet,e2e/internet --test internet_lights e2e_internet_a_program_that_somebody_has_turned_it_on_in_asks_once
+--- find
+.filter(|folder| !folder.as_bytes().is_empty())
+--- replace
+.filter(|folder| folder.as_bytes().is_empty())
+--- end

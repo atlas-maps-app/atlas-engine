@@ -10,10 +10,10 @@
 use super::super::App;
 use super::super::sheet::paper::{LEFT, Line, Paper, Place, on, plain, rows_in};
 use super::super::sheet::{EVERY, Sheet};
-use super::{LICENCE, State, how_it_stands};
+pub use super::told;
+use super::{ABOUT, LICENCE, State, how_it_stands};
 use atlas_frame::panel::Color;
 use atlas_gate::Kp;
-use atlas_gate::ask::Source;
 
 /// What a button does.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -25,21 +25,6 @@ pub enum What {
 }
 
 const TITLE: &str = "Northern lights";
-/// Hands over what is to be known before anybody turns it on: about what, and the words. (`atlas_gate::ask` has the question word for word, and
-/// docs/parts/ask.md all that others see of it.)
-pub fn told(each: impl FnMut((&str, &str))) {
-    let about = Source::Kp.about();
-    let who = Line::of(format_args!("GFZ Potsdam, {}, is asked, at most {} times in 24 hours.", about.host, about.a_day));
-    let all = [
-        ("what", "The lights in the picture get as strong as they are now (Kp, 0 to 9)."),
-        ("who", who.text()),
-        ("sent", "Two dates, today's and yesterday's. Nothing about you or this phone."),
-        ("seen", "Your internet address, when it asks, and roughly which system you have. Every server sees that."),
-    ];
-    all.into_iter().for_each(each);
-}
-/// Their words begin so many characters after what they are about.
-const ABOUT: u32 = 5;
 
 /// Whether it is on or off, there is hardly ever more to say than this.
 const FULL: State<'_> = State {
@@ -47,8 +32,7 @@ const FULL: State<'_> = State {
     lights: true,
     waits: false,
     kp: Some(Kp { begins: 0, thirds: 0 }),
-    asked: 24,
-    last: Some(0),
+    last: Some(20_811 * 86_400), // (one that can be)
     wrong: Some("one hundred characters that say in a few words what has gone wrong, and what that has to do with this"),
 };
 
@@ -59,15 +43,14 @@ struct Brief {
     lights: bool,
     waits: bool,
     kp: Option<Kp>,
-    asked: u32,
     last: Option<i64>,
     is_wrong: bool,
 }
 
 impl Brief {
     fn of(state: &State<'_>) -> Self {
-        let State { on, lights, waits, kp, asked, last, wrong } = *state;
-        Self { on, lights, waits, kp, asked, last, is_wrong: wrong.is_some() }
+        let State { on, lights, waits, kp, last, wrong } = *state;
+        Self { on, lights, waits, kp, last, is_wrong: wrong.is_some() }
     }
 }
 
@@ -159,6 +142,10 @@ pub(in crate::fly) fn act(app: &mut App, what: What) {
         What::Turn(on) => {
             app.lights.turn(on);
             panel.sheet.moved = 0; // what it says first is new
+            if !on {
+                // (TURN ON is where TURN OFF was. Whoever taps twice wants it off.)
+                panel.sheet.has_to_be_read(What::Turn(true));
+            }
         }
     }
     panel.sheet.is_old = true;

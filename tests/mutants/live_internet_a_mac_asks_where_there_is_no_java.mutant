@@ -1,0 +1,8 @@
+# A phone that is played on a Mac has lost its Java, and asks by the way that the Mac has. A test of it would ask the real server.
+file: crates/atlas_live/src/wire.rs
+killed-by: -p e2e --features internet --test internet_wire e2e_internet_without_a_java_nobody_is_asked
+--- find
+        #[cfg(all(target_os = "macos", not(feature = "internet")))]
+--- replace
+        #[cfg(target_os = "macos")]
+--- end

@@ -52,9 +52,12 @@ pub enum What {
     Surface,
     /// What saves the GPU work: the table that air comes out of, or the image of the northern lights. (Neither has a key.)
     Fast(Features),
-    /// Somebody may be asked for something, or nobody any more. (What the package for everybody has a page for: `super::internet`.)
+    /// Nobody may be asked for anything any more. Or if that is so: what it would be to turn it on, and that is the other one. (What the package for
+    /// everybody has a page for: `super::internet`.)
     #[cfg(feature = "internet")]
     Internet,
+    #[cfg(feature = "internet")]
+    TurnOn,
     Mark,
     Measure,
     Export(Export),
@@ -119,6 +122,9 @@ pub struct Panel {
     lent_surface: bool,
     /// The button for that was tapped once.
     may_crash: bool,
+    /// Somebody wants to turn the internet on. PARTS says what that is, and has the button that does it.
+    #[cfg(feature = "internet")]
+    pub asks: bool,
     /// What takes long is done when people have seen that it begins: with the picture after so many.
     wants: Option<(Long, u64)>,
     /// So many of the pictures that measuring has drawn twice were not the same, of how many.
@@ -147,6 +153,8 @@ impl Panel {
             lent: 0.0,
             lent_surface: false,
             may_crash: false,
+            #[cfg(feature = "internet")]
+            asks: false,
             wants: None,
             unlike: [0; 2],
         }
@@ -200,6 +208,8 @@ fn does(app: &mut App, what: What) {
     let has_table = app.has_table();
     let panel = &mut app.panel;
     let may_crash = core::mem::take(&mut panel.may_crash);
+    #[cfg(feature = "internet")]
+    (panel.asks = false);
     (panel.said, panel.sheet.is_old) = ((Color::Title, Line::EMPTY), true);
     match what {
         What::Open => panel.is_open = true,
@@ -225,17 +235,18 @@ fn does(app: &mut App, what: What) {
             app.wanted = with(app.wanted, part, app.features.contains(part));
         }
         #[cfg(feature = "internet")]
-        What::Internet => {
-            let on = !app.lights.state().on;
-            app.lights.turn(on);
-            let about = atlas_gate::ask::Source::Kp.about();
-            match on {
-                true => {
-                    app.panel.says(format_args!("GFZ Potsdam ({}) is asked now, at most {} times in 24 hours.", about.host, about.a_day))
-                }
-                false => app.panel.says(format_args!("Nobody is asked any more.")),
-            }
+        What::Internet if app.lights.state().on => {
+            turn(app, false);
+            // (Whoever taps twice wants it off, and is not asked whether it should be on.)
+            app.panel.sheet.has_to_be_read(What::Internet);
         }
+        #[cfg(feature = "internet")]
+        What::Internet => {
+            (panel.asks, panel.sheet.moved) = (true, 0);
+            panel.sheet.has_to_be_read(What::TurnOn);
+        }
+        #[cfg(feature = "internet")]
+        What::TurnOn => turn(app, true),
         What::Mark => mark(app),
         What::Measure => {
             panel.says(format_args!("It flies by itself now, for some minutes."));
@@ -284,6 +295,19 @@ fn does(app: &mut App, what: What) {
             say(format_args!("crashes on purpose now"));
             debug::crash();
         }
+    }
+}
+
+/// Turns the internet on or off, and says so.
+#[cfg(feature = "internet")]
+fn turn(app: &mut App, on: bool) {
+    app.lights.turn(on);
+    match (on, app.lights.state().wrong) {
+        // (Not that somebody is asked now: it may be too early for that, or the lights are off.)
+        (true, None) => app.panel.says(format_args!("{} may be asked from now on.", atlas_gate::ask::Source::Kp.about().host)),
+        (false, None) => app.panel.says(format_args!("Nobody is asked any more.")),
+        // (NOW says what that means.)
+        (_, Some(why)) => app.panel.regrets(format_args!("internet: {why}")),
     }
 }
 
@@ -680,6 +704,8 @@ impl Panel {
                 paper.below(tabs, up);
                 match page {
                     Page::Now => now_page(&mut paper, &self.numbers, &sum, facts),
+                    #[cfg(feature = "internet")]
+                    Page::Parts if self.asks => before_it_is_on(&mut paper),
                     Page::Parts => parts(&mut paper, &self.numbers, &sum, facts, self.refused, &self.said),
                     Page::Do | Page::Log => what_to_do(&mut paper, &self.said, self.may_crash),
                 }
@@ -828,12 +854,13 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'
     let heading = (heading + 0.5) as u32 % 360;
     row(paper, at, "looks", format_args!("to {heading}°, {:.0}° {}", pitch.abs(), if pitch < 0.0 { "down" } else { "up" }));
     row(paper, at, "commit", format_args!("{}", debug::COMMIT));
-    // (Whoever has made a number has to be named where it is shown. As long as it is off that is all there is to say.)
+    // (Whoever has made a number has to be named where it is shown. As long as it is off that is all there is to say, unless it could
+    // not be kept.)
     #[cfg(feature = "internet")]
     {
         let ((state, usual), mut name) = (&facts.internet, "internet");
-        super::internet::how_it_stands(state, *usual, |_, line| {
-            if state.on || !name.is_empty() {
+        super::internet::how_it_stands(state, *usual, |ink, line| {
+            if state.on || !name.is_empty() || matches!(ink, Color::Late) {
                 row(paper, at, core::mem::take(&mut name), format_args!("{}", line.text()));
             }
         });
@@ -923,6 +950,28 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
             paper.button([first + (nth - 1) * one, at], one, name, color, What::Key(key));
         }
     }
+}
+
+/// What is to be known before somebody turns the internet on, in the words of the page that has nothing else to say, and behind all of that the button
+/// that does it.
+#[cfg(feature = "internet")]
+fn before_it_is_on(paper: &mut Pages<'_>) {
+    use super::internet::{ABOUT, told};
+    use paper::rows_in;
+    let (across, high, room) = (paper.across(), paper.button_rows(), paper.text_across().saturating_sub(ABOUT));
+    paper.text(LEFT, 0, plain(Color::Ink), "Turn on the internet?");
+    let mut at = 1;
+    told(|(about, words)| {
+        paper.text(LEFT, at, plain(Color::Title), about);
+        at += rows_in(words, [room; 2], |nth, part| {
+            paper.text(LEFT + ABOUT, at + nth, plain(Color::Ink), part);
+        });
+    });
+    // (And a row between them, if there is room for one.)
+    at += u32::from(at + high < paper.seen());
+    let half = across / 2;
+    paper.button([0, at], half, "leave it off", Color::Button, What::Page(Page::Parts));
+    paper.button([half, at], across - half, "TURN ON", Color::ButtonOn, What::TurnOn);
 }
 
 fn what_to_do(paper: &mut Pages<'_>, said: &(Color, Line), may_crash: bool) {

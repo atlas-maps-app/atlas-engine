@@ -1,0 +1,9 @@
+# It is written down that somebody asks, and only then is looked whether anybody may be asked. Whoever finds that has to wait for a day.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_nothing_begins_while_nobody_may_be_asked
+--- find
+            self.rests = !self.wire.is_open();
+--- replace
+            let _ = around.alone(&self.lock);
+            self.rests = !self.wire.is_open();
+--- end

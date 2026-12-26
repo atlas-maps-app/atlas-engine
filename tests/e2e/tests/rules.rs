@@ -217,7 +217,11 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
     // Where the user's folder is, and a folder of the program's own in it. That is for `--live` only.
-    ("crates/atlas_app/src/live.rs", &[("atlas_sys::make_folder", 1), ("atlas_sys::variable", 1)]),
+    // On a phone whose program can use the internet also what somebody has chosen there: a file that is read, written and taken away.
+    (
+        "crates/atlas_app/src/live.rs",
+        &[("atlas_sys::keep_file", 1), ("atlas_sys::make_folder", 1), ("atlas_sys::read_file", 1), ("atlas_sys::variable", 1)],
+    ),
     // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
     ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
@@ -228,7 +232,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // ...and the one place from which something is sent to somebody. What that is, is looked at below
     // (`e2e_one_place_sends_and_only_what_may_be_asked`).
-    (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
+    (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1), ("atlas_sys::java", 2)]),
     // The functions are in a list of their own, below.
     (
         SYSTEM,
@@ -255,6 +259,11 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
     // Where that question is answered.
     ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
+    // A real Java for a test, which looks for its library itself. (Nothing that ships has it: it comes with the table for the
+    // comparison with the NDK's headers.)
+    ("crates/atlas_sys/src/java/begin.rs", &[("_exit", 2), ("dlopen", 2), ("dlsym", 2)]),
+    // A phone's connection, in the package that may use the internet and in no other: it is Java's, and these are its parts.
+    (NAMES_OF_JAVA, CONNECTION_IN_JAVA),
     // Where all memory comes from. (That `malloc` is looked for outside of the file above is for what one
     // activity leaves to the next, below.)
     ("crates/atlas_sys/src/memory.rs", &[("malloc", 1)]),
@@ -273,12 +282,14 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // there when a thread has crashed, the one program that is started, which says what the system's log has of it, and all
     // of that put together in a file that Java makes when somebody asks for it...
     ("crates/atlas_window/src/android/debug/crash.rs", CRASH_ON_ANDROID),
+    ("crates/atlas_window/src/android/debug/ended.rs", &[("atlas_sys::java", 1)]),
     (
         "crates/atlas_window/src/android/debug/export.rs",
-        &[("Path::is_file", 3), ("atlas_sys::File", 1), ("atlas_sys::remove_file", 1), ("atlas_sys::write_to", 1)],
+        &[("Path::is_file", 3), ("atlas_sys::File", 1), ("atlas_sys::java", 1), ("atlas_sys::remove_file", 1), ("atlas_sys::write_to", 1)],
     ),
     // (Whether this Android says how hot it is.)
     ("crates/atlas_window/src/android/debug/heat.rs", &[("dlsym", 1)]),
+    ("crates/atlas_window/src/android/debug/java.rs", &[("atlas_sys::java", 3)]),
     (
         "crates/atlas_window/src/android/debug/kept.rs",
         &[
@@ -337,7 +348,20 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("waitpid", 1),
         ],
     ),
-    ("crates/atlas_window/src/android/stand_in/java.rs", &[("Path::metadata", 1), ("std", 5), ("std::fs", 2)]),
+    // (What a thread is called there is what it is called here.)
+    (
+        "crates/atlas_window/src/android/stand_in/java.rs",
+        &[
+            ("Path::metadata", 1),
+            ("atlas_sys::java", 1),
+            ("link_name=\"pthread_self\"", 1),
+            ("pthread_getname_np", 2),
+            ("std", 6),
+            ("std::fs", 2),
+            ("this_thread", 2),
+        ],
+    ),
+    ("crates/atlas_window/src/android/stand_in/server.rs", &[("std", 2)]),
     ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
@@ -403,6 +427,19 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
     // And what that asks of Java: a file where others see it, whom to give it to, and why the program has ended.
     ("crates/atlas_window/src/ndk/java.rs", JAVA),
+    // (Where there is no Java before the program.)
+    ("crates/atlas_window/src/stays.rs", &[("atlas_sys::java", 1)]),
+];
+
+/// (All that is asked of them is in `abi/java.txt` as well, and what they are handed is looked at below.)
+#[rustfmt::skip]
+const CONNECTION_IN_JAVA: &[(&str, usize)] = &[
+    ("Java's java/io/IOException", 1), ("Java's java/io/InputStream", 1), ("Java's java/io/OutputStream", 1),
+    ("Java's java/lang/SecurityException", 1), ("Java's java/lang/String", 1), ("Java's java/lang/Throwable", 1),
+    ("Java's java/net/InetAddress", 1), ("Java's java/net/InetSocketAddress", 1), ("Java's java/net/Proxy", 1),
+    ("Java's java/net/Socket", 1), ("Java's java/net/UnknownHostException", 1), ("Java's java/security/cert/CertificateException", 1),
+    ("Java's javax/net/ssl/SSLContext", 1), ("Java's javax/net/ssl/SSLException", 1), ("Java's javax/net/ssl/SSLParameters", 1),
+    ("Java's javax/net/ssl/SSLSocket", 1), ("Java's javax/net/ssl/SSLSocketFactory", 1),
 ];
 
 /// (What exactly is in `abi/java.txt`, which is compared with Android's own classes.)
@@ -412,7 +449,7 @@ const JAVA: &[(&str, usize)] = &[
     ("Java's android/content/ContentResolver", 1), ("Java's android/content/ContentValues", 1), ("Java's android/content/Context", 2),
     ("Java's android/content/Intent", 2), ("Java's android/os/ParcelFileDescriptor", 1), ("Java's android/provider/MediaStore$Downloads", 1),
     ("Java's android/provider/MediaStore$MediaColumns", 1), ("Java's java/lang/Integer", 1), ("Java's java/lang/Throwable", 1),
-    ("Java's java/util/List", 1),
+    ("Java's java/util/List", 1), ("atlas_sys::java", 4),
 ];
 
 /// (Where in memory whose code is, and the file of this start, are opened before.)
@@ -443,7 +480,8 @@ const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
     ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
     ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 2), ("ANativeWindow_acquire", 1),
     ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
-    ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
+    ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("atlas_sys::java", 2), ("dlsym", 1), ("link(name=\"android\")", 1),
+    ("link(name=\"log\")", 1), ("malloc", 1),
 ];
 
 #[rustfmt::skip]
@@ -456,7 +494,7 @@ const STAND_IN: &[(&str, usize)] = &[
     ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
     ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
     ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 13), ("std::env", 1),
+    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 14), ("std::env", 1),
 ];
 
 /// (The field `env` of an activity is Java's, not the environment.)
@@ -929,6 +967,9 @@ fn e2e_nobody_else_knows_whom_to_ask() {
 const WIRE: &str = "crates/atlas_live/src/wire.rs";
 /// Where the system does it, for whoever says to whom and what.
 const CONNECTION: &str = "crates/atlas_sys/src/connection.rs";
+/// Where Java does it, on a phone, and all that it is asked for there.
+const CONNECTION_OF_JAVA: &str = "crates/atlas_sys/src/java/connection.rs";
+const NAMES_OF_JAVA: &str = "crates/atlas_sys/src/java/names.rs";
 
 /// What stands between the brackets of each call of a function, without spaces.
 fn handed_over(text: &str, function: &str) -> Vec<String> {
@@ -956,7 +997,8 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
     };
     // (That `atlas_sys::https` is not taken anywhere under another name is in the list above.)
     let from_an_ask = "ask.source().about().host,ask.text().as_bytes(),room,limit,wanted";
-    assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
+    let by_java = format!("java,me,{from_an_ask}");
+    assert_eq!(calls("https"), [(WIRE, by_java), (WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
     let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
     assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
     assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr().cast(),PORT.as_ptr()".to_string())]);
@@ -965,7 +1007,29 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // Who has it asked. (That this one does nothing without `--live` is what `crates/atlas_app/tests/live.rs` is about.)
+    // The same by Java: whom it looks for, who the server has to be, and what it gets, whichever of the ways to ask it is taken. Whatever
+    // else Java is asked for there does not take a text, and nobody else has these names (above).
+    let of_java: Vec<(&str, String)> = ["ask", "call", "number", "one"].iter().flat_map(|how| calls(how)).collect();
+    let handed = |member: &str| -> Vec<(&str, &str)> {
+        let begin = format!("&{member},");
+        of_java.iter().filter_map(|(file, what)| Some((*file, what.strip_prefix(&begin)?))).collect()
+    };
+    for (member, what) in [
+        ("ADDRESSES", "NONE,&[thing(host)]"),
+        ("DOOR", "NONE,&[thing(java.place(places,n)?),number(PORT)]"),
+        ("SECRET_ON_TOP", "factory,&[thing(socket),thing(host),number(PORT),yes()]"),
+        ("WRITE", "to,&[thing(text)]"),
+    ] {
+        assert_eq!(handed(member), [(CONNECTION_OF_JAVA, what)], "CLAUDE.md rule 9: what Java is asked for, {member}");
+    }
+    let there = read(&root, CONNECTION_OF_JAVA);
+    let texts = ["&errand.host", "b\"TLS\\0\"", "b\"HTTPS\\0\"", "text"];
+    assert_eq!(
+        (handed_over(&there, "text"), handed_over(&there, "bytes")),
+        (texts.map(String::from).to_vec(), vec!["&errand.text".to_string()])
+    );
+    // Who has it asked. (That this one does nothing until somebody has said `--live`, or on a phone has turned it on, is what `live.rs`
+    // and `internet_switch.rs` in `crates/atlas_app/tests` are about.)
     let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
     let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
     assert_eq!(
@@ -1028,8 +1092,8 @@ fn e2e_what_ships_can_be_tested() {
     let (mut starts, mut starting, mut answered) = (0, BTreeSet::new(), BTreeSet::new());
     for file in files(&root, &|f| f.ends_with(".rs")) {
         let text = read(&root, &file);
-        // (`phones` and `asks` are tools of the tests' and never ship.)
-        let of_tests = ["\"CARGO_BIN_EXE_phones\"", "\"CARGO_BIN_EXE_asks\""];
+        // (These are tools of the tests' and never ship.)
+        let of_tests = ["\"CARGO_BIN_EXE_phones\"", "\"CARGO_BIN_EXE_asks\"", "\"CARGO_BIN_EXE_asks_by_java\""];
         let ships = |name: &str| name.starts_with("\"CARGO_BIN_EXE_") && !of_tests.contains(&name);
         let by_name = lex(&text).unwrap().iter().filter(|t| ships(t.text)).count();
         // (A test of the other program has no engine at hand, nor what comes with it. So it has that function itself.)
@@ -1601,7 +1665,8 @@ fn e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken() {
 /// (docs/parts/internet.md) behind `internet`, and what both have behind `panel`. Who wants it has to name it to cargo: no package asks another
 /// one for it, not even for its tests, for cargo unites the features of all that it builds in one. These features alone hand it on, and
 /// neither of the first two the other. Its tests are in files whose names begin with `debug` or `internet`, or with `both` for what is only
-/// there with both. Each of them cargo leaves out without the features, and xtask knows every package that has some.
+/// there with both. Each of them cargo leaves out without the features, and xtask knows every package that has some, and what else they need:
+/// without that cargo leaves them out as well, and says nothing.
 #[test]
 fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
     const NAMES: [&str; 3] = ["debug", "internet", "panel"];
@@ -1637,6 +1702,17 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         });
         named.filter(|(_, without)| !without.is_empty()).collect()
     }
+    /// What else the test files need that are left out without this one.
+    fn besides(manifest: &Table, feature: &str) -> BTreeSet<String> {
+        let Some(Toml::Array(tests)) = manifest.get("test") else { return BTreeSet::new() };
+        let needs = tests.iter().filter_map(|test| if let Toml::Table(test) = test { test.get("required-features") } else { None });
+        let lists = needs.filter(|list| asked(Some(list)).contains(feature)).filter_map(|list| match list {
+            Toml::Array(all) => Some(all),
+            _ => None,
+        });
+        let names = lists.flatten().filter_map(|name| if let Toml::String(name) = name { Some(name.clone()) } else { None });
+        names.filter(|name| !NAMES.contains(&name.as_str())).collect()
+    }
     /// Without which a test file has to be left out that has this name.
     fn by_name(name: &str) -> BTreeSet<&'static str> {
         let begins = |with: &str| name.starts_with(with);
@@ -1661,11 +1737,14 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
     assert_eq!(left_out(&parse_toml(two).unwrap()), BTreeMap::from([("debug_a".to_string(), by_name("debug_a"))]));
     let both = "[[test]]\nname = \"both_a\"\nrequired-features = [\"internet\", \"debug\"]";
     assert_eq!(left_out(&parse_toml(both).unwrap()), BTreeMap::from([("both_a".to_string(), by_name("both_a"))]));
+    let more = "[[test]]\nname = \"debug_a\"\nrequired-features = [\"debug\", \"c\"]\n[[test]]\nname = \"b\"\nrequired-features = [\"d\"]";
+    let more = ["debug", "internet"].map(|feature| besides(&parse_toml(more).unwrap(), feature));
+    assert_eq!(more, [BTreeSet::from(["c".to_string()]), BTreeSet::new()]);
 
     let root = root();
     let all = files(&root, &|_| true);
     let mut offer: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let mut tested = offer.clone();
+    let (mut tested, mut needed) = (offer.clone(), offer.clone());
     for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
         let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         assert_eq!(switches(&manifest), [""; 0], "{file}");
@@ -1684,6 +1763,8 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         if let Some(Toml::Table(features)) = manifest.get("features") {
             for feature in ["debug", "internet"].into_iter().filter(|feature| features.contains_key(*feature)) {
                 offer.entry(feature).or_default().insert(name.clone());
+                let all = besides(&manifest, feature).into_iter().chain([feature.to_string()]);
+                needed.entry(feature).or_default().extend(all.map(|feature| format!("{name}/{feature}")));
             }
         }
     }
@@ -1701,9 +1782,52 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         let known: BTreeSet<String> = words.windows(2).filter(|two| two[0] == "-p").map(|two| two[1].to_string()).collect();
         assert_eq!(&known, offer, "the packages with a feature `{feature}`, and those that xtask knows");
         let features: BTreeSet<String> = words.last().unwrap().split(',').map(str::to_string).collect();
-        assert_eq!(features, offer.iter().map(|name| format!("{name}/{feature}")).collect());
+        assert_eq!(features, needed[feature], "what the tests of `{feature}` need, and what xtask builds them with");
         assert!(!tested.is_empty() && tested.is_subset(offer), "{tested:?} have tests of `{feature}`, and {offer:?} have it");
     }
+}
+
+/// Cargo puts the programs of every build into one folder, and `xtask ci` builds all tests, those with a feature and those without, before it
+/// runs any of them. So what a test with a feature starts may be there with that feature only. Else it starts what the last build has left
+/// there, which may be the one without.
+#[test]
+fn e2e_a_test_with_a_feature_starts_no_program_that_every_build_makes() {
+    /// The programs that this file with tests may not start: they are there without something that the file needs.
+    fn wrong(manifest: &Table, test: &str, text: &str) -> Vec<String> {
+        let needs = |kind: &str, name: &str| -> BTreeSet<String> {
+            let Some(Toml::Array(all)) = manifest.get(kind) else { return BTreeSet::new() };
+            let tables = all.iter().filter_map(|one| if let Toml::Table(one) = one { Some(one) } else { None });
+            let this = tables.filter(|one| matches!(one.get("name"), Some(Toml::String(is)) if is == name));
+            let lists = this.filter_map(|one| if let Some(Toml::Array(list)) = one.get("required-features") { Some(list) } else { None });
+            lists.flatten().filter_map(|name| if let Toml::String(name) = name { Some(name.clone()) } else { None }).collect()
+        };
+        let tokens = lex(text).unwrap();
+        let started = tokens.iter().filter_map(|t| t.text.strip_prefix("\"CARGO_BIN_EXE_")?.strip_suffix('"'));
+        started.filter(|name| !needs("test", test).is_subset(&needs("bin", name))).map(str::to_string).collect()
+    }
+    // The check itself first.
+    let of = |kind: &str, name: &str, needs: &str| format!("[[{kind}]]\nname = \"{name}\"\nrequired-features = [{needs}]\n");
+    let manifest = [of("bin", "b", "\"c\""), of("test", "t", "\"c\""), of("test", "u", "\"c\", \"d\"")].concat();
+    let manifest = parse_toml(&manifest).unwrap();
+    let text = "const A: &str = env!(\"CARGO_BIN_EXE_a\"); const B: &str = env!(\"CARGO_BIN_EXE_b\");";
+    assert_eq!(wrong(&manifest, "t", text), ["a"]);
+    assert_eq!(wrong(&manifest, "u", text), ["a", "b"]);
+    assert_eq!(wrong(&manifest, "v", text), [""; 0]);
+
+    let root = root();
+    let all = files(&root, &|_| true);
+    let mut start = 0;
+    for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
+        let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let folder = format!("{}/tests/", parent(file));
+        for path in &all {
+            let Some(name) = path.strip_prefix(&folder).and_then(|rest| rest.strip_suffix(".rs")) else { continue };
+            let text = read(&root, path);
+            assert_eq!(wrong(&manifest, name, &text), [""; 0], "{path} needs a feature, and starts programs that are there without it");
+            start += usize::from(text.contains("env!(\"CARGO_BIN_EXE_"));
+        }
+    }
+    assert!(start >= 10, "only {start} files with tests start a program");
 }
 
 #[test]

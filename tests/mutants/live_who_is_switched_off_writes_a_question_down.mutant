@@ -1,0 +1,11 @@
+# It is switched off while the disk is looked at. A question is written down that nobody asks, and takes its part of the day.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_who_does_not_want_to_know_any_more_asks_nobody
+--- find
+        if !around.wanted() {
+            return None;
+        }
+        if !self.keep(around, &asked) {
+--- replace
+        if !self.keep(around, &asked) {
+--- end

@@ -1,0 +1,9 @@
+# The second of two taps on TURN OFF finds TURN ON in the same place, and turns it on for all starts from now on.
+file: crates/atlas_app/src/fly/internet/page.rs
+killed-by: -p atlas_android --features internet,e2e/internet --test internet_page e2e_on_android_two_taps_on_off_are_off
+--- find
+                panel.sheet.has_to_be_read(What::Turn(true));
+
+--- replace
+
+--- end

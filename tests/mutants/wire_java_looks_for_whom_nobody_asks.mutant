@@ -1,0 +1,8 @@
+# It was turned off while the question was written down, and Java is asked for the address of the server all the same.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_nobody_is_looked_for_whom_nobody_wants_to_ask
+--- find
+    if !wanted() {
+--- replace
+    if !wanted() && text.is_empty() {
+--- end

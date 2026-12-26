@@ -16,24 +16,33 @@ blue while somebody may be.
 |---|---|
 | Kp 3.0 usual | it is off, and the lights are as strong as usual |
 | Kp 4.3 now | it is on, and that is what was measured last |
-| Kp 3.0 asking | it is on, and an answer is on its way |
+| Kp 3.0 asking | it is on, and an answer is on its way, or a question will be within a second |
 | Kp 3.0 no news | it is on, and there is no number so far, or none that is still true |
 | lights off | the lights are not in the picture: then nobody is asked |
 
 **Open** it is one page at the lower edge, or at the left one of a picture that lies, as high as its words and no larger. From top to bottom:
 
 - **How it stands**, in one sentence: "It is off. Nobody is asked." Then the strength of the lights. If somebody has measured it: from when
-  to when, who that was, the licence, and the address of the licence. Then how often somebody was asked in the last 24 hours and when that
-  was last, also if it is off by now. And what is wrong, if anything is.
+  to when, who that was, the licence, and the address of the licence. Then on which day and when somebody was asked last, also if it is off
+  by now. And what is wrong, if anything is.
 - **What is to be known before**, under four words: *what* it is for, *who* is asked and how often at the most, what is *sent*, and what is *seen* by
   whoever is asked: the internet address, when, and roughly which system it is. (All of that, word for word, is in [ask.md](ask.md).)
-- **One large button**: TURN ON, or TURN OFF. One tap is enough, and nobody asks once more whether that was meant. A cross closes the page.
+- **One large button**: TURN ON, or TURN OFF. One tap is enough, and nobody asks once more whether that was meant. Who did not mean it has
+  [a second](ask.md#on-a-phone-a-switch) to turn it off, and nobody was asked. A cross closes the page.
 
-It stays as somebody has set it, until they set it otherwise, also after the program has ended.
+It stays as somebody has set it, until they set it otherwise, also after the program has ended. If it cannot be kept that it is off, on
+a phone whose memory is full or broken, the page says "It is off. Nobody is asked until a restart", and why it was not saved.
+
+**The page promises nothing while something is wrong.** That somebody will be asked again by itself, or when a new number is due, is only there
+as long as nothing is: what is wrong may be just that why nobody will be.
 
 **Nobody can turn it on while a part of what is said before is out of sight.** The page takes smaller letters, or more of the picture than
 a half, before it leaves out a row of that. Once it is on, only how it stands has to be in sight, and the rest can be reached with a
 finger. That is tested at 26 sizes, from a phone with 360 x 640 points to a tablet, a folded phone and one whose letters somebody has made as large as they get.
+
+**Whoever taps twice on TURN OFF has turned it off.** With the next picture TURN ON stands in the same place. So it takes no finger that went down
+before that picture had been on show for a second. What counts is when the finger went down, not when the program heard of it: that may be later,
+for turning it off waits until the disk has it. All other buttons take a finger at once, TURN OFF as well.
 
 **The large button never moves**, whatever stands above it. A page that says more grows upwards, or has less room at its end: how large its
 letters are and how wide it is follow from the most that it may ever have to say.
@@ -51,21 +60,24 @@ At rest nothing is drawn for it, open or closed: twice a second it looks whether
 there is a picture. While the program measures itself (`--measure`) it is not there.
 
 **The debug package can have the internet as well.** Then there is the debug panel and no button beside it: PARTS has a switch for it, and NOW says
-how it stands, in the same words, at its end: on a phone that lies the page has to be moved for that.
+how it stands, in the same words, at its end: on a phone that lies the page has to be moved for that. Whoever tries all the switches there, to see what
+each part costs, must not have turned it on by that. So a tap on that one turns nothing on: PARTS then says what is to be known before, in the
+words of this page, and below them are "leave it off" and TURN ON, which takes a finger after a second. Off it is with one tap, here too.
 
 ### What it costs
 
-In bytes of the library for a phone, on 2026-12-25, without the part that asks, which is not here yet:
+In bytes of the library for a phone, on 2026-12-25:
 
 | | the library |
 |---|---:|
-| the package for everybody | 656,080 |
-| with the page | 696,568 |
-| the debug package | 787,032 |
-| the debug package with the internet | 790,856 |
+| the package for everybody | 656,192 |
+| the one with the internet | 752,264 |
+| the debug package | 788,048 |
+| the debug package with the internet | 846,040 |
 
-All four are without the names of functions, which only the debug package keeps. Most of what the page takes is the grid of characters and what draws it:
-the debug package has that already, and there it is 3,824 bytes. The package for everybody is as large as before.
+All four are without the names of functions, which only the debug package keeps. Of the 96,072 bytes that the second one has more some 54,000 are for
+[whoever asks](ask.md#what-it-costs): the connection, the thread, what is kept, and the switch. Most of the others are the grid of characters and what draws it.
+The debug package has that already, and there the page itself is some 3,800 bytes. The package for everybody is as large as before.
 
 ## How it is tested
 
@@ -82,6 +94,16 @@ cargo test -p atlas_app -p atlas_android --features atlas_app/internet,atlas_app
   pixels to a point: it is off at the first start, opening and closing it changes nothing, one tap turns it on and one more off again. A
   finger that began on the page never moves the globe, one that began on the map presses nothing, one that leaves the button on the
   side to change its mind has not pressed it, and nor has one that Android takes away, for a stroke that goes home.
+- **Two taps in a row** on TURN OFF, on the phone that is played: both at once, the second one before the next picture, after it, and made right after it
+  but heard of a second later. Each time it is off, and TURN ON works for whoever comes later. No slow disk was there for that: what the
+  program sees of one is a finger that it hears of late.
+- **On that phone with a server that is played as well**, all the way through the page: nobody is asked before TURN ON was tapped, whatever
+  else is done with the page and the map. Then one question goes out, and its answer is on show with whose it is. After TURN OFF there is
+  none, nor in a program that is started anew, though it could ask at once if it were on. One that was left on asks by itself. Where nothing
+  can be kept nobody is asked, and the page does not say that somebody is. On the debug panel the first tap asks nobody, and says what it would be, and
+  where nothing can be kept that is said there too.
+  (What is behind the
+  switch has [tests of its own](ask.md).)
 - That it is absent where it should be, and that no other feature brings it along, is a rule (`tests/e2e/tests/rules.rs`).
 
 ## Known flaws

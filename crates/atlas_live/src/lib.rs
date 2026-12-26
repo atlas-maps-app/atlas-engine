@@ -1,8 +1,9 @@
 //! When the program asks somebody for something new, what it keeps of the answer, and the thread that
 //! does it, so that no picture waits for a server (`docs/parts/ask.md`).
 //!
-//! Whoever starts this brings a [`Wire`]: tests bring servers that are functions, and [`Https`] is the connection that a Mac has.
-//! The program knows one place that starts it, and does so only if somebody has said `--live`.
+//! Whoever starts this brings a [`Wire`]: tests bring servers that are functions, and [`Https`] is the connection that a Mac has, or a
+//! phone, if it has the package that may use the internet. The program knows one place that starts it, and does so only if somebody has
+//! said `--live`, or has turned it on by hand on such a phone.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -15,8 +16,11 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use atlas_gate::ask::{Ask, Source};
 use atlas_sys::{Instant, Path, Shared, Thread, unix_time};
+use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use core::time::Duration;
+#[cfg(feature = "internet")]
+pub use rounds::last_of;
 pub use rounds::{Around, Rounds, Told};
 pub use wire::{CONNECTS, Https};
 
@@ -38,9 +42,16 @@ pub trait Wire: Send + 'static {
     /// - There is no proxy, unless the user has told the system of one.
     ///
     /// It ends after so many `seconds`, wherever it is then. (An answer that comes later is not looked at.)
-    /// `wanted` has to be asked now and then, and always right before the text is sent: once it says no, it ends as well,
-    /// and what was not sent yet is not sent any more.
+    /// `wanted` has to be asked first of all, before anybody is looked for, then now and then, and always right before the text is
+    /// sent: once it says no, it ends as well, and what was not sent yet is not sent any more.
     fn carry(&mut self, ask: Ask, room: &mut [u8], seconds: u32, wanted: &dyn Fn() -> bool) -> Result<usize, Nothing>;
+
+    /// Whether anybody may be asked now. A phone's program may only while it is on show. This is looked at first of all, each time that the
+    /// thread wakes: if it is not so, nothing is read, and nothing written. A question that has begun goes to its end.
+    #[cfg(feature = "internet")]
+    fn is_open(&self) -> bool {
+        true
+    }
 }
 
 /// Why nothing has come.
@@ -57,6 +68,11 @@ pub enum Nothing {
 /// the clock by which it waits with it.
 const LOOKS: u32 = 300;
 
+/// What the thread is called.
+const THREAD: &CStr = c"atlas-live";
+/// Its stack. (Java wants as much of whoever asks it for something as its own threads have.)
+const STACK: usize = if cfg!(feature = "internet") { 1 << 20 } else { 256 << 10 };
+
 /// Somebody who is asked, for as long as this is there. Who drops it need not wait for anything: an
 /// answer that is still on its way is thrown away, and the thread ends by itself.
 pub struct Live(Arc<Between>);
@@ -72,6 +88,9 @@ struct Between {
     settled: AtomicBool,
     /// Nobody wants to know any more.
     off: AtomicBool,
+    /// Nobody may be asked now. The thread sleeps until somebody takes this back.
+    #[cfg(feature = "internet")]
+    rests: AtomicBool,
 }
 
 impl Live {
@@ -84,9 +103,11 @@ impl Live {
             news: AtomicU32::new(0),
             settled: AtomicBool::new(false),
             off: AtomicBool::new(false),
+            #[cfg(feature = "internet")]
+            rests: AtomicBool::new(false),
         });
         let (theirs, rounds) = (between.clone(), Rounds::new(source, folder, wire));
-        Thread::start(c"atlas-live", 256 << 10, move || theirs.work(rounds)).map_err(|e| e.to_string())?;
+        Thread::start(THREAD, STACK, move || theirs.work(rounds)).map_err(|e| e.to_string())?;
         Ok(Self(between))
     }
 
@@ -110,6 +131,29 @@ impl Live {
         while !self.0.settled.load(Ordering::Acquire) && begin.elapsed() < at_most {
             told.wait_for(at_most.saturating_sub(begin.elapsed()));
         }
+        self.0.settled.load(Ordering::Acquire)
+    }
+}
+
+/// For a phone, where the program is on show at one time and not at another, and somebody may look at what it does.
+#[cfg(feature = "internet")]
+impl Live {
+    /// Whether nothing is looked at, since nobody may be asked ([`Wire::is_open`]). It waits for nobody.
+    pub fn rests(&self) -> bool {
+        self.0.rests.load(Ordering::Acquire)
+    }
+
+    /// Somebody may be asked again. So it looks at once whether it is time to.
+    pub fn go_on(&self) {
+        // Under the lock, for the same reason as below.
+        let told = self.0.told.lock();
+        self.0.rests.store(false, Ordering::Release);
+        drop(told);
+        self.0.told.wake();
+    }
+
+    /// Whether it is clear if somebody has to be asked, and what came of it. It waits for nobody.
+    pub fn is_settled(&self) -> bool {
         self.0.settled.load(Ordering::Acquire)
     }
 }
@@ -143,15 +187,29 @@ impl Between {
     fn work<W: Wire>(&self, mut rounds: Rounds<W>) {
         loop {
             let Some(wait) = rounds.round(self) else { return };
-            self.tell(rounds.told());
-            self.settle();
+            #[cfg(feature = "internet")]
+            let (rests, asks_soon) = (rounds.rests(), rounds.told().is_asking());
+            #[cfg(not(feature = "internet"))]
+            let (rests, asks_soon) = (false, false);
+            if rests {
+                // (Nothing was looked at. So nothing is clear any more, until somebody may be asked again.)
+                self.settled.store(false, Ordering::Release);
+            } else {
+                self.tell(rounds.told());
+                if !asks_soon {
+                    self.settle();
+                }
+            }
+            #[cfg(feature = "internet")]
+            self.rests.store(rests, Ordering::Release);
             let (begin, wait) = (Instant::now(), Duration::from_secs(nap(wait).into()));
             let mut told = self.told.lock();
             while !self.off() && begin.elapsed() < wait {
+                #[cfg(feature = "internet")]
+                if rests && !self.rests.load(Ordering::Acquire) {
+                    break;
+                }
                 told.wait_for(wait.saturating_sub(begin.elapsed()));
-            }
-            if self.off() {
-                return;
             }
         }
     }

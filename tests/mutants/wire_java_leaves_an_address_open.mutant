@@ -1,0 +1,8 @@
+# Where nobody was, the socket is forgotten and not closed.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_every_address_has_its_turn
+--- find
+            java.close(core::mem::replace(open, NONE));
+--- replace
+            *open = NONE;
+--- end

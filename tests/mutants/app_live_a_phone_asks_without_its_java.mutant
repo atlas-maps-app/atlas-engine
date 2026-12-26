@@ -1,0 +1,8 @@
+# The program for phones does not hand over the phone's Java, and nobody is ever asked.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_android --features internet,e2e/internet --test internet_lights e2e_internet_a_program_that_somebody_has_turned_it_on_in_asks_once
+--- find
+            java: atlas_window::java(),
+--- replace
+            java: None,
+--- end

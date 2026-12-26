@@ -1,0 +1,9 @@
+# On the debug panel the button that turns it on takes a finger at once, before anybody can have read what is said above it.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel e2e_on_android_the_debug_panel_has_a_switch_for_the_internet
+--- find
+            panel.sheet.has_to_be_read(What::TurnOn);
+
+--- replace
+
+--- end

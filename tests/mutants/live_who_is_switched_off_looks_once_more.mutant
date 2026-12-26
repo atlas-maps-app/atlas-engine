@@ -1,0 +1,11 @@
+# It was switched off before the thread has looked at anything, and it looks for something to ask all the same.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --test rounds e2e_who_does_not_want_to_know_any_more_asks_nobody
+--- find
+        if !around.wanted() {
+            return None;
+        }
+        let (now, chance, about) =
+--- replace
+        let (now, chance, about) =
+--- end

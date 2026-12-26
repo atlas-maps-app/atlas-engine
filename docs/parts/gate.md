@@ -184,19 +184,19 @@ asked for is not in it).
   choose; all else can be written in one way only.
 - **What a server answers in HTTP/1.1** ([RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html)),
   all of it from the first byte to the end of the connection. The program needs it only if somebody has
-  said [`--live`](ask.md), and opens no connection without that. The RFC tells readers how to be lenient, and this one is not, since
-  two that mend differently see different answers. The content of a `200` is let in, and of all
-  others no more than their number and, in seconds, how long the server does not want to be asked
-  again (the most there is, if it says that in another way). What it says before it answers (`100`,
-  `103`) is passed over. Its length has to be there, once: said beforehand (`Content-Length`), or in pieces
-  (`chunked`), and not both. **Neither of them is refused as well**, which the RFC allows: then
-  nobody could tell the end from a connection that was cut. So is what is packed, since nobody asks
-  for that, more after the end, a line that ends in another way than with CR and LF, and more than 8
-  KB before the content, with all that came before the answer. **What may be said about a piece, and
-  lines behind the last one, are refused** (`2;a=b`, trailers), though the RFC wants readers to pass
-  over what they do not know: nobody needs them, and two programs could take them differently. A
-  server that wants something else (to send the reader elsewhere, say) does not get it: such lines
-  are looked at for their form only.
+  [turned that on](ask.md) (`--live`, or a tap on a phone), and opens no connection without that. The
+  RFC tells readers how to be lenient, and this one is not, since two that mend differently see different
+  answers. The content of a `200` is let in, and of all others no more than their number and, in seconds,
+  how long the server does not want to be asked again (the most there is, if it says that in another
+  way). What it says before it answers (`100`, `103`) is passed over. Its length has to be there, once:
+  said beforehand (`Content-Length`), or in pieces (`chunked`), and not both. **Neither of them is refused
+  as well**, which the RFC allows: then nobody could tell the end from a connection that was cut. So is
+  what is packed, since nobody asks for that, more after the end, a line that ends in another way than
+  with CR and LF, and more than 8 KB before the content, with all that came before the answer. **What may
+  be said about a piece, and lines behind the last one, are refused** (`2;a=b`, trailers), though the RFC
+  wants readers to pass over what they do not know: nobody needs them, and two programs could take them
+  differently. A server that wants something else (to send the reader elsewhere, say) does not get it:
+  such lines are looked at for their form only.
 - **What the program may ask** ([ask.md](ask.md)) is the only thing here that goes the other way:
   `ask.rs` has every request that there can be, and nothing else of the gate has anything to do with
   it. It is here because of rule 9: what builds requests is in the same place as what reads answers.

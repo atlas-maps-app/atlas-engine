@@ -1,0 +1,9 @@
+# Nobody tells the page that it is on show. Once it was turned off, nobody can turn it on again.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --features internet,e2e/internet --test internet_page e2e_on_android_two_taps_on_off_are_off
+--- find
+        app.panel.sheet.is_on_show();
+
+--- replace
+
+--- end

@@ -5,7 +5,7 @@
 //! day of it. A test writes the whole list out, and compares it with one that somebody has read.
 //!
 //! This file needs nothing of any other, so whoever has read it knows all that can be asked. Nothing is sent
-//! here, nor anywhere else in the program so far. See `docs/parts/ask.md`.
+//! here: `atlas_live` does that, once somebody has turned it on. See `docs/parts/ask.md`.
 
 use alloc::format;
 use alloc::string::String;
@@ -97,6 +97,11 @@ impl Ask {
     /// The day for which it asks. (A place behind the end of the list would be the last one.)
     fn day(self) -> Date {
         Date(FIRST + self.0.min(COUNT - 1))
+    }
+
+    /// The same, to be shown to people: as in `2026-12-24`.
+    pub fn date(self) -> impl fmt::Display {
+        self.day()
     }
 
     /// Two days, since just after midnight there is nothing yet of the new one.

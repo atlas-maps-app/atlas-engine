@@ -1,0 +1,8 @@
+# Somebody is about to be asked, and it is said to be clear already what comes of it. So whoever makes a single picture does not wait for the answer.
+file: crates/atlas_live/src/lib.rs
+killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_the_thread_waits_for_a_second_too
+--- find
+                if !asks_soon {
+--- replace
+                if !rests {
+--- end

@@ -1,0 +1,8 @@
+# That it could not be kept is not on the debug panel: it says that somebody may be asked, and nobody will be.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel e2e_on_android_the_debug_panel_says_that_it_was_not_kept
+--- find
+        (true, None) => app.panel.says(
+--- replace
+        (true, _) => app.panel.says(
+--- end

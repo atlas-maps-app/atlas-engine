@@ -1,0 +1,8 @@
+# In the second before it would have asked another copy has done so. It goes on saying that it asks.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_who_has_just_turned_it_on_can_take_it_back
+--- find
+[NO_CLOCK, NO_DISK, NOT_YET].contains(&wrong)
+--- replace
+[NO_CLOCK, NO_DISK].contains(&wrong)
+--- end

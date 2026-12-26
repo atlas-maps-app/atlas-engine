@@ -1,0 +1,15 @@
+# What whoever is asked can see is not said on the debug panel before it is turned on.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel before_it_is_turned_on_it_is_said_what_that_is
+--- find
+    told(|(about, words)| {
+        paper.text(LEFT, at, plain(Color::Title), about);
+
+--- replace
+    told(|(about, words)| {
+        if about == "seen" {
+            return;
+        }
+        paper.text(LEFT, at, plain(Color::Title), about);
+
+--- end

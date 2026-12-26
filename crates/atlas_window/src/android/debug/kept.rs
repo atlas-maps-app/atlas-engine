@@ -89,12 +89,8 @@ pub(super) fn at(moment: i64) -> String {
 /// # Safety
 /// `activity` is there, as the system has made it.
 pub(crate) unsafe fn begin(activity: *mut ANativeActivity) -> bool {
-    // SAFETY: per the contract above. It is a text that ends, or null.
-    let folder = unsafe {
-        let folder = (*activity).internalDataPath;
-        if folder.is_null() { c"" } else { CStr::from_ptr(folder) }
-    };
-    let folder = Path::from(folder.to_bytes());
+    // SAFETY: per the contract above.
+    let folder = unsafe { super::super::folder_of(activity) };
     // (First of all: whatever goes wrong from here on, it does not go wrong the next time because of this.)
     let failed = starts::has_failed(&folder);
     // (Android keeps a process for a while after its activity has ended. Then the last start is in the same file.)

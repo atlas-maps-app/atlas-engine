@@ -19,6 +19,9 @@ mod ground;
 mod kp;
 mod land;
 mod live;
+/// The lights of the package with internet, and nothing else of it, for a test.
+#[cfg(all(feature = "internet", feature = "stand-in"))]
+pub use live::{Lights, lights};
 mod names;
 mod numbers;
 mod relief;

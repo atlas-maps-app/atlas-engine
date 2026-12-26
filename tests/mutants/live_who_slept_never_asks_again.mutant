@@ -2,11 +2,9 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_who_slept_before_the_question_does_not_ask
 --- find
+        let took = around.steady().saturating_sub(begin);
         if !around.wanted() {
-            return None;
-
 --- replace
+        let took = around.steady().saturating_sub(begin);
         if !around.wanted() || !in_time() {
-            return None;
-
 --- end

@@ -1,0 +1,8 @@
+# What this phone alone should know lies where Android takes it from for a copy, or for the next phone.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_until_somebody_turns_it_on
+--- find
+Some(folder.parent().join("no_backup"))
+--- replace
+Some(folder)
+--- end

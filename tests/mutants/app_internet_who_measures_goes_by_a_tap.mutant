@@ -1,0 +1,8 @@
+# Somebody has turned it on some day. So the program asks while it measures itself, and what is measured depends on what comes back.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_who_measures_goes_by_what_was_typed
+--- find
+let on = args.live || !args.measure && is_on();
+--- replace
+let on = args.live || is_on();
+--- end

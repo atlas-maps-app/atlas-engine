@@ -286,7 +286,7 @@ impl App<'_> {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
         #[cfg(feature = "panel")]
-        if self.is_on_the_sheet(id, phase, (x, y)) {
+        if self.is_on_the_sheet(id, phase, (x, y), time) {
             return;
         }
         let finger = Finger { id, x, y, time };
@@ -304,16 +304,17 @@ impl App<'_> {
         }
     }
 
-    /// A finger did something at this place of the picture, in points. Whether that is one of the sheet that lies over it. If it has
-    /// pressed something there, that is done.
+    /// A finger did something at this place of the picture, in points, and at this time. Whether that is one of the sheet that lies over it. If it
+    /// has pressed something there, that is done.
     #[cfg(feature = "panel")]
-    fn is_on_the_sheet(&mut self, id: u32, phase: Phase, (x, y): (f64, f64)) -> bool {
+    fn is_on_the_sheet(&mut self, id: u32, phase: Phase, (x, y): (f64, f64), time: f64) -> bool {
         let (size, points) = (self.engine.size(), self.size_in_points());
         if points.0 <= 0.0 || points.1 <= 0.0 {
             return false;
         }
         let at = (x * f64::from(size.0) / points.0, y * f64::from(size.1) / points.1);
-        let Some(pressed) = self.panel.sheet.takes(id, phase, at, f64::from(size.0) / points.0) else { return false };
+        let (density, time) = (f64::from(size.0) / points.0, when(Instant::now(), time));
+        let Some(pressed) = self.panel.sheet.takes(id, phase, at, density, time) else { return false };
         if let Some(what) = pressed {
             panel::act(self, what);
         }
@@ -1076,6 +1077,8 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             continue; // the surface changed; the next round adapts
         }
         app.window.picture_shown();
+        #[cfg(feature = "panel")]
+        app.panel.sheet.is_on_show();
         // (A picture that is there for the panel alone says nothing new to the log. If it did there would be another line
         // to show on it, and so on for ever.)
         #[cfg(feature = "debug")]

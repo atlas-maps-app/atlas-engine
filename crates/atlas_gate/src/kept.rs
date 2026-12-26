@@ -31,7 +31,8 @@ pub struct Kept<'a> {
     pub answered: i64,
     /// Every question takes a part of a day. All that were asked are used up at this time.
     pub used: i64,
-    /// Since when the clock has been at a time that is long before `asked`, 0 if it has not.
+    /// Since when the clock has been at a time that is long before `asked`, 0 if it has not. If it is the time of `asked` nobody was asked
+    /// then: somebody was once, and that is when it was found that nobody can say when.
     pub doubted: i64,
     /// How often in a row there was no answer, or one that was cut.
     pub failures: u32,
@@ -62,6 +63,11 @@ fn padded(name: &str) -> [u8; 8] {
 }
 
 impl Kept<'_> {
+    /// When somebody was asked last. `None` if nobody ever was, or if nobody can say when.
+    pub fn last(&self) -> Option<i64> {
+        (self.asked != 0 && self.doubted == 0).then_some(self.asked)
+    }
+
     pub fn bytes(&self, of: &str) -> Vec<u8> {
         let mut out = Vec::with_capacity(KEPT + self.answer.len());
         out.extend(MARK);

@@ -1,0 +1,8 @@
+# TURN ON takes a finger that went down before there was any picture of it.
+file: crates/atlas_app/src/fly/sheet.rs
+killed-by: -p atlas_app --features internet,e2e/internet --test internet_page turn_on_takes_no_second_tap
+--- find
+since.is_none_or(is_new)
+--- replace
+since.is_some_and(is_new)
+--- end

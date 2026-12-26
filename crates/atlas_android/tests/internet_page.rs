@@ -7,8 +7,9 @@ mod person;
 
 use atlas_engine::vulkan_trace::{counts, since};
 use atlas_frame::panel::Panel;
-use atlas_window::android::stand_in::Shape;
-use person::{Display, Person, on, on_android, phone};
+use atlas_sys::Instant;
+use atlas_window::android::stand_in::{Fingers, Shape};
+use person::{Display, Person, on, on_android, phone, server};
 use std::time::Duration;
 
 /// Hardly anything in the picture but the globe, always in the same light, and so drawn quickly. The northern lights are on: by day nobody
@@ -218,4 +219,138 @@ fn e2e_on_android_the_page_is_not_measured() {
         assert_eq!(person.said(DRAWS_IT).is_some(), is_there, "{:#?}", phone.log());
         person.ends();
     }
+}
+
+/// For what comes of it one display is enough.
+const DISPLAY: Display = DISPLAYS[0];
+
+/// **Whoever taps twice on TURN OFF has turned it off.** With the next picture TURN ON stands in the same place. The second tap may be there with
+/// the first one, or before that picture, or after it. Or the program hears of it much later, for it had to wait for something: it is a finger's own
+/// time that counts. And whoever has read the page can turn it on again.
+#[test]
+fn e2e_on_android_two_taps_on_off_are_off() {
+    let _gpu = on_android();
+    let phone = phone(DISPLAY, PLAIN);
+    let mut person = Person::new(&phone, DISPLAY);
+    let turned = |what: &str| phone.log().iter().filter(|line| line.contains(&format!("turned {what}"))).count();
+    let seconds = || Instant::now().nanoseconds() as f64 * 1.0e-9;
+    person.opens();
+    for (nth, second) in (1..).zip(["at once", "before the picture", "after it", "made right after it, and heard of much later"]) {
+        person.has_read_it();
+        person.taps("TURN ON");
+        person.waits_for("It is on");
+        let at = person.waits_for("TURN OFF");
+        let (x, y) = person.middle(at, "TURN OFF");
+        let tap = |fingers: &mut Fingers| [fingers.after(0.05).down(0, x, y), fingers.after(0.05).up(0)];
+        if second == "at once" {
+            let both = [tap(&mut person.fingers), tap(&mut person.fingers)].concat();
+            person.activity.inputs(both);
+        } else {
+            let before = turned("off");
+            person.activity.inputs(tap(&mut person.fingers).into());
+            if second == "before the picture" {
+                person.waits("it is turned off", |_| turned("off") > before);
+            } else {
+                person.waits_for("TURN ON");
+            }
+            if second.starts_with("made") {
+                let made = seconds();
+                std::thread::sleep(Duration::from_millis(1100));
+                // (These have the time of the clock that the program goes by. The others have one of their own, which it does not believe.)
+                person.activity.inputs(tap(Fingers::default().after(made)).into());
+            } else {
+                person.activity.inputs(tap(&mut person.fingers).into());
+            }
+        }
+        person.rests();
+        assert!(person.finds(OFF[1]).is_some() && person.finds("TURN ON").is_some(), "{second}: {:#?}", person.reads());
+        assert_eq!(turned("on"), nth, "{second}: {:#?}", phone.log());
+    }
+    // With the time of now that finger is one that means it.
+    let at = person.waits_for("TURN ON");
+    let (x, y) = person.middle(at, "TURN ON");
+    let fingers = &mut Fingers::default();
+    person.activity.inputs(vec![fingers.after(seconds()).down(0, x, y), fingers.after(0.001).up(0)]);
+    person.waits_for("It is on");
+    person.ends();
+}
+
+/// **Nobody is asked before somebody has tapped TURN ON, then somebody is asked once, and after TURN OFF nobody is.** And a program that is
+/// started anew is as it was left, whichever that is. (So that one that is on asks at once, and one that is off would if it could, nothing
+/// is left each time of when somebody was asked last.)
+#[test]
+fn e2e_on_android_only_who_turns_it_on_has_somebody_asked() {
+    let _gpu = on_android();
+    let folder = server::folder("asks");
+    let start = || server::phone(DISPLAY, Some(&folder), server::options());
+    // Off, as it comes. To open the page and to close it is not to turn it on, nor is the map.
+    let phone = start();
+    let mut person = Person::new(&phone, DISPLAY);
+    person.opens();
+    person.closes();
+    let map = person.on_the_map();
+    person.strokes(0, &[map, (map.0 + 30.0, map.1 + 40.0)]);
+    person.opens();
+    person.waits_for(OFF[1]);
+    person.rests();
+    assert_eq!(server::asked(&phone), 0, "nobody has turned it on");
+    assert!(!person.reads().iter().any(|line| line.contains("Last asked")), "{:#?}", person.reads());
+    // On: one question, and what came is on show at once, with whose it is, and when that was.
+    person.taps("TURN ON");
+    for what in
+        [server::MEASURED, "GFZ Helmholtz Centre", "creativecommons.org/licenses/by/4.0", "Last asked on 20", "It is on. It asks when"]
+    {
+        person.waits_for(what);
+    }
+    assert_eq!(server::asked(&phone), 1);
+    person.closes();
+    person.waits_for("Kp 6.3");
+    person.waits_for("now");
+    person.ends();
+    drop(phone);
+    // It was left on: it asks by itself, and nobody has to tap anything for that.
+    server::forget(&folder);
+    let phone = start();
+    let mut person = Person::new(&phone, DISPLAY);
+    person.waits_for("Kp 6.3");
+    assert_eq!(server::asked(&phone), 1, "it was left on");
+    // Off again: the lights are as usual at once.
+    person.opens();
+    person.taps("TURN OFF");
+    person.waits_for(OFF[1]);
+    person.waits_for("Kp 3.00, as usual");
+    person.closes();
+    person.waits_for(OFF[0]);
+    person.rests();
+    assert_eq!(server::asked(&phone), 1, "it is off");
+    person.ends();
+    drop(phone);
+    // It was left off.
+    server::forget(&folder);
+    let phone = start();
+    let mut person = Person::new(&phone, DISPLAY);
+    person.waits_for(OFF[0]);
+    person.opens();
+    person.waits_for(OFF[1]);
+    person.rests();
+    assert_eq!(server::asked(&phone), 0, "it was left off");
+    person.ends();
+}
+
+/// A phone on which nothing can be kept: when somebody was asked last could not be either, and so nobody ever is. The page says that
+/// something is wrong, and does not say that somebody is asked.
+#[test]
+fn e2e_on_android_where_nothing_can_be_kept_nobody_is_asked() {
+    let _gpu = on_android();
+    let folder = server::folder("nothing").join("is_not_there/files");
+    let phone = server::phone(DISPLAY, Some(&folder), server::options());
+    let mut person = Person::new(&phone, DISPLAY);
+    person.opens();
+    person.taps("TURN ON");
+    person.waits_for("What is wrong: ");
+    let says = person.reads();
+    assert!(!says.iter().any(|line| line.contains("It asks") || line.contains("asks just now")), "{says:#?}");
+    person.rests();
+    assert_eq!(server::asked(&phone), 0);
+    person.ends();
 }

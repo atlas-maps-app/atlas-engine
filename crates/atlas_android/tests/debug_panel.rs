@@ -513,8 +513,8 @@ fn e2e_on_android_the_panel_rests_with_the_picture() {
     person.ends();
 }
 
-/// A finger that lies still on the map, and one that has left it, bring the best picture, and with it or soon after what the panel says of the movement. Then
-/// nothing is drawn any more, whatever page is open, or none, though the finger is still there.
+/// Where a finger has moved the map to and lies still there is a picture, and soon after what the panel says of the movement. Then nothing is drawn any
+/// more, whatever page is open, or none, though the finger is still there. (As long as it is there is no better one: it may go on at any time.)
 #[test]
 fn e2e_on_android_a_finger_that_lies_still_draws_nothing() {
     let _gpu = on_android();
@@ -532,10 +532,12 @@ fn e2e_on_android_a_finger_that_lies_still_draws_nothing() {
         }
         let (x, y) = person.on_the_map();
         person.down(3, (x, y));
-        person.drags(3, (x, y), 1.0);
+        let x = person.drags(3, (x, y), 1.0);
+        // (It counts before the last movement. The picture with that may be there at once.)
         let before = counts();
+        person.moves(3, (x + 2.0, y));
         person.rests();
-        // (One was on its way, and one has the last movement. The best one is the third, and the fourth says that it is over.)
+        // (One was on its way, one has the last movement, and one says that it is over. There may be one more.)
         let after = shown(&before);
         assert!((1..=4).contains(&after), "{page:?}: {after} pictures after the last movement");
         let before = counts();

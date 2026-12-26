@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test copies e2e_who_sees_that_the_disk_has_forgotten_tells_all_others
 --- find
-used: tomorrow, ..Kept::default()
+used: tomorrow, doubted: now, ..Kept::default()
 --- replace
-used: now, ..Kept::default()
+used: now, doubted: now, ..Kept::default()
 --- end

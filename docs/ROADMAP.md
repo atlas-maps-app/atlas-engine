@@ -75,7 +75,7 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
    - 4c ✅ **OpenStreetMap.** PBF blocks: nodes, ways, relations and their tags,
      in order, in memory that is used again. Held against files the tests write; one
      real one, Monaco, was read during development.
-   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one, and nothing without `--live`.
+   - 4d **Requests** (`docs/parts/ask.md`), in steps. Nothing is sent before the last one, and nothing unless somebody has turned it on.
      - 4d1 ✅ **What may leave the program**, as a type that cannot say anything else, with a test
        that writes out all of it. The first is for the Kp index, which moves the aurora; an answer
        that somebody has fetched themselves is shown.

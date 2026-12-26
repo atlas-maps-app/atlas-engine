@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test rounds e2e_a_clock_that_goes_back_counts_as_just_asked
 --- find
-[NO_CLOCK, NO_DISK].contains(&wrong)
+[NO_CLOCK, NO_DISK, NOT_YET].contains(&wrong)
 --- replace
-NO_DISK == wrong
+[NO_DISK, NOT_YET].contains(&wrong)
 --- end

@@ -1,0 +1,8 @@
+# The test of the connection that a phone has starts the program that every build makes. In a whole check the last build has none of what it tests.
+file: tests/e2e/tests/internet_wire.rs
+killed-by: -p e2e --test rules e2e_a_test_with_a_feature_starts_no_program_that_every_build_makes
+--- find
+env!("CARGO_BIN_EXE_asks_by_java")
+--- replace
+env!("CARGO_BIN_EXE_asks")
+--- end

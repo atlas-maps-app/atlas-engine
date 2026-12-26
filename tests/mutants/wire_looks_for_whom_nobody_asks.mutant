@@ -1,0 +1,8 @@
+# The same on a Mac: the system hears whom somebody wanted to ask, and looks for the address.
+file: crates/atlas_sys/src/connection.rs
+killed-by: -p e2e --test wire e2e_nobody_waits_for_an_answer_that_is_not_wanted
+--- find
+    if !wanted() {
+--- replace
+    if !wanted() && text.is_empty() {
+--- end

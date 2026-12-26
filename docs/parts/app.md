@@ -18,8 +18,9 @@ from the inside. `atlas --help` lists what can be said to it.
   ([aurora](aurora.md#out-of-an-image)): that is how to find out what the table and the image are worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
-- **How strong the northern lights are now**, from a server, if somebody says `--live kp`, and never without that: the only thing
-  that the program asks anybody for ([ask](ask.md)). The answer goes through the gate.
+- **How strong the northern lights are now**, from a server, if somebody has turned that on (`--live kp`, or a tap on
+  a phone), and never without that: the only thing that the program asks anybody for ([ask](ask.md)). The answer goes
+  through the gate.
 - **Keys and the pointer**, or a script in their place (`--script`): a file, of 1 MB at most
   ([window](window.md)). It does not go through the gate, for it is no data from outside: it stands
   for the one at the keyboard, and is trusted as the command line is. **It can write files**: its
