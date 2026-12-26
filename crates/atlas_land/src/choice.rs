@@ -33,6 +33,12 @@ fn are_finite(vectors: &[DVec3]) -> bool {
     vectors.iter().all(|v| v.is_finite())
 }
 
+/// [`View::density`], as far as there are such screens.
+fn dense(density: f32) -> f64 {
+    // (Not `clamp`, which leaves what is no number as it is.)
+    if density >= 1.0 { f64::from(density.min(MAX_DENSITY)) } else { 1.0 }
+}
+
 /// The viewer, in unit space (metres divided by the ellipsoid's semi-axes). There the
 /// ellipsoid is the unit sphere.
 pub(crate) struct Eye {
@@ -62,8 +68,11 @@ pub(crate) struct Eye {
     half: f64,
     /// The picture's width and height, in pixels.
     size: [u32; 2],
-    /// How many of them there are where an ordinary screen has one: [`View::density`].
+    /// How wide a line is that has one of them on an ordinary screen: [`View::density`], but no less than one.
     density: f64,
+    /// A pixel of an ordinary screen that shows the picture as large as people see it, as an angle. What goes by this is the
+    /// same however many pixels the picture has, and however many of them are drawn.
+    ordinary: f64,
     /// The layers and lines that they look for. All, unless something else is said.
     pub(crate) parts: u8,
     /// How far beside the picture there may be something that is seen in it, as an angle.
@@ -86,6 +95,7 @@ impl Eye {
         let sides = [ahead * tan_x + right, ahead * tan_x - right, ahead * tan_y + down, ahead * tan_y - down];
         let under = at * (1.0 / distance);
         let pixel = 2.0 * tan_y / f64::from(view.height);
+        let density = dense(view.density);
         let eye = Self {
             at,
             under,
@@ -100,8 +110,8 @@ impl Eye {
             place: [under.x, under.y, under.z].map(|at| at / under.x.abs().max(under.y.abs()).max(under.z.abs())),
             half: f64::from(STEPS) * 0.5 * f64::from(levels - 1).exp2(),
             size: [view.width, view.height],
-            // (Not `clamp`, which leaves what is no number as it is.)
-            density: if view.density >= 1.0 { f64::from(view.density.min(MAX_DENSITY)) } else { 1.0 },
+            density,
+            ordinary: pixel * density,
             parts: u8::MAX,
             room: 0.0,
         };
@@ -172,7 +182,7 @@ impl Eye {
         middle.dot(self.under) < 0.0 && nearest(tile, WHOLE, self.under * -1.0) > square(tile.level).cos()
     }
 
-    /// About how many pixels of the picture a tile takes, seen as slanting as its middle is. (Its quarters take
+    /// About how many of the pixels that are drawn a tile takes, seen as slanting as its middle is. (Its quarters take
     /// as many together, or as good as.)
     pub(crate) fn pixels(&self, tile: Tile) -> u32 {
         let (middle, [u, v]) = (tile.at(0.5, 0.5), tile.on_face(0.5, 0.5));
@@ -342,8 +352,18 @@ impl<'a> There<'a> {
 
     /// Who looks for those layers and lines only that are on. The others are as if there were no data. `None`
     /// for one who sees none of the ground, or is nowhere.
-    pub(crate) fn eye(&self, view: &View, features: Features) -> Option<Eye> {
+    ///
+    /// `share` is how many pixels the view has where people see one ([`Frame::share`]): the ground has the detail that
+    /// is seen in the picture, not less because the world is drawn smaller and enlarged.
+    pub(crate) fn eye(&self, view: &View, share: f64, features: Features) -> Option<Eye> {
         let mut eye = Eye::new(view, self.lists.levels)?;
+        // A pixel of the picture, and how dense those are: on an ordinary screen that is less than one in a smaller world. (As an
+        // f32 it is the very number that the picture has, or as good as that. Else dashes could get tiles of their own.)
+        let (pixel, density) = (eye.pixel * share, dense((f64::from(view.density) / share) as f32));
+        eye.largest = (LARGEST * pixel).min(1.0);
+        eye.ordinary = pixel * density;
+        // (No line is narrower than a pixel that is drawn.)
+        eye.density = (density * share).max(1.0);
         eye.parts = Layer::ALL.into_iter().filter(|layer| features.contains(layer.feature())).fold(0, |set, layer| set | bit(layer));
         let lines = Line::ALL.into_iter().filter(|line| features.contains(line.feature())).fold(0, |set, line| set | line_bit(line));
         let lines = lines & self.lists.parts;
@@ -405,7 +425,7 @@ impl<'a> There<'a> {
     /// detail that it has.
     fn emit_lines(&self, frame: &mut Frame, eye: &Eye, tiles: &[Candidate]) {
         let with = |tiles: &[Candidate], part: u8| tiles.iter().filter(|tile| tile.outline & part != 0).count();
-        let (on, largest) = (eye.parts, LARGEST * eye.density * eye.pixel);
+        let (on, largest) = (eye.parts, LARGEST * eye.ordinary);
         let is_larger = largest > eye.largest;
         let of_others = |parts: u8| Eye { parts, largest, ..*eye };
         for line in Line::ALL.into_iter().filter(|line| on & line_bit(*line) != 0) {
@@ -601,7 +621,7 @@ impl<'a> There<'a> {
             let Some(lines) = self.content(candidate.here, part) else { continue };
             let Some(nearest) = eye.nearest(candidate.tile, &lines, eye.room) else { continue };
             // As many metres as a pixel of an ordinary screen would show there.
-            let pixel = eye.distance(nearest) * eye.pixel * eye.density * WGS84_A;
+            let pixel = eye.distance(nearest) * eye.ordinary * WGS84_A;
             let begins = self.begins(candidate.here, part);
             // Dashes that can be seen are the last ones, and lines the first.
             let turn = begins.iter().find(|begin| begin.rank == END || (seen_from(begin.rank) > pixel) == is_dashed)?.at;
@@ -670,7 +690,7 @@ impl Land {
     /// The same of those layers only that are on. The others are as if there were no data.
     pub fn emit_parts(&self, frame: &mut Frame, view: &View, features: Features) -> bool {
         let there = self.there();
-        there.eye(view, features).is_some_and(|eye| there.draw(frame, &eye))
+        there.eye(view, frame.share(), features).is_some_and(|eye| there.draw(frame, &eye))
     }
 }
 
@@ -1368,6 +1388,64 @@ mod tests {
         words.dedup();
         assert_eq!(words.len(), all, "a line in two draws");
         words
+    }
+
+    /// A world that is drawn smaller and enlarged has the detail that the picture shows, not that of a smaller picture: the
+    /// same tiles, and the same lines in them. (It shows half a pixel more at the edges, and a little more behind the horizon,
+    /// so there may be a tile more. And one that is behind the viewer and close beside the picture may be left out by one
+    /// view and not by the other.)
+    #[test]
+    fn a_world_drawn_smaller_has_the_same_tiles() {
+        use atlas_frame::{FrameTarget, OutputMode, scale};
+        let mut random = Random(0x5ca1_e001);
+        let (land, _) = courses_with(&mut random, [Cover::All, Cover::None, Cover::All], 1);
+        let (features, mut frames) =
+            (Features::ALL.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS), [Frame::new(), Frame::new()]);
+        let features = features.with(Features::LAND).with(Features::LAKES);
+        const DENSITIES: [f32; 5] = [1.0, 1.5, 2.0, 2.6, 3.5];
+        let (mut counts, mut of_a_small_one) = ([[0; 3]; 5], 0);
+        for n in 0..5000 {
+            // (On an ordinary screen a line has less than a pixel of a smaller world, and is drawn with one all the same. That
+            // says nothing about which lines there are: they were once chosen for a coarser picture there.)
+            let view = View { density: DENSITIES[n % 5], ..random.view(SIZES[n % SIZES.len()]) };
+            let picture = [view.width, view.height];
+            let Some(world) = scale::world(picture, random.range(0.5, 1.0) as f32) else { continue };
+            let small = view.smaller(world);
+            for (frame, (view, world)) in frames.iter_mut().zip([(&view, None), (&small, Some(world))]) {
+                frame.reset();
+                frame.target = FrameTarget { width: picture[0], height: picture[1], output: OutputMode::SdrSrgb };
+                frame.world = world;
+                land.emit_parts(frame, view, features);
+            }
+            let kinds = Layer::ALL.len() + Line::ALL.len();
+            let tiles = |frame: &Frame, kind: usize| -> HashSet<(u32, u32, [u32; 3])> {
+                let tiles =
+                    Layer::ALL.get(kind).map_or_else(|| frame.lines_of(Line::ALL[kind - Layer::ALL.len()]), |layer| frame.tiles_of(*layer));
+                tiles.iter().map(|tile| (tile.first, tile.count, [tile.push[0], tile.push[1], tile.push[2]])).collect()
+            };
+            for kind in 0..kinds {
+                let [seen, drawn] = [0, 1].map(|n| tiles(&frames[n], kind));
+                let counts = &mut counts[n % 5];
+                counts[0] += seen.len();
+                counts[1] += drawn.difference(&seen).count();
+                // (Where more lines of a tile are drawn none is missing. On an ordinary screen a line is wider in a smaller world than in the
+                // picture, and comes into it from farther beside.)
+                let is_there = |(first, count, at): &(u32, u32, [u32; 3])| {
+                    drawn.iter().any(|by| by.2 == *at && by.0 <= *first && by.0 + by.1 >= first + count)
+                };
+                counts[2] += seen.iter().filter(|tile| !is_there(tile)).count();
+            }
+            // If the detail went by the pixels that are drawn there would be fewer.
+            frames[1].reset();
+            frames[1].target = FrameTarget { width: world[0], height: world[1], output: OutputMode::SdrSrgb };
+            land.emit_parts(&mut frames[1], &small, features);
+            of_a_small_one += (0..kinds).map(|kind| tiles(&frames[1], kind).len()).sum::<usize>();
+        }
+        println!("tiles, how many more and how many less: {counts:?}, {of_a_small_one} for a small picture");
+        for (density, [all, more, less]) in DENSITIES.into_iter().zip(counts) {
+            assert!(all > 8_000 && more < all / 50 && less < all / 2_000, "{density}: {all}, {more} more and {less} less");
+        }
+        assert!(of_a_small_one < counts.iter().map(|counts| counts[0]).sum::<usize>() * 19 / 20);
     }
 
     /// Dashes are drawn in tiles that may be so many times as large as others as the screen is finer than

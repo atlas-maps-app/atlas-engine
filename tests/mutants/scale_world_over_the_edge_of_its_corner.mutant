@@ -1,0 +1,8 @@
+# The world is drawn as large as the picture into an image that is smaller.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test scaled e2e_the_world_is_what_is_drawn_in_a_picture_of_its_size
+--- find
+        let picture = frame.world_size();
+--- replace
+        let picture = [self.width, self.height];
+--- end

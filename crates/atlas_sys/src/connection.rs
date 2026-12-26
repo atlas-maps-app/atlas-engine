@@ -9,17 +9,28 @@
 
 use crate::c;
 use crate::file::with_an_end;
-use crate::question::{Happened, NoAnswer, wait_for_the_answer};
-use crate::thread::Shared;
+use crate::thread::{Guard, Shared};
 use crate::time::Instant;
-use NoAnswer::Unsent;
 use alloc::{sync::Arc, vec::Vec};
 use core::ffi::{CStr, c_int, c_void};
 use core::ptr::{null, null_mut};
 use core::time::Duration;
 
+/// Why there is no answer. Which of the two it is depends on how far this has got, and on no error of the system's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoAnswer {
+    /// Nothing was sent: nobody was reached, or not the one who should be.
+    Unsent(&'static str),
+    /// It went out, or some of it, or that cannot be said.
+    Unanswered(&'static str),
+}
+
+use NoAnswer::{Unanswered, Unsent};
+
 /// The one for HTTPS.
 const PORT: &CStr = c"443";
+/// So often it is asked whether the answer is still wanted.
+const LOOKS: Duration = Duration::from_millis(100);
 
 /// Asks `host`, which has to show a certificate for this name before anything is sent, and then sends it `text` and nothing
 /// else. What comes back is put into `room`, up to the end of the connection or of the room, and is so many bytes. Whether
@@ -41,10 +52,53 @@ pub fn https(host: &str, text: &[u8], room: &mut [u8], limit: Duration, wanted: 
         c::nw_privacy_context_disable_logging(privacy);
         (c::dispatch_queue_create(c"atlas".as_ptr(), null_mut()), privacy)
     };
-    let exchange = Arc::new(Exchange { host, queue, privacy, happened: Shared::new(Happened::nothing(room.len())) });
+    let happened = Happened { ready: false, over: false, wrong: None, came: Vec::with_capacity(room.len()), most: room.len() };
+    let exchange = Arc::new(Exchange { host, queue, privacy, happened: Shared::new(happened) });
     let connection = Connection::begin(&exchange);
-    let (send, more) = (|| connection.send(text), |most| connection.receive(most));
-    wait_for_the_answer(&exchange.happened, room, (begin, limit), wanted, &send, &more)
+
+    // Sleeps until something is so, or nothing more will come, but not for ever.
+    let wait = |so: &dyn Fn(&Happened) -> bool| -> Result<Guard<'_, Happened>, &'static str> {
+        loop {
+            // (Before each look, so that nobody goes on who is not wanted any more, also if all is there at the first one.)
+            if !wanted() {
+                return Err("nobody wants to know any more");
+            }
+            let mut happened = exchange.happened.lock();
+            if happened.over || so(&happened) {
+                return Ok(happened);
+            }
+            let left = limit.saturating_sub(begin.elapsed());
+            if left.is_zero() {
+                return Err("there was no whole answer in time");
+            }
+            happened.wait_for(left.min(LOOKS));
+        }
+    };
+    // (Both can be so: "waiting", and a moment later the server is there after all. Then it was over before, and nothing is sent.)
+    let happened = wait(&|happened| happened.ready).map_err(Unsent)?;
+    if happened.over {
+        return Err(Unsent(happened.why()));
+    }
+    drop(happened);
+    // From here on nobody can say that the server has nothing, whatever goes wrong.
+    connection.send(text);
+    let mut there = 0;
+    // (What was looked at last stays locked until it is copied. More may come at any time, also after the end: after a reset the
+    // system hands over what it still had.)
+    let happened = loop {
+        connection.receive(room.len() - there);
+        let happened = wait(&|happened| happened.came.len() > there).map_err(Unanswered)?;
+        there = happened.came.len();
+        if there == room.len() || happened.over {
+            break happened;
+        }
+    };
+    if happened.came.is_empty() && happened.wrong.is_some() {
+        return Err(Unanswered(happened.why()));
+    }
+    // (If it ended in disorder after something had come, that may be all the same: some servers hang up when they are done.)
+    room[..there].copy_from_slice(&happened.came);
+    Ok(there)
 }
 
 /// What the system and the thread that asked share.
@@ -55,6 +109,24 @@ struct Exchange {
     /// What the system remembers of connections, it remembers for all that share one of these. Nobody shares this one.
     privacy: c::Privacy,
     happened: Shared<Happened>,
+}
+
+struct Happened {
+    /// The server is the one that it should be, and what is said to it is secret.
+    ready: bool,
+    /// Nothing more will come.
+    over: bool,
+    /// The first thing that went wrong.
+    wrong: Option<&'static str>,
+    /// What has come: no more than there is room for from the beginning.
+    came: Vec<u8>,
+    most: usize,
+}
+
+impl Happened {
+    fn why(&self) -> &'static str {
+        self.wrong.unwrap_or("the connection has failed")
+    }
 }
 
 // SAFETY: the text is only read, a queue and a context may be used from every thread, and the rest has a lock.
@@ -284,7 +356,9 @@ unsafe extern "C" fn received(block: c::Itself, data: c::Data, _: c::Context, la
         let bytes = if count == 0 { &[] } else { core::slice::from_raw_parts(bytes.cast::<u8>(), count) };
         let exchange = &*share(block);
         exchange.note(&|happened| {
-            happened.take(bytes);
+            // (It is never more than was asked for.)
+            let left = happened.most - happened.came.len();
+            happened.came.extend_from_slice(&bytes[..count.min(left)]);
             happened.over |= last && failure.is_null();
         });
         if !failure.is_null() {

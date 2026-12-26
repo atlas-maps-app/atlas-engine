@@ -41,9 +41,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 589,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 588,288. The file grows in steps of 16 KB, and there is room
-for 4 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 605,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 604,848. The file grows in steps of 16 KB, and there is room
+for 13 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -114,6 +114,9 @@ constants and 400 of texts:
 (It was 28,000 at first. What starts a program and what starts a thread are compiled to be quick, as all of `atlas_sys` is, and
 `main` and the thread that asks had become a part of them, and were compiled so as well. They stand alone now. And
 Rust's `clamp` for numbers of 64 bits brought half a KB along, to say what is wrong with its limits.)
+
+It was 589,000 before [the world could be drawn smaller than the picture and enlarged](pace.md#a-smaller-world-enlarged) (`--scale`). That takes 6.3 KB of
+machine code and 1 KB of constants, half of these the two programs that enlarge. There was room for 4 KB, so it is one step. (The table below was made before.)
 
 What its machine code consists of, in bytes:
 

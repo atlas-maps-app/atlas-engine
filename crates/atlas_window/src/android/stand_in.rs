@@ -22,10 +22,8 @@ use std::thread_local;
 
 mod debug;
 mod java;
-mod server;
 pub use debug::{Crash, LIBRARY, Painted, Reader, Report, Sheet, crash, long_enough, maps};
 pub use java::{Exit, Intent, Refusal, SharedFile};
-pub use server::{Place, Says, Server, Shows, Talk, Then};
 
 /// From now on the log has what a failure on a program's thread has to say, as
 /// `failed` has it say that on a phone.
@@ -80,8 +78,6 @@ pub struct Model {
     pub shared: Option<PathBuf>,
     /// How long it takes from its first picture on until a start has gone well, if that is not to be as long as on a real phone.
     pub long_enough: Option<Duration>,
-    /// Who is there when the program wants to talk to somebody.
-    pub server: Option<Server>,
 }
 
 impl Default for Model {
@@ -101,7 +97,6 @@ impl Default for Model {
             exits: Vec::new(),
             shared: None,
             long_enough: None,
-            server: None,
         }
     }
 }
@@ -931,10 +926,10 @@ impl Phone {
         assert!(!HAS_ONE.replace(true), "this thread has a phone already");
         let only_one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, .. } = model.clone();
-        let Model { folder, maps, ahead, reader, exits, shared, long_enough, server, .. } = model.clone();
+        let Model { folder, maps, ahead, reader, exits, shared, long_enough, .. } = model.clone();
         let mut debug = debug::Things::new(folder, maps, ahead, reader);
         debug.long_enough = long_enough;
-        (debug.java.exits, debug.java.shared, debug.java.servers.one) = (exits, shared, server);
+        (debug.java.exits, debug.java.shared) = (exits, shared);
         let things = Things { dots, refresh_rate, options, files, no_choreographer, no_memory, debug, ..Things::default() };
         #[cfg(feature = "debug")]
         super::debug::forget();
@@ -1114,10 +1109,6 @@ impl Drop for Phone {
         }
         drop(self.orders.take());
         let ended = self.main.take().is_some_and(|main| main.join().is_ok());
-        // (Nobody waits for a thread that waits for a server. Whatever it waits for ends now, as if the system ended the process, and it
-        // has a moment for the rest.)
-        self.android.things().debug.java.servers.ends = true;
-        (0..5000).take_while(|_| self.asks_java()).for_each(|_| std::thread::sleep(Duration::from_millis(1)));
         self.ends();
         *HERE.lock().unwrap_or_else(PoisonError::into_inner) = None;
         let mut things = self.android.things();
@@ -1128,7 +1119,7 @@ impl Drop for Phone {
             ("pieces of memory", things.memory.len()),
             ("callbacks for the refresh rate", things.refresh_rate_callbacks.len()),
             ("programs that it has started, or lists for them,", things.debug.left()),
-            ("files or connections of Java's, or threads that ask it for something,", things.debug.java.left()),
+            ("files of Java's, or threads that ask it for something,", things.debug.java.left()),
         ] {
             if left > 0 {
                 things.fault(format!("{left} {what} were not given back"));

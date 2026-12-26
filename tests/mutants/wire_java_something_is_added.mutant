@@ -1,8 +1,0 @@
-# More goes out than what was to be asked: an end of a line, which nobody would see in the answer.
-file: crates/atlas_sys/src/java/connection.rs
-killed-by: -p atlas_window --features internet --test internet e2e_internet_a_question_goes_out_and_nothing_else
---- find
-java.bytes(&errand.text)?
---- replace
-java.bytes(&[&errand.text[..], b"\r\n"].concat())?
---- end

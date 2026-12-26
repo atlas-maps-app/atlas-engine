@@ -3,7 +3,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --lib every_line_that_shows_is_drawn_and_few_others
 --- find
-let pixel = eye.distance(nearest) * eye.pixel * eye.density * WGS84_A;
+let pixel = eye.distance(nearest) * eye.ordinary * WGS84_A;
 --- replace
-let pixel = 1.05 * eye.distance(nearest) * eye.pixel * eye.density * WGS84_A;
+let pixel = 1.05 * eye.distance(nearest) * eye.ordinary * WGS84_A;
 --- end

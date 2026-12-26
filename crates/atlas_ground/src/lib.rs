@@ -851,7 +851,10 @@ impl Ground {
     /// (The one who calls it is compiled to be small. Made a part of that, this would be, too, and take longer.)
     #[inline(never)]
     pub fn emit(&self, frame: &mut Frame, view: &View) -> bool {
-        let Some(lens) = Lens::of(view) else { return false };
+        let Some(mut lens) = Lens::of(view) else { return false };
+        // A world that is drawn smaller and enlarged has the detail that is seen in the picture, not that of a smaller one: no
+        // piece comes or goes because the scale changes.
+        lens.pixels /= frame.share();
         let pixels = self.allowed(&lens);
         let mut ground = GroundDraw { id: self.id, ..GroundDraw::EMPTY };
         let faces: [_; FACES as usize] = core::array::from_fn(|face| lens.face(face as u8, 1 << self.finest));

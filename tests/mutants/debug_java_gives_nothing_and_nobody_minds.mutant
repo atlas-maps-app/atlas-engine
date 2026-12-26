@@ -4,5 +4,5 @@ killed-by: -p atlas_window --features debug --test debug_export e2e_debug_java_m
 --- find
         if thing.is_null() {
 --- replace
-        if thing.is_null() && member.from == 0 {
+        if thing.is_null() && self.level == 0 {
 --- end

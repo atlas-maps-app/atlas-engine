@@ -1,9 +1,0 @@
-# Nobody looks whether something was thrown before Java is asked for the next thing. Here nothing is, so that all goes well, but a strict Java
-# complains about each of them.
-file: crates/atlas_sys/src/java.rs
-killed-by: -p e2e --features internet --test internet_wire e2e_internet_the_server_gets_the_question_and_nothing_else
---- find
-(unsafe { ExceptionCheck.get(self.jni)(self.jni) } == 0).then_some(())
---- replace
-Some(())
---- end

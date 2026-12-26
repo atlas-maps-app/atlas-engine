@@ -107,6 +107,11 @@ In milliseconds of the GPU, without waiting for the display:
   works out ([drivers](DRIVERS.md#known-of-phones-drivers)). They were there with the air switched off, for the image came only with the air. It does no longer, and
   on this maker's GPUs there is one from everywhere.
 
+**To read an older log beside a new one:** until 2026-12-25 a phone that measured itself wrote four lines, tier 1 to 4, for Europe, Finland and the northern
+lights. With the air out of a table these are one program, and since then only tier 4 is there, and [three lines with a smaller
+world](parts/android.md#the-first-run-on-a-phone). Compare tier 4 only. What an older one says of tiers 1 to 3 there is the same thing measured again: how far those lines are apart
+says how much chance is in all of them. (The far view of the globe has its four tiers in both.)
+
 ## What has come of this page
 
 | when | what | before | now |
@@ -368,8 +373,8 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` with air | 43 | 1, 1 | at every step on the way through the air: the ray, what came together so far, and how the light of sun and Moon turns into it, while it works out how deep the air is towards the light; without the Moon 39 |
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
 | `globe.frag` that fills the image of northern lights | 54 | 1, 1 | the same way, and nothing of a picture |
-| `globe.frag` with northern lights out of an image | 34 | 1, 1 | as with the air out of a table, and where in the picture the pixel is: the image is read last |
-| `globe.frag` with air in steps and northern lights out of an image | 45 | not tried | as with air in steps alone, which keeps 43, and where in the picture the pixel is: where [the ground](parts/ground.md) has a surface, or the table of the air is off |
+| `globe.frag` with northern lights out of an image | 32 | 1, 1 | as with the air out of a table: the image is read last |
+| `globe.frag` with air in steps and northern lights out of an image | 43 | not tried | as with air in steps alone: where [the ground](parts/ground.md) has a surface, or the table of the air is off |
 | `globe.frag` on a surface of the ground | 58 | not tried | with northern lights 56, how far away [the ground](parts/ground.md) is, and that it is a surface |
 | `globe.vert` that fills the image of northern lights | 6 | 2, 2 | |
 | `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |
@@ -381,6 +386,8 @@ of them are, each from where it is made to where it is needed for the last time 
 | `ground.frag` | 5 | not tried | which way is up, as two numbers |
 | `cover.vert` | 2 | 2, 2 | |
 | `cover.frag` | 0 | 2, 2 | |
+| `enlarge.vert` | 2 | not tried | |
+| `enlarge.frag` | 5 | not tried | a place in [a world that is drawn smaller](parts/pace.md#a-smaller-world-enlarged), and what is there |
 | `line.vert` | 50 | 1, 1 | both ends of an edge, and the planes that cut it off at the sides of the picture |
 | `line.frag` | 38 | 2, 2 | it works out four distances at a time, and how each changes from pixel to pixel |
 | `name.vert` | 17 | 2, 2 | |
@@ -422,6 +429,7 @@ until then. So the halves are counted as well, each by itself (`e2e_each_half_of
 | `air_table.vert` | 8 | 21 | 2 + 2, 2 + 2 |
 | `land.vert` | 32 | 0 | 2 + 2, 2 + 2 |
 | `cover.vert` | 2 | 0 | 2 + 2, 2 + 2 |
+| `enlarge.vert` | 2 | 2 | not tried |
 | `ground.vert` | 14 | 16 | not tried |
 | `line.vert` | 50 | 50 | 1 + 1, 1 + 1 |
 | `name.vert` | 16 | 17 | 2 + 2, 2 + 2 |

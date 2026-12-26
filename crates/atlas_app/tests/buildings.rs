@@ -173,6 +173,29 @@ fn e2e_no_memory_for_the_buildings_is_said() {
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 
+/// The program gets ready for the buildings before it draws anything. If the GPU has no memory to enlarge a smaller world with, it
+/// finds that out there: it says so once, and shows them in a world as large as the picture.
+#[test]
+fn e2e_window_shows_the_buildings_when_it_cannot_enlarge() {
+    let _gpu = gpu_lock();
+    let home = folder("not enlarged");
+    let map = village(Place::from_degrees(HERE[0], HERE[1]).expect("a place"), 3);
+    let (named, shot) = (written(&home, "village.houses", &file_of(&map)), home.join("seen.png"));
+    let script = written(&home, "script.txt", format!("capture {}\n", shot.display()).as_bytes());
+    let mut atlas = atlas();
+    atlas.args(["--window", "--script", &script, "--buildings", &named, "--scale", "0.6"]).env("ATLAS_ANSWERS", "vkCreateSampler 0 1 -2");
+    let run = atlas.output().expect("start the program");
+    let [out, complaint] = [&run.stdout, &run.stderr].map(|text| String::from_utf8_lossy(text).to_string());
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        assert!(!run.status.success() && complaint.contains("windows are not supported on this platform yet"), "{out}{complaint}");
+        return;
+    }
+    assert!(run.status.success() && e2e::watched(&out), "{out}{complaint}");
+    assert_eq!(complaint, "the world is not enlarged: the GPU could not make what it needs\n");
+    assert!(std::fs::read(&shot).expect("a picture") == picture(Some(&build(&map))), "not the picture that should be on show");
+    std::fs::remove_dir_all(&home).expect("clean up");
+}
+
 /// The key that switches them. What it takes away is gone from the GPU too, and comes back as it was. A file that has gone
 /// meanwhile is no reason to end the program: it says so and goes on without them.
 #[test]
