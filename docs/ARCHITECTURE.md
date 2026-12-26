@@ -14,7 +14,7 @@ atlas_text      outlines and images of letters                (no unsafe)
 atlas_names     names of places: which ones, and where        (no unsafe)
 atlas_relief    how steep the ground is, as an image          (no unsafe)
 atlas_ground    the ground as a surface with real heights     (no unsafe)
-atlas_cover     what covers the ground: which tiles, and where (no unsafe)
+atlas_cover     what covers the ground, or photos of it: which tiles, and where (no unsafe)
 atlas_buildings from outlines and heights to meshes           (no unsafe)
 atlas_houses    buildings that stand there, and their light   (no unsafe)
 atlas_spirv     GPU programs: packed, cut to what is on       (no unsafe)
@@ -138,7 +138,7 @@ Four levels, all in use:
    while it is on. `Engine::set_land(None)` leaves nothing of the land behind, one
    without ice has none of the ice's programs, and one without lines no image for them. It is the
    same with `Engine::set_names(None)`, `Engine::set_stars(None)`, `Engine::set_relief(None)`,
-   `Engine::set_cover(None)`, `Engine::set_houses(None)` and `Engine::set_depth(false)`.
+   `Engine::set_cover(None)`, `Engine::set_photos(None)`, `Engine::set_houses(None)` and `Engine::set_depth(false)`.
 
 A part that is on but has nothing to show is off for that frame: the frame builder
 leaves out an aurora of which `atlas_globe::look` finds that it would not show, and
@@ -263,7 +263,7 @@ the same way, but tile by tile, for the file may be larger than memory (`docs/pa
 So do what covers the ground and photos of it (`docs/parts/cover.md`, `docs/parts/photos.md`).
 `atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`), and
 `atlas_ground` pieces of a surface (`docs/parts/ground.md`). What covers the ground has such a file too, which
-is read tile by tile, and `atlas_cover` says which (`docs/parts/cover.md`).
+is read tile by tile, and `atlas_cover` says which (`docs/parts/cover.md`). Photos of the ground go the same way (`docs/parts/photos.md`).
 Buildings go it as well, out of OpenStreetMap, into a file with outlines and heights. `atlas_buildings`
 makes meshes of them when a tile is loaded (`docs/parts/buildings.md`), and `atlas_houses` draws them,
 those of one file and all of them at once so far (`docs/parts/houses.md`).

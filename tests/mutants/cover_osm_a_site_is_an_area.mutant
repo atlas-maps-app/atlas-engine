@@ -1,0 +1,8 @@
+# Relations of any type would be areas, those that only list things as well.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+class(relation.tags).filter(|_| relation.tags.get("type") == Some("multipolygon"))
+--- replace
+class(relation.tags)
+--- end

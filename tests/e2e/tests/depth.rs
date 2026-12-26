@@ -101,6 +101,7 @@ fn frame_with(relief: u32, view: &View, features: Features, tier: u8, kp: f32, o
         stars: Some((sky::shipped(), to_ecef(NIGHT))),
         relief,
         cover: false,
+        photos: false,
         in_motion: false,
     };
     let mut frame = Frame::new();

@@ -15,10 +15,13 @@
 //! Three faces of the cube meet at each of its eight corners, where four would meet anywhere else. A window has nothing in the place
 //! of the fourth, for there is nothing. Its two neighbours touch each other there, and patches go from one to the other ([`merge::links`]).
 
+mod kinds;
 mod learn;
 mod merge;
+mod outlines;
 mod pack;
 mod sample;
+mod shapes;
 
 pub(crate) use sample::around;
 
@@ -26,6 +29,7 @@ use atlas_geo::cover::{CELLS, Cells, MAX_LEVELS, SIDE, UNKNOWN};
 use atlas_geo::cube::{Tile, axes};
 pub use merge::LEAST;
 use merge::{MARGIN, WINDOW, links, merged};
+pub use shapes::{Extract, Left, Shapes, Within};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};

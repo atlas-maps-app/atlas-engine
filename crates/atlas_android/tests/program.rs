@@ -370,6 +370,7 @@ impl Beside {
             relief,
             ground: None,
             cover: false,
+            photos: false,
             in_motion: false,
         };
         frame.scale = scale;
@@ -1567,14 +1568,27 @@ fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
         [76, 84].map(|at| u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap()))
     };
     let [on, there_are] = parts(&left);
-    let (grid, newest) = (Features::GRATICULE.0, 1 << there_are.ilog2());
-    assert_eq!((on & grid, on & newest), (0, newest), "one was switched off, and the newest is on at first");
-    let mut fewer = left.clone();
-    for (at, word) in [(76, on), (84, there_are)] {
-        fewer[mark + at..mark + at + 4].copy_from_slice(&(word ^ newest).to_le_bytes());
-    }
+    // (That is the newest of those that are on at first. What came after it is on only if somebody names a file with it.)
+    let (grid, newest) = (Features::GRATICULE.0, 1 << on.ilog2());
+    assert_eq!((on & grid, newest), (0, Features::AURORA_IMAGE.0), "one was switched off, and the newest is on at first");
+    let knowing = |known: u32| {
+        let mut other = left.clone();
+        for (at, word) in [(76, on & known), (84, known)] {
+            other[mark + at..mark + at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        other
+    };
+    // And one that has that part, but neither photos of the ground nor what covers the land.
+    let (fewer, older) = (knowing(newest - 1), knowing(2 * newest - 1));
+    assert!(there_are > 2 * newest - 1);
     // (The options have fixed how large the world is, and so says what a program of this version leaves.)
-    let all = [(&left, &without, true, 1.0), (&first, &start, false, 1.0), (&second, &without, true, 0.0), (&fewer, &without, true, 1.0)];
+    let all = [
+        (&left, &without, true, 1.0),
+        (&first, &start, false, 1.0),
+        (&second, &without, true, 0.0),
+        (&fewer, &without, true, 1.0),
+        (&older, &without, true, 1.0),
+    ];
     for (left, want, goes_on, scale) in all {
         let stage = Stage::new(STILL);
         let activity = stage.goes_on_with(left, UPRIGHT, want);
@@ -1586,6 +1600,50 @@ fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
         let is_on = if goes_on { on } else { on | grid };
         let left = activity.make_way();
         assert_eq!((parts(&left), scale_left_at(&left)), ([is_on, there_are], scale), "{:#?}", stage.phone.log());
+    }
+}
+
+/// What covers the land and photos of the ground are on if somebody names a file with them. Whoever comes back to such a flight finds it as they left
+/// it, and what they have switched off is off. And a flight that an older package left, which knew nothing of either, goes on with them, and with all
+/// else that it says. (A flight with something on that the program did not know to be a part would be taken for damaged, and begin at its start.)
+#[test]
+fn e2e_on_android_a_flight_goes_on_with_cover_and_with_photos() {
+    let _gpu = on_android();
+    let older = 2 * Features::AURORA_IMAGE.0 - 1;
+    for (option, part, file) in
+        [("--cover", Features::COVER, e2e::cover::stripes(40)), ("--photos", Features::PHOTOS, e2e::photos::file(700.0))]
+    {
+        // (Android has no room for a long name.)
+        let path = std::env::temp_dir().join(format!("atlas{option}-{}", std::process::id()));
+        std::fs::write(&path, file).expect("write");
+        let options = format!("--time 1.75e9 {option} {}", path.display());
+        let comes_to = |left: &[u8], goes_on: bool, switches: bool| {
+            let stage = Stage::with(&options, shipped().into_iter().filter(|file| file.name == "ground.heights").collect());
+            let activity = stage.launch_again(left);
+            activity.open(UPRIGHT);
+            stage.rests();
+            let said = ["goes on where it was", "begins at its start"].map(|what| stage.said(what));
+            assert_eq!(said, [usize::from(goes_on), 0], "{option}: {:#?}", stage.phone.log());
+            if switches {
+                for action in [ndk::AKEY_EVENT_ACTION_DOWN, ndk::AKEY_EVENT_ACTION_UP] {
+                    activity.input(Input::Key { code: code_from_key(Key::G), action, repeats: 0, keyboard_first: false });
+                }
+                stage.rests();
+            }
+            activity.make_way()
+        };
+        let left = comes_to(&[], false, true);
+        let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT ").expect("a flight");
+        let word = |at: usize| u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap());
+        assert_eq!(word(76) & (part.0 | Features::GRATICULE.0), part.0, "it is on, and the grid is not");
+        let mut from_an_older_one = left.clone();
+        for (at, word) in [(76, word(76) & older), (84, older)] {
+            from_an_older_one[mark + at..mark + at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        for before in [&left, &from_an_older_one] {
+            assert!(comes_to(before, true, false) == left, "{option}: something else than was left");
+        }
+        std::fs::remove_file(&path).expect("clean up");
     }
 }
 

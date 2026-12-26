@@ -2,6 +2,7 @@
 //! leads through the gate (`atlas_gate`), and all of it is read once. That is one level of detail for the whole globe, and finer
 //! ones for parts of it out of files that somebody names (`--finer`): none comes with the program.
 
+use crate::cover::{self, Covering};
 use crate::land::{LARGEST, bytes, named_file, wrong};
 use crate::{Args, view_from};
 use alloc::string::{String, ToString};
@@ -31,14 +32,16 @@ pub struct Given {
     surface: Surface,
     /// Whose the finer heights are that are in it: each of them once.
     pub notice: Option<String>,
+    /// Photos that lie on it, if somebody named a file with some and wants to see them.
+    pub photos: Option<Covering>,
     /// The files with finer heights that are in it, by their names.
     #[cfg(feature = "debug")]
     pub finer: Vec<String>,
 }
 
-/// Gives the engine the ground, if somebody asked for it. Then it is an error if they cannot have it. Finer ground that this GPU cannot take is
-/// none: whoever named the file is told so, and has the rest.
-pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Option<Given>, String> {
+/// Gives the engine the ground, if somebody asked for it, and photos that lie on it, of which a frame can bring so many tiles along. Then it is
+/// an error if they cannot have it. Finer ground that this GPU cannot take is none: whoever named the file is told so, and has the rest.
+pub fn give(args: &Args, features: Features, at_once: u32, engine: &mut Engine) -> Result<Option<Given>, String> {
     if !features.contains(Features::GROUND) {
         return Ok(None);
     }
@@ -64,14 +67,16 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     for said in &notices {
         crate::say(format_args!("ground: {said}"));
     }
-    engine.set_ground(Some(&surface)).map_err(|e| e.to_string())?;
-    Ok(Some(Given {
+    let mut given = Given {
         ground,
         surface,
         notice: (!notices.is_empty()).then(|| notices.join("; ")),
+        photos: None,
         #[cfg(feature = "debug")]
         finer,
-    }))
+    };
+    given.lay(args.photos.as_ref().filter(|_| features.contains(Features::PHOTOS)), at_once, engine)??;
+    Ok(Some(given))
 }
 
 /// Finer ground that is not there is no reason to end, but somebody has named it.
@@ -133,6 +138,23 @@ fn is_about_the_same(one: &Heights, other: &Heights) -> bool {
 }
 
 impl Given {
+    /// Gives the engine this ground, with the photos out of a file on it, or without any. After an inner error the ground has none, and after an
+    /// outer one the engine has no ground.
+    pub fn lay(&mut self, photos: Option<&String>, at_once: u32, engine: &mut Engine) -> Result<Result<(), String>, String> {
+        // (The ground leads its programs to the photos. So it goes before them, and comes back behind them.)
+        engine.set_ground(None).map_err(|e| e.to_string())?;
+        self.photos = None;
+        engine.set_photos(None).map_err(|e| e.to_string())?;
+        let photos = cover::give_photos(photos, at_once, engine);
+        engine.set_ground(Some(&self.surface)).map_err(|e| e.to_string())?;
+        Ok(photos.map(|photos| {
+            self.photos = photos;
+            if let Some(photos) = &mut self.photos {
+                photos.lie_on(self.ground.highest_within(photos.corners()));
+            }
+        }))
+    }
+
     /// Names that stand on the ground, as they do on the ellipsoid without it.
     pub fn carry(given: Option<&Self>, names: Option<&mut Names>) {
         if let (Some(given), Some(names)) = (given, names) {
@@ -236,7 +258,7 @@ mod tests {
                 }
             });
             let mut engine = e2e::engine(16, 16, atlas_frame::OutputMode::SdrSrgb);
-            let given = give(&args, args.features, &mut engine).expect("no reason to end").expect("some ground");
+            let given = give(&args, args.features, 1, &mut engine).expect("no reason to end").expect("some ground");
             assert_eq!((given.surface.id(), given.notice.as_deref()), (id, notice), "with {most} of {takes} bytes");
         }
     }
@@ -321,7 +343,7 @@ mod tests {
                 }
             });
             let mut engine = e2e::engine(16, 16, atlas_frame::OutputMode::SdrSrgb);
-            let given = give(&args, args.features, &mut engine).expect("no reason to end").expect("some ground");
+            let given = give(&args, args.features, 1, &mut engine).expect("no reason to end").expect("some ground");
             #[cfg(feature = "debug")]
             assert!(given.finer.iter().zip(there).all(|(path, name)| path.ends_with(name)) && given.finer.len() == there.len());
             assert_eq!(given.notice, Some(there.join("; ")), "with {most} of {takes} bytes");

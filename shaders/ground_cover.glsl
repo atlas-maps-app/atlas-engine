@@ -1,13 +1,11 @@
 // What covers the ground: the colour of the land at a place, out of tiles with a class for each cell
 // (docs/parts/cover.md). For the globe's program, which has it as an optional part (globe.frag).
 //
-// A tile is 256 x 256 cells, and one more row and column on every side with those of its neighbours. So everything that is
-// around a place is in one tile, whichever that is. One read gets the four cells nearest to it, and where cells are large in the
+// Everything that is around a place is in one tile (ground_tiles.glsl). One read gets the four cells nearest to it, and where cells are large in the
 // picture three more get all nine around it. A border goes where two classes have as much weight as each other: round,
 // and not along the cells.
 
 // (Keep these in sync with atlas_cover.)
-const uint COVER_ROWS = 128u;
 const uint COVER_CLASSES = 12u;
 const uint COVER_PLAIN = 116u; // from here on a tile is of one class, below it is in the image
 const float COVER_ROUND = 1.5; // a cell is large in the picture if it is wider than 2 to the power of this, in pixels
@@ -15,24 +13,18 @@ const float COVER_ROUND = 1.5; // a cell is large in the picture if it is wider 
 // A class for each cell, as a number of 255ths.
 layout(set = 0, binding = 3) uniform mediump sampler2DArray u_cover;
 layout(set = 0, binding = 4, std140) uniform Cover {
-    // Which tiles are there, and where. The number of a tile times `scatter` says in which row it stands (the upper 7 bits),
-    // and what of it is told there (the others). The 7 lowest bits of an entry are 1 more than where it is in the image, or
-    // COVER_PLAIN and its class. With 0 there is nothing.
-    uvec4 tiles[COVER_ROWS];
-    vec4 colours[COVER_CLASSES];
+    // Which tiles are there, and where: 1 more than where one is in the image, or COVER_PLAIN and its class.
+    uvec4 tiles[TILE_ROWS];
+    vec4 colours[COVER_CLASSES]; // and 1, or 0 for the class that says that nobody knows what is there
     uint scatter;
     uint finest;    // the finest level that there is anywhere
     float coarser;  // so many levels coarser than a pixel asks for, if there are more tiles in view than places for them
 } cover;
 
-// The entry of the tile that `at` is in, on this level. `at` goes from 0 to 1 across the face and up.
+// What is told of the tile that `at` is in, on this level.
 uint cover_entry(uint face, vec2 at, uint level) {
-    uint tiles = 1u << level;
-    uvec2 tile = min(uvec2(at * float(tiles)), uvec2(tiles - 1u));
-    uint number = ((((tiles + tile.y) << level) + tile.x) * 8u + face) * cover.scatter;
-    uvec4 row = cover.tiles[number >> 25];
-    uvec4 found = mix(uvec4(0u), row & 127u, equal(row >> 7, uvec4(number & 0x1ffffffu)));
-    return found.x | found.y | found.z | found.w;
+    uint number = tile_number(face, at, level) * cover.scatter;
+    return tile_told(cover.tiles[number >> 25], number);
 }
 
 // What two cells beside each other have of a place that is so far from the middle of the first, along one axis: a spline over the three
@@ -48,26 +40,14 @@ mediump vec4 cover_same(mediump vec4 classes, mediump float one) {
     return 1.0 - min(300.0 * abs(classes - one), 1.0);
 }
 
-// The colour at `s` (unit space) if a pixel is `along` wide there, or long, in units of the Earth's radius.
-vec3 cover_color(vec3 s, float along) {
-    // Which face of the cube it is on, and where: the first axis that is as long as any other, and the two after it.
-    vec3 size = abs(s);
-    bool is_x = size.x >= max(size.y, size.z);
-    bool is_y = size.y >= size.z;
-    vec3 on = mix(mix(s, s.zxy, bvec3(is_y)), s.yzx, bvec3(is_x));
-    uint face = mix(mix(4u, 2u, is_y), 0u, is_x);
-    // On the other side of the Earth the two axes change places.
-    bool behind = on.z < 0.0;
-    on.xy = mix(on.xy, on.yx, bvec2(behind));
-    face += uint(behind);
-    float middle = abs(on.z);
-    vec2 at = 0.5 + 0.5 * on.xy / middle;
-
-    // The level on which a cell is one to two pixels wide. (Towards the edges of a face cells get smaller, one way as
-    // `middle` does and the other way as its square.)
-    float cells = 128.0 * along;
-    float wanted = -0.5 * log2(cells * cells / (middle * middle * middle));
-    mediump vec3 color = vec3(0.0);
+// The colour at `s` (unit space) if a pixel is `along` wide there, or long, in units of the Earth's radius. And for how much of it is known what
+// is there, 0 to 1.
+vec4 cover_color(vec3 s, float along) {
+    uint face;
+    vec2 at;
+    float middle = tile_face(s, face, at);
+    float wanted = tile_level(middle, along);
+    mediump vec4 color = vec4(0.0);
     for (int i = 0; i < 2; ++i) {
         float level = clamp(wanted - cover.coarser, 0.0, float(cover.finest));
         // Shortly before the next one sets in it comes in little by little, so that nothing jumps in flight.
@@ -82,7 +62,7 @@ vec3 cover_color(vec3 s, float along) {
                 entry = cover_entry(face, at, here);
             }
             if (entry - 1u >= COVER_PLAIN - 1u) { // (0 less 1 is more than any)
-                color += counts * cover.colours[max(entry, COVER_PLAIN) - COVER_PLAIN].xyz;
+                color += counts * cover.colours[max(entry, COVER_PLAIN) - COVER_PLAIN];
             } else {
                 // The place from the middle of the first cell of the hem on, in cells, and how large one is in the picture. One that is
                 // large has round borders: between the nine cells around a place. For small ones the four nearest do, as nobody
@@ -122,10 +102,10 @@ vec3 cover_color(vec3 s, float along) {
                 vec4 seen = near * max(1.0 - sharp * most / max(share, 1e-4), 0.0);
                 seen *= counts / dot(seen, vec4(1.0));
                 uvec4 kinds = uvec4(classes * 255.0 + 0.5);
-                color += seen.x * cover.colours[kinds.x].xyz;
-                color += seen.y * cover.colours[kinds.y].xyz;
-                color += seen.z * cover.colours[kinds.z].xyz;
-                color += seen.w * cover.colours[kinds.w].xyz;
+                color += seen.x * cover.colours[kinds.x];
+                color += seen.y * cover.colours[kinds.y];
+                color += seen.z * cover.colours[kinds.z];
+                color += seen.w * cover.colours[kinds.w];
             }
         }
     }

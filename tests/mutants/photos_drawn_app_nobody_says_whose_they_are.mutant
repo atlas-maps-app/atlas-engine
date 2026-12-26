@@ -1,0 +1,8 @@
+# A picture with photos in it does not say who has taken them.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test photos e2e_window_gets_photos_of_the_ground
+--- find
+photos.or(covering).map(cover::Covering::notice)
+--- replace
+covering.map(cover::Covering::notice)
+--- end

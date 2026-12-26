@@ -1,0 +1,8 @@
+# What is not there is not shown out of the coarsest tile that is.
+file: shaders/ground_photos.glsl
+killed-by: -p e2e --test photos e2e_a_photo_that_is_not_there_yet_is_shown_coarser
+--- find
+here > photos.coarsest)
+--- replace
+here > photos.coarsest + 1u)
+--- end

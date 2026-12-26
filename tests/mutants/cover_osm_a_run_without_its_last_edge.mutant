@@ -1,0 +1,9 @@
+# Edges are looked at 64 at a time. The end of the last one would be left out of where they are, and rows be missed
+# there.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+let corners = (first..=(first + TOGETHER).min(end))
+--- replace
+let corners = (first..(first + TOGETHER).min(end))
+--- end

@@ -376,6 +376,7 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` with northern lights out of an image | 32 | 1, 1 | as with the air out of a table: the image is read last |
 | `globe.frag` with air in steps and northern lights out of an image | 43 | not tried | as with air in steps alone: where [the ground](parts/ground.md) has a surface, or the table of the air is off |
 | `globe.frag` on a surface of the ground | 58 | not tried | with northern lights 56, how far away [the ground](parts/ground.md) is, and that it is a surface |
+| `globe.frag` with photos of the ground | 58 | not tried | on the way through the northern lights, as on a surface without photos. By day 49, where [a photo](parts/photos.md) is looked for with the graticule, the Moon and the air on, and 43 without; nothing else on, 29 and 17 |
 | `globe.frag` with what covers the ground | 50 | not tried | on the way through four times four cells: 33 for [the cover](parts/cover.md) alone, and what is kept for the air, the Moon and light and shadow; it was 87 while all cells were kept until the end |
 | `globe.vert` that fills the image of northern lights | 6 | 2, 2 | |
 | `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |

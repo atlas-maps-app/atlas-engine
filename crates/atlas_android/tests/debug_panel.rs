@@ -64,9 +64,9 @@ impl Person<'_> {
 }
 
 /// In the order in which they are on the page, for it is moved down from one to the next.
-const PARTS: [&str; 25] = [
-    "land", "lakes", "ice", "relief", "rivers", "borders", "roads", "houses", "names", "grid", "surface", "aurora", "air", "fast air",
-    "fast sky", "sun", "Moon", "planets", "stars", "full res", "auto", " 1 ", " 2 ", " 3 ", " 4 ",
+const PARTS: [&str; 26] = [
+    "land", "lakes", "ice", "relief", "rivers", "borders", "roads", "houses", "names", "grid", "surface", "photos", "aurora", "air",
+    "fast air", "fast sky", "sun", "Moon", "planets", "stars", "full res", "auto", " 1 ", " 2 ", " 3 ", " 4 ",
 ];
 const TO_DO: [&str; 12] = [
     "MARK THIS",
@@ -256,11 +256,85 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
     };
     person.waits("the same land as before", |person| others(person).1 <= 1);
     // None of these come with the program.
-    for (name, says) in [("roads", "roads: this package has no "), ("houses", "the buildings stay as they are: ")] {
+    for (name, says) in [
+        ("roads", "roads: this package has no "),
+        ("houses", "the buildings stay as they are: "),
+        ("photos", "photos: there are none here."),
+    ] {
         person.taps(&format!("{name} "));
         person.waits(&format!("why there is no {name}"), |person| sign(person, name) == '–' && person.finds(says).is_some());
     }
     person.ends();
+}
+
+/// Photos of the ground go and come back with a finger, and lie on the surface: whoever switches them on without that is told so, and has them
+/// with it. If their file is not there any more the panel says so, and the ground stays as it is without them.
+#[test]
+fn e2e_on_android_photos_have_a_switch() {
+    let _gpu = on_android();
+    // (Android has room for 91 characters, and a folder for files that nobody needs for long has a long name.)
+    let folder = std::env::temp_dir().join(format!("atlas-photos-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let (here, file) = (std::env::current_dir().expect("a folder"), folder.join("some"));
+    std::fs::write(&file, e2e::photos::file(1500.0)).expect("write");
+    std::env::set_current_dir(&folder).expect("go there");
+    let phone = Phone::new(&Model {
+        options: "--time 1.75e9 --exposure 1 --tier 0 --no-dither --lat 46 --lon 7.7 --alt 4e4 --photos some".into(),
+        dots: 160,
+        files: shipped().into_iter().filter(|file| ["land.mosaic", "ground.heights"].contains(&file.name)).collect(),
+        ..Model::default()
+    });
+    let mut person = Person::new(&phone, DISPLAYS[0]);
+    person.opens();
+    person.page("PARTS");
+    let map = |person: &Person<'_>| {
+        person.rests();
+        person.picture().expect("a picture").1[..360 * 384].to_vec()
+    };
+    let others = |a: &[[u8; 3]], b: &[[u8; 3]]| a.iter().zip(b).filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 8)).count();
+    person.waits_for("●surface ");
+    person.waits_for("●photos ");
+    let with = map(&person);
+    let images = || {
+        let calls = counts();
+        let of = |name| calls.iter().find(|(is, _)| *is == name).map_or(0, |(_, count)| *count);
+        of("vkCreateImage") - of("vkDestroyImage")
+    };
+    let there = images();
+    assert!(phone.log().iter().any(|line| line.contains(e2e::photos::ABOUT.notice)), "{:#?}", phone.log());
+    person.taps("●photos ");
+    person.waits_for("○photos ");
+    let without = map(&person);
+    assert_eq!(images(), there - 1, "nobody sees them, and their image is still in memory");
+    let seen = others(&with, &without);
+    assert!(seen > with.len() / 20, "{seen} pixels show photos");
+    person.taps("○photos ");
+    person.waits_for("●photos ");
+    assert!(map(&person) == with, "other photos than before");
+    assert_eq!(images(), there);
+    // Without the surface nothing of them is seen, and with the next one they are there again.
+    person.taps("●photos ");
+    person.waits_for("○photos ");
+    person.taps("●surface ");
+    person.waits_for("○surface ");
+    person.taps("○photos ");
+    person.waits_for("They lie on the surface, and that is off.");
+    person.waits_for("●photos ");
+    person.taps("○surface ");
+    person.waits_for("●surface ");
+    assert!(map(&person) == with, "a surface without its photos, or with others");
+    // And without their file.
+    person.taps("●photos ");
+    person.waits_for("○photos ");
+    std::fs::remove_file(&file).expect("take it away");
+    person.taps("○photos ");
+    person.waits_for("photos: some: ");
+    person.waits_for("–photos ");
+    person.waits_for("●surface ");
+    assert!(map(&person) == without, "another ground than without photos");
+    person.ends();
+    std::env::set_current_dir(here).expect("go back");
+    std::fs::remove_dir_all(&folder).expect("clean up");
 }
 
 /// With the surface of the ground on, every other switch does what it always does: on and off, and back. None of them brings the land back, which
@@ -291,8 +365,10 @@ fn e2e_on_android_every_switch_works_over_the_surface() {
     person.taps("○surface ");
     person.waits("the surface", |person| signs(person) == with_it);
     let errors = phone.errors();
-    // (There are no files for roads and houses.)
-    for (nth, name) in PARTS[..count].iter().enumerate().filter(|(_, name)| !["land", "surface", "roads", "houses"].contains(name)) {
+    // (There are no files for roads and houses, and none with photos.)
+    for (nth, name) in
+        PARTS[..count].iter().enumerate().filter(|(_, name)| !["land", "surface", "roads", "houses", "photos"].contains(name))
+    {
         let before = with_it[nth];
         assert!("●○".contains(before), "{name}: {before}");
         let after = if before == '●' { '○' } else { '●' };

@@ -1,0 +1,8 @@
+# A wood of two parts with an edge in common would be as large as the one without the other, and the village in it would be under trees.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+wide += at.chunks_exact(2).map(|two| two[1] - two[0]).sum::<i64>();
+--- replace
+wide += at.chunks_exact(2).enumerate().map(|(i, two)| if i % 2 == 0 { two[1] - two[0] } else { two[0] - two[1] }).sum::<i64>().abs();
+--- end

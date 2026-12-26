@@ -1,0 +1,8 @@
+# Whoever says that a way back to its beginning is no area would not be heard.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+if is_hidden || is_line {
+--- replace
+if is_hidden {
+--- end

@@ -1,0 +1,8 @@
+# A box would become a file, with a border where nobody has one, and other ground of another source beside it.
+file: xtask/src/cover/osm.rs
+killed-by: -p xtask cover::osm
+--- find
+    is_whole.then_some(options)
+--- replace
+    Some(options)
+--- end

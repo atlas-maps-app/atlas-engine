@@ -166,7 +166,7 @@ struct App<'a> {
     earth: Option<Earth>,
     /// Changes when more of the land is there than the last picture shows.
     news: u64,
-    /// The same for what covers it.
+    /// The same for what covers it, or for photos of the ground.
     covered: u64,
     /// Likewise.
     names: Option<Names>,
@@ -269,6 +269,11 @@ fn motion_for(key: Key) -> Option<Motion> {
         Key::Control => Motion::Slow,
         _ => return None,
     })
+}
+
+/// As [`App::covers`], for whoever has the parts of it in hand.
+fn covers<'a>(covering: &'a mut Option<Covering>, has_land: bool, ground: &'a mut Option<Given>) -> Option<&'a mut Covering> {
+    if has_land { covering.as_mut() } else { ground.as_mut()?.photos.as_mut() }
 }
 
 impl App<'_> {
@@ -571,14 +576,16 @@ impl App<'_> {
         if let Some(Earth::World(world)) = &mut self.earth {
             self.news = world.look();
         }
-        if let (Some(covering), true) = (&mut self.covering, self.earth.is_some()) {
+        if let Some(covering) = covers(&mut self.covering, self.earth.is_some(), &mut self.ground) {
             self.covered = covering.news();
         }
     }
 
-    /// What covers the land, while there is some. (Without land no picture takes what is on its way, and nobody has to wait for it.)
+    /// What covers the land, while there is some, or photos on a ground with a surface. (Without land no picture takes what is on its way,
+    /// and nobody has to wait for it. And it is never both, for a ground with a surface has no land.)
     fn covers(&self) -> Option<&Covering> {
-        self.covering.as_ref().filter(|_| self.earth.is_some())
+        let on_land = self.covering.as_ref().filter(|_| self.earth.is_some());
+        on_land.or_else(|| self.ground.as_ref()?.photos.as_ref())
     }
 
     /// Whether more of the land is on its way.
@@ -719,6 +726,9 @@ impl App<'_> {
     /// is going to draw the frame, and nothing is read for it. The inner result is as [`land::build`] says.
     fn build(&mut self, scene: &Scene, is_all: Option<bool>) -> Result<Result<(), GpuError>, String> {
         let view = view_from(scene.camera, scene.size, scene.density, scene.time, scene.exposure);
+        if let (Some(covering), Some(is_all)) = (covers(&mut self.covering, self.earth.is_some(), &mut self.ground), is_all) {
+            covering.bring(&mut self.engine, &view.of_the_world(scene.scale), is_all)?;
+        }
         let settings = Settings { features: scene.features, tier: scene.tier, output: self.engine.output() };
         let planets = planets_at(scene.features, scene.time);
         let shown = atlas_engine::Scene {
@@ -732,15 +742,13 @@ impl App<'_> {
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
             relief: self.engine.relief(),
             cover: self.covering.is_some(),
+            photos: self.ground.as_ref().is_some_and(|it| it.photos.is_some()),
             // (On a phone a rest has the program of the flights around it. To make another one for what is in
             // sight here would hold up the next stroke, and save the GPU 0.2 % of its work.)
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
         let (earth, engine, frame) = (self.earth.as_mut(), &mut self.engine, &mut self.frame);
         frame.scale = scene.scale;
-        if let (Some(covering), Some(is_all), true) = (&mut self.covering, is_all, earth.is_some()) {
-            covering.bring(engine, &view.of_the_world(scene.scale), is_all)?;
-        }
         match is_all {
             Some(is_all) => land::build(earth, engine, frame, &view, shown, &settings, is_all),
             None => land::sketch(earth, engine, frame, &view, shown, &settings).map(Ok),
@@ -874,7 +882,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut names = names::give(args, wanted, &mut engine)?;
     let stars = stars::give(args, wanted, &mut engine)?;
     let houses = buildings::give(args, wanted, &mut engine)?;
-    let ground = ground::give(args, wanted, &mut engine)?;
+    let ground = ground::give(args, wanted, cover::PHOTOS_IN_FLIGHT, &mut engine)?;
     Given::carry(ground.as_ref(), names.as_mut());
     // (If pictures are measured, all of them are to have the same to do: the first one brings all of it along.)
     let measures = window.is_handheld() && args.measure;
@@ -1504,8 +1512,8 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 }
                 present(app, tier, 0.0)?;
                 let measured = app.lights.whose();
-                let notices = [whose(app.ground.as_ref(), app.covering.as_ref()), measured.as_deref()];
-                save_png(path, &app.engine, notices).map_err(|e| format!("{path}: {e}"))?;
+                let whose = whose(app.ground.as_ref(), app.covering.as_ref());
+                save_png(path, &app.engine, whose, measured.as_deref()).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }
             Step::Memory => {

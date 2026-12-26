@@ -1,0 +1,8 @@
+# A ring of meadows would be as large as what is inside of it, and lie below the wood that it goes round.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+wide += at.chunks_exact(2).map(|two| two[1] - two[0]).sum::<i64>();
+--- replace
+wide += at.last().zip(at.first()).map_or(0, |(last, first)| last - first);
+--- end

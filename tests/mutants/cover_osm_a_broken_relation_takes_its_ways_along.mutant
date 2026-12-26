@@ -1,0 +1,13 @@
+# If a relation is not whole nobody says any more what its outer way says by itself, and that would be dropped.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+            let Some((rings, square_km)) = put(Id::Relation(id), rings, &mut outlines) else { continue };
+--- replace
+            let members = relations.members.range(i);
+            for (way, _) in relations.members.all[members.clone()].iter().zip(&relations.outer[members]).filter(|(_, outer)| **outer) {
+                let Ok(way) = ways.binary_search_by_key(way, |way| way.0) else { continue };
+                is_said[way] |= ways[way].1 == class;
+            }
+            let Some((rings, square_km)) = put(Id::Relation(id), rings, &mut outlines) else { continue };
+--- end

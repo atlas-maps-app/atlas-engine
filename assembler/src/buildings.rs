@@ -32,6 +32,7 @@ use atlas_geo::cube::{Tile, to_unit};
 use atlas_geo::{Place, Plane, enu_basis, geodetic_to_ecef};
 use atlas_math::DVec3;
 use gather::{Area, Gathered};
+pub(crate) use gather::{Rows, joined};
 use heights::{Heights, Said};
 use outline::{Clean, Corner, common, size, without};
 use parts::{Group, Grouped};

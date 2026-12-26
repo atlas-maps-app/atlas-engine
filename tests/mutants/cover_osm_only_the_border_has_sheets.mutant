@@ -1,0 +1,8 @@
+# Of a large country only a strip along its border would be on the map.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+                found.extend(columns.map(|x| [x as u32, y as u32]));
+--- replace
+                found.extend(columns.map(|x| [x as u32, y as u32]).take(0));
+--- end

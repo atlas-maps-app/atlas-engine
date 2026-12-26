@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p atlas_globe --lib
 --- find
-roads, table, ground, cover];
+roads, table, ground, cover, photos];
 --- replace
-roads, table, ground];
+roads, table, ground, photos];
 --- end

@@ -8,13 +8,13 @@
 use super::*;
 use alloc::vec::Vec;
 use atlas_cover::{MOST_PLACES, Table};
-use atlas_geo::cover::{Cells, SIDE};
-use atlas_gpu::Sheets;
+use atlas_geo::cover::SIDE;
+use atlas_gpu::{CellKind, Sheets};
 
 /// How much an engine is to have of what covers the ground, and how fast it gets it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoverSize {
-    /// So many tiles have a place, [`MOST_PLACES`] at the most. Each takes 66,564 bytes.
+    /// So many tiles have a place, [`MOST_PLACES`] at the most. Each takes 66,564 bytes, and one of photos four times as many.
     pub places: u32,
     /// So many a frame may bring along.
     pub at_once: u32,
@@ -26,6 +26,8 @@ const ROOMS: usize = FRAMES_IN_FLIGHT + 1;
 
 pub(crate) struct CoverLayer {
     pub sheets: Sheets,
+    /// Bytes of a tile.
+    bytes: usize,
     size: CoverSize,
     /// So many rooms, each for as many tiles as go with a frame.
     buffer: HostBuffer,
@@ -46,14 +48,15 @@ pub(crate) struct CoverLayer {
 
 impl CoverLayer {
     /// The image and the buffer, with nothing in them.
-    pub fn new(gpu: &mut Gpu, size: CoverSize, rooms: usize) -> Result<Self, GpuError> {
+    pub fn new(gpu: &mut Gpu, kind: CellKind, size: CoverSize, rooms: usize) -> Result<Self, GpuError> {
         if size.places == 0 || size.places as usize > MOST_PLACES || size.at_once == 0 {
             return Err(GpuError::InvalidArgument("cover without places, with too many of them, or without tiles"));
         }
         let size = CoverSize { at_once: size.at_once.min(size.places), ..size };
-        let sheets = gpu.create_sheets(SIDE as u32, size.places, Table::WORDS, FRAMES_IN_FLIGHT)?;
+        let sheets = gpu.create_sheets(kind, SIDE as u32, size.places, Table::WORDS, FRAMES_IN_FLIGHT)?;
         let mut layer = Self {
             sheets,
+            bytes: SIDE * SIDE * kind.bytes(),
             size,
             buffer: HostBuffer::NULL,
             rooms,
@@ -65,7 +68,7 @@ impl CoverLayer {
             number: 0,
             told: [0; FRAMES_IN_FLIGHT],
         };
-        match gpu.create_host_buffer((rooms * size.at_once as usize * Cells::BYTES) as u64, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) {
+        match gpu.create_host_buffer((rooms * size.at_once as usize * layer.bytes) as u64, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) {
             Ok(buffer) => Ok(Self { buffer, ..layer }),
             Err(e) => {
                 layer.destroy(gpu);
@@ -89,26 +92,32 @@ impl CoverLayer {
     }
 
     /// Takes the cells of a tile, for the next frame.
-    pub fn take(&mut self, place: u32, cells: &Cells) -> Result<(), GpuError> {
-        if place >= self.size.places {
-            return Err(GpuError::InvalidArgument("cells for a place that is not there"));
+    pub fn take(&mut self, place: u32, cells: &[u8]) -> Result<(), GpuError> {
+        if place >= self.size.places || cells.len() != self.bytes {
+            return Err(GpuError::InvalidArgument("cells for a place that is not there, or not as many as it has"));
         }
         // (It may have got others that no frame has brought along yet, and that nobody needs any more.)
         let at = self.waiting.iter().position(|(_, taken)| *taken == place);
         if at.is_none() && !self.has_room() {
             return Err(GpuError::InvalidArgument("more cells than go with a frame"));
         }
-        self.put(at.unwrap_or(self.waiting.len()), place, cells.as_bytes());
+        self.put(at.unwrap_or(self.waiting.len()), place, Some(cells));
         Ok(())
     }
 
-    /// Puts them where the room for the next frame has the ones with this number, or behind all others.
-    fn put(&mut self, at: usize, place: u32, cells: &[u8]) {
-        let from = (self.next * self.size.at_once as usize + at) * Cells::BYTES;
-        assert!(cells.len() == Cells::BYTES && (from + Cells::BYTES) as u64 <= self.buffer.size);
+    /// Puts them where the room for the next frame has the ones with this number, or behind all others. `None`: nothing but zeros.
+    fn put(&mut self, at: usize, place: u32, cells: Option<&[u8]>) {
+        let from = (self.next * self.size.at_once as usize + at) * self.bytes;
+        assert!(cells.is_none_or(|cells| cells.len() == self.bytes) && (from + self.bytes) as u64 <= self.buffer.size);
         // SAFETY: the bytes are within the buffer, as was just looked at. This is mapped and live. No frame in flight copies out of
         // the room (see `has_room`), and `cells` have memory of their own.
-        unsafe { core::ptr::copy_nonoverlapping(cells.as_ptr(), self.buffer.mapped.add(from), cells.len()) };
+        unsafe {
+            let to = self.buffer.mapped.add(from);
+            match cells {
+                Some(cells) => core::ptr::copy_nonoverlapping(cells.as_ptr(), to, cells.len()),
+                None => core::ptr::write_bytes(to, 0, self.bytes),
+            }
+        }
         if at == self.waiting.len() {
             self.waiting.push((from as u64, place));
         }
@@ -130,7 +139,7 @@ impl CoverLayer {
     pub fn prepare(&mut self, gpu: &mut Gpu, slot: usize) -> Result<u32, GpuError> {
         // Every place gets the layout in which it is read with the first copy. So there has to be one.
         if self.is_new && self.waiting.is_empty() {
-            self.put(0, 0, Cells::all(0).as_bytes());
+            self.put(0, 0, None);
         }
         let from = self.sheets.copy(slot);
         if let Some(table) = self.table.as_ref().filter(|_| self.told[slot] != self.number) {
@@ -153,7 +162,7 @@ impl CoverLayer {
         // SAFETY: per the contract above; sheets and buffer are live, and `put` has written the cells.
         let recorded = unsafe { gpu.record_cells(cmd, &self.sheets, &self.buffer, &self.waiting, self.is_new) };
         assert!(recorded.is_ok(), "the cells lie where `put` has put them, and there are so many places");
-        stats.upload_bytes += (self.waiting.len() * Cells::BYTES) as u64;
+        stats.upload_bytes += (self.waiting.len() * self.bytes) as u64;
     }
 
     /// The commands with these copies were handed over, and belong to the frame in this slot.

@@ -1,5 +1,6 @@
-//! What covers the ground in the program: the file, of which only what is in view is in memory, and how the engine gets tiles of it. A
-//! thread reads what a picture misses, and the picture shows something coarser until that is there (`docs/parts/cover.md`).
+//! What covers the ground in the program, and photos of it: the file, of which only what is in view is in memory, and how the engine gets
+//! tiles of it. A thread reads what a picture misses, and the picture shows something coarser until that is there (`docs/parts/cover.md`,
+//! `docs/parts/photos.md`).
 
 use crate::land::wrong;
 use crate::world::{Source, has_come};
@@ -8,38 +9,76 @@ use alloc::{boxed::Box, format, vec::Vec};
 use atlas_cover::{Choice, What};
 use atlas_engine::{CoverSize, Engine};
 use atlas_frame::View;
-use atlas_gate::{Cover, Ground, UnpackedCover};
+use atlas_gate::{Cover, Ground, Photos, Refused, UnpackedCover, UnpackedPhoto};
 use atlas_geo::cover::{Cells, Room};
 use atlas_geo::cube::Tile;
+use atlas_geo::{Place, photo};
 use atlas_sys::{File, Instant, Path, Shared, Thread};
+use core::ops::Range;
 use core::time::Duration;
 
-/// So many tiles are in the GPU's memory, 7.5 MB. The picture of a phone reads that many at the most, or nearly
+/// So many tiles are in the GPU's memory, 7.5 MB, or 30 MB for photos. The picture of a phone reads that many at the most, or nearly
 /// (`atlas_cover`).
 const PLACES: u32 = 112;
 /// So many a picture of a flight may bring along, 266 KB.
 pub const IN_FLIGHT: u32 = 4;
+/// And of photos, 533 KB.
+pub const PHOTOS_IN_FLIGHT: u32 = 2;
 /// So many are with the thread at the most. What was asked for when the camera was somewhere else is soon done.
 const JOBS: usize = 8;
 /// So many the thread keeps as they came out of the file, 2.1 MB: a tile is told after the one that it is a quarter of.
 const KEPT: usize = 32;
+/// And of photos, 6.7 MB. (There can be 15 on the way to the finest one.)
+const PHOTOS_KEPT: usize = 16;
 /// Somebody who looks at a window waits no longer for a disk.
 const PATIENCE: Duration = Duration::from_secs(1);
 const SELDOM: Duration = Duration::from_millis(250);
 /// Who has not moved the camera for so long lets it rest. (That is less than what the best picture waits for, so that has it all.)
 const REST: Duration = Duration::from_millis(200);
 
+/// What the tiles are of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Of {
+    Cover,
+    Photos,
+}
+
+impl Of {
+    fn takes(self, engine: &Engine) -> bool {
+        if self == Self::Cover { engine.takes_cover() } else { engine.takes_photos() }
+    }
+
+    fn named(self) -> &'static str {
+        if self == Self::Cover { "what covers the ground" } else { "photos of the ground" }
+    }
+}
+
+/// The cells of a tile, as the engine takes them.
+enum Held {
+    Cover(Cells),
+    Photo(Vec<u8>),
+}
+
 /// One tile on its way.
 struct Job {
     tile: Tile,
     what: What,
-    cells: Cells,
+    cells: Held,
+}
+
+/// What a file says of itself.
+struct Says {
+    levels: u8,
+    /// Whose data it is.
+    notice: String,
+    /// What it shows, and the corners of the place that this is within, in the south-west and in the north-east. Without: the whole Earth.
+    shows: Option<(String, [Place; 2])>,
 }
 
 /// What goes to the thread, and what comes back from it.
 struct Both {
-    /// How many levels the file has, and whose data it is, or what is wrong with it.
-    opened: Option<Result<(u8, String), String>>,
+    /// What the file says of itself, or what is wrong with it.
+    opened: Option<Result<Says, String>>,
     to_read: Vec<Job>,
     back: Vec<Job>,
     /// Why the last tile that could not be read could not.
@@ -59,10 +98,13 @@ impl Drop for Reader {
 
 /// See the head of this file.
 pub struct Covering {
+    of: Of,
     path: Path,
     choice: Choice,
     reader: Reader,
     notice: String,
+    /// As in [`Says`].
+    shows: Option<(String, [Place; 2])>,
     /// Jobs that nobody needs now, and the tiles that the others are for.
     spare: Vec<Job>,
     out: Vec<Tile>,
@@ -93,29 +135,67 @@ pub fn give(file: Option<&String>, at_once: u32, engine: &mut Engine) -> Result<
     Ok(Some(covering))
 }
 
+/// The same for photos of the ground. They lie on a surface, so this comes before that ([`Engine::set_photos`]).
+pub fn give_photos(file: Option<&String>, at_once: u32, engine: &mut Engine) -> Result<Option<Covering>, String> {
+    let Some(file) = file else { return Ok(None) };
+    let path = Path::from(file.as_str());
+    let there = path.clone();
+    let mut photos = Covering::of_photos(move || Ok(Box::new(File::open(&there).map_err(|e| e.to_string())?)), path)?;
+    engine.set_photos(Some(CoverSize { places: PLACES, at_once })).map_err(|e| e.to_string())?;
+    photos.tell(engine)?;
+    crate::say(format_args!("photos of the ground: {}, {}", photos.shows.as_ref().map_or("", |(what, _)| what), photos.notice));
+    Ok(Some(photos))
+}
+
 impl Covering {
     /// Whose data these are. That goes into every picture that is stored.
     pub fn notice(&self) -> &str {
         &self.notice
     }
 
+    /// The corners of the place that they are of, in the south-west and in the north-east. `None`: of the whole Earth.
+    pub fn corners(&self) -> Option<[Place; 2]> {
+        self.shows.as_ref().map(|(_, corners)| *corners)
+    }
+
+    /// The ground is a surface from now on that is nowhere higher than so many metres where these are.
+    pub fn lie_on(&mut self, highest: f64) {
+        self.choice.lie_on(highest);
+    }
+
     fn out_of(open: impl FnOnce() -> Result<Box<dyn Source>, String> + Send + 'static, path: Path) -> Result<Self, String> {
+        Self::read_by(Of::Cover, |both| read_all::<OfCover>(both, open), path)
+    }
+
+    fn of_photos(open: impl FnOnce() -> Result<Box<dyn Source>, String> + Send + 'static, path: Path) -> Result<Self, String> {
+        Self::read_by(Of::Photos, |both| read_all::<OfPhotos>(both, open), path)
+    }
+
+    /// `reads` is what the thread does.
+    fn read_by(of: Of, reads: impl FnOnce(&Shared<Both>) + Send + 'static, path: Path) -> Result<Self, String> {
         let [to_read, back] = [Vec::with_capacity(JOBS), Vec::with_capacity(JOBS)];
         let reader = Reader(Shared::new(Both { opened: None, to_read, back, why: None, ends: false }));
         let theirs = reader.0.clone();
-        Thread::start(c"atlas covers", 256 << 10, move || read_all(&theirs, open)).map_err(|e| e.to_string())?;
+        let name = if of == Of::Cover { c"atlas covers" } else { c"atlas photos" };
+        Thread::start(name, 256 << 10, move || reads(&theirs)).map_err(|e| e.to_string())?;
         let mut both = reader.0.lock();
         // (Nobody looks at anything yet when the program starts.)
         let _ = has_come(&mut both, Instant::now(), Duration::MAX, |both| both.opened.is_some());
         let opened = both.opened.take().unwrap_or_else(|| Err("no answer from the disk".to_string()));
         drop(both);
-        let (levels, notice) = opened.map_err(|why| wrong(&path, &why))?;
-        let job = |_| Job { tile: Tile::whole(0), what: What::Nothing, cells: Cells::all(0) };
+        let Says { levels, notice, shows } = opened.map_err(|why| wrong(&path, &why))?;
+        let (choice, cells): (_, fn() -> Held) = match of {
+            Of::Cover => (Choice::new(PLACES as usize, levels), || Held::Cover(Cells::all(0))),
+            Of::Photos => (Choice::of_some_places(PLACES as usize, levels), || Held::Photo(alloc::vec![0; 4 * Cells::BYTES])),
+        };
+        let job = |_| Job { tile: Tile::whole(0), what: What::Nothing, cells: cells() };
         Ok(Self {
+            of,
             path,
-            choice: Choice::new(PLACES as usize, levels),
+            choice,
             reader,
             notice,
+            shows,
             spare: (0..JOBS).map(job).collect(),
             out: Vec::with_capacity(JOBS),
             since: Instant::now(),
@@ -144,17 +224,25 @@ impl Covering {
         loop {
             let mut next = 0;
             while let Some(job) = both.back.get(next) {
-                if job.what == What::Cells && !engine.takes_cover() {
+                if job.what.has_cells() && !self.of.takes(engine) {
                     next += 1;
                     continue;
                 }
                 let job = both.back.remove(next);
                 if let Some(place) = self.choice.put(job.tile, job.what) {
-                    engine.give_cover(place as u32, &job.cells).map_err(|e| e.to_string())?;
+                    let given = match &job.cells {
+                        Held::Cover(cells) => engine.give_cover(place as u32, cells),
+                        Held::Photo(cells) => engine.give_photo(place as u32, cells),
+                    };
+                    given.map_err(|e| e.to_string())?;
                 }
                 self.out.retain(|tile| *tile != job.tile);
                 self.spare.push(job);
                 self.since = Instant::now();
+            }
+            // (What has come may say that there is more, or less, than anybody knew.)
+            if self.choice.look_again() && (is_all || self.rests()) {
+                self.choice.rest();
             }
             if let Some(why) = both.why.take() {
                 let why = wrong(&self.path, &why);
@@ -162,7 +250,7 @@ impl Covering {
                     return Err(why);
                 }
                 if !core::mem::replace(&mut self.is_said, true) {
-                    crate::complain("what covers the ground stays coarse", &why);
+                    crate::complain(&format!("{} stays coarse", self.of.named()), &why);
                 }
             }
             for tile in self.choice.missing() {
@@ -177,7 +265,7 @@ impl Covering {
                 both.to_read.push(Job { tile, ..job });
                 reader.wake();
             }
-            if !waits || self.out.is_empty() || !engine.takes_cover() || !has_come(&mut both, since, at_most, |both| !both.back.is_empty())
+            if !waits || self.out.is_empty() || !self.of.takes(engine) || !has_come(&mut both, since, at_most, |both| !both.back.is_empty())
             {
                 break;
             }
@@ -188,7 +276,9 @@ impl Covering {
     /// Tells the engine where everything is, if that is not what it was told last.
     fn tell(&mut self, engine: &mut Engine) -> Result<(), String> {
         if self.told != Some(self.choice.changes()) {
-            engine.tell_cover(self.choice.table()).map_err(|e| e.to_string())?;
+            let table = self.choice.table();
+            let told = if self.of == Of::Cover { engine.tell_cover(table) } else { engine.tell_photos(table) };
+            told.map_err(|e| e.to_string())?;
             self.told = Some(self.choice.changes());
         }
         Ok(())
@@ -219,68 +309,175 @@ impl Covering {
     }
 }
 
-/// What the thread has.
-struct Tiles {
-    file: Box<dyn Source>,
-    cover: Cover,
-    /// Tiles as they came out of the file, and when each was of use for the last time.
-    kept: Vec<(UnpackedCover, u64)>,
-    turn: u64,
-    room: Room,
-    bytes: Vec<u8>,
+/// A file with tiles, each of which is told after the one that it is a quarter of.
+trait Tiled: Sized {
+    /// A tile as it came out of the file.
+    type Own: Default;
+    /// Its cells, as the engine takes them.
+    type Cells;
+    /// So many of the first the thread keeps.
+    const KEPT: usize;
+
+    /// Reads what says where everything is.
+    fn open(file: &dyn Source) -> Result<Self, String>;
+    fn says(&self) -> Says;
+    fn tile(own: &Self::Own) -> Option<Tile>;
+    /// Where in the file a tile is, or what it is if it has no bytes there.
+    fn place(&self, tile: Tile, above: Option<&Self::Own>) -> Result<Result<Range<u64>, What>, Refused>;
+    fn read(&mut self, tile: Tile, bytes: &[u8], above: Option<&Self::Own>, own: &mut Self::Own) -> Result<(), Refused>;
+    /// What one is that was read, and its cells if it has some.
+    fn give(own: &Self::Own, cells: &mut Self::Cells) -> What;
+    fn held(cells: &mut Held) -> Option<&mut Self::Cells>;
 }
 
-impl Tiles {
-    fn open(file: Box<dyn Source>) -> Result<Self, String> {
+/// What covers the ground.
+struct OfCover(Cover, Room);
+
+impl Tiled for OfCover {
+    type Own = UnpackedCover;
+    type Cells = Cells;
+    const KEPT: usize = KEPT;
+
+    fn open(file: &dyn Source) -> Result<Self, String> {
         let size = file.size()?;
         let [mut first, mut last] =
             [alloc::vec![0; Cover::FIRST], alloc::vec![0; (Cover::end(size).end - Cover::end(size).start) as usize]];
         let there = file.read_at(0, &mut first)?;
         let end = file.read_at(Cover::end(size).start, &mut last)?;
         let cover = Cover::new(&first[..there], &last[..end], size).map_err(|refused| refused.to_string())?;
-        Ok(Self { file, cover, kept: Vec::with_capacity(KEPT), turn: 0, room: Room::default(), bytes: Vec::new() })
+        Ok(Self(cover, Room::default()))
+    }
+
+    fn says(&self) -> Says {
+        Says { levels: self.0.levels(), notice: self.0.notice().to_string(), shows: None }
+    }
+
+    fn tile(own: &UnpackedCover) -> Option<Tile> {
+        own.tile()
+    }
+
+    fn place(&self, tile: Tile, above: Option<&UnpackedCover>) -> Result<Result<Range<u64>, What>, Refused> {
+        Ok(match self.0.ground(tile, above)? {
+            Some(Ground::Block(place)) => Ok(place.range()),
+            Some(Ground::All(class)) => Err(What::All(class)),
+            None => Err(What::Nothing),
+        })
+    }
+
+    fn read(&mut self, tile: Tile, bytes: &[u8], above: Option<&UnpackedCover>, own: &mut UnpackedCover) -> Result<(), Refused> {
+        self.0.read(tile, bytes, above, &mut self.1, own).map(|_| ())
+    }
+
+    fn give(own: &UnpackedCover, cells: &mut Cells) -> What {
+        let Some(own) = own.cells() else { return What::Nothing };
+        cells.copy_from(own);
+        What::Cells
+    }
+
+    fn held(cells: &mut Held) -> Option<&mut Cells> {
+        if let Held::Cover(cells) = cells { Some(cells) } else { None }
+    }
+}
+
+/// Photos of it.
+struct OfPhotos(Photos, photo::Room);
+
+impl Tiled for OfPhotos {
+    type Own = UnpackedPhoto;
+    type Cells = Vec<u8>;
+    const KEPT: usize = PHOTOS_KEPT;
+
+    fn open(file: &dyn Source) -> Result<Self, String> {
+        let mut first = alloc::vec![0; Photos::FIRST];
+        let there = file.read_at(0, &mut first)?;
+        let photos = Photos::new(&first[..there], file.size()?).map_err(|refused| refused.to_string())?;
+        Ok(Self(photos, photo::Room::default()))
+    }
+
+    fn says(&self) -> Says {
+        let Self(photos, _) = self;
+        let shows = (format!("{}, {}", photos.name(), photos.when()), photos.frame());
+        Says { levels: photos.levels(), notice: photos.notice().to_string(), shows: Some(shows) }
+    }
+
+    fn tile(own: &UnpackedPhoto) -> Option<Tile> {
+        own.tile()
+    }
+
+    fn place(&self, tile: Tile, above: Option<&UnpackedPhoto>) -> Result<Result<Range<u64>, What>, Refused> {
+        Ok(self.0.place(tile, above)?.map(|place| place.range()).ok_or(What::Nothing))
+    }
+
+    fn read(&mut self, tile: Tile, bytes: &[u8], above: Option<&UnpackedPhoto>, own: &mut UnpackedPhoto) -> Result<(), Refused> {
+        self.0.read(tile, bytes, above, &mut self.1, own).map(|_| ())
+    }
+
+    fn give(own: &UnpackedPhoto, out: &mut Vec<u8>) -> What {
+        let quarters = own.quarters().iter().rev().fold(0, |all, is_there| all << 1 | u8::from(*is_there));
+        let cells = own.cells().filter(|cells| cells.is_some());
+        if let Some(cells) = cells {
+            cells.write(1, out);
+        }
+        What::Some { cells: cells.is_some(), quarters }
+    }
+
+    fn held(cells: &mut Held) -> Option<&mut Vec<u8>> {
+        if let Held::Photo(cells) = cells { Some(cells) } else { None }
+    }
+}
+
+/// What the thread has.
+struct Kept<T: Tiled> {
+    file: Box<dyn Source>,
+    of: T,
+    /// Tiles as they came out of the file, and when each was of use for the last time.
+    kept: Vec<(T::Own, u64)>,
+    turn: u64,
+    bytes: Vec<u8>,
+}
+
+impl<T: Tiled> Kept<T> {
+    fn open(file: Box<dyn Source>) -> Result<Self, String> {
+        Ok(Self { of: T::open(&*file)?, file, kept: Vec::with_capacity(T::KEPT), turn: 0, bytes: Vec::new() })
     }
 
     /// What a tile is, and its cells if it has some. It is told after the one that it is a quarter of, and so on: those are read first, as
     /// far as they are not here.
-    fn find(&mut self, tile: Tile, cells: &mut Cells) -> Result<What, String> {
+    fn find(&mut self, tile: Tile, cells: &mut T::Cells) -> Result<What, String> {
         self.turn += 1;
-        let is_here = |level: u8| self.kept.iter().position(|(kept, _)| kept.tile() == Some(tile.above(level)));
+        let is_here = |level: u8| self.kept.iter().position(|(kept, _)| T::tile(kept) == Some(tile.above(level)));
         let mut at = (0..=tile.level).rev().find_map(is_here);
         loop {
             let above = at.map(|at| {
                 self.kept[at].1 = self.turn;
                 &self.kept[at].0
             });
-            let level = above.and_then(UnpackedCover::tile).map_or(0, |above| above.level + 1);
-            if let (true, Some(own)) = (level > tile.level, above.and_then(UnpackedCover::cells)) {
-                cells.copy_from(own);
-                return Ok(What::Cells);
+            let level = above.and_then(T::tile).map_or(0, |above| above.level + 1);
+            if let (true, Some(own)) = (level > tile.level, above) {
+                return Ok(T::give(own, cells));
             }
             let next = tile.above(level);
-            let refused = |refused: atlas_gate::Refused| refused.to_string();
-            let place = match self.cover.ground(next, above).map_err(refused)? {
-                Some(Ground::Block(place)) => place,
-                Some(Ground::All(class)) => return Ok(What::All(class)),
-                None => return Ok(What::Nothing),
+            let refused = |refused: Refused| refused.to_string();
+            let range = match self.of.place(next, above).map_err(refused)? {
+                Ok(range) => range,
+                Err(what) => return Ok(what),
             };
-            let range = place.range();
             self.bytes.resize((range.end - range.start) as usize, 0);
             if self.file.read_at(range.start, &mut self.bytes)? != self.bytes.len() {
                 return Err("it ends too early".to_string());
             }
             // Into the place of the one that was of no use for the longest time.
-            let mut own = if self.kept.len() < KEPT {
-                UnpackedCover::default()
+            let mut own = if self.kept.len() < T::KEPT {
+                T::Own::default()
             } else {
-                let oldest = (0..KEPT).filter(|i| Some(*i) != at).min_by_key(|i| self.kept[*i].1).unwrap_or(0);
-                if at == Some(KEPT - 1) {
+                let oldest = (0..T::KEPT).filter(|i| Some(*i) != at).min_by_key(|i| self.kept[*i].1).unwrap_or(0);
+                if at == Some(T::KEPT - 1) {
                     at = Some(oldest); // the last one takes its place
                 }
                 self.kept.swap_remove(oldest).0
             };
             let above = at.map(|at| &self.kept[at].0);
-            let read = self.cover.read(next, &self.bytes, above, &mut self.room, &mut own).map(|_| ()).map_err(refused);
+            let read = self.of.read(next, &self.bytes, above, &mut own).map_err(refused);
             at = Some(self.kept.len());
             self.kept.push((own, self.turn));
             read?;
@@ -289,12 +486,12 @@ impl Tiles {
 }
 
 /// What the thread does.
-fn read_all(shared: &Shared<Both>, open: impl FnOnce() -> Result<Box<dyn Source>, String>) {
-    let opened = open().and_then(Tiles::open);
+fn read_all<T: Tiled>(shared: &Shared<Both>, open: impl FnOnce() -> Result<Box<dyn Source>, String>) {
+    let opened = open().and_then(Kept::<T>::open);
     let mut both = shared.lock();
     let mut tiles = match opened {
         Ok(tiles) => {
-            both.opened = Some(Ok((tiles.cover.levels(), tiles.cover.notice().to_string())));
+            both.opened = Some(Ok(tiles.of.says()));
             tiles
         }
         Err(why) => {
@@ -310,7 +507,7 @@ fn read_all(shared: &Shared<Both>, open: impl FnOnce() -> Result<Box<dyn Source>
         }
         let mut job = both.to_read.remove(0);
         drop(both);
-        let found = tiles.find(job.tile, &mut job.cells);
+        let found = T::held(&mut job.cells).map_or(Ok(What::Nothing), |cells| tiles.find(job.tile, cells));
         both = shared.lock();
         // What cannot be read is shown as coarse as it is there.
         job.what = found.unwrap_or_else(|why| {
@@ -329,10 +526,12 @@ mod tests {
     use atlas_assembler::{ClassMap, Sheet};
     use atlas_camera::Camera;
     use atlas_frame::OutputMode::SdrSrgb;
-    use atlas_gate::{CoverWay, Covered};
+    use atlas_gate::{CoverWay, Covered, PhotoWay};
     use atlas_geo::Geodetic;
 
     use std::sync::{Arc, OnceLock};
+
+    type Tiles = Kept<OfCover>;
 
     const LEVELS: u8 = 4;
 
@@ -421,6 +620,45 @@ mod tests {
             }
         }
         assert!(tiles.kept.len() == KEPT && counts[0] > 50 && counts[1] > 500, "{counts:?}");
+    }
+
+    /// The same for photos of a small place, and for what is beside it, of which there is nothing.
+    #[test]
+    fn the_thread_finds_photos_and_that_there_are_none() {
+        let file = e2e::photos::larger_file(700.0, [1000, 800]);
+        let photos = Photos::new(&file, file.len() as u64).unwrap();
+        let mut tiles = Kept::<OfPhotos>::open(Box::new(file.clone())).unwrap();
+        let says = tiles.of.says();
+        assert_eq!((says.levels, &*says.notice), (photos.levels(), e2e::photos::ABOUT.notice));
+        assert_eq!(says.shows, Some(("Nowhere, summer of 2023".to_string(), photos.frame())));
+        let corners = photos.frame().map(|place| [place.lat(), place.lon()].map(|steps| f64::from(steps) / f64::from(Place::DEGREE)));
+        let mut rng = e2e::Rng(9);
+        let [mut cells, mut right] = [(); 2].map(|()| vec![7; 4 * Cells::BYTES]);
+        // None, some with cells, and some without that say which finer ones there are.
+        let mut counts = [0; 3];
+        for _ in 0..800 {
+            let level = rng.range(0.0, f64::from(photos.levels())) as u8;
+            let [lat, lon] =
+                [0, 1].map(|i| rng.range(1.5 * corners[0][i] - 0.5 * corners[1][i], 1.5 * corners[1][i] - 0.5 * corners[0][i]));
+            let (tile, _) = Tile::seen(e2e::photos::under(Geodetic::from_degrees(lat, lon, 0.0)), level);
+            let mut way = PhotoWay::new(&photos, &file[..]);
+            let there = way.to(tile).unwrap();
+            let found = tiles.find(tile, &mut cells).unwrap();
+            let Some(there) = there else {
+                assert_eq!(found, What::Nothing, "{tile:?}");
+                counts[0] += 1;
+                continue;
+            };
+            let quarters = (0..4).filter(|i| there.quarters()[*i]).map(|i| 1 << i).sum();
+            let has_cells = there.cells().is_some_and(|cells| cells.is_some());
+            assert_eq!(found, What::Some { cells: has_cells, quarters }, "{tile:?}");
+            if has_cells {
+                there.cells().unwrap().write(1, &mut right);
+                assert!(cells == right, "{tile:?}");
+            }
+            counts[1 + usize::from(!has_cells)] += 1;
+        }
+        assert!(tiles.kept.len() == PHOTOS_KEPT && counts.iter().all(|count| *count > 30), "{counts:?}, {} kept", tiles.kept.len());
     }
 
     /// What cannot be read is no end of a flight: what is there of coarser tiles is shown. It is an error of a picture that has to have

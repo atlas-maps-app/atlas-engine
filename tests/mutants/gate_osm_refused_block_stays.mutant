@@ -2,8 +2,8 @@
 file: crates/atlas_gate/src/osm.rs
 killed-by: -p atlas_gate --test osm e2e_every_broken_rule_of_openstreetmaps_format_is_named
 --- find
-        if let Err(why) = block.read(&self.blob, self.limit, &mut last) {
-            block.clear();
+                        if let Err(why) = block.read(&self.blob, self.limit, &mut last) {
+                            block.clear();
 --- replace
-        if let Err(why) = block.read(&self.blob, self.limit, &mut last) {
+                        if let Err(why) = block.read(&self.blob, self.limit, &mut last) {
 --- end

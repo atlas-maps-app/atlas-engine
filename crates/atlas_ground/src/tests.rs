@@ -1855,3 +1855,32 @@ fn a_flight_stays_above_the_ground_that_is_drawn() {
     println!("{looks} looks, {closest} m from the ground at least, {lifted} times lifted, {lifted_in_a_glide} in a glide");
     assert!(looks > 200 && lifted > 20 && lifted_in_a_glide > 10, "{looks} {lifted} {lifted_in_a_glide}");
 }
+
+/// Whoever asks how high the ground is in a part of the Earth hears of no less than there is anywhere in it, nor of mountains that are far away.
+#[test]
+fn a_part_of_the_earth_is_nowhere_higher_than_is_said() {
+    let (ground, surface) = mountains();
+    let all = ground.highest_within(None);
+    let mut some = always_the_same(0x6869_6768);
+    let mut lower = 0;
+    for n in 0..300 {
+        // From 100 m to 40 degrees, anywhere, and a few of them where there is finer ground.
+        let wide = 0.001 * 40_000f64.powf(some());
+        let south = (170.0 * some() - 85.0).min(85.0 - wide);
+        let west = if n % 10 == 0 { 180.0 - wide * some() } else { 360.0 * some() - 180.0 };
+        let turned = |lon: f64| if lon > 180.0 { lon - 360.0 } else { lon };
+        let place = |lat: f64, lon: f64| {
+            let [lat, lon] = [lat, turned(lon)].map(|at| (at * f64::from(atlas_geo::Place::DEGREE)) as i32);
+            atlas_geo::Place::new(lat, lon).unwrap()
+        };
+        let said = ground.highest_within(Some([place(south, west), place(south + wide, west + wide)]));
+        for _ in 0..200 {
+            let at = Geodetic::from_degrees(south + wide * some(), west + wide * some(), 0.0);
+            let there = ground.highest(&surface, geodetic_to_ecef(at), 0.0);
+            assert!(there <= said + 0.01, "part {n}, {wide} degrees wide: {there} m at {at:?}, and at most {said} were said");
+        }
+        assert!((0.0..=all).contains(&said));
+        lower += u32::from(said < all - 500.0);
+    }
+    assert!(lower > 100, "only {lower} of 300 parts are lower than all of the Earth");
+}

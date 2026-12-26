@@ -1,0 +1,8 @@
+# A wood that is drawn into a lake would dry it up.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+    matches!(class, WATER | ICE)
+--- replace
+    matches!(class, ICE)
+--- end

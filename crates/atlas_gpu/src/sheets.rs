@@ -1,5 +1,5 @@
-//! Sheets: an image with many places of one size, each for cells with one number, and a few words about what is where. Fragment
-//! shaders read four cells that lie side by side at once.
+//! Sheets: an image with many places of one size, each for cells with one number or with a colour, and a few words about what is
+//! where. Fragment shaders read four cells that lie side by side at once.
 //!
 //! Places are filled while frames in flight read others, and what is in one can be replaced. The words are another matter: each
 //! frame has its own copy, or one that is on its way would read what the next one is told.
@@ -11,10 +11,31 @@ const STEP: usize = 256;
 /// And that a shader can read so many bytes of words.
 const MOST: usize = 16384;
 
+/// What there is in each cell, and what a program gets of it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CellKind {
+    /// A number from 0 to 1 in a byte. A program gets each of four as it is.
+    Number,
+    /// Red, green and blue as sRGB, and how much of it there is, a byte each. A program gets linear light, mixed of the four cells
+    /// around a place.
+    Colour,
+}
+
+impl CellKind {
+    pub const fn bytes(self) -> usize {
+        if matches!(self, Self::Number) { 1 } else { 4 }
+    }
+
+    fn format(self) -> u32 {
+        if self == Self::Number { VK_FORMAT_R8_UNORM } else { VK_FORMAT_R8G8B8A8_SRGB }
+    }
+}
+
 /// See [`Gpu::create_sheets`].
 #[derive(Clone, Copy, Debug)]
 pub struct Sheets {
     pub image: Image,
+    kind: CellKind,
     places: u32,
     pub(super) sampler: VkSampler,
     /// The copies of the words, each [`Sheets::copy`] words behind the one before.
@@ -24,36 +45,47 @@ pub struct Sheets {
 }
 
 impl Sheets {
-    pub const NULL: Self = Self { image: Image::NULL, places: 0, sampler: VkSampler::NULL, words: HostBuffer::NULL, bytes: 0, copy: 0 };
+    pub const NULL: Self = Self {
+        image: Image::NULL,
+        kind: CellKind::Number,
+        places: 0,
+        sampler: VkSampler::NULL,
+        words: HostBuffer::NULL,
+        bytes: 0,
+        copy: 0,
+    };
 
     /// Behind so many words the copy with this number begins.
     pub fn copy(&self, number: usize) -> usize {
         number * self.copy
     }
 
-    fn kind(places: u32) -> ImageKind {
+    fn image_kind(cells: CellKind, places: u32) -> ImageKind {
         let usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        ImageKind { format: VK_FORMAT_R8_UNORM, usage, places, ..COLOR_IMAGE }
+        ImageKind { format: cells.format(), usage, places, ..COLOR_IMAGE }
     }
 }
 
 impl Gpu {
     /// An image with so many `places` for `side` x `side` cells each, with nothing in them yet, and room for `copies` of `words`
     /// words.
-    pub fn create_sheets(&mut self, side: u32, places: u32, words: usize, copies: usize) -> Result<Sheets, GpuError> {
+    pub fn create_sheets(&mut self, kind: CellKind, side: u32, places: u32, words: usize, copies: usize) -> Result<Sheets, GpuError> {
         let bytes = words.saturating_mul(4);
         if places == 0 || copies == 0 || words == 0 || bytes > MOST {
             return Err(GpuError::InvalidArgument("sheets without a place, or with words that are none or too many"));
         }
         self.check_target_size(side, side)?;
-        self.check_combination(side, side, &Sheets::kind(places))?;
+        self.check_combination(side, side, &Sheets::image_kind(kind, places))?;
         let r = self.sampler_fns()?;
         let copy = bytes.next_multiple_of(STEP) / 4;
-        let mut out = Sheets { places, bytes: bytes as u64, copy, ..Sheets::NULL };
+        let mut out = Sheets { kind, places, bytes: bytes as u64, copy, ..Sheets::NULL };
         let made = (|| {
-            out.image = self.make_image(side, side, &Sheets::kind(places), &[VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT])?;
-            // (It takes the cells as they are, and none from the other side at an edge.)
+            out.image = self.make_image(side, side, &Sheets::image_kind(kind, places), &[VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT])?;
+            // (It takes none from the other side at an edge.)
+            let filter = if kind == CellKind::Number { VK_FILTER_NEAREST } else { VK_FILTER_LINEAR };
             let ci = VkSamplerCreateInfo {
+                magFilter: filter,
+                minFilter: filter,
                 addressModeU: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                 addressModeV: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                 addressModeW: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
@@ -89,12 +121,13 @@ impl Gpu {
         }
     }
 
-    /// Lets the programs find the sheets (binding 3) and their words (4). Which copy of these, whoever binds the set says.
+    /// Lets the programs find the first (0) or the second (1) sheets, at binding 3 or 5, and their words, at 4 or 6. Which copy of these,
+    /// whoever binds the set says.
     ///
     /// # Safety
     /// `bindings` have room for them. Both are live objects of this `Gpu`, no pending command buffer uses the set, and the
     /// sheets outlive its use.
-    pub unsafe fn bind_sheets(&self, bindings: &Bindings, sheets: &Sheets) {
+    pub unsafe fn bind_sheets(&self, bindings: &Bindings, number: u32, sheets: &Sheets) {
         let Some(l) = &self.l else { return };
         let read = VkDescriptorImageInfo {
             sampler: sheets.sampler,
@@ -104,8 +137,8 @@ impl Gpu {
         let words = VkDescriptorBufferInfo { buffer: sheets.words.buffer, offset: 0, range: sheets.bytes };
         let write = VkWriteDescriptorSet { dstSet: bindings.set, descriptorCount: 1, ..VkWriteDescriptorSet::new() };
         let writes = [
-            VkWriteDescriptorSet { dstBinding: 3, descriptorType: SHEETS[0], pImageInfo: &read, ..write },
-            VkWriteDescriptorSet { dstBinding: 4, descriptorType: SHEETS[1], pBufferInfo: &words, ..write },
+            VkWriteDescriptorSet { dstBinding: 3 + 2 * number, descriptorType: SHEETS[0], pImageInfo: &read, ..write },
+            VkWriteDescriptorSet { dstBinding: 4 + 2 * number, descriptorType: SHEETS[1], pBufferInfo: &words, ..write },
         ];
         // SAFETY: per the contract above; pointers reference live locals.
         unsafe { (l.vkUpdateDescriptorSets)(self.device, 2, writes.as_ptr(), 0, null()) };
@@ -129,7 +162,7 @@ impl Gpu {
     ) -> Result<(), GpuError> {
         let Some(r) = &self.r else { return Err(GpuError::InvalidArgument("sheets that nobody has made")) };
         let side = sheets.image.width;
-        let bytes = u64::from(side) * u64::from(side);
+        let bytes = u64::from(side) * u64::from(side) * sheets.kind.bytes() as u64;
         let fits =
             |(at, place): &(u64, u32)| *place < sheets.places && at % 4 == 0 && at.checked_add(bytes).is_some_and(|end| end <= from.size);
         if !cells.iter().all(fits) || first && cells.is_empty() {

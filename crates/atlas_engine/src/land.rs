@@ -154,10 +154,10 @@ impl LandLayer {
             true => LineImage::Two,
             false => LineImage::None,
         };
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, lines, cover.is_some())?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, lines, [cover.is_some(), false])?;
         if let Some(sheets) = cover {
             // SAFETY: both were made by this `Gpu`, and nobody knows of the set yet.
-            unsafe { gpu.bind_sheets(&bindings, sheets) };
+            unsafe { gpu.bind_sheets(&bindings, 0, sheets) };
         }
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),

@@ -1,0 +1,8 @@
+# The coarse ice that the land comes with lies over what is known in small cells.
+file: shaders/globe.frag
+killed-by: -p e2e --test cover e2e_ice_is_where_the_cover_says_so
+--- find
+ice *= 1.0 - known;
+--- replace
+ice *= 1.0 - 0.0 * known;
+--- end

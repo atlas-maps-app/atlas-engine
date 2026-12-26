@@ -1,0 +1,8 @@
+# Whoever comes back to a flight over what covers the land begins at the start.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_flight_goes_on_with_cover_and_with_photos
+--- find
+2 * Features::PHOTOS.0 - 1
+--- replace
+2 * Features::PHOTOS.0 - 1 - Features::COVER.0
+--- end

@@ -1,0 +1,8 @@
+# Of what has very many corners only the edges at some of them would be measured.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+south.lat() < two[1]
+--- replace
+south.lat() <= two[0]
+--- end

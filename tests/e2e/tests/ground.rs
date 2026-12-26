@@ -18,7 +18,9 @@ use atlas_ground::{Ground, Maker, STEP, Surface};
 use atlas_math::DVec3;
 use atlas_measure::{AllocScope, heap_tracking_active};
 use atlas_vk::VK_FORMAT_D32_SFLOAT_S8_UINT;
-use e2e::ground::{Globe, Look, Seen, bare_ground, degree_of_mountains, degree_with_a_wall, is_sea, rough_degree, tile_of, whole_globe};
+use e2e::ground::{
+    Globe, Look, Seen, bare_ground, degree_of_mountains, degree_with_a_wall, is_sea, rough_degree, tile_of, whole_globe, with_a_degree,
+};
 use e2e::land::{World, from, lit, turned};
 use e2e::life::told;
 use e2e::northern_lights::{AIRLESS, NIGHT, blocks, in_steps, off, worked_out};
@@ -399,23 +401,6 @@ fn e2e_no_stroke_in_the_mountains_throws_the_camera() {
     }
     println!("{steps} steps, {lifted} of which the ground had a say in");
     assert!(lifted > 100, "{lifted} of {steps}");
-}
-
-/// The ground that ships, and finer one out of this file for a part of the Earth.
-fn with_a_degree(file: &[u8]) -> (Ground, Surface, Globe) {
-    let ship = &whole_globe()[..];
-    let [whole, finer] = [ship, file].map(|file| Heights::new(file, file.len() as u64, 1 << 20).expect("a file with nothing wrong in it"));
-    let (mut maker, mut globe) = (Maker::new(LEVEL), Globe::default());
-    for (heights, bytes, levels) in [(&whole, ship, LEVEL..LEVEL + 1), (&finer, file, LEVEL + 1..finer.levels())] {
-        let mut way = heights.way(bytes);
-        for tile in levels.flat_map(|level| heights.tiles(level)) {
-            let grid = way.to(tile).expect("a tile");
-            maker.add(tile, grid);
-            globe.add(tile, grid);
-        }
-    }
-    let (ground, surface) = maker.finish().expect("some ground");
-    (ground, surface, globe)
 }
 
 /// So many pixels of a picture show the sea.

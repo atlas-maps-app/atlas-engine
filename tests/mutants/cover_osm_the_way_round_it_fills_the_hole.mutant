@@ -1,0 +1,8 @@
+# The way round a relation often says the same as that. It knows no holes, and would fill them.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+            if is_said[way] {
+--- replace
+            if is_said[way] && false {
+--- end

@@ -1,0 +1,8 @@
+# Photos lie half a cell beside their place.
+file: shaders/ground_photos.glsl
+killed-by: -p e2e --test photos e2e_photos_go_on_over_the_edges_of_the_cube
+--- find
+* 256.0 + 1.0;
+--- replace
+* 256.0 + 9.0;
+--- end

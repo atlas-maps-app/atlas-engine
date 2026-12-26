@@ -592,11 +592,11 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     // Every constant is a switch but for these, and a switch that is not off or on is refused
     // whatever else the packet says: with as many words as any program reads, and with points of
     // light or without. (The 24th, what covers the ground, is one: off and on are all that it can be, and on is refused in a frame
-    // without, or without land. The 19th says how wide the image of the ground's slopes is. An engine
+    // without, or without land. So is the 25th, photos of the ground, which is refused without a surface under them. The 19th says how wide the image of the ground's slopes is. An engine
     // takes none but that of its own: `relief_life.rs`. The 22nd is above.)
     let samples_and_the_output = [2, 3, 4, 6, 9, 16, 19, 22];
-    assert_eq!(base.key.spec_len, 25, "is the new constant a switch?");
-    for word in (0..25).filter(|word| !samples_and_the_output.contains(word)) {
+    assert_eq!(base.key.spec_len, 26, "is the new constant a switch?");
+    for word in (0..26).filter(|word| !samples_and_the_output.contains(word)) {
         for (bytes, points) in [(80, 0), (112, 0), (128, 0), (80, 1), (112, 1), (128, 1)] {
             for value in [2, u32::MAX] {
                 let mut packet = base;
@@ -753,7 +753,7 @@ fn e2e_the_gpu_crate_refuses_what_vulkan_would_not_check() {
             }
             for bytes in [0, 3, 81, max_push + 4] {
                 for lines in [LineImage::None, LineImage::Two, LineImage::Four] {
-                    assert!(gpu.create_bindings(bytes, lines, false).is_err(), "bindings with {bytes} bytes, lines: {lines:?}");
+                    assert!(gpu.create_bindings(bytes, lines, [false; 2]).is_err(), "bindings with {bytes} bytes, lines: {lines:?}");
                 }
                 assert!(gpu.create_word_bindings(bytes).is_err(), "bindings for words with {bytes} bytes");
             }

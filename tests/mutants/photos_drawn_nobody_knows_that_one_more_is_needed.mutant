@@ -1,0 +1,8 @@
+# A tile that finds no place is forgotten, and asked for again for ever.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test some_places too_many_of_the_coarsest_photos_have_an_end
+--- find
+let place = if what.has_cells() { self.free() } else { None };
+--- replace
+let place = if what.has_cells() { Some(self.free()?) } else { None };
+--- end

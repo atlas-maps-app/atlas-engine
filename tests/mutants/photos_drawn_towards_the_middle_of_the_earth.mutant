@@ -1,0 +1,8 @@
+# A mountain has the photo of what is on the way from it to the middle of the Earth.
+file: shaders/globe.frag
+killed-by: -p e2e --test photos e2e_every_place_has_the_colour_of_its_photo
+--- find
+photo_color(s - high * n * vec3(1.0, 1.0, A_OVER_B)
+--- replace
+photo_color(s
+--- end

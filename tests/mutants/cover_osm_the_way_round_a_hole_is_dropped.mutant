@@ -1,0 +1,7 @@
+# Trees in the clearing of a wood would vanish, for the relation lists the way round it too.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+.filter(|(_, outer)| **outer)
+--- replace
+--- end

@@ -40,23 +40,23 @@ pub struct Whole {
 
 /// Courses of numbers, one after the other.
 #[derive(Default)]
-struct Rows {
-    all: Vec<i64>,
-    ends: Vec<usize>,
+pub struct Rows {
+    pub all: Vec<i64>,
+    pub ends: Vec<usize>,
 }
 
 impl Rows {
-    fn push(&mut self, row: impl IntoIterator<Item = i64>) {
+    pub fn push(&mut self, row: impl IntoIterator<Item = i64>) {
         self.all.extend(row);
         self.ends.push(self.all.len());
     }
 
-    fn range(&self, i: usize) -> Range<usize> {
+    pub fn range(&self, i: usize) -> Range<usize> {
         let begin = if i == 0 { 0 } else { self.ends[i - 1] };
         begin..self.ends[i]
     }
 
-    fn row(&self, i: usize) -> &[i64] {
+    pub fn row(&self, i: usize) -> &[i64] {
         &self.all[self.range(i)]
     }
 }
@@ -274,7 +274,7 @@ impl Area {
 ///
 /// Where more than two ways end in one place it does not matter which of them go on in each other:
 /// the edges are the same, and so is what is inside an odd number of times.
-fn joined(ways: &[&[i64]]) -> Option<Vec<(Vec<usize>, Vec<i64>)>> {
+pub fn joined(ways: &[&[i64]]) -> Option<Vec<(Vec<usize>, Vec<i64>)>> {
     let ends = |i: usize| Some([*ways[i].first()?, *ways[i].last()?]);
     let mut open: Vec<usize> = Vec::new();
     let mut rings = Vec::new();

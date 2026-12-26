@@ -1,0 +1,8 @@
+# A way that ends somewhere else than it began would be closed by a guess.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+let is_closed = nodes.len() > 1 && nodes.first() == nodes.last();
+--- replace
+let is_closed = nodes.len() > 1;
+--- end

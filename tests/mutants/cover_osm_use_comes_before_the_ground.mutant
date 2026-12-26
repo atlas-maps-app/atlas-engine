@@ -1,0 +1,8 @@
+# What the ground is used for would count before what is there: a wood in a meadow would be a meadow.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+    KINDS.chunk_by(|a, b| a.0 == b.0).find_map(
+--- replace
+    KINDS.chunk_by(|a, b| a.0 == b.0).rev().find_map(
+--- end

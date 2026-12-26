@@ -1,0 +1,8 @@
+# What has very many corners would be measured up to the last corner but some, and all beyond would be missing.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+.chain(parallels.last().copied())
+--- replace
+
+--- end

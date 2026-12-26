@@ -147,7 +147,7 @@ That is a guess, the same for all slopes, until [the sky lights the ground](../R
 ## What it is made of
 
 Nothing in the file says what the ground consists of. But high up it is rock, on a wall as well, and higher still there is snow. So the globe's program goes by what
-it knows of a pixel anyway (`bare_ground` in `shaders/globe.frag`), everywhere on Earth and without any data:
+it knows of a pixel anyway (`bare_ground` in `shaders/globe.frag`), everywhere on Earth and without any data. (Where somebody has [photos of it](photos.md) it has the colours of these.)
 
 - **Trees end** at `min(4400, 350 + 2250 w + 4500 w²)` metres, with `w` the square of the cosine of the latitude: 4,400 m at the equator, 2,480 m in the Alps, 760 m on
   the Lofoten islands. There half is rock and half is green, and from 350 m below to 350 m above one goes over into the other.

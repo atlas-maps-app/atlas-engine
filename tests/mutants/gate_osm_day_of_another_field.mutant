@@ -1,0 +1,9 @@
+# The number of the last change is taken for the time of it.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm
+--- find
+            (32, Field::Number(n)) => once(&mut as_of, n as i64)?,
+--- replace
+            (32, Field::Number(_)) => {}
+            (34, Field::Number(n)) => once(&mut as_of, n as i64)?,
+--- end

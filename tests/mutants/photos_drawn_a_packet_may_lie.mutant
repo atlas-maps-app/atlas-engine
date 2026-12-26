@@ -1,0 +1,8 @@
+# A program reads photos though the frame has none.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test photos_life e2e_photos_that_do_not_fit_are_refused
+--- find
+atlas_globe::reads_photos(&packet.key) != frame.photos
+--- replace
+atlas_globe::reads_photos(&packet.key) & false
+--- end

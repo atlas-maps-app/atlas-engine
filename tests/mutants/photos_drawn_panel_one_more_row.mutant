@@ -1,0 +1,8 @@
+# With one more switch the quality is below the edge of the page on every usual phone.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel pages_fit_on_a_usual_phone
+--- find
+    let beside = first >= wide + 6;
+--- replace
+    let beside = false;
+--- end

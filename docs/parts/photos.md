@@ -11,8 +11,12 @@ described here, one for each area, and says itself nothing about where to get on
 | `xtask photos` | makes the file, proves it, and says what a file says of itself |
 | `atlas_geo::photo` | what a tile has, and which questions it is told by |
 | `atlas_gate::Photos`, `PhotoWay` | lets in the file, tile by tile |
+| `atlas_cover` | which tiles a picture reads, which place each has in the GPU's memory, and by what the program finds them |
+| `atlas_gpu` (`sheets.rs`), `atlas_engine` (`cover.rs`) | the image with these places, and how tiles get there |
+| `shaders/ground_photos.glsl`, `ground_tiles.glsl` | the colour of a pixel, for the globe's program |
+| `atlas_app` (`cover.rs`, `ground.rs`) | the file, and the thread that reads it |
 
-Nothing draws them yet.
+They lie on [the ground with a surface](ground.md), and are absent without it.
 
 ```
 cargo run --release -p xtask -- photos --to FILE --name Zermatt --when 2023 --notice "©swisstopo" swissimage-dop10_2023_2617-1091_2_2056.tif ...
@@ -159,6 +163,60 @@ cells.write(hem, &mut out)                                                      
 **One reading of the beginning is enough for a question** like "Zermatt, summer of 2023, down to 2 m, 6 MB, ©swisstopo: get it?"
 `Photos::FIRST` bytes, 1.5 KB, have all of that, before anybody gets the rest.
 
+## The picture
+
+Where there is a photo the ground has its colour, instead of the green, rock and snow that [height, steepness and latitude make of it](ground.md#what-it-is-made-of).
+All else is as it was: the Sun and the shadows, the air, names, and the sea to the bit. Where a photo ends its colour goes over into the other
+one, within a block of 8 cells.
+
+**The place on the map** that a pixel is over is straight below it, as on every map, and not on the way to the middle of the Earth. On a mountain of 4,478 m
+in the Alps the two are 15 m apart, which is seven cells of a photo of 2 m.
+
+**Which tiles.** The same rule and the same code as for [what covers the ground](cover.md#the-picture) (`atlas_cover::Choice`), with three differences:
+
+- *Not every place has tiles.* What is there is known only from the tile above it. So nobody asks for a tile that the file does not have, and it takes no place
+  (`Choice::of_some_places`). A photo of a valley has all 112 places for itself, though the picture shows half of Switzerland: over Zermatt that is worth
+  more than a level.
+- *The ground is a surface.* It may stand up to the viewer, so a pixel may be longer or shorter than on the ellipsoid. On a slope that is seen from the side a pixel is
+  long one way and not the other; the level is that of the root of both. A tile is asked for as if the ground in it were as high as anywhere
+  in the area of the photo (`Ground::highest_within`), and as if it were seen straight on: rather one too many than one too few.
+- *When all is there a picture is the same, whichever tiles came first.* As long as tiles come, it is not known how many a picture needs. So this is looked at anew with each of
+  them, and at rest it is the finest level for which there is room.
+
+**The GPU mixes** the four cells around a place by itself, in light and not in the numbers of the photo (`VK_FORMAT_R8G8B8A8_SRGB`). The hem of one cell has those of the
+neighbours, so nothing is seen where two tiles meet. In the last quarter of a level the next one comes in little by little.
+
+### Budget, asserted by tests
+
+| | |
+|---|---:|
+| the image, 112 places of 258 x 258 cells with 4 bytes each | 29,820,672 bytes |
+| the buffer that tiles go through in a window: two for each of three frames | 1,597,536 bytes |
+| what the program is told, once for each of two frames | 4,608 bytes |
+| pieces of the GPU's memory for these | 3 |
+| passes, draws, corners, bytes that are pushed, programs of a picture | none more |
+| memory taken in a steady frame, and in flight | none |
+| what a steady frame copies | nothing |
+| reads of the image for a pixel | 1, or 2 in the last quarter before the next level |
+| instructions in the program, all sides of all branches | 183 more (the bare surface has 189) |
+| numbers that the program keeps at a time | [49 by day](../PHONES.md#how-many-numbers-a-program-keeps), 29 without anything else |
+
+**No GPU has been asked yet how long it takes.** GPUs can read colours that stay packed (ETC2), in an eighth of the memory. That comes later, and the file stays what it is.
+
+**Off means absent.** Without `--photos` an engine has no image, no buffer and no other kind of descriptor set, and what the driver hears of a frame is the same to the last
+word. What is left behind is what [every part leaves](spirv.md#measured).
+
+### In the program
+
+```
+cargo run --release -p atlas_app -- --finer HEIGHTS --photos FILE --lat 45.98 --lon 7.78 --alt 3300 --heading 265 --pitch 2 --window
+```
+
+`--photos FILE` switches the surface on as well. A thread of its own reads the file, since a tile takes some milliseconds to unpack, and keeps the last 16 of them. A picture of a
+flight brings two tiles at the most, 533 KB, and never waits for one: what is not there yet is shown out of a coarser tile, or as the ground is without photos. `--out` waits until all is
+there. What the photos are of, from when and whose they are is said when the file is opened, and every picture that the program stores has inside whose they are, as a text called "Copyright".
+In the debug package they have a switch on the page with the parts. Off, nothing of them is left in memory, and on, the file is opened again.
+
 ## What can go wrong
 
 - **Whose photos they are** stands in the file, and a file without it is refused. So is one in which nobody can see it: a credit of spaces, or
@@ -215,6 +273,7 @@ here. Photos of 2 m lie less than 0.035 cells from where they belong, that of 10
 - **A photo shrinks when one flies away from it.** A corner needs 16 x 16 known cells around it on every level, and a coarser cell needs all
   four of the finer ones. Of the 120 km2 around Zermatt the photo counts in full on 119.1 (level 14), 111.5 (11), 102.8 (10), 85.8 (9), 57.5 (8), 18.0
   (7) and 0 (6). A hole grows in the same way: one cell that is not known takes 3 x 3 blocks away on each level, some 700 m on level 10.
+  Beyond that border the ground has the colour that height, steepness and latitude give it.
 - **High up a photo in cells of 10 cm lies up to one cell off.** The maker takes every place at height 0 over the ellipsoid: 4 cm off at 1,650 m, half
   a cell at 2,050 m, 10.7 cm at 4,400 m. That is less than the 15 cm that swisstopo itself says of its photos, and nothing for cells of 2 m.
 - **A tile that is meant to do harm takes some ten times as long as an ordinary one**: 41 bytes can ask for millions of answers, for zeros
@@ -225,10 +284,21 @@ here. Photos of 2 m lie less than 0.035 cells from where they belong, that of 10
 - **Where the photos are, what the place is called and how many levels there are is only what a file says of itself.** One that is called
   Zermatt can have photos of the South Pole. Whoever asks somebody "get it?" asks with a stranger's words.
 - **SWISSIMAGE from 2026 on is refused** (four colours, DEFLATE).
-- **The light is wrong**, by a factor of about 3 for most kinds of ground, and the Sun of that day is in it ([above](#what-a-number-in-it-means)).
+- **The light is wrong**, by a factor of about 3 for most kinds of ground, and snow is too dark ([above](#what-a-number-in-it-means)).
+- **The Sun of the day of the photo stays in it**, and Atlas's own light falls on it once more. A slope that was in the shade then is too
+  dark at any hour.
 - **What a cell becomes depends on the machine's sine and power as well**, while a file is made. So two kinds of computer may make files that
   differ in a few bytes. What is in a file is read alike everywhere: there are only whole numbers in that.
 - **At the edges of the cube** neighbours are not the same to the last digit ([above](#no-seams)).
 - **A text is seen, and that is all that is known of it.** Two letters of two alphabets may look alike. And a name in Persian or Hindi whose letters
   are held apart or together by a sign that nobody sees has to be written without it. So has a "©" from a phone's keyboard, behind which
   another such sign may stand.
+
+And of the picture:
+
+- **Photos with cells of 10 cm are not as sharp as they could be.** The program works out where on the Earth a pixel is with 32 bits. Those are steps of 0.4 m on the ground (worked out, not measured), so what is finer
+  is not where it should be, and trembles in flight. Cells of 2 m and more are not touched by that.
+- **One file at a time.** Two places in one picture have to be in one file.
+- **Only on the ground with a surface**, which has no land with rivers, borders and roads yet, nor what covers the land.
+- More tiles are asked for than are seen, because every tile counts as if its ground were as high as the highest of the whole area.
+- How long a GPU takes for them, and whether a phone unpacks tiles as fast as somebody flies, is not known.

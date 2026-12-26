@@ -1,0 +1,7 @@
+# Something else with the country's letters, a part of it at a lower level, would be taken for the country.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+ && is("admin_level", "2")
+--- replace
+--- end

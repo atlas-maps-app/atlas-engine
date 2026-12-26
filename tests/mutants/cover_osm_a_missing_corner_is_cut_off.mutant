@@ -1,0 +1,8 @@
+# An outline would go straight past a corner that is not in the file.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+        is_there.then(|| {
+--- replace
+        (is_there || true).then(|| {
+--- end

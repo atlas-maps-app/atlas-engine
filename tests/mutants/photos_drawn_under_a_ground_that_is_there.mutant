@@ -1,0 +1,9 @@
+# Photos come and go while programs of the ground may read them.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test photos_life e2e_photos_that_do_not_fit_are_refused
+--- find
+        if self.ground.is_some() {
+            return Err(GpuError::InvalidArgument("photos of the ground come before it, and go after it"));
+        }
+--- replace
+--- end

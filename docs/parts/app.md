@@ -13,7 +13,8 @@ from the inside. `atlas --help` lists what can be said to it.
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
   well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)). [What covers the
-  ground](cover.md) does not come with the program: `--cover FILE` names it, and it is read in the same way.
+  ground](cover.md) does not come with the program: `--cover FILE` names it, and it is read in the same way. Nor do [photos of it](photos.md)
+  (`--photos FILE`).
 - **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
   through it by itself ([atmosphere](atmosphere.md#the-table)), and `--no-aurora-image` does the same with northern lights
   ([aurora](aurora.md#out-of-an-image)): that is how to find out what the table and the image are worth on a GPU, with `--measure`.
@@ -43,9 +44,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 655,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 654,608. The file grows in steps of 16 KB, and there is room
-for 7 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 688,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 687,728. The file grows in steps of 16 KB, and there is room
+for 15 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -141,6 +142,20 @@ steps. It was 38.9 KB when this was counted, 30,268 bytes of them machine code, 
 | together | 38,900 |
 
 (Compiled to be as small as can be, the gate and the choice of tiles would have 2.9 KB less.)
+
+It was 655,000 before there were [photos of the ground](photos.md) (`--photos`). They take 24.8 KB, and there was room for 7, so that is two steps, the second for 1.1 KB. What their
+21,184 bytes of machine code are for, by where in the source each of them began, and what else there is:
+
+| what photos take | bytes |
+|---|---:|
+| the program: another kind of tile for the thread, the option, what is said (`atlas_app`, `atlas_sys`) | 6,700 |
+| a tile out of the answers in the file: waves, colours and which blocks count (`atlas_geo`) | 5,100 |
+| the gate: the head of the file, where its tiles are, and the answers (`atlas_gate`) | 4,500 |
+| the drawing: a second image with places and what each frame is told (`atlas_engine`, `atlas_gpu`) | 2,200 |
+| the drawing: which tiles there are to be read, and a ground that is a surface (`atlas_cover`, `atlas_ground`) | 1,900 |
+| pieces of Rust and of mathematics, and all else | 800 |
+| constants: what [the globe's program](spirv.md#packed) has more, and texts | 3,600 |
+| together | 24,800 |
 
 What its machine code consists of, in bytes:
 

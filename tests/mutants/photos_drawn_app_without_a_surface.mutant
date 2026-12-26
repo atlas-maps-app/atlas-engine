@@ -1,0 +1,8 @@
+# Photos are named, and the ground has no surface that they could lie on.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test photos e2e_photos_have_their_option
+--- find
+a.features.with(Features::PHOTOS), true);
+--- replace
+a.features.with(Features::PHOTOS), false);
+--- end

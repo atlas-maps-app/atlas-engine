@@ -1,0 +1,7 @@
+# What has just come may say that there is more. Nobody looks, and the picture stays as coarse as it began.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test some_places at_rest_a_picture_does_not_depend_on_what_came_first
+--- find
+        self.is_old |= self.of_some;
+--- replace
+--- end

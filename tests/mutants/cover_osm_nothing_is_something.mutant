@@ -1,0 +1,8 @@
+# A way there and back has nothing inside of it, and nobody would hear of it.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+if found.1 > 0.0 { Ok(found) } else { Err(Left::Empty) }
+--- replace
+if found.1 >= 0.0 { Ok(found) } else { Err(Left::Empty) }
+--- end

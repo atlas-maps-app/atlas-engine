@@ -80,7 +80,7 @@ use atlas_geo::mosaic::Mosaic;
 use atlas_geo::strokes::{Strokes, seen_from};
 use atlas_geo::{Areas, Lines};
 pub use buildings::buildings;
-pub use cover::{ClassMap, CoverLevel, LEAST, Sheet, cover};
+pub use cover::{ClassMap, CoverLevel, Extract, LEAST, Left, Shapes, Sheet, Within, cover};
 pub use edges::Edges;
 pub use file::{write, write_letters, write_names, write_stars, write_strokes};
 pub use ground::Picture;

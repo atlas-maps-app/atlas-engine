@@ -1,0 +1,8 @@
+# What is close to the viewer is asked for as if it were 100 km away.
+file: crates/atlas_cover/src/eye.rs
+killed-by: -p atlas_cover --test some_places every_tile_that_a_mountain_reads_is_there
+--- find
+const CLOSEST: f64 = 1.0 / WGS84_A;
+--- replace
+const CLOSEST: f64 = 100_000.0 / WGS84_A;
+--- end

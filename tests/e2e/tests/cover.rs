@@ -7,9 +7,10 @@
 use atlas_cover::What;
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
-use atlas_geo::cover::{BUILT, CROPS, Cells, GRASS, TREES, WATER};
+use atlas_geo::cover::{BARE, BUILT, CROPS, Cells, GRASS, ICE, TREES, WATER};
 use atlas_geo::cube::{face_of, to_unit};
 use atlas_geo::{WGS84_A, WGS84_B};
+use atlas_globe::ICE_ALBEDO;
 use atlas_math::DVec3;
 use e2e::cover::{Covering, Ground, Spot, brighter_by, cell_at, cells_of, patches, spot};
 use e2e::land::{Pixels, World, anywhere, by_an_edge, from, lit, shares_in};
@@ -497,17 +498,22 @@ fn e2e_a_tile_of_one_class_needs_no_cells() {
     assert!(seen.iter().filter(|n| **n > 200).count() == 4 && seen.iter().sum::<u32>() > 5000, "{seen:?}");
 }
 
-/// The sea, lakes, and ice are what they were without cover, to the bit, whatever it says is there: it is about the land alone.
+/// The sea and lakes are what they were without cover, to the bit, whatever it says is there: it is about the land alone. And so is ice where it does
+/// not know what is there.
 #[test]
 fn e2e_sea_and_ice_are_as_before() {
     let _gpu = gpu_lock();
     let size = (240, 160);
     let world = World::everything();
     let mut engine = engine(size.0, size.1, OutputMode::LinearHdr);
-    let mut covering = Covering::new(&mut engine, 112, 6, |at: DVec3| if at.x > 0.5 { WATER } else { CROPS });
+    // (Nothing is known in the south, where most of the ice is.)
+    let class = |at: DVec3| if at.x > 0.5 { WATER } else { CROPS };
+    let mut covering = Covering::new(&mut engine, 112, 6, move |at: DVec3| if at.z < 0.0 { 0 } else { class(at) });
     engine.set_land(Some(&world.corners)).unwrap();
     let (mut water, mut ice, mut land) = (0, 0, 0);
-    for (lat, lon, height) in [(66.0, -40.0, 2e6), (47.0, 8.0, 3e6), (-75.0, 20.0, 4e6), (61.0, 26.0, 5e5), (45.0, -84.0, 1.2e6)] {
+    for (lat, lon, height) in
+        [(66.0, -40.0, 2e6), (47.0, 8.0, 3e6), (-75.0, 20.0, 4e6), (-80.0, 110.0, 3e6), (61.0, 26.0, 5e5), (45.0, -84.0, 1.2e6)]
+    {
         let view = lit(from(lat, lon, height, [10.0, -80.0, 50.0], size).camera, size);
         covering.bring(&mut engine, &view);
         let parts = Features::LAND.with(Features::LAKES).with(Features::ICE);
@@ -515,7 +521,7 @@ fn e2e_sea_and_ice_are_as_before() {
         let with = shoot(&mut engine, &view, world, parts.with(Features::COVER));
         for (with, without) in with.rgba.iter().zip(&without.rgba) {
             let Some([sea, ground, frozen]) = shares_in(*without) else { continue };
-            if sea > 0.99 || frozen > 0.99 {
+            if sea > 0.99 || frozen > 0.99 && lat < 0.0 {
                 assert_eq!(with, without, "{lat}, {lon}: of the sea {sea}, of ice {frozen}");
                 water += u32::from(sea > 0.99);
                 ice += u32::from(frozen > 0.99);
@@ -526,4 +532,36 @@ fn e2e_sea_and_ice_are_as_before() {
         }
     }
     assert!(water > 15_000 && ice > 15_000 && land > 15_000, "{water} of water, {ice} of ice, {land} of land");
+}
+
+/// Where it is known what covers the ground there is ice only where that says so, and not where the land's own ice is, whose coasts are far
+/// coarser: on Greenland and in the Alps, with a border in the middle of it.
+#[test]
+fn e2e_ice_is_where_the_cover_says_so() {
+    let _gpu = gpu_lock();
+    let size = (240, 160);
+    let world = World::everything();
+    let mut engine = engine(size.0, size.1, OutputMode::LinearHdr);
+    let class = |at: DVec3| if at.y > -0.25 { ICE } else { BARE };
+    let mut covering = Covering::new(&mut engine, 112, 6, class);
+    engine.set_land(Some(&world.corners)).unwrap();
+    let (mut ice, mut bare) = (0, 0);
+    for (lat, lon, height) in [(72.0, -40.0, 1.5e6), (66.0, -45.0, 8e5), (78.0, -45.0, 6e5)] {
+        let view = lit(from(lat, lon, height, [10.0, -80.0, 50.0], size).camera, size);
+        covering.bring(&mut engine, &view);
+        let parts = Features::LAND.with(Features::ICE);
+        let without = shoot(&mut engine, &view, world, parts);
+        let with = shoot(&mut engine, &view, world, parts.with(Features::COVER));
+        for (x, y) in (0..size.1).flat_map(|y| (0..size.0).map(move |x| (x, y))) {
+            let Some([_, _, frozen]) = shares_in(without.at(x, y)) else { continue };
+            let Some(spot) = spot(&view, [f64::from(x) + 0.5, f64::from(y) + 0.5]) else { continue };
+            // (Beside the border both of them are in a pixel.)
+            let Some(more) = brighter(&with, &without, x, y).filter(|_| frozen > 0.99 && (spot.at.y + 0.25).abs() > 0.02) else { continue };
+            let class = class(spot.at.normalize());
+            let own = [0, 1, 2].map(|c| f64::from(atlas_cover::COLOURS[usize::from(class)][c]) / ICE_ALBEDO[c]);
+            assert!(apart(more, own) < 0.004, "{lat}, {lon}, {x} {y}: {more:?}, not {own:?}");
+            *if class == ICE { &mut ice } else { &mut bare } += 1;
+        }
+    }
+    assert!(ice > 3000 && bare > 3000, "{ice} of ice, {bare} of rock");
 }

@@ -2,7 +2,9 @@
 file: crates/atlas_cover/src/choice.rs
 killed-by: -p atlas_cover --test choice a_flight_does_not_flicker_between_two_levels
 --- find
-self.places.len() * 7 / 8
+self.look_from(eye, self.places.len() * 7 / 8);
+        true
 --- replace
-self.places.len()
+self.look_from(eye, self.places.len());
+        true
 --- end

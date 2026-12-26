@@ -1,0 +1,8 @@
+# Of a country with two borders the one that goes round its sea as well would be taken.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+borders.into_iter().min_by(
+--- replace
+borders.into_iter().max_by(
+--- end

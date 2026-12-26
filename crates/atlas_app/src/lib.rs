@@ -98,6 +98,8 @@ atlas - globe renderer
                                                              [ground.heights, likewise]
   --cover FILE           what covers the ground: woods, fields, towns, as `xtask cover`
                          makes it. None comes with the program
+  --photos FILE          --ground with photos on it from satellites and aeroplanes, as
+                         `xtask photos` makes it of them. None come with the program
   --buildings FILE       buildings, as `xtask buildings` makes them of a map. None come
                          with the program
   --ground               a first try: the ground as a surface with real heights, out of
@@ -198,6 +200,8 @@ struct Args {
     finer: Vec<String>,
     /// The file with what covers the ground. None comes with the program.
     cover: Option<String>,
+    /// The file with photos of the ground, likewise.
+    photos: Option<String>,
     /// The file with buildings. None come with the program.
     buildings: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
@@ -324,6 +328,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         heights: None,
         finer: Vec::new(),
         cover: None,
+        photos: None,
         buildings: None,
         program,
         bundled,
@@ -408,6 +413,10 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--stars" => a.stars = Some(value("--stars")?),
             "--heights" => a.heights = Some(value("--heights")?),
             "--cover" => (a.cover, a.features) = (Some(value("--cover")?), a.features.with(Features::COVER)),
+            "--photos" => {
+                // (There is nothing else that they could lie on.)
+                (a.photos, a.features, ground) = (Some(value("--photos")?), a.features.with(Features::PHOTOS), true);
+            }
             "--buildings" => (a.buildings, a.features) = (Some(value("--buildings")?), a.features.with(Features::BUILDINGS)),
             "--ground" => ground = true,
             "--finer" => {
@@ -475,14 +484,16 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
     Ok(a)
 }
 
-/// Whose work is in a picture, if somebody asks that to be said. (What covers the ground lies on land, and a ground with a surface
-/// has none. So it is never both.)
-fn whose<'a>(ground: Option<&'a ground::Given>, covering: Option<&'a cover::Covering>) -> Option<&'a str> {
-    ground.and_then(|it| it.notice.as_deref()).or_else(|| covering.map(cover::Covering::notice))
+/// Whose work is in a picture, if somebody asks that to be said: the ground, and what covers it or the photos on it. (What covers the ground lies
+/// on land, and a ground with a surface has none. So it is never more.)
+fn whose<'a>(ground: Option<&'a ground::Given>, covering: Option<&'a cover::Covering>) -> [Option<&'a str>; 2] {
+    let photos = ground.and_then(|it| it.photos.as_ref());
+    let heights = ground.and_then(|it| it.notice.as_deref());
+    [heights, photos.or(covering).map(cover::Covering::notice).filter(|notice| heights != Some(notice))]
 }
 
-/// `notices`: that, and who has measured what is shown.
-fn save_png(path: &str, engine: &Engine, notices: [Option<&str>; 2]) -> Result<(), String> {
+/// With those in it, and with who has measured what is shown.
+fn save_png(path: &str, engine: &Engine, whose: [Option<&str>; 2], measured: Option<&str>) -> Result<(), String> {
     let (w, h) = engine.size();
     let px = engine.pixels();
     let unsupported = |what: &str| format!("cannot store {what} as PNG");
@@ -512,7 +523,7 @@ fn save_png(path: &str, engine: &Engine, notices: [Option<&str>; 2]) -> Result<(
         }
         (output, layout) => return Err(unsupported(&format!("{output:?} frames stored as {layout:?}"))),
     };
-    for notice in notices.into_iter().flatten() {
+    for notice in whose.into_iter().chain([measured]).flatten() {
         png = atlas_png::with_copyright(png, notice);
     }
     atlas_sys::write_file(&Path::from(path), &png).map_err(|e| e.to_string())
@@ -567,14 +578,18 @@ fn run(a: &Args) -> Result<(), String> {
     let sky = Sky { kp: lights.wait(a.features.contains(Features::AURORA), time, 0.0), seconds: time };
     // (As below, the first picture brings all of it along. Without land nobody opens the file.)
     let covers = a.cover.as_ref().filter(|_| a.features.contains(Features::LAND));
-    let mut covering = cover::give(covers, u32::MAX, &mut engine)?;
+    let covering = cover::give(covers, u32::MAX, &mut engine)?;
     let mut earth = land::give(a, a.features, &mut engine)?;
     let mut names = names::give(a, a.features, &mut engine)?;
     let stars = stars::give(a, a.features, &mut engine)?;
     // (The first picture brings all of it along: nobody wants to see how it gets finer.)
     let relief = relief::give(a, a.features, u32::MAX, Duration::MAX, &mut engine)?.map_or(0, |_| engine.relief());
     let houses = buildings::give(a, a.features, &mut engine)?;
-    let ground = ground::give(a, a.features, &mut engine)?;
+    let mut ground = ground::give(a, a.features, u32::MAX, &mut engine)?;
+    // (What covers the land is not drawn where there is a ground with a surface, and photos lie on nothing else.)
+    let photos = ground.as_mut().and_then(|it| it.photos.take());
+    let has_photos = photos.is_some();
+    let mut covering = photos.or(covering);
     ground::Given::carry(ground.as_ref(), names.as_mut());
     let mut camera = a.camera();
     camera.lift(&ground::Over { given: ground.as_ref(), size: (width, height) });
@@ -599,7 +614,8 @@ fn run(a: &Args) -> Result<(), String> {
         planets,
         stars,
         relief,
-        cover: covering.is_some(),
+        cover: covering.is_some() && !has_photos,
+        photos: has_photos,
         in_motion: false,
     };
     let mut settings = Settings { features: engine.parts(features, true), tier: a.tier, output };
@@ -663,7 +679,7 @@ fn run(a: &Args) -> Result<(), String> {
 
     if let Some(path) = &a.out {
         let measured = lights.whose();
-        save_png(path, &engine, [whose(ground.as_ref(), covering.as_ref()), measured.as_deref()]).map_err(|e| format!("{path}: {e}"))?;
+        save_png(path, &engine, whose(ground.as_ref(), covering.as_ref()), measured.as_deref()).map_err(|e| format!("{path}: {e}"))?;
     }
 
     if a.measure {
@@ -687,7 +703,7 @@ fn run(a: &Args) -> Result<(), String> {
         let features = if pieces > 0 { settings.features.without(Features::AIR_TABLE) } else { settings.features };
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, aurora image {}, cover {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, aurora image {}, cover {}, photos {}, roads {}",
             width,
             height,
             settings.tier,
@@ -712,6 +728,7 @@ fn run(a: &Args) -> Result<(), String> {
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
             on(Features::AURORA.with(Features::AURORA_IMAGE)),
             on(Features::LAND.with(Features::COVER)),
+            if frame.photos { "on" } else { "off" },
             on(Features::LAND.with(Features::ROADS)),
         );
         if let Some([width, height]) = frame.world {

@@ -1,0 +1,8 @@
+# The larger one of two would be on top: a forest would hide its clearings.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+b.square_km.total_cmp(&a.square_km)
+--- replace
+a.square_km.total_cmp(&b.square_km)
+--- end

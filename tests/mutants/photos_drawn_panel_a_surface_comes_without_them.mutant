@@ -1,0 +1,8 @@
+# The surface is switched off and on again, and its photos are gone.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_photos_have_a_switch
+--- find
+with(part, Features::PHOTOS, app.features.contains(Features::PHOTOS))
+--- replace
+with(part, Features::PHOTOS, false)
+--- end

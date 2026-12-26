@@ -1,0 +1,8 @@
+# Its edges would cancel each other, and the area would be open or gone.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+*kind == Kind::Way && seen.insert(*id)
+--- replace
+*kind == Kind::Way && (seen.insert(*id) || true)
+--- end

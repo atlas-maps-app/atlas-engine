@@ -1,0 +1,8 @@
+# Whoever installs a newer package has neither photos nor what covers the land in the flight that goes on.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_app --lib a_flight_goes_on_with_all_that_it_says
+--- find
+Flight { parts: there.parts | new, ..there }
+--- replace
+Flight { parts: there.parts | new & Features::AURORA_IMAGE.0, ..there }
+--- end

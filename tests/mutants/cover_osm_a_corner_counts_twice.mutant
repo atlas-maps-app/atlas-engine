@@ -1,0 +1,9 @@
+# Where an outline goes through the middle of a row in a corner, both edges would count, and all beyond would be the
+# wrong way round.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+<= lat && lat < i64::from(edge[1]
+--- replace
+<= lat && lat <= i64::from(edge[1]
+--- end

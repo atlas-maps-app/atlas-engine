@@ -15,20 +15,25 @@
 //! # }
 //! ```
 
-use crate::reader::Reader;
 use crate::{DENSEST, Refused, Why, zlib};
 use alloc::{string::String, vec::Vec};
 use atlas_geo::Place;
+use core::ops::Range;
 
+/// So many bytes before a blob say how long its header is, the highest first.
+const SIZE: u64 = 4;
 /// The header of a blob has fewer bytes than this.
 const HEADER: usize = 64 << 10;
-/// What is in a blob has fewer bytes than this. (Usually it has some 100 KB.)
+/// A blob has fewer bytes than this, packed and unpacked. (Usually it has some 100 KB.)
 const BLOB: usize = 32 << 20;
 
 const CUT_OFF: Why = Why::Malformed("a number or a list that ends too early");
 const UNKNOWN: Why = Why::Unsupported("a field that OpenStreetMap does not use");
 const CONTRADICTION: Why = Why::Malformed("a size that contradicts itself");
+const TOO_LONG: Why = Why::Malformed("a blob of 32 MB or more");
+const NO_TEXT: Why = Why::Malformed("text that is not UTF-8");
 const UNEQUAL: Why = Why::Malformed("lists that should be equally long");
+const NO_HEADER: Why = Why::Malformed("something else than the header of a file");
 const NO_ID: Why = Why::Malformed("something without an id");
 /// Editors number what is not in OpenStreetMap yet from -1 downwards.
 const NOT_ABOVE_0: Why = Why::Unsupported("an id that is not above 0");
@@ -123,21 +128,72 @@ fn once<T>(slot: &mut Option<T>, holds: T) -> Result<(), Why> {
 /// what is looked for by its id is found by halving.
 pub struct File<'a> {
     file: &'a [u8],
+    pieces: Pieces,
+}
+
+/// The same for a file that is not in memory. Whoever has it open reads the bytes that
+/// [`Pieces::wants`] names, always fewer than 32 MB, and hands them to [`Pieces::take`]:
+///
+/// ```no_run
+/// # fn f(size: u64, read: impl Fn(std::ops::Range<u64>) -> Vec<u8>) -> Result<(), atlas_gate::Refused> {
+/// let mut pieces = atlas_gate::osm::Pieces::new(size, 64 << 20);
+/// let mut block = atlas_gate::osm::Block::default();
+/// while let Some(range) = pieces.wants()? {
+///     if pieces.take(&read(range), &mut block)? {
+///         println!("{} ways", block.ways().len());
+///     }
+/// }
+/// # Ok(())
+/// # }
+/// ```
+pub struct Pieces {
+    /// How many bytes the file has.
+    size: u64,
     /// How many bytes the unpacked blob may have, and a block as well.
     limit: usize,
     /// Where the next blob begins.
-    at: usize,
+    at: u64,
+    /// What is known of it.
+    known: Known,
     /// The next blob, unpacked.
     blob: Vec<u8>,
     /// The last thing that was read.
     last: (Kind, i64),
+    /// What the file's header says, when that has been read.
+    header: Option<Header>,
+}
+
+/// Where a block begins in a file, to read on from there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    at: u64,
+    last: (Kind, i64),
+}
+
+/// How much is known of a blob.
+#[derive(Clone, Copy)]
+enum Known {
+    /// Only where it begins, with four bytes for the size of its header.
+    Nothing,
+    /// How long its header is.
+    Header(usize),
+    /// What it holds, and where that is.
+    All(Holds, u64, u64),
 }
 
 /// What a blob says that it holds.
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Holds {
     Header,
     Data,
+}
+
+/// What is taken from the header of a file.
+struct Header {
+    /// Up to when it has what was changed in OpenStreetMap, in seconds since the beginning of 1970.
+    as_of: Option<i64>,
+    /// Where one gets what has been changed since.
+    updates: Option<String>,
 }
 
 impl<'a> File<'a> {
@@ -149,13 +205,10 @@ impl<'a> File<'a> {
     /// and a block at most 8 times as much as its blob. In an extract like a small
     /// city's both together have 1.4 MB.
     pub fn new(file: &'a [u8], limit: usize) -> Result<Self, Refused> {
-        let mut new = Self { file, limit, at: 0, blob: Vec::new(), last: (Kind::Node, 0) };
-        let next = match new.unpack()? {
-            Some((Holds::Header, next)) => next,
-            _ => return Err(Refused { at: 0, why: Why::Malformed("something else than the header of a file") }),
-        };
-        check_header(&new.blob).map_err(|why| Refused { at: 0, why })?;
-        new.at = next;
+        let mut new = Self { file, pieces: Pieces::new(file.len() as u64, limit) };
+        while new.pieces.header.is_none() {
+            new.step(&mut Block::default())?;
+        }
         Ok(new)
     }
 
@@ -163,42 +216,117 @@ impl<'a> File<'a> {
     /// the end of the file. A refusal is final: the next call says the same.
     pub fn next(&mut self, block: &mut Block) -> Result<bool, Refused> {
         block.clear();
-        let next = match self.unpack()? {
-            None => return Ok(false),
-            Some((Holds::Data, next)) => next,
-            Some(_) => return Err(Refused { at: self.at, why: Why::Malformed("a second header") }),
-        };
-        let mut last = self.last;
-        if let Err(why) = block.read(&self.blob, self.limit, &mut last) {
-            block.clear();
-            return Err(Refused { at: self.at, why });
+        loop {
+            if let Some(more) = self.step(block)? {
+                return Ok(more);
+            }
         }
-        (self.last, self.at) = (last, next);
-        Ok(true)
     }
 
-    /// Unpacks the blob that begins at `self.at`. Says what it holds, and where
-    /// the next one begins.
-    fn unpack(&mut self) -> Result<Option<(Holds, usize)>, Refused> {
-        if self.at == self.file.len() {
-            return Ok(None);
+    /// Hands over one piece. Says whether there is a block now, or none any more.
+    fn step(&mut self, block: &mut Block) -> Result<Option<bool>, Refused> {
+        let Some(range) = self.pieces.wants()? else { return Ok(Some(false)) };
+        // (What is wanted is in the file.)
+        let bytes = &self.file[range.start as usize..range.end as usize];
+        Ok(self.pieces.take(bytes, block)?.then_some(true))
+    }
+}
+
+impl Pieces {
+    /// A file of so many bytes. What `limit` means [`File::new`] says.
+    pub fn new(size: u64, limit: usize) -> Self {
+        Self { size, limit, at: 0, known: Known::Nothing, blob: Vec::new(), last: (Kind::Node, 0), header: None }
+    }
+
+    /// Which bytes of the file have to be handed over next. `None` at its end.
+    pub fn wants(&self) -> Result<Option<Range<u64>>, Refused> {
+        let range = match self.known {
+            Known::Nothing if self.at == self.size => {
+                // (No blob at all is no file.)
+                return if self.header.is_some() { Ok(None) } else { Err(Refused { at: 0, why: NO_HEADER }) };
+            }
+            Known::Nothing => self.at..self.at + SIZE,
+            Known::Header(size) => self.at + SIZE..self.at + SIZE + size as u64,
+            Known::All(_, start, end) => start..end,
+        };
+        if range.end > self.size {
+            return Err(Refused { at: self.size as usize, why: Why::Truncated });
         }
-        let at = self.at;
-        let refuse = |why| Refused { at, why };
-        let mut r = Reader { input: self.file, at, short: Why::Truncated };
-        let size = r.u32_big()? as usize;
-        if size >= HEADER {
-            return Err(refuse(Why::Malformed("something else than a blob")));
+        Ok(Some(range))
+    }
+
+    /// Takes these bytes. If a block is complete with them it is in `block`, in place of what that held, and the answer is `true`.
+    /// A refusal is final: the same bytes are wanted again, and refused again. At the end of the file nothing is taken.
+    pub fn take(&mut self, bytes: &[u8], block: &mut Block) -> Result<bool, Refused> {
+        let refuse = |why| Refused { at: self.at as usize, why };
+        let wanted = self.wants()?;
+        if bytes.len() as u64 != wanted.as_ref().map_or(0, |wanted| wanted.end - wanted.start) {
+            return Err(refuse(Why::Truncated));
         }
-        let (holds, size) = blob_header(r.bytes(size)?).map_err(refuse)?;
-        let packed = r.bytes(size)?;
-        blob(packed, self.limit, &mut self.blob).map_err(refuse)?;
-        Ok(Some((holds, r.at)))
+        let Some(wanted) = wanted else { return Ok(false) };
+        match self.known {
+            Known::Nothing => {
+                block.clear();
+                let size = bytes.iter().fold(0, |size, byte| size << 8 | usize::from(*byte));
+                if size >= HEADER {
+                    return Err(refuse(Why::Malformed("something else than a blob")));
+                }
+                self.known = Known::Header(size);
+            }
+            Known::Header(_) => {
+                let (holds, size) = blob_header(bytes).map_err(refuse)?;
+                // Before anybody makes room for it: a file can say that a blob is as long as it has room for.
+                if size >= BLOB as u64 {
+                    return Err(refuse(TOO_LONG));
+                }
+                self.known = Known::All(holds, wanted.end, wanted.end.saturating_add(size));
+            }
+            Known::All(holds, _, next) => {
+                blob(bytes, self.limit, &mut self.blob).map_err(refuse)?;
+                match (holds, &self.header) {
+                    (Holds::Header, None) => self.header = Some(check_header(&self.blob).map_err(refuse)?),
+                    (Holds::Header, Some(_)) => return Err(refuse(Why::Malformed("a second header"))),
+                    (Holds::Data, None) => return Err(refuse(NO_HEADER)),
+                    (Holds::Data, Some(_)) => {
+                        block.clear();
+                        let mut last = self.last;
+                        if let Err(why) = block.read(&self.blob, self.limit, &mut last) {
+                            block.clear();
+                            return Err(refuse(why));
+                        }
+                        self.last = last;
+                    }
+                }
+                (self.at, self.known) = (next, Known::Nothing);
+                return Ok(holds == Holds::Data);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Where the block begins that comes next.
+    pub fn mark(&self) -> Mark {
+        Mark { at: self.at, last: self.last }
+    }
+
+    /// Goes on with the block that begins there. The mark has to be one of the same file.
+    pub fn go_to(&mut self, mark: Mark) {
+        (self.at, self.last, self.known) = (mark.at, mark.last, Known::Nothing);
+    }
+
+    /// Up to when the file has what was changed in OpenStreetMap, in seconds since the beginning of 1970, if it says so.
+    pub fn as_of(&self) -> Option<i64> {
+        self.header.as_ref()?.as_of
+    }
+
+    /// Where one gets what has been changed since then, if the file says so: an address, but nobody has checked that it is one.
+    pub fn updates(&self) -> Option<&str> {
+        self.header.as_ref()?.updates.as_deref()
     }
 }
 
 /// What a blob holds, and its size as it is in the file.
-fn blob_header(message: &[u8]) -> Result<(Holds, usize), Why> {
+fn blob_header(message: &[u8]) -> Result<(Holds, u64), Why> {
     let (mut kind, mut index, mut size) = (None, None, None);
     let mut rest = Rest(message);
     while let Some(field) = rest.field()? {
@@ -215,8 +343,8 @@ fn blob_header(message: &[u8]) -> Result<(Holds, usize), Why> {
         Some(b"OSMData") => Holds::Data,
         _ => return Err(Why::Unsupported("a blob of another kind")),
     };
-    // A blob without a size is empty; one that is too large is not in the file.
-    Ok((holds, usize::try_from(size.unwrap_or(0)).unwrap_or(usize::MAX)))
+    // A blob without a size is empty.
+    Ok((holds, size.unwrap_or(0)))
 }
 
 /// Unpacks a blob of up to `limit` bytes into `out`, in place of what that held.
@@ -239,7 +367,7 @@ fn blob(message: &[u8], limit: usize, out: &mut Vec<u8>) -> Result<(), Why> {
     };
     // All of this comes before memory is reserved.
     if size >= BLOB as u64 {
-        return Err(Why::Malformed("a blob of 32 MB or more"));
+        return Err(TOO_LONG);
     }
     if !possible {
         return Err(CONTRADICTION);
@@ -274,8 +402,8 @@ fn make_room<T>(list: &mut Vec<T>, entries: usize) {
 }
 
 /// The file's header says what one must know to read it.
-fn check_header(message: &[u8]) -> Result<(), Why> {
-    let (mut schema, mut dense) = (false, false);
+fn check_header(message: &[u8]) -> Result<Header, Why> {
+    let (mut schema, mut dense, mut as_of, mut updates) = (false, false, None, None);
     let mut rest = Rest(message);
     while let Some(field) = rest.field()? {
         match field {
@@ -283,13 +411,15 @@ fn check_header(message: &[u8]) -> Result<(), Why> {
             (4, Field::Bytes(b"DenseNodes")) => dense = true,
             (4, Field::Bytes(b"HistoricalInformation")) => return Err(Why::Unsupported("a history of the map")),
             (4, Field::Bytes(_)) => return Err(Why::Unsupported("a feature that is required to read it")),
+            (32, Field::Number(n)) => once(&mut as_of, n as i64)?,
+            (34, Field::Bytes(bytes)) => once(&mut updates, core::str::from_utf8(bytes).map_err(|_| NO_TEXT)?.into())?,
             // A box around everything, features that nobody has to know, who wrote
-            // it, when and where from.
-            (1 | 5 | 16 | 17 | 34, Field::Bytes(_)) | (32 | 33, Field::Number(_)) => {}
+            // it and where from, and the number of the last change.
+            (1 | 5 | 16 | 17, Field::Bytes(_)) | (33, Field::Number(_)) => {}
             _ => return Err(UNKNOWN),
         }
     }
-    if schema && dense { Ok(()) } else { Err(Why::Unsupported("another version of the format")) }
+    if schema && dense { Ok(Header { as_of, updates }) } else { Err(Why::Unsupported("another version of the format")) }
 }
 
 // --------------------------------------------------------------- the block --
@@ -582,7 +712,7 @@ impl Block {
         let mut texts = Rest::new(texts);
         while let Some(field) = texts.field()? {
             let (1, Field::Bytes(bytes)) = field else { return Err(UNKNOWN) };
-            self.text.push_str(core::str::from_utf8(bytes).map_err(|_| Why::Malformed("text that is not UTF-8"))?);
+            self.text.push_str(core::str::from_utf8(bytes).map_err(|_| NO_TEXT)?);
             self.text_ends.push(self.text.len() as u32);
         }
         let mut rest = Rest(message);

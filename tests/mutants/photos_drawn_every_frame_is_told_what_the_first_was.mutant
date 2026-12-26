@@ -1,0 +1,8 @@
+# A frame reads the table of the one before it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test photos_life e2e_photos_stay_until_the_gpu_is_done_with_them
+--- find
+ground.told = Some(told);
+--- replace
+ground.told = Some(0 * told);
+--- end

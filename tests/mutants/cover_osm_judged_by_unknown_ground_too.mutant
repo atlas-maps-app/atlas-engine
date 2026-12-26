@@ -1,0 +1,9 @@
+# A file with nothing in it would be right wherever the map has nothing either, and nobody would see that all the rest
+# is missing.
+file: xtask/src/cover/osm.rs
+killed-by: -p xtask cover::osm
+--- find
+|class| class != UNKNOWN, "that have one"
+--- replace
+|_| true, "that have one"
+--- end

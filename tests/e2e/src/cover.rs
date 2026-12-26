@@ -3,15 +3,34 @@
 
 use crate::Rng;
 use crate::reference::screen_ray;
+use atlas_assembler::{ClassMap, Sheet};
 use atlas_cover::{COLOURS, Choice, What};
 use atlas_engine::{CoverSize, Engine};
 use atlas_frame::View;
-use atlas_geo::cover::{CELLS, Cells, SIDE};
+use atlas_geo::cover::{CELLS, Cells, SIDE, WATER};
 use atlas_geo::cube::{Tile, to_unit};
 use atlas_geo::ray_ellipsoid;
 use atlas_globe::LAND_ALBEDO;
 use atlas_math::DVec3;
 use std::f64::consts::TAU;
+
+/// What the file that is made up here says of itself.
+pub const NOTICE: &str = "© whoever made this up";
+
+/// A file of the whole Earth with three levels: stripes at a slant, and water in the far south.
+pub fn stripes(wide: usize) -> Vec<u8> {
+    let sheets: Vec<Sheet> = (0..72).map(|n| Sheet { place: [n % 12, n / 12] }).collect();
+    let part = |sheet: usize, _: usize| {
+        let [west, north] = sheets[sheet].place.map(|n| n as usize * 120);
+        let class = |cell: usize| match (west + cell % 120, north + cell / 120) {
+            (_, 600..) => WATER,
+            (x, y) => 1 + ((x + 2 * y) / wide % 5) as u8,
+        };
+        Ok((0..120 * 120).map(class).collect())
+    };
+    let map = ClassMap { per_degree: 4, cells: 120, side: 120, sheets: &sheets, beyond: 0, part: &part, threads: 4 };
+    atlas_assembler::cover(&map, 3, NOTICE).expect("a file").0
+}
 
 /// Which class there is at a place of the unit sphere.
 pub trait Ground: Fn(DVec3) -> u8 {}

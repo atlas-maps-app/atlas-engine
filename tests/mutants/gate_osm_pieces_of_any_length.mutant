@@ -1,0 +1,8 @@
+# The reader takes whatever it is handed, also if that is not all that it asked for.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm
+--- find
+        if bytes.len() as u64 != wanted.as_ref().map_or(0, |wanted| wanted.end - wanted.start) {
+--- replace
+        if bytes.is_empty() && wanted.is_some() {
+--- end

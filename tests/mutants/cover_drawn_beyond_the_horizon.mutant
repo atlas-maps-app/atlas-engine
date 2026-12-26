@@ -2,7 +2,7 @@
 file: crates/atlas_cover/src/eye.rs
 killed-by: -p atlas_cover --test choice a_picture_gets_every_tile_that_it_reads
 --- find
-        if up < 0.0 {
+self.highest.map_or(up < 0.0,
 --- replace
-        if up < -2.0 {
+self.highest.map_or(up < -2.0,
 --- end

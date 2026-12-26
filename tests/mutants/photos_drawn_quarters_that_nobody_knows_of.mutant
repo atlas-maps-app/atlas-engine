@@ -1,0 +1,8 @@
+# Tiles that the file does not have take places, and the picture gets coarser for them.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test some_places as_many_places_as_there_are_photos_are_enough
+--- find
+map_or((0, false), |at| (self.known[at].quarters, self.known[at].cells))
+--- replace
+map_or((0, false), |at| (15, self.known[at].cells))
+--- end

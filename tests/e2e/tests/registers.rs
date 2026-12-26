@@ -25,6 +25,7 @@ const OUT_OF_AN_IMAGE: &str = "globe.frag with northern lights out of an image";
 const STEPS_AND_AN_IMAGE: &str = "globe.frag with air in steps and northern lights out of an image";
 const ON_A_SURFACE: &str = "globe.frag on a surface of the ground";
 const WITH_COVER: &str = "globe.frag with what covers the ground";
+const WITH_PHOTOS: &str = "globe.frag with photos of the ground";
 const FILLS_IMAGE: &str = "globe.frag that fills the image of northern lights";
 const CORNERS_WITH_TABLE: &str = "globe.vert with air out of a table";
 const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern lights";
@@ -32,7 +33,7 @@ const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern ligh
 /// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
-const EXCEPTIONS: [(&str, usize); 16] = [
+const EXCEPTIONS: [(&str, usize); 17] = [
     // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
     // both. Without points it keeps 6. When it had 32 there was room for one in the second half that Mesa makes of it.)
     ("globe.vert", 27),
@@ -55,6 +56,8 @@ const EXCEPTIONS: [(&str, usize); 16] = [
     (WITH_LIGHTS, 56),
     // On the same way: how far away the ground is, and that it is a surface.
     (ON_A_SURFACE, 58),
+    // The same. Where a photo is looked for it keeps far less than on the way through the lights.
+    (WITH_PHOTOS, 58),
     // The same way through the lights, with nothing to keep for a picture.
     (FILLS_IMAGE, 54),
     // As with a table of the air alone: the image is read last. (Until 2026-12-25 it asked the image how large it is, and it was 34.)
@@ -171,7 +174,8 @@ fn count_all() -> Vec<(&'static str, usize)> {
     let mut keys = BTreeSet::new();
     // (On a surface of the ground there is no land yet, and no table of the air.)
     let on_a_surface = |features: &Features| !features.contains(Features::LAND) && !features.contains(Features::AIR_TABLE);
-    let surfaces = (0..1 << 17).map(Features).filter(on_a_surface).map(|features| features.with(Features::GROUND));
+    let on_a_ground = [Features::GROUND, Features::GROUND.with(Features::PHOTOS)];
+    let surfaces = (0..1 << 17).map(Features).filter(on_a_surface).flat_map(|features| on_a_ground.map(|ground| features.with(ground)));
     let sets: Vec<Features> = (0..1 << 17)
         .map(Features)
         .chain(surfaces)
@@ -227,6 +231,7 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
         if !features.contains(Features::STARS) {
             let covered = features.contains(Features::LAND.with(Features::COVER));
             let name = match features {
+                _ if features.contains(Features::GROUND.with(Features::PHOTOS)) => WITH_PHOTOS,
                 _ if features.contains(Features::GROUND) => ON_A_SURFACE,
                 _ if features.contains(Features::AURORA) => WITH_LIGHTS,
                 _ if covered => WITH_COVER,
@@ -240,6 +245,7 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
                 let key = aurora::out_of_an_image(key);
                 let name = match features.contains(Features::ATMOSPHERE) && !table {
                     _ if covered => WITH_COVER,
+                    _ if features.contains(Features::GROUND.with(Features::PHOTOS)) => WITH_PHOTOS,
                     true => STEPS_AND_AN_IMAGE,
                     false => OUT_OF_AN_IMAGE,
                 };

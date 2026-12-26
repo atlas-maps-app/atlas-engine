@@ -48,7 +48,7 @@ pub const MAX_PIECES: usize = 1024;
 pub const FACE_WORDS: usize = 22;
 pub const PIECE_WORDS: usize = 4;
 /// 32-bit specialization constants per pipeline.
-pub const MAX_SPEC_WORDS: usize = 25;
+pub const MAX_SPEC_WORDS: usize = 26;
 /// What the table of a picture's air is filled from, in numbers (`atlas_globe::air`).
 pub const AIR_WORDS: usize = 8;
 /// And the image of its aurora (`atlas_globe::aurora`).
@@ -110,6 +110,9 @@ impl Features {
     /// Land in the colours of what covers it: woods, fields, towns, rock. No effect without the data (`atlas_cover`), or without
     /// the land.
     pub const COVER: Self = Self(1 << 21);
+    /// The ground in the colours of photos from satellites and aeroplanes, where there are some. No effect without the data
+    /// (`atlas_cover`), or without land or a ground with a surface.
+    pub const PHOTOS: Self = Self(1 << 22);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.
@@ -472,6 +475,8 @@ pub struct Frame {
     pub relief: u32,
     /// Whether the land can have the colours of what covers it: the engine has tiles of that (`atlas_cover`).
     pub cover: bool,
+    /// Whether the ground can have the colours of photos: the engine has tiles of them.
+    pub photos: bool,
     /// What the table is filled from that the packets read, if they read one.
     pub air: Option<[f32; AIR_WORDS]>,
     /// The same for the light of the Moon in that air, if there is any.
@@ -534,6 +539,7 @@ impl Frame {
             names: NamesDraw::EMPTY,
             relief: 0,
             cover: false,
+            photos: false,
             air: None,
             moon_air: None,
             aurora: None,
@@ -561,6 +567,7 @@ impl Frame {
         (self.drawn_len, self.names, self.may_come) = (0, NamesDraw::EMPTY, Features::NONE);
         self.relief = 0;
         self.cover = false;
+        self.photos = false;
         (self.air, self.moon_air, self.aurora) = (None, None, None);
         (self.standing_len, self.houses, self.deep) = (0, HousesDraw::EMPTY, false);
         (self.pieces_len, self.ground) = (0, GroundDraw::EMPTY);

@@ -7,7 +7,7 @@
 
 use super::*;
 use atlas_frame::{FACE_WORDS, PIECE_WORDS};
-use atlas_gpu::{Bindings, LineImage};
+use atlas_gpu::{Bindings, LineImage, Sheets};
 use atlas_ground::{NUMBERS, Surface, WALLS};
 
 pub(crate) struct GroundLayer {
@@ -19,6 +19,8 @@ pub(crate) struct GroundLayer {
     heights: usize,
     /// They take the place that those of the land have for the globe's program.
     pub bindings: Bindings,
+    /// With photos: behind how many bytes the programs of the next frame find what they are told of them.
+    pub told: Option<u32>,
     /// What the pass was made for. Undefined while there is none.
     format: u32,
     pub pass: VkRenderPass,
@@ -34,17 +36,23 @@ pub(crate) struct GroundLayer {
 }
 
 impl GroundLayer {
-    /// Everything but what depends on the target's size ([`fit`](Self::fit)).
-    pub fn new(gpu: &mut Gpu, surface: &Surface, format: u32, end: PassEnd) -> Result<Self, GpuError> {
+    /// Everything but what depends on the target's size ([`fit`](Self::fit)). `photos` are those of the ground, if there are any, and outlive
+    /// the layer.
+    pub fn new(gpu: &mut Gpu, surface: &Surface, format: u32, end: PassEnd, photos: Option<&Sheets>) -> Result<Self, GpuError> {
         const { assert!(4 * (FACE_WORDS + PIECE_WORDS) <= MAX_PUSH_BYTES) };
         gpu.check_depth()?;
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, LineImage::Two, false)?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, LineImage::Two, [false, photos.is_some()])?;
+        if let Some(sheets) = photos {
+            // SAFETY: both were made by this `Gpu`, and nobody knows of the set yet.
+            unsafe { gpu.bind_sheets(&bindings, 1, sheets) };
+        }
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),
             id: surface.id(),
             words: HostBuffer::NULL,
             heights: surface.words().len(),
             bindings,
+            told: photos.map(|_| 0),
             format: VK_FORMAT_UNDEFINED,
             pass: VkRenderPass::NULL,
             program: VkPipeline::NULL,
@@ -205,7 +213,9 @@ impl GroundLayer {
         // SAFETY: per the contract above; the pointers reference live objects; the numbers of corners are inside of the
         // buffer, and so are the heights that they lead to in a piece that `check` accepted.
         unsafe {
-            (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &self.bindings.set, 0, null());
+            let (set, told) = (&self.bindings.set, self.told.as_ref());
+            let bind = self.l.vkCmdBindDescriptorSets;
+            bind(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, set, told.is_some() as u32, told.map_or(null(), |told| told));
             (self.l.vkCmdBindIndexBuffer)(cmd, self.words.buffer, 4 * self.heights as u64, VK_INDEX_TYPE_UINT16);
             for program in [self.program, self.counting].into_iter().filter(|program| !program.is_null()) {
                 (d.vkCmdBindPipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, program);

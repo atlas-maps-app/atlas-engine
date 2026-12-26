@@ -30,15 +30,17 @@ use std::{env, fmt};
 /// 10,283,000 until releases were signed with a key that lasts, which has twice as many bits: that takes 4,096. These were 676,000
 /// and 10,287,000 until ground could have cells of 3 m, in several places at once, and was rock and snow high up. That takes 5,192, and in the
 /// package two steps of 4,096, for the signature begins at a multiple of that. These were 682,000 and 10,295,000 until the program could show
-/// what covers the ground, which takes 45,376.)
-pub const LARGEST_LIBRARY: usize = 728_000;
-pub const LARGEST_PACKAGE: usize = 10_340_000;
+/// what covers the ground, which takes 45,376. And these were 728,000 and 10,340,000 until there were photos of the ground: what reads and
+/// draws them takes 26,664.)
+pub const LARGEST_LIBRARY: usize = 754_000;
+pub const LARGEST_PACKAGE: usize = 10_365_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 137,504, and the names of its functions, which take 291,408. The rest is for what is still to come. (These were 1,100,000
-/// and 10,710,000 until the program could show what covers the ground, which takes 59,800 with the names of its functions.)
-pub const LARGEST_DEBUG_LIBRARY: usize = 1_160_000;
-pub const LARGEST_DEBUG_PACKAGE: usize = 10_770_000;
+/// and 10,710,000 until the program could show what covers the ground, which takes 59,800 with the names of its functions. And they were
+/// 1,160,000 and 10,770,000 until there were photos of the ground, which take 42,000 with those names.)
+pub const LARGEST_DEBUG_LIBRARY: usize = 1_205_000;
+pub const LARGEST_DEBUG_PACKAGE: usize = 10_815_000;
 
 /// How much more there may be in one that can use the internet, whoever's it is: its library has the page about that and the letters for
 /// it, which take 42,000, and what is behind the page, down to the connection, which takes 54,000. (The debug package has letters already.)

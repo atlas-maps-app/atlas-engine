@@ -16,6 +16,7 @@ pub use super::measure::{PLACES, twice::AFAR};
 pub use super::sheet::paper;
 use super::sheet::{EVERY, Sheet};
 use super::{App, Scene, looks_the_same, toggle};
+use crate::cover::PHOTOS_IN_FLIGHT;
 use crate::ground::{self, Given};
 use crate::{complain, harmless, now, say};
 use alloc::string::{String, ToString};
@@ -49,8 +50,9 @@ pub enum What {
     Page(Page),
     /// The same as this key.
     Key(Key),
-    /// The ground's surface. (No key does that.)
+    /// The ground's surface, and photos on it. (No key does that.)
     Surface,
+    Photos,
     /// What saves the GPU work: the table that air comes out of, or the image of the northern lights. (Neither has a key.)
     Fast(Features),
     /// Nobody may be asked for anything any more. Or if that is so: what it would be to turn it on, and that is the other one. (What the package for
@@ -77,7 +79,7 @@ enum Long {
 
 /// The switches of the page about parts, in rows of four where there is room for that: what it says on each, what it does,
 /// and which part that is.
-pub const SWITCHES: [(&str, What, Features); 19] = [
+pub const SWITCHES: [(&str, What, Features); 20] = [
     ("land", What::Key(Key::C), Features::LAND),
     ("lakes", What::Key(Key::K), Features::LAKES),
     ("ice", What::Key(Key::I), Features::ICE),
@@ -89,6 +91,7 @@ pub const SWITCHES: [(&str, What, Features); 19] = [
     ("names", What::Key(Key::P), Features::NAMES),
     ("grid", What::Key(Key::G), Features::GRATICULE),
     ("surface", What::Surface, Features::GROUND),
+    ("photos", What::Photos, Features::PHOTOS),
     ("aurora", What::Key(Key::N), Features::AURORA),
     ("air", What::Key(Key::T), Features::ATMOSPHERE),
     ("fast air", What::Fast(Features::AIR_TABLE), Features::AIR_TABLE),
@@ -238,6 +241,14 @@ fn does(app: &mut App, what: What) {
                 Err(why) => app.panel.regrets(format_args!("surface: {why}")),
             }
         }
+        What::Photos => {
+            let is_on = !app.features.contains(Features::PHOTOS);
+            match photos(app, is_on) {
+                Ok(()) if app.ground.is_none() => app.panel.says(format_args!("They lie on the surface, and that is off.")),
+                Ok(()) => (),
+                Err(why) => app.panel.regrets(format_args!("photos: {why}")),
+            }
+        }
         What::Fast(Features::AURORA_IMAGE) if !has_table => panel.regrets(format_args!("fast sky: the GPU could not make an image for it")),
         What::Fast(_) if !has_table => panel.regrets(format_args!("fast air: the GPU could not make its table")),
         What::Fast(part) => {
@@ -359,7 +370,8 @@ fn with(features: Features, part: Features, is_on: bool) -> Features {
 fn surface(app: &mut App, is_on: bool) -> Result<(), String> {
     let part = Features::GROUND;
     let done = if is_on {
-        let given = app.drop_land().and_then(|()| ground::give(app.args, part, &mut app.engine));
+        let parts = with(part, Features::PHOTOS, app.features.contains(Features::PHOTOS));
+        let given = app.drop_land().and_then(|()| ground::give(app.args, parts, PHOTOS_IN_FLIGHT, &mut app.engine));
         given.map(|given| {
             app.ground = given;
             Given::carry(app.ground.as_ref(), app.names.as_mut());
@@ -383,6 +395,32 @@ fn surface(app: &mut App, is_on: bool) -> Result<(), String> {
     }
     if let Err(why) = &done {
         complain("the surface stays as it is", why);
+    }
+    done
+}
+
+/// Switches photos of the ground on or off: on, their file is opened again, and off, nothing of them is left. Without a surface they
+/// are there with the next one.
+fn photos(app: &mut App, is_on: bool) -> Result<(), String> {
+    let part = Features::PHOTOS;
+    let file = app.args.photos.as_ref();
+    let mut done =
+        if is_on && file.is_none() { Err("there are none here. A file with some goes with --photos.".to_string()) } else { Ok(()) };
+    if let (Ok(()), Some(given)) = (&done, &mut app.ground) {
+        done = match given.lay(file.filter(|_| is_on), PHOTOS_IN_FLIGHT, &mut app.engine) {
+            Ok(done) => done,
+            Err(why) => {
+                // (It has gone for them, and did not come back.)
+                let _ = surface(app, false);
+                Err(why)
+            }
+        };
+    }
+    let is_there = is_on && done.is_ok();
+    (app.features, app.wanted) = (with(app.features, part, is_there), with(app.wanted, part, is_there));
+    app.panel.refused = with(app.panel.refused, part, done.is_err());
+    if let Err(why) = &done {
+        complain("no photos of the ground", why);
     }
     done
 }
@@ -497,6 +535,9 @@ fn again(app: &App) -> String {
         // (Without it there is another surface, and so another picture.)
         for finer in app.ground.iter().flat_map(|given| &given.finer) {
             let _ = write!(text, " --finer {finer}");
+        }
+        if let Some(photos) = app.args.photos.as_ref().filter(|_| app.features.contains(Features::PHOTOS)) {
+            let _ = write!(text, " --photos {photos}");
         }
     }
     text
@@ -929,7 +970,11 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
     // (The longest name has eight letters, and there are its sign and two edges.)
     let in_a_row = (across / 11).clamp(1, 5);
     let wide = across / in_a_row;
-    let rows = (SWITCHES.len() as u32 + 1 + u32::from(cfg!(feature = "internet"))).div_ceil(in_a_row);
+    // (All pixels are a kind of quality, and stand in front of that where there is room for both in one row.)
+    let one = (across / 7).max(5);
+    let first = across - 4 * one;
+    let beside = first >= wide + 6;
+    let rows = (SWITCHES.len() as u32 + u32::from(!beside) + u32::from(cfg!(feature = "internet"))).div_ceil(in_a_row);
     let mut at = above(paper, (rows + 1) * high);
     if !result(paper, at, said) {
         match sum.gpu.filter(|_| sum.tells) {
@@ -951,20 +996,25 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
     };
     let switches = SWITCHES.into_iter().map(|(name, what, part)| (name, what, facts.features.contains(part), is_missing(part)));
     let full = ("full res", What::Key(Key::Digit5), facts.fixed_scale == Some(1.0), !facts.enlarges);
-    let switches = switches.chain([full]);
+    let switches = switches.chain((!beside).then_some(full));
     #[cfg(feature = "internet")]
     let switches = switches.chain([("internet", What::Internet, facts.internet.0.on, false)]);
-    for ((name, what, is_on, is_missing), nth) in switches.zip(0..) {
+    let mut switch = |at: [u32; 2], wide: u32, (name, what, is_on, is_missing): (&str, What, bool, bool)| {
         let (sign, color) = if is_missing { ('–', Color::Button) } else { on_or_off(is_on) };
+        paper.button(at, wide, Line::of(format_args!("{sign}{name}")).text(), color, what);
+    };
+    for (one, nth) in switches.zip(0..) {
         let (left, down) = (nth % in_a_row * wide, at + nth / in_a_row * high);
         // (The last one in a row has what is left of it.)
         let wide = if nth % in_a_row + 1 == in_a_row { across - left } else { wide };
-        paper.button([left, down], wide, Line::of(format_args!("{sign}{name}")).text(), color, what);
+        switch([left, down], wide, one);
     }
     at += rows * high;
+    let left = if beside { wide } else { 0 };
+    if beside {
+        switch([0, at], wide, full);
+    }
     // How well it is drawn: by itself, or fixed. (What it is now is there in any case.)
-    let one = (across / 7).max(5);
-    let first = across - 4 * one;
     for ((name, key), nth) in QUALITIES.into_iter().zip(0..) {
         let is_on = facts.fixed_tier.map_or(nth == 0, |tier| nth == u32::from(tier) + 1);
         let color = if is_on { Color::ButtonOn } else { Color::Button };
@@ -973,8 +1023,15 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
             if sum.pictures > 0 {
                 auto = Line::of(format_args!("quality {name} ({})", numbers.tier + 1));
             }
-            let text = if first >= 18 { auto.text() } else { "quality auto" };
-            paper.button([0, at], first, if first >= 14 { text } else { name }, color, What::Key(key));
+            // (What it is now, or that it is about quality, only where there is room for that.)
+            let (room, auto) = (first - left, auto.text());
+            let text = match room {
+                18.. => auto,
+                14.. => "quality auto",
+                10.. => auto.trim_start_matches("quality "),
+                _ => name,
+            };
+            paper.button([left, at], room, text, color, What::Key(key));
         } else {
             paper.button([first + (nth - 1) * one, at], one, name, color, What::Key(key));
         }

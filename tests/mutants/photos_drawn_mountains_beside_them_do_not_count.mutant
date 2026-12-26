@@ -1,0 +1,8 @@
+# How high the ground is where photos are is taken from another part of the Earth.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_part_of_the_earth_is_nowhere_higher_than_is_said
+--- find
+(place.middle - middle).length() <= place.reach + far)
+--- replace
+(place.middle - middle).length() > place.reach + far)
+--- end

@@ -1,0 +1,8 @@
+# Every area would begin one cell too early in the west, and its edge would not be where the shapes have it.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+rows[row as usize].push(up(lon - west, step).clamp(0, columns) as u32);
+--- replace
+rows[row as usize].push((lon - west).div_euclid(step).clamp(0, columns) as u32);
+--- end

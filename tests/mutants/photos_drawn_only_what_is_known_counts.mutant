@@ -1,0 +1,8 @@
+# How fine a picture is at rest depends on what was seen before, for only known tiles need places.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test some_places at_rest_a_picture_does_not_depend_on_what_came_first
+--- find
+!self.of_some || below_cells || self
+--- replace
+!self.of_some || below_cells && self.find(tile).is_ok() || self
+--- end

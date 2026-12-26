@@ -1,5 +1,5 @@
 # Tiles that differ in one bit only are taken for each other.
-file: shaders/ground_cover.glsl
+file: shaders/ground_tiles.glsl
 killed-by: -p e2e --test cover e2e_the_ground_has_the_colour_of_what_covers_it
 --- find
 uvec4(number & 0x1ffffffu)

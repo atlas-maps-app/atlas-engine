@@ -1,0 +1,8 @@
+# What a photo has is taken for light, and not for sRGB.
+file: crates/atlas_gpu/src/sheets.rs
+killed-by: -p e2e --test photos e2e_every_place_has_the_colour_of_its_photo
+--- find
+{ VK_FORMAT_R8G8B8A8_SRGB }
+--- replace
+{ VK_FORMAT_R8G8B8A8_UNORM }
+--- end

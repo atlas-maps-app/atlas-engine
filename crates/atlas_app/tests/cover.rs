@@ -3,13 +3,13 @@
 
 #![forbid(unsafe_code)]
 
-use atlas_assembler::{ClassMap, Sheet};
 use atlas_camera::Camera;
 use atlas_cover::{Choice, What};
 use atlas_engine::{CoverSize, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, OutputMode, View};
 use atlas_gate::{Cover, CoverWay, Covered};
-use atlas_geo::{Geodetic, Place, cover::WATER, sun::sun_direction_ecef};
+use atlas_geo::{Geodetic, Place, sun::sun_direction_ecef};
+use e2e::cover::{NOTICE, stripes};
 use e2e::land::{World, shipped_file};
 use e2e::street::{file_of, village};
 use e2e::{SUN, decode_rgb8, engine, gpu_lock};
@@ -21,22 +21,6 @@ const SIZE: (u32, u32) = (320, 200);
 const TIME: f64 = 1_700_045_000.0;
 const LAND: Features = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
 const COVERED: Features = LAND.with(Features::COVER);
-const NOTICE: &str = "© whoever made this up";
-
-/// A file of the whole Earth with three levels: stripes at a slant, and water in the far south.
-fn stripes(wide: usize) -> Vec<u8> {
-    let sheets: Vec<Sheet> = (0..72).map(|n| Sheet { place: [n % 12, n / 12] }).collect();
-    let part = |sheet: usize, _: usize| {
-        let [west, north] = sheets[sheet].place.map(|n| n as usize * 120);
-        let class = |cell: usize| match (west + cell % 120, north + cell / 120) {
-            (_, 600..) => WATER,
-            (x, y) => 1 + ((x + 2 * y) / wide % 5) as u8,
-        };
-        Ok((0..120 * 120).map(class).collect())
-    };
-    let map = ClassMap { per_degree: 4, cells: 120, side: 120, sheets: &sheets, beyond: 0, part: &part, threads: 4 };
-    atlas_assembler::cover(&map, 3, NOTICE).expect("a file").0
-}
 
 /// The program over Europe, with land and nothing on it, and without what shines in the sky.
 fn atlas(land: bool) -> Command {

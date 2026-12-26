@@ -167,6 +167,7 @@ impl Picture {
             stars: Some((&sky.stars, DQuat::IDENTITY)),
             relief: atlas_relief::side(few_hills().levels()),
             cover: self.features.contains(Features::COVER),
+            photos: false,
             in_motion: false,
         };
         let mut frame = Frame::new();

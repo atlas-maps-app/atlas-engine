@@ -1,0 +1,8 @@
+# A tile says of other quarters than its own that they are there.
+file: crates/atlas_app/src/cover.rs
+killed-by: -p atlas_app --lib the_thread_finds_photos_and_that_there_are_none
+--- find
+own.quarters().iter().rev().fold(
+--- replace
+own.quarters().iter().fold(
+--- end

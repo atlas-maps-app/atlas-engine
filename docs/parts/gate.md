@@ -32,6 +32,11 @@ table_without_breaks(file, texts, numbers) -> Result<(Vec<Row>, usize), Refused>
 typeface(file, characters, limit) -> Result<atlas_text::Typeface, Refused>
 osm::File::new(file, limit) -> Result<osm::File, Refused>
 osm::File::next(&mut block) -> Result<bool, Refused>
+osm::Pieces::new(size, limit) -> osm::Pieces
+osm::Pieces::wants()        -> Result<Option<Range<u64>>, Refused>
+osm::Pieces::take(bytes, &mut block) -> Result<bool, Refused>
+osm::Pieces::as_of()        -> Option<i64>
+osm::Pieces::updates()      -> Option<&str>
 mosaic(file, limit)         -> Result<atlas_geo::mosaic::Mosaic, Refused>
 strokes(file, limit)        -> Result<atlas_geo::strokes::Strokes, Refused>
 tiff::Picture::new(head, size, limit)      -> Result<tiff::Picture, Refused>
@@ -117,7 +122,11 @@ asked for is not in it).
   long as the limit allows it. Who edited what, and when, is not looked at. What
   nobody writes today is refused: other compressions than zlib, nodes one by one,
   histories, places in ways, any field that is not in the format; and so are ids
-  below 1, which only editors write.
+  below 1, which only editors write. A file need not be in memory: `Pieces` says which bytes
+  it wants next, and whoever has the file open hands them over. It is the same reader. With a `Mark` one
+  can go back to any block, so whoever looks for relations first and for their ways then need not
+  unpack all of it each time. `as_of` is the time up to which the file knows what was changed, as its header has it, and
+  `updates` the address where one gets what came after that.
 - **Areas in tiles**, the engine's own format, in which the land of the Earth ships
   ([assembler.md](assembler.md)). Who made a file does not matter here: everything that a
   `Mosaic` promises is checked ([geo.md](geo.md)), and each of them can be written in one
@@ -305,7 +314,8 @@ apart or together in Persian, in Hindi and in some small pictures.
   anything is reserved. Memory is reserved anew only for a block that needs more than all before it:
   once for a hundred equal ones (asserted), in 12 of the 113 blocks of the extract below, which
   holds 1.4 MB at most. By the format's own rule a block has less than 32 MB, and what is made of it
-  needs at most 8 times as many (asserted). What a mosaic or strokes will take is in their first
+  needs at most 8 times as many (asserted). One that says of itself that it is longer is refused before a byte
+  of it is asked for, so nobody makes room for as much as the file has (asserted). What a mosaic or strokes will take is in their first
   bytes. It is compared with the limit and with the length of the file, then reserved to the byte.
   Checking the borders of its tiles takes up to 256 KB more (asserted). It is the same with names,
   letters and stars, but for the borders. For a list of stars memory is reserved once, less than 2.4
@@ -386,7 +396,8 @@ apart or together in Persian, in Hindi and in some small pictures.
   one rule each or hide something between their files.
 - **OpenStreetMap's files** are written by the tests, after the format's own
   definition: 1,500 random ones, some 75 that break one rule each, 30,000 with
-  random damage. One was written by a Python script with the original zlib.
+  random damage. One was written by a Python script with the original zlib. Piece by piece they say the same as in
+  one, block by block and back again, and are refused with the same words, wherever they end and whichever byte is wrong.
 - **Shapefiles** are written by the tests, after ESRI's description of the
   format: 500 files of random areas, 35 that break one rule, one with every bit
   wrong in turn, and 300 with more than a thousand rings too narrow for a step, without
@@ -494,9 +505,9 @@ apart or together in Persian, in Hindi and in some small pictures.
 ## Known flaws
 
 - It has seen twelve real files of map data, and one of stars. Others may use something that is refused here.
-- An OpenStreetMap file has to be in memory as a whole, although one block is
-  looked at after the other. That will do for a city or a small country, not for
-  the planet's 80 GB.
+- `osm::File` has an OpenStreetMap file in memory as a whole, although one block is
+  looked at after the other. That will do for a city or a small country, and `osm::Pieces` for
+  all others. The buildings still come by the first.
 - Files are not opened here either. Whoever does that first needs a limit on
   their size.
 - Decompression is slower than the system's zlib by about 28%. The crate stays
@@ -543,7 +554,7 @@ apart or together in Persian, in Hindi and in some small pictures.
 - What an OpenStreetMap file says about the history of a thing is passed over, and
   with it the mark of something that was deleted. Only histories have it, and they
   are refused by what their header says. Of that header the box around everything,
-  who wrote it, when and where from are not looked at.
+  who wrote it and where from are not looked at.
 - Overture's files (GeoParquet) are another format, and are not read.
 - Of GeoTIFF only what those six write is read: no other compression than DEFLATE for degrees, LZW for metres and JPEG for photos, no
   predictor for whole numbers, no whole numbers but for classes, no strips instead of tiles, more than 4 GB only for surveys, and

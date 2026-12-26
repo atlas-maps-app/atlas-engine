@@ -72,7 +72,7 @@ impl MaskImages {
 /// How the programs of a pass with a mask get at their data: descriptor set 0
 /// with a buffer of numbers for vertex shaders (binding 0) and, for fragment
 /// shaders, the mask (binding 1, input attachment 0) and lines if there are any
-/// (binding 2, input attachment 1), sheets if there are any (bindings 3 and 4, see [`Sheets`]), and push constants
+/// (binding 2, input attachment 1), sheets if there are any (bindings 3 and 4, 5 and 6, see [`Sheets`]), and push constants
 /// for both. Or, for programs that
 /// need no mask, only a buffer, which both of their stages read, and push constants.
 #[derive(Clone, Copy, Debug)]
@@ -427,25 +427,26 @@ impl Gpu {
 
     /// Room for one buffer and one mask, if wished with `lines` and with `sheets`, and a pipeline layout with
     /// them and a block of `push_bytes` bytes of push constants for both stages.
-    pub fn create_bindings(&mut self, push_bytes: u32, lines: LineImage, sheets: bool) -> Result<Bindings, GpuError> {
+    pub fn create_bindings(&mut self, push_bytes: u32, lines: LineImage, sheets: [bool; 2]) -> Result<Bindings, GpuError> {
         self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT, 1 + lines.is_there() as u32, sheets)
     }
 
     /// Room for one buffer that the programs of both stages read, and a pipeline layout with it and
     /// a block of `push_bytes` bytes of push constants for both.
     pub fn create_word_bindings(&mut self, push_bytes: u32) -> Result<Bindings, GpuError> {
-        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, false)
+        self.make_bindings(push_bytes, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, [false; 2])
     }
 
-    /// Room for a buffer that programs of these stages read, for so many images, two at most, and for `sheets` if wished.
-    fn make_bindings(&mut self, push_bytes: u32, readers: u32, images: u32, sheets: bool) -> Result<Bindings, GpuError> {
+    /// Room for a buffer that programs of these stages read, for so many images, two at most, and for the first and
+    /// the second `sheets` if wished.
+    fn make_bindings(&mut self, push_bytes: u32, readers: u32, images: u32, sheets: [bool; 2]) -> Result<Bindings, GpuError> {
         const IMAGE: (u32, u32) = (VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, VK_SHADER_STAGE_FRAGMENT_BIT);
         let sheet = SHEETS.map(|kind| (kind, VK_SHADER_STAGE_FRAGMENT_BIT));
-        let kinds = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, readers), IMAGE, IMAGE, sheet[0], sheet[1]];
+        let kinds = [(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, readers), IMAGE, IMAGE, sheet[0], sheet[1], sheet[0], sheet[1]];
         let stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         self.check_push_range(stages, push_bytes)?;
         let l = self.layer_fns()?;
-        let mut bindings = [0, 1, 2, 3, 4].map(|k| VkDescriptorSetLayoutBinding {
+        let mut bindings = [0, 1, 2, 3, 4, 5, 6].map(|k| VkDescriptorSetLayoutBinding {
             binding: k as u32,
             descriptorType: kinds[k].0,
             descriptorCount: 1,
@@ -453,14 +454,17 @@ impl Gpu {
             pImmutableSamplers: null(),
         });
         // The sheets keep their numbers, also where no image is before them.
-        let count = 1 + images as usize;
-        bindings.copy_within(3.., count);
-        let count = count + if sheets { SHEETS.len() } else { 0 };
-        let mut sizes = [(kinds[0].0, 1), (IMAGE.0, images), (SHEETS[0], 1), (SHEETS[1], 1)]
+        let mut count = 1 + images as usize;
+        for (number, _) in sheets.iter().enumerate().filter(|(_, is_there)| **is_there) {
+            bindings.copy_within(3 + 2 * number..5 + 2 * number, count);
+            count += SHEETS.len();
+        }
+        let of_sheets = sheets.iter().filter(|is_there| **is_there).count() as u32;
+        let mut sizes = [(kinds[0].0, 1), (IMAGE.0, images), (SHEETS[0], of_sheets), (SHEETS[1], of_sheets)]
             .map(|(kind, n)| VkDescriptorPoolSize { r#type: kind, descriptorCount: n });
         let of_images = if images == 0 { 1 } else { 2 };
         sizes.copy_within(2.., of_images);
-        let kinds_there = of_images + if sheets { SHEETS.len() } else { 0 };
+        let kinds_there = of_images + if of_sheets > 0 { SHEETS.len() } else { 0 };
         let mut out = Bindings::NULL;
         let made: Result<(), GpuError> = (|| {
             let ci = VkDescriptorSetLayoutCreateInfo {

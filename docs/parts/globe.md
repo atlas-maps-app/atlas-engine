@@ -6,7 +6,7 @@ textures, no descriptor sets. (With [land](land.md) in the picture there is one,
 image that says how much of each pixel is land, and how much ice, and for the one that says how
 much of it [rivers and borders](lines.md) cover, and [roads](roads.md). And there are some that are read
 through a sampler: the image of how steep the ground is, with [light and shadow on it](relief.md), the one of
-[what covers it](cover.md), with a block of numbers beside it, and the small [tables of the air](atmosphere.md#the-table).)
+[what covers it](cover.md), and that of [photos of it](photos.md), each with a block of numbers beside it, and the small [tables of the air](atmosphere.md#the-table).)
 
 - **Space.** "Unit space": ECEF scaled by (1/a, 1/a, 1/b), in which the
   ellipsoid is the unit sphere. The geodetic normal is recovered as
@@ -86,6 +86,7 @@ through a sampler: the image of how steep the ground is, with [light and shadow 
   and compiles the shader anew. `e2e_colours_are_the_same_in_the_shader_and_in_the_engine` says which differ.
 - **Optional parts** in the same program, each with its own document:
   [land and ice](land.md), [rivers and borders](lines.md), [roads](roads.md), [relief](relief.md), [what covers the ground](cover.md),
+  [photos of it](photos.md),
   [atmosphere](atmosphere.md), [aurora](aurora.md), [sun](sun.md), [Moon](moon.md),
   [planets](planets.md), [stars](stars.md) and [dithering](output.md#dithering).
   Specialization constants (`SPEC_WORDS`) switch them, set their sample counts, say how large an image is and choose

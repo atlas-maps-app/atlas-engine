@@ -1,0 +1,8 @@
+# Some borders have their letters in another key, and would not be found.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+(is("ISO3166-1", code) || is("ISO3166-1:alpha2", code))
+--- replace
+is("ISO3166-1", code)
+--- end

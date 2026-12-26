@@ -1,0 +1,8 @@
+# A blob may be as long as it says, if the file is. Whoever reads makes room for all of that before it is refused.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm
+--- find
+                if size >= BLOB as u64 {
+--- replace
+                if size == u64::MAX {
+--- end

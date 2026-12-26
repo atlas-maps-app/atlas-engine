@@ -1,0 +1,8 @@
+# The notice would have the name of whoever made the file in it, by the folder that it was in.
+file: xtask/src/cover/osm.rs
+killed-by: -p xtask cover::osm
+--- find
+super::name(Path::new(path))
+--- replace
+path
+--- end

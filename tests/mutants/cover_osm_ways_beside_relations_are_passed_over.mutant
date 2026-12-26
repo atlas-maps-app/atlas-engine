@@ -1,0 +1,10 @@
+# Where a block has ways and relations, these ways would be missing.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+            for way in block.ways() {
+                let class
+--- replace
+            for way in block.ways().filter(|_| block.relations().len() == 0) {
+                let class
+--- end

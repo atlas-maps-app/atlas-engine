@@ -1,0 +1,8 @@
+# A tile may have fewer bytes than it takes.
+file: crates/atlas_engine/src/cover.rs
+killed-by: -p e2e --test photos_life e2e_photos_that_do_not_fit_are_refused
+--- find
+place >= self.size.places || cells.len() != self.bytes
+--- replace
+place >= self.size.places || cells.len() > self.bytes
+--- end

@@ -1,0 +1,8 @@
+# An area whose holes are relations would be drawn without them, and nobody would know.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+nested.extend(relations.nested[i].then_some(Id::Relation(id)));
+--- replace
+let _ = &mut nested;
+--- end

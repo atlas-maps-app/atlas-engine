@@ -1,4 +1,7 @@
-//! `cover`: makes tiles of what covers the ground out of ESA's WorldCover, and judges them by it.
+//! `cover`: makes tiles of what covers the ground out of ESA's WorldCover, and judges them by it. With `--osm` it makes them out of
+//! OpenStreetMap ([`osm`]).
+
+mod osm;
 
 use atlas_assembler::{ClassMap, CoverLevel, Sheet, cover};
 use atlas_gate::tiff::Classes;
@@ -8,6 +11,7 @@ use atlas_geo::cube::{ABOVE, BELOW, FACES, LEFT, RIGHT, Tile};
 use atlas_geo::{WGS84_A, WGS84_B};
 use atlas_math::DVec3;
 use std::collections::HashMap;
+use std::fmt::{Display, Formatter};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
@@ -57,6 +61,9 @@ fn options<'a>(args: &[&'a str]) -> Option<Options<'a>> {
 }
 
 pub fn command(args: &[&str]) -> Result<(), String> {
+    if args.contains(&"--osm") {
+        return osm::command(args);
+    }
     let options = options(args).ok_or(
         "usage: cargo run --release -p xtask -- cover [--levels N] [--sea] <--to|--of> FILE <ESA_WorldCover_10m_2021_v200_N42E006_Map.tif>...",
     )?;
@@ -81,27 +88,22 @@ pub fn command(args: &[&str]) -> Result<(), String> {
         println!("cover: wrote {}", options.file);
     }
     let file = fs::read(options.file).map_err(|e| name(format!("{}: {e}", options.file)))?;
-    let proof = proved(&file).map_err(name)?;
-    println!(
-        "cover: all {} blocks are read, and on {} borders both neighbours have the same; one takes {:.0} µs to unpack on average, half of them {:.0} at most, the slowest {:.0}",
-        proof.blocks, proof.borders, proof.mean, proof.median, proof.most
-    );
+    println!("cover: {}", proved(&file).map_err(name)?);
     let judged = judged(&map, &file).map_err(name)?;
     judged.iter().for_each(|line| println!("cover: {line}"));
     Ok(())
 }
 
+/// The share of each class that there is, in %.
+fn told(shares: &[f64; CLASSES as usize]) -> String {
+    let some = shares.iter().zip(NAMES).filter(|(share, _)| **share > 0.0);
+    some.map(|(share, name)| format!("{name} {:.2}", 100.0 * share)).collect::<Vec<_>>().join(", ")
+}
+
 fn said(level: &CoverLevel) -> String {
     let known: u64 = level.cells.iter().skip(1).sum();
-    let share = |count: u64| 100.0 * count as f64 / known.max(1) as f64;
-    let shares: Vec<String> = level
-        .cells
-        .iter()
-        .zip(NAMES)
-        .skip(1)
-        .filter(|(count, _)| **count > 0)
-        .map(|(count, name)| format!("{name} {:.2}", share(*count)))
-        .collect();
+    let mut shares = level.cells.map(|count| count as f64 / known.max(1) as f64);
+    shares[usize::from(UNKNOWN)] = 0.0;
     let blocks = level.tiles - level.plain;
     format!(
         "{} tiles, {} of them of one class, the others in {} bytes, {:.0} each; %: {}",
@@ -109,7 +111,7 @@ fn said(level: &CoverLevel) -> String {
         level.plain,
         level.bytes,
         level.bytes as f64 / blocks.max(1) as f64,
-        shares.join(", ")
+        told(&shares)
     )
 }
 
@@ -194,6 +196,17 @@ struct Proof {
     mean: f64,
     median: f64,
     most: f64,
+}
+
+impl Display for Proof {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        write!(
+            f,
+            "all {} blocks are read, and on {} borders both neighbours have the same; one takes {:.0} µs to unpack on average, half of them \
+             {:.0} at most, the slowest {:.0}",
+            self.blocks, self.borders, self.mean, self.median, self.most
+        )
+    }
 }
 
 /// What a tile has around it and next to that: on each side its hem and its own cells beside that, and at each corner the cell of the hem
@@ -317,22 +330,12 @@ fn proved(file: &[u8]) -> Result<Proof, String> {
 /// Compares the class of every level with that of the map, at places that are spread evenly over its sheets. The map is read cell by
 /// cell for that, by its own columns and rows.
 fn judged(map: &Map, file: &[u8]) -> Result<Vec<String>, String> {
-    let refused = |refused: atlas_gate::Refused| refused.to_string();
-    let cover = Cover::whole(file).map_err(refused)?;
-    let mut way = CoverWay::new(&cover, file);
-    // SplitMix64: the same places every time.
-    let mut state = 11u64;
-    let mut random = || {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let z = (state ^ state >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        let z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
-        (z ^ z >> 31) as f64 / (u64::MAX as f64 + 1.0)
-    };
+    let mut random = random();
     let degrees = f64::from(map.cells) / f64::from(map.per_degree);
     let across = map.cells.div_ceil(map.side);
     // By part, so that each is read once.
     let mut places: Vec<([usize; 2], usize, Tile, [f64; 2])> = Vec::with_capacity(PLACES);
-    let finest = cover.levels() - 1;
+    let finest = Cover::whole(file).map_err(|refused| refused.to_string())?.levels() - 1;
     while places.len() < PLACES {
         let sheet = (random() * map.sheets.len() as f64) as usize;
         let [west, north] = map.places[sheet].place.map(|before| f64::from(before) * degrees);
@@ -345,13 +348,12 @@ fn judged(map: &Map, file: &[u8]) -> Result<Vec<String>, String> {
         let [column, row] = [x, y].map(|at| ((at * f64::from(map.per_degree)) as u32).min(map.cells - 1));
         let part = (row / map.side * across + column / map.side) as usize;
         let wide = map.side.min(map.cells - column / map.side * map.side);
-        let beta = (lat.tan() * (WGS84_B / WGS84_A)).atan();
-        let (tile, at) = Tile::seen(DVec3::new(beta.cos() * lon.cos(), beta.cos() * lon.sin(), beta.sin()), finest);
+        let (tile, at) = seen(lon, lat, finest);
         places.push(([sheet, part], (row % map.side * wide + column % map.side) as usize, tile, at));
     }
     places.sort_by_key(|(part, cell, ..)| (*part, *cell));
     let (mut own, mut last) = (Vec::new(), None);
-    let mut asked: Vec<(Tile, [f64; 2], u8)> = Vec::with_capacity(PLACES);
+    let mut asked: Vec<Asked> = Vec::with_capacity(PLACES);
     for (part, cell, tile, at) in places {
         if last != Some(part) {
             own = map.sheets[part[0]].part(part[1])?;
@@ -359,17 +361,44 @@ fn judged(map: &Map, file: &[u8]) -> Result<Vec<String>, String> {
         }
         asked.push((tile, at, own[cell]));
     }
+    compared(file, asked, |class| class != WATER, "on land")
+}
+
+/// A place in a tile of the finest level, and the class that it should have.
+type Asked = (Tile, [f64; 2], u8);
+
+/// Numbers from 0 to 1, the same every time (SplitMix64).
+fn random() -> impl FnMut() -> f64 {
+    let mut state = 11u64;
+    move || {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (state ^ state >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+        (z ^ z >> 31) as f64 / (u64::MAX as f64 + 1.0)
+    }
+}
+
+/// The tile of a level in which a place is, and where in it. Longitude and latitude in radians.
+fn seen(lon: f64, lat: f64, level: u8) -> (Tile, [f64; 2]) {
+    let beta = (lat.tan() * (WGS84_B / WGS84_A)).atan();
+    Tile::seen(DVec3::new(beta.cos() * lon.cos(), beta.cos() * lon.sin(), beta.sin()), level)
+}
+
+/// Compares the classes that all levels of a file have at these places with those that they should have. `counts` says which places are
+/// told of by themselves, and `which` what these are called.
+fn compared(file: &[u8], mut asked: Vec<Asked>, counts: impl Fn(u8) -> bool, which: &str) -> Result<Vec<String>, String> {
+    let refused = |refused: atlas_gate::Refused| refused.to_string();
+    let cover = Cover::whole(file).map_err(refused)?;
+    let (mut way, finest) = (CoverWay::new(&cover, file), cover.levels() - 1);
     asked.sort_by_key(|(tile, ..)| tile.number());
+    let all = asked.len().max(1) as f64;
+    let shares = |count: [u64; CLASSES as usize]| told(&count.map(|count| count as f64 / all));
 
     let mut count = [0u64; CLASSES as usize];
     asked.iter().for_each(|(.., class)| count[usize::from(*class)] += 1);
-    let shares = |count: &[u64; CLASSES as usize]| -> String {
-        let some = count.iter().zip(NAMES).filter(|(count, _)| **count > 0);
-        some.map(|(count, name)| format!("{name} {:.2}", 100.0 * *count as f64 / PLACES as f64)).collect::<Vec<_>>().join(", ")
-    };
-    let mut lines = vec![format!("at {PLACES} places the map has, in %: {}", shares(&count))];
+    let mut lines = vec![format!("at {} places the map has, in %: {}", asked.len(), shares(count))];
     for level in (0..=finest).rev() {
-        let (mut count, mut land, mut right, mut same) = ([0u64; CLASSES as usize], 0u64, 0u64, 0u64);
+        let (mut count, mut some, mut right, mut same) = ([0u64; CLASSES as usize], 0u64, 0u64, 0u64);
         for (tile, at, class) in &asked {
             let up = finest - level;
             let inside = |number: u32, at: f64| (f64::from(number % (1 << up)) + at) / f64::from(1u32 << up);
@@ -380,16 +409,16 @@ fn judged(map: &Map, file: &[u8]) -> Result<Vec<String>, String> {
             };
             count[usize::from(own)] += 1;
             same += u64::from(own == *class);
-            if *class != WATER {
-                land += 1;
+            if counts(*class) {
+                some += 1;
                 right += u64::from(own == *class);
             }
         }
         lines.push(format!(
-            "level {level}: the same class at {:.2} % of the places, at {:.2} % of those on land; {}",
-            100.0 * same as f64 / PLACES as f64,
-            100.0 * right as f64 / land.max(1) as f64,
-            shares(&count)
+            "level {level}: the same class at {:.2} % of the places, at {:.2} % of those {which}; {}",
+            100.0 * same as f64 / all,
+            100.0 * right as f64 / some.max(1) as f64,
+            shares(count)
         ));
     }
     Ok(lines)

@@ -1,0 +1,8 @@
+# Where nothing is known of what covers the ground even the land's own ice is gone.
+file: crates/atlas_cover/src/table.rs
+killed-by: -p e2e --test cover e2e_sea_and_ice_are_as_before
+--- find
+if class > 0 { 1.0 } else { 0.0 }
+--- replace
+if class < 99 { 1.0 } else { 0.0 }
+--- end

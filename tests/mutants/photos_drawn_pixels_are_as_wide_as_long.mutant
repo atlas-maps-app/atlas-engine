@@ -1,0 +1,7 @@
+# On a slope that is seen from the side a finer level is read than was asked for.
+file: shaders/globe.frag
+killed-by: -p e2e --test photos e2e_every_pixel_reads_its_own_level
+--- find
+ * inversesqrt(slant)
+--- replace
+--- end

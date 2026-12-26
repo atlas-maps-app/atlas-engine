@@ -10,12 +10,13 @@ whoever has a sheet of the map makes one ([below](#where-it-comes-from)).
 | `assembler/src/cover.rs`, `cover/sample.rs` | puts its classes on the tiles of the finest level, and makes the coarser ones |
 | `cover/merge.rs` | gives small patches to what is around them |
 | `cover/learn.rs`, `cover/pack.rs` | learn how likely each answer is, and pack the answers by that |
-| `xtask cover` | makes the file, proves it, and judges it by the map |
+| `cover/kinds.rs`, `cover/shapes.rs`, `cover/outlines.rs` | the same map out of [OpenStreetMap's areas](#out-of-openstreetmap) |
+| `xtask cover`, `xtask cover --osm` | makes the file, proves it, and judges it by the map |
 | `atlas_geo::cover` | what a tile has, and which questions it is told by |
 | `atlas_gate::Cover` | lets in the file, tile by tile |
 | `atlas_cover` | which tiles a picture reads, which place each has in the GPU's memory, by what the program finds them, and the colours |
 | `atlas_gpu` (`sheets.rs`), `atlas_engine` (`cover.rs`) | the image with these places, and how tiles get there |
-| `shaders/ground_cover.glsl` | the colour of a pixel, for the globe's program |
+| `shaders/ground_cover.glsl` | the colour of a pixel, for the globe's program. (Which tile a place is in is in `shaders/ground_tiles.glsl`, which [photos](photos.md) have as well.) |
 | `atlas_app` (`cover.rs`) | the file, and the thread that reads it |
 
 ```
@@ -161,19 +162,22 @@ that is coarser there already, it is 3.0 rounds and not 6.0. (By experiment, on 
 ## The picture
 
 The globe's one program gets the colour of the land from here instead of the one that all land has without it. Everything
-else is as it was: light and shadow, the air, rivers and roads, ice and lakes over it, and the sea to the bit.
+else is as it was: light and shadow, the air, rivers and roads, lakes over it, and the sea to the bit.
 
 **Where the land and this file disagree.** Which of them is right nobody knows, but a coast that one draws and the other does not would
-look torn. So the files of land, lakes and ice say where land is, and this one only what covers it:
+look torn. So the files of land and lakes say where land is, and this one only what covers it. That goes for ice, too: the land comes with
+some of its own, in coarse outlines, and it is drawn only where this file says nothing:
 
 | land, lakes and ice say | this file says | what is drawn |
 |---|---|---|
-| sea, a lake or ice | anything | that, as without this file: a coast that is finer here is not seen |
+| sea or a lake | anything | that, as without this file: a coast that is finer here is not seen |
+| ice | nothing, or there is no tile | ice |
+| ice | anything else | what this file says |
 | land | water | water in the colour of the sea: rivers and lakes that the others do not have, and a strip along coarse coasts |
 | land | ice | ice |
 | land | nothing, or there is no tile | the one colour that land has without this file |
 
-**Which tiles.** A cell is one to two pixels wide in the picture (`cover_color` in the shader, and `atlas_cover::Choice` by
+**Which tiles.** A cell is one to two pixels wide in the picture (`tile_level` in `shaders/ground_tiles.glsl`, and `atlas_cover::Choice` by
 the same rule for whole tiles). The image has 112 places for a tile with cells. If a picture reads more, all of it
 goes a quarter of a level coarser, and so on, until there is room: up to a quarter on 1080 x 2400, three quarters on
 1440 x 3120 and 2880 x 1800, and five on 3840 x 2160. In flight it goes back only if an eighth of the places is left over
@@ -240,7 +244,7 @@ mangroves, water and mangroves without blue (10), shrubs and grass without green
 | what a steady frame copies | nothing |
 | reads of the image for a pixel, on each level | 1, or 4 where borders are round |
 | levels for a pixel | 1, or 2 in the last quarter before the next one |
-| instructions in the program, all sides of all branches | 315 more (land alone has 92) |
+| instructions in the program, all sides of all branches | 312 more (land alone has 92) |
 | numbers that the program keeps at a time | [50](../PHONES.md#how-many-numbers-a-program-keeps), 33 without anything else |
 
 A driver may round the image up: Mesa's that draws with the processor makes 320 texels of a row of 258, and 9.3 MB of it.
@@ -313,6 +317,180 @@ thread of its own. Making the file takes about a minute on 8 threads (66.7 s, on
 1.2 MB, for no answers about a tile take more: a file that names a longer one is refused before anybody fetches it. The longest of this sheet
 has 3,983 bytes.
 
+## Out of OpenStreetMap
+
+The same tiles, of one country, out of the areas that people have drawn into [OpenStreetMap](https://www.openstreetmap.org/copyright):
+
+```
+cargo run --release -p xtask -- cover --osm switzerland-261225.osm.pbf --country CH --to FILE     # makes it, and judges it
+cargo run --release -p xtask -- cover --osm switzerland-261225.osm.pbf --country CH --of FILE     # judges one that is there
+cargo run --release -p xtask -- cover --osm switzerland-261225.osm.pbf --country CH --measure     # says how much has a class, and which
+```
+
+`assembler/src/cover/kinds.rs` says what is which class, `cover/shapes.rs` reads the file and says who is on top, and `cover/outlines.rs` finds the cells
+inside of an outline. From there on all is as with ESA's map: the maker sees sheets with a class in every cell.
+
+**A whole country out of one source, and nothing else.** All that is inside of the country's border comes from OpenStreetMap, and where that has nothing
+the ground is unknown. No hole is filled from another map: that would be a mixture, which may be given away under one licence only if all of it may
+([DATA.md](../DATA.md), section 4). Beyond the border nothing is known, whatever the file has there, and a place that belongs to another country and lies
+inside of this one is beyond it too: Campione, Büsingen. But that holds for the ground that the maker starts with. A cell goes by the most of what is in
+it, so near the border the finest level has a class up to 10 m beyond, and each coarser one up to about one of its own cells. Campione is unknown on levels
+11 to 5 and Büsingen on levels 11 to 4; on the coarser ones, with cells of some kilometres, they have the class of what is around them. `--country` takes
+the two letters of ISO 3166-1, and looks for the border that has them (`admin_level=2`). If a country has two, with its sea and without, the smaller one
+counts. If none is whole, the file is not that of a country, and no tiles are made of it. For the same reason `--box WEST,SOUTH,EAST,NORTH` measures and
+judges, and makes nothing.
+
+**In the file** stands whose data it is, the licence with its address, of what it was made and by what. The ODbL asks for the first two wherever somebody
+uses the map (4.2), and whoever gives the file to others has to say how it can be made again (4.6):
+
+> © OpenStreetMap contributors, https://www.openstreetmap.org/copyright / Open Database License (ODbL) 1.0,
+> https://opendatacommons.org/licenses/odbl/1-0/ / made of luxembourg-261223.osm.pbf, as of 2026-12-23, updates:
+> https://download.geofabrik.de/europe/luxembourg/updates, SHA-256: 23765f58e0e4c62600f4264efe5b93a26cecafdc683c9ae6bf68b59445b59c36 / by the assembler
+> of version 0.2.0, https://github.com/atlas-maps-app/atlas-engine
+
+The name is that of the extract without its folder. The day and the address of its updates are what the extract says of itself, if it does. Where it was
+loaded from it does not say, but with the sum everybody can see whether he has the same one. (`shasum` or `sha256sum` reckons it: 6 s for Switzerland.) All
+of it stands in every picture that is stored, and the program says it when it starts.
+
+### What is which class
+
+One table, `KINDS`, with a reason wherever it is not plain. The first line that fits counts: what is there (`natural`) before what it is used for
+(`landuse`, `leisure`, and others). Where one can doubt, a thing gets the class that ESA has for ground that looks like it, so that a colour means the same
+in both: orchards are trees, vines are shrubs, a cemetery is grass, a quarry is bare.
+
+- **Rock, scree and sand are one class**, "bare", as they are in ESA's map. With classes of their own Switzerland's file would be 4.5 % larger (4,342,430
+  bytes and not 4,156,198, with a table that lacked its last lines), nearly all of it for scree. That is not much. But the number of learned chances goes
+  by the number of classes, so every file that there is would have to be made again, and the shader has a colour for each. Whether rock looks better with
+  scree beside it is for whoever draws rock to say. The table has the lines for it.
+- **Not in the table** is what says nothing about the ground: whose it is, what is allowed there, where one skis in winter. Nor what is mostly a line even
+  if it comes back to its beginning (`natural=cliff`, `leisure=track`, `aeroway=runway`, roads). Nor buildings: they would add 0.07 % of Luxembourg and
+  0.21 % of Switzerland to what is known, for as many corners as all the rest has.
+- **A basin that is dry but for some days after rain** (`basin=detention`, `basin=infiltration`) is no water. If it says nothing else of itself it is what
+  is drawn around it, or unknown.
+- **`natural=fell`** is the open ground above the trees, and that is grass here, as ESA has it for ground with few shrubs. It can as well be heath or rock:
+  the tag says where it is more than what grows there. In Switzerland 468 areas have it, up to 117 km². None lies where there are photos, so nobody has
+  looked.
+- What is under the ground or under a roof is no ground, and what says `area=no` is a line.
+
+### Who is on top
+
+1. **Water and ice are over everything else.** A forest that is drawn across a lake does not dry it up. In Switzerland 2,361 forests cross the edge of some
+   water, and 992 areas of rock that of a glacier.
+2. Otherwise, and among these, **the one with less ground is on top**: a clearing over its wood, the ground of a school over the town. Ground is what is
+   filled, and holes are none. So its size does not hang on how it is drawn: whether its parts touch each other, and where an outline begins. Of two with
+   the same outline it is the one with the higher number that is on top, and a relation over a way.
+
+So a clearing is right if somebody drew it as a meadow of its own, if it is a hole in a relation, and if it is both.
+
+**A way round a relation of the same class is dropped**, for only the relation knows the holes. But only if the relation is whole: if it is not, the way is
+all that is left of it, and counts as what it says. (Switzerland has 189 such ways, Luxembourg 10.)
+
+**What is not whole is left out as a whole**, never closed or mended by a guess, and the tool says how many these are, why, and the numbers of the first
+20: an outline that does not close, a way or a node that is not in the file, no way of its own at all, or nothing inside. In Luxembourg's file that is one
+area, a heath with three corners on a line, 14 m long and less than a centimetre wide. In Switzerland's it is 38 of 625,850, 15 relations and 23 ways: 26
+that do not close, five that are not all there, and seven relations without a way.
+
+**A relation among the members of an area is not followed.** The area is drawn as its own ways say, and the tool names it. The rules for such an area speak
+of ways only, and other programs pass over the rest too. It hardly ever matters, for nearly every one of these relations says itself what is there, and
+with less ground it is on top: a park whose holes are lakes has its lakes, whether they are cut out of it or lie on it. In Switzerland that is so for 27 of
+33 such members. The others are five works of art in a park and a tower. To leave these areas out as not whole would lose woods of many square kilometres
+for that. Switzerland has 26 of them, Luxembourg none.
+
+**The sea is no area** in OpenStreetMap, but what is on one side of a coastline. That line is not read. So a country by the sea has unknown ground where
+the sea is, and the share of it says nothing there: Monaco's border goes round 80 km² of which 98.4 % are unknown.
+
+**Who wins where this disagrees with the program's own land, lakes and ice** is the same as with ESA's map ([above](#the-picture)): the program's files say
+where land is, and this one only what covers it. The reason is the same too: a coast that one draws and the other does not would look torn.
+
+- Its sea is the sea. What is sea here, and so unknown, and land there has the one colour of land without a class, where ESA's map has water.
+- Its lakes are lakes. What is water here and land there is drawn as water: so small lakes and wide rivers get into the picture.
+- Its ice is ice, also where this file has rock or meadows, or ice with a better outline ([a known flaw](#known-flaws)).
+
+### How much of a country has a class
+
+In % of all ground inside of the border, or of the box (`--measure`):
+
+| | km² | **with a class** | trees | shrubs | grass | crops | built | bare | ice | water | wetland |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Luxembourg, 23 December 2026 | 2,592 | **93.60** | 35.87 | 4.11 | 24.71 | 19.15 | 8.76 | 0.19 | | 0.67 | 0.13 |
+| Switzerland, 25 December 2026 | 41,182 | **75.93** | 29.63 | 1.73 | 13.85 | 6.62 | 5.40 | 12.91 | 1.85 | 3.74 | 0.20 |
+| of that, around Zermatt: `--box 7.65,45.97,7.8,46.05` | 103 | **99.16** | 9.44 | 3.11 | 26.74 | | 1.26 | 48.92 | 9.17 | 0.52 | |
+
+**What is good enough?** A country out of this source should have a class on 90 % of its land. That number is for whoever chooses the source, and the
+program does not know it. The reason for it: ESA's map has a class everywhere and says of itself that it is right in 76.7 % of all places. What
+OpenStreetMap has was drawn by somebody who looked, and its edges are sharper than 10 m. So it can lack something and still be the better map, but where
+more than a tenth is missing one sees the holes first.
+
+**Luxembourg is above it, and Switzerland is not.** Around Zermatt it looked as if it were, but that is one place. What is missing in the rest are not
+kinds that the table forgot. Some 150 other tags, buildings too, were tried on what was unknown with a shorter table: together they cover 2.0 of the 24.3
+%, more than half of that where one skis in winter. What says something about the ground is in the table now, and brought 0.2 %. The rest is ground that
+nobody has drawn. In a picture one sees it in the hills to the east and south of Bern, for example: woods and villages are there, and what lies between
+them is not. What it is cannot be said here, for there are photos of the ground around Zermatt only.
+
+**Switzerland comes out of OpenStreetMap nevertheless.** That is decided. What nobody has drawn is no hole in the picture: a photo gives the colour
+wherever there is one, whatever OpenStreetMap says there, and where there is none unknown ground goes by the program's own rule of height, steepness and
+latitude.
+
+**What is unknown around Zermatt** can be seen, for there are photos (12 x 10 km, swisstopo's SWISSIMAGE of 2023). 1.1 % of that is unknown: 129 patches
+with 1.30 km² in all, and three of them are three quarters of it.
+
+| what the photo shows | hectares |
+|---|---:|
+| the floor of the valley to the north of the town, 1.9 km of it, and slopes beside it: meadows, the river between its banks, road and railway, stones | 61 |
+| rock, scree and old snow in the south-west, where an area of rock ends | 37 |
+| strips cut through a wood for a road and for skiing, with a few houses | 11 |
+| the rest in patches of up to 4 ha: gorges of rivers, their banks in the town, the houses of a cable car's station | 21 |
+
+So it is what nobody has drawn yet, and not a kind that is not read.
+
+### What comes out of it
+
+Files with 12 levels, and how often the class in a tile is the one that the shapes have at that place (`--of`, a million places spread evenly over the
+country, the shapes asked themselves and not the map that was made of them). In brackets: the same for places that have a class.
+
+| | Luxembourg | Switzerland |
+|---|---:|---:|
+| bytes | 439,074 | 4,175,890 |
+| bytes for a square kilometre | 169 | 101 |
+| areas, and their corners | 154,013 with 2,875,128 | 625,812 with 23,320,994 |
+| level 11, cells of 20 m | 94.5 % (95.2) | 97.4 % (97.4) |
+| level 10 | 90.0 (91.0) | 94.9 (94.8) |
+| level 9 | 83.1 (84.2) | 90.9 (90.5) |
+| level 8 | 74.3 (75.4) | 85.4 (84.7) |
+| level 5 | 46.5 (49.0) | 63.4 (61.3) |
+| processor's time to make and judge it, two runs | 42 and 45 s | 200 and 194 s |
+| most memory, while it is made, two runs | 304 and 304 MB | 0.84 and 1.05 GB |
+
+**So the maker stays as it is.** Outlines are sharper than ESA's cells, and yet no more is lost than of ESA's map (95.3 % on land). Luxembourg loses more
+than Switzerland, for its fields are small. A thirteenth level with cells of 10 m has 97.0 % (97.3) of Luxembourg, and takes 1,009,175 bytes, 2.3 times as
+many.
+
+### Against ESA's map
+
+There is one place here for which there are both: Monaco. In the 35,998 of ESA's cells in it that are land by one of the two, in % of a row:
+
+| OpenStreetMap says | cells | ESA: trees | grass | built | bare | water |
+|---|---:|---:|---:|---:|---:|---:|
+| built | 15,947 | 8 | 0 | **86** | 5 | 0 |
+| grass, with parks and gardens | 3,511 | 49 | **4** | 44 | 3 | 0 |
+| bare | 560 | 7 | 3 | 48 | **31** | 11 |
+| trees | 544 | **82** | 1 | 17 | 0 | 0 |
+| nothing | 15,349 | 8 | 1 | 88 | 3 | 0 |
+
+(And 28 cells of shrubs and 59 of water.) Where both have a class it is the same for 70 %. What nobody has drawn is built ground for ESA. (Roads are only
+lines in OpenStreetMap.) And a park in a city is not grass for a satellite, but trees and houses. In the table of tags it stays grass, for it is one thing
+with an edge that one knows from the map, but nobody should read it as a meadow. A town of 2 km² says little about a country. For that a sheet is missing
+here: N45E006 has the west and the middle of Switzerland, N48E006 most of Luxembourg. With the first one could say what the unknown 24 % of Switzerland
+are.
+
+### Memory
+
+It goes by what is wanted, and not by the size of the file. `--measure` takes 116 MB for Luxembourg at the most, and 813 MB for Switzerland.
+`Extract::corners` says how many corners there may be, at 40 bytes each while the file is read, and `xtask` allows 35 million: 1.4 GB. What has more is
+refused while it is read. As often may something lie in a sheet of the map, for 4 bytes: otherwise 400 triangles over a whole continent, in a file of 18
+KB, would take 320 MB, and more of them more. The file is never in memory as a whole, but block by block, and most of it is read twice: from end to end for
+the relations, then its ways again, then its nodes.
+
 ## How it is tested
 
 - **The file** (`crates/atlas_gate/tests/cover.rs`): a slow writer that was made after the documents alone. What it
@@ -335,8 +513,8 @@ has 3,983 bytes.
   cells at the most, where squares would be 0.63. Those of patches of a few cells are where a second reckoning with nine cells
   has them. From picture to picture of a flight nothing jumps. From afar it is the mixture, to 0.4%. What is not there yet is
   coarser. With few places every pixel reads the level that is its own then. Tiles of one class look as with cells. From 125 m
-  no pixel at the end of a face of the cube has a cell from the other side of its tile. Sea and ice are as without it, to the
-  bit.
+  no pixel at the end of a face of the cube has a cell from the other side of its tile. The sea is as without it, to the bit, and
+  so is ice where nothing is known. Where something is, the ice is where the cover has it.
 - **What it costs, and what becomes of it** (`tests/e2e/tests/cover_life.rs`): every call of it fails once, also those of a
   window, and what is off is not there. No tile is written into bytes that a frame in flight copies, and nobody writes what such a
   frame is told: the watch over the order of commands sees parts of buffers now (`tests/e2e/tests/order_stage.rs`).
@@ -344,7 +522,18 @@ has 3,983 bytes.
   picture gets finer by itself, which comes to rest also if the land goes while tiles are on their way, and which has buildings on it.
 - **The tool** (`xtask/src/cover.rs`): sheets that are written in the test, two beside each other and across the edge
   of a face; sheets that do not fit; a file whose neighbours do not agree, on a side or at a corner.
-- 107 planted defects (`tests/mutants/cover_*`).
+- **Out of OpenStreetMap** (`tests/e2e/tests/cover_osm.rs`, on maps that are made up): the class of every line of the table, as a way and as a relation.
+  Clearings as areas of their own, as holes, and as both; whatever the hole is called and whichever way round it goes. Who is on top, in nine orders of the
+  file. How large something is with parts and holes that touch each other, wherever an outline begins, and if it crosses itself. Five ways and four
+  relations that are not whole, by name and reason, and that the way round a broken relation speaks for itself. Relations among the members. Borders with a
+  hole, twice, not whole, of a part of a country, and in two places of the Earth. 60 areas at random with up to 300 corners: 72,000 cells have the class
+  that a second reckoning finds in their middle, edge by edge and in other numbers, and so has the place itself. And 150 maps at random whose areas have
+  edges and corners in common: holes in holes, outlines cut into ways anywhere, ways named twice or in several relations, nodes, ways and relations in one
+  block. There the second reckoning counts nothing but edges to one side, and does not know what a ring is. How much memory is taken, and that a small file
+  cannot ask for much.
+- **The tool for it** (`xtask/src/cover/osm.rs`): a country of 8 x 11 km from file to file, judged by its own shapes (99.8 % the same) and by those of its
+  neighbour; what is asked for wrongly; the notice with all that DATA.md promises; nothing is written of what is no country.
+- 157 planted defects (`tests/mutants/cover_*`), 47 of them in what comes out of OpenStreetMap.
 
 ## Known flaws
 
@@ -364,8 +553,24 @@ has 3,983 bytes.
 - **A tile that cannot be read is not tried again** until the program starts anew.
 - **There is no key for it in a window**: all 26 letters are taken.
 - **The coast is that of the land.** The file that ships is made for the whole globe, and from 30 km its coast is drawn in long straight
-  lines, while the cells here have every quay. What is water there and ground here is not shown.
+  lines, while the cells here have every quay. What is water there and ground here is not shown. Lakes are the same: those of the land lie
+  over what is said here.
 - **In a window nobody sees whose data these are.** It is said where the program was started, and is inside of stored pictures: whoever shows a
   window to others has to say it themselves.
 - **All is of 2021.** Fields are fields in every month, and there is no snow that comes and goes.
 - What the classes look like to the south of 42 and north of 45 degrees was seen in no map: mangroves only in tests.
+- **The program's own ice lies over that of a country's file.** It comes from Natural Earth, for the whole Earth, and near the ground it is far too coarse.
+  In a picture of Zermatt from 30 km it is one sheet with long straight edges on 72 % of the ground inside of the border. Without it 30 % are ice, out of
+  OpenStreetMap: glaciers with their tongues, and rock and meadows between them. 58 % of the program's ice there is none on that map. Where a country's
+  cover has ice, Natural Earth's should not be drawn.
+- **Of OpenStreetMap the coastline is not read**, so how much of a country by the sea has a class cannot be said: its sea counts as unknown.
+- **What nobody drew as an area is unknown**, also a river that is only a line, and the strip of a road between two fields that end beside it. In the
+  city of Luxembourg one sees wide streets by that from 3 km.
+- **Rock or land in the middle of ice or water is hidden** if it is drawn as an area of its own and not as a hole. In Switzerland that is 386 areas with
+  0.8 km² in all, in Luxembourg 7 with 0.003. Who is on top cannot tell them from a forest that reaches into a lake.
+- **A relation that says nothing of itself**, but by its ways, as was the custom years ago, is not looked at: its outer ways are, without holes.
+- **All of a country is in memory while it is made.** That will do for Switzerland, but not for one with more than 1.5 times as many corners: `xtask`
+  allows 35 million, and refuses more.
+- **A small file can keep the tool busy for long.** Its memory has a limit, its time has none. 80,000 rings in each other, 3.7 MB, take 22 s of a
+  processor, and one ring that is cut into 80,000 ways takes 2 s, but four times as long with twice as many. Whoever passes a stranger's file to `xtask`
+  should know that. The program itself never reads such files, only what is made of them.

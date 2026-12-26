@@ -1,0 +1,8 @@
+# A meadow whose outline a wood uses would vanish, though the relation says nothing about meadows.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+is_said[way] |= ways[way].1 == Some(class);
+--- replace
+is_said[way] = true;
+--- end

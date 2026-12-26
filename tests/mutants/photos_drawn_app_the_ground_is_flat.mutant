@@ -1,0 +1,8 @@
+# Tiles are chosen as if the ground were as low as the sea.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_app --test photos e2e_photos_have_their_option
+--- find
+photos.lie_on(self.ground.highest_within(photos.corners()));
+--- replace
+photos.lie_on(0.0 * self.ground.highest_within(photos.corners()));
+--- end

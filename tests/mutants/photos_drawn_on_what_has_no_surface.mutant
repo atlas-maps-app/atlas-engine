@@ -1,0 +1,8 @@
+# A frame says that it reads photos where there is no ground with a surface.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test photos_life e2e_photos_that_are_off_are_not_there
+--- find
+    frame.photos = scene.photos && features.contains(Features::GROUND.with(Features::PHOTOS));
+--- replace
+    frame.photos = scene.photos && features.contains(Features::PHOTOS);
+--- end

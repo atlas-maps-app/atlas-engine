@@ -880,6 +880,31 @@ impl Ground {
         highest
     }
 
+    /// The highest place of the ground in a part of the Earth with these corners, in the south-west and in the north-east, and in the
+    /// pieces around it, of whichever level: in metres over the ellipsoid, and never less than 0. `None`: of the whole Earth.
+    pub fn highest_within(&self, corners: Option<[atlas_geo::Place; 2]>) -> f64 {
+        // All of the part is in a ball around its middle, with mountains of 10 km and all that a line of the same latitude is longer than it seems.
+        // (That is no longer so for a third of the Earth. Then it is all of it.)
+        let ball = corners.and_then(|[low, high]| {
+            let degrees = |steps: i32| f64::from(steps) / f64::from(atlas_geo::Place::DEGREE);
+            let [south, west, north, east] = [low.lat(), low.lon(), high.lat(), high.lon()].map(degrees);
+            let east = if east < west { east + 360.0 } else { east };
+            let at = |i: i32, j: i32| {
+                let [i, j] = [i, j].map(|n| 0.5 * f64::from(n));
+                metres(
+                    to_unit(geodetic_to_ecef(Geodetic::from_degrees(south + i * (north - south), west + j * (east - west), 0.0)))
+                        .normalize(),
+                    0.0,
+                )
+            };
+            let middle = at(1, 1);
+            let far = (0..9).map(|n| (at(n / 3, n % 3) - middle).length()).fold(0.0, f64::max);
+            (north - south).max(east - west).lt(&60.0).then_some((middle, 1.1 * far + 10_000.0))
+        });
+        let is_there = |place: &&Place| ball.is_none_or(|(middle, far)| (place.middle - middle).length() <= place.reach + far);
+        self.places.iter().filter(is_there).map(|place| place.highest).fold(0.0, f64::max)
+    }
+
     /// Adds the pieces to a frame that can be in the picture. Whether there are any. From above [`HIGHEST`] there are none.
     ///
     /// (The one who calls it is compiled to be small. Made a part of that, this would be, too, and take longer.)

@@ -175,6 +175,7 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
         stars: Some((&a_star(), DQuat::IDENTITY)),
         relief: atlas_relief::side(few_hills().levels()),
         cover: features.contains(Features::COVER),
+        photos: false,
         in_motion: false,
     };
     let mut frame = Frame::new();

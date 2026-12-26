@@ -1,0 +1,8 @@
+# There would be ponds that have water for some days in the year.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+ && !(is_dry && value == "basin")
+--- replace
+
+--- end

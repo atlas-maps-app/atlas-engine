@@ -317,7 +317,9 @@ fn signs_are_there() {
         assert!(!all.contains(*part), "one part has two switches");
         all.with(*part)
     });
-    assert_eq!(parts.with(Features::DITHER).0, u32::MAX >> parts.with(Features::DITHER).0.leading_zeros(), "one that there is has none");
+    // (What covers the land has a file and no switch yet, and an image that is there always is for measurements.)
+    let all = parts.with(Features::DITHER).with(Features::AURORA_IMAGE_ALWAYS).with(Features::COVER);
+    assert_eq!(all.0, u32::MAX >> all.0.leading_zeros(), "one that there is has none");
 }
 
 /// Phones, upright and lying, and what is no phone.

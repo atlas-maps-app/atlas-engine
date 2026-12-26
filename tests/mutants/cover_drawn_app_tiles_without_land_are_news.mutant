@@ -2,9 +2,9 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test cover e2e_window_rests_without_the_land_that_is_covered
 --- find
-(&mut self.covering, self.earth.is_some()) {
+covers(&mut self.covering, self.earth.is_some(), &mut self.ground) {
             self.covered
 --- replace
-(&mut self.covering, true) {
+covers(&mut self.covering, true, &mut self.ground) {
             self.covered
 --- end

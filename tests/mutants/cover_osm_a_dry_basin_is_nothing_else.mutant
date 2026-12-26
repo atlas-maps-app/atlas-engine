@@ -1,0 +1,8 @@
+# A basin that belongs to works would be unknown, though the works are built ground.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+    if is_hidden || is_line {
+--- replace
+    if is_hidden || is_line || tag("basin") == Some("detention") && tag("natural").is_none() {
+--- end

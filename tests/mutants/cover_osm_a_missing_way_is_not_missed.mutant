@@ -1,0 +1,8 @@
+# A relation would be made of the ways that are there, and a hole be forgotten without a word.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+let there: Option<Vec<&[i64]>> = relations.members.row(i).iter().map(nodes).collect();
+--- replace
+let there: Option<Vec<&[i64]>> = Some(relations.members.row(i).iter().filter_map(nodes).collect());
+--- end

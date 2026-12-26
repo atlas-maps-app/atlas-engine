@@ -1,0 +1,8 @@
+# Tiles are chosen for the picture that people see, though the world is drawn smaller and enlarged.
+file: crates/atlas_frame/src/scale.rs
+killed-by: -p e2e --test photos e2e_an_enlarged_world_reads_what_is_asked_for_it
+--- find
+world([self.width, self.height], scale).map_or(*self, |world| self.smaller(world))
+--- replace
+world([self.width, self.height], scale).map_or(*self, |_| *self)
+--- end

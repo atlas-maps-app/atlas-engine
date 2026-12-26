@@ -1,0 +1,24 @@
+# If a file begins with ways, they would be looked for before its header, which can be read once only.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+    while let Some(range) = pieces.wants().map_err(|refused| refused.to_string())? {
+        (extract.read)(range, &mut bytes)?;
+        // (Not earlier: before the first block the file has its header, and that is read once only.)
+        let mark = pieces.mark();
+        if pieces.take(&bytes, &mut block).map_err(|refused| refused.to_string())? && !see(mark, &block)? {
+            break;
+        }
+
+--- replace
+    let mut mark = pieces.mark();
+    while let Some(range) = pieces.wants().map_err(|refused| refused.to_string())? {
+        (extract.read)(range, &mut bytes)?;
+        if pieces.take(&bytes, &mut block).map_err(|refused| refused.to_string())? {
+            if !see(mark, &block)? {
+                break;
+            }
+            mark = pieces.mark();
+        }
+
+--- end

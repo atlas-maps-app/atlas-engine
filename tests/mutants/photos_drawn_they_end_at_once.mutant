@@ -1,0 +1,8 @@
+# A cell that counts half counts as much as any other.
+file: shaders/ground_photos.glsl
+killed-by: -p e2e --test photos e2e_beside_a_photo_the_ground_is_as_without
+--- find
+counts * there.w * vec4(there.xyz, 1.0)
+--- replace
+counts * step(0.01, there.w) * vec4(there.xyz, 1.0)
+--- end

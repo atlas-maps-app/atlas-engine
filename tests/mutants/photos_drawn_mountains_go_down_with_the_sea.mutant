@@ -1,0 +1,8 @@
+# What is over the horizon only because it is high is not asked for.
+file: crates/atlas_cover/src/eye.rs
+killed-by: -p atlas_cover --test some_places every_tile_that_a_mountain_reads_is_there
+--- find
+horizon(self.height) + horizon(highest)
+--- replace
+horizon(self.height) + 0.0 * horizon(highest)
+--- end

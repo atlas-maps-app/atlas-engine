@@ -10,7 +10,7 @@ use atlas_geo::cube::{Tile, to_unit};
 use atlas_geo::heights::{CELLS, Grid, METRE, Room, Steps, finer};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, geodetic_to_ecef, ray_ellipsoid, surface_normal};
 use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO, ROCK_ALBEDO};
-use atlas_ground::STEP;
+use atlas_ground::{Ground, Maker, STEP, Surface};
 use atlas_math::DVec3;
 use std::collections::BTreeMap;
 
@@ -23,6 +23,23 @@ pub fn whole_globe() -> Vec<u8> {
 }
 
 const WHOLE_LEVEL: u8 = 3;
+
+/// The ground that ships, and finer one out of this file for a part of the Earth.
+pub fn with_a_degree(file: &[u8]) -> (Ground, Surface, Globe) {
+    let ship = &whole_globe()[..];
+    let [whole, finer] = [ship, file].map(|file| Heights::new(file, file.len() as u64, 1 << 20).expect("a file with nothing wrong in it"));
+    let (mut maker, mut globe) = (Maker::new(WHOLE_LEVEL), Globe::default());
+    for (heights, bytes, levels) in [(&whole, ship, WHOLE_LEVEL..WHOLE_LEVEL + 1), (&finer, file, WHOLE_LEVEL + 1..finer.levels())] {
+        let mut way = heights.way(bytes);
+        for tile in levels.flat_map(|level| heights.tiles(level)) {
+            let grid = way.to(tile).expect("a tile");
+            maker.add(tile, grid);
+            globe.add(tile, grid);
+        }
+    }
+    let (ground, surface) = maker.finish().expect("some ground");
+    (ground, surface, globe)
+}
 
 /// A file with the levels 4 and 5 of one degree, whose upper left corner is there. No two places in it that are close to each other are as
 /// high, and all of them are 5,000 m high, or 1,500 more or less.

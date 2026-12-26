@@ -1,0 +1,8 @@
+# Of the four cells around a place only the nearest one is shown.
+file: crates/atlas_gpu/src/sheets.rs
+killed-by: -p e2e --test photos e2e_every_place_has_the_colour_of_its_photo
+--- find
+{ VK_FILTER_LINEAR }
+--- replace
+{ VK_FILTER_NEAREST }
+--- end

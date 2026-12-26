@@ -1,0 +1,8 @@
+# A way that crosses itself in the middle would be nothing at all.
+file: assembler/src/cover/outlines.rs
+killed-by: -p e2e --test cover_osm
+--- find
+let quarter = (high - low) / 4;
+--- replace
+let quarter = (high - low) / 2;
+--- end

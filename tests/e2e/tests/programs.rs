@@ -20,10 +20,12 @@ use atlas_land::paint;
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_math::{DQuat, DVec3};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
-use e2e::land::World;
+use e2e::ground::{degree_of_mountains, with_a_degree};
+use e2e::land::{World, turned};
 use e2e::life::{covered, few_hills, few_names, few_patches, norway};
 use e2e::northern_lights::{AIRLESS, NIGHT, PHONE, Place};
 use e2e::panel_gen::{PANEL_FRAG, PANEL_VERT};
+use e2e::photos::Photos;
 use e2e::sky::stars_of;
 use e2e::spirv::{Module, op};
 use e2e::{Rng, SUN, gpu_lock};
@@ -60,6 +62,8 @@ const LINES: Features = Features::RIVERS.with(Features::BORDERS);
 const POINTS_AND_MOON: Features = Features::MOON.with(Features::PLANETS);
 const F_ROADS: u32 = 20;
 const F_COVER: u32 = 24;
+/// And whether that has the colours of photos.
+const F_PHOTOS: u32 = 25;
 /// Those that are on the land, and nothing without it.
 const ON_LAND: [Features; 3] = [Features::ICE, Features::RIVERS, Features::BORDERS];
 const SUN_STEPS: u32 = 3;
@@ -236,6 +240,7 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
                     (F_AIR_TABLE, u32::from(table)),
                     (F_GROUND, 0),
                     (F_COVER, 0),
+                    (F_PHOTOS, 0),
                 ]);
                 // (Through this wide lens no aurora comes out of an image. The test after the next
                 // is about that.)
@@ -296,6 +301,7 @@ fn e2e_the_driver_gets_roads_only_where_there_are_some() {
             (AURORA_IMAGE, 0),
             (F_GROUND, 0),
             (F_COVER, 0),
+            (F_PHOTOS, 0),
         ]);
         let (runs, expected) = (given.reachable(&[]).unwrap(), whole.reachable(&fixed).unwrap());
         assert_eq!(given.blocks(), *runs.blocks(), "{features:?}: code that can never run");
@@ -359,6 +365,54 @@ fn e2e_the_driver_gets_what_covers_the_ground_only_where_it_is_known() {
 
 /// So many instructions that do work it takes in the program (`docs/parts/cover.md`).
 const COVER_TAKES: usize = 310;
+
+/// The same with photos of the ground, where somebody has said which tiles there are: with the graticule and without, and with all else that can be in a
+/// picture of a ground or without. They bring one image, read in one place, and one block of numbers.
+#[test]
+fn e2e_the_driver_gets_photos_only_where_there_are_some() {
+    let _gpu = gpu_lock();
+    let whole = Module::parse(&GLOBE_FRAG).expect("the shipped fragment shader");
+    let mut eng = e2e::engine(SIZE.0, SIZE.1, OutputMode::SdrSrgb);
+    let mut photos = Photos::new(&mut eng, 112, 0..12, None, |_, _| ([0.3; 3], 1.0));
+    let (ground, surface, _) = with_a_degree(&degree_of_mountains([7.0, 46.5]));
+    eng.set_ground(Some(&surface)).unwrap();
+    let view = turned(45.9, 7.4, 15_000.0, [40.0, -50.0, 0.0, 45.0], SIZE);
+    photos.bring(&mut eng, &view);
+    let mut work = |features: Features, photos: bool| {
+        let mut frame = Frame::new();
+        let scene = Scene { ground: Some(&ground), photos, ..Scene::default() };
+        build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 0, output: OutputMode::SdrSrgb }).unwrap();
+        let spec = frame.packets()[0].key.spec;
+        assert_eq!((spec[F_PHOTOS as usize], frame.photos), (u32::from(photos), photos), "{features:?}");
+        let programs = handed_over(|| {
+            eng.render(&frame).unwrap();
+        });
+        // (The first is always the vertex program.)
+        let [_, frag] = &programs[..] else { panic!("{features:?}: {} programs instead of one for each stage", programs.len()) };
+        let given = Module::parse(frag).unwrap();
+        assert_eq!(given.settings(), [].into(), "{features:?}: settings that are left to the driver");
+        let fixed: Vec<_> = whole.settings().into_iter().map(|setting| (setting, spec[setting as usize])).collect();
+        let (runs, expected) = (given.reachable(&[]).unwrap(), whole.reachable(&fixed).unwrap());
+        assert_eq!(given.blocks(), *runs.blocks(), "{features:?}: code that can never run");
+        assert_eq!(runs.blocks(), expected.blocks(), "{features:?}: not the code of the parts that are on");
+        assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{features:?}");
+        let blocks = instructions(frag).iter().filter(|i| i[0] as u16 == op::VARIABLE && i[3] == UNIFORM).count();
+        let (_, images, looks) = of_images(frag);
+        (runs.instructions(), images, looks, blocks)
+    };
+    let all = Features::ATMOSPHERE.with(Features::SUN).with(Features::DITHER).with(Features::MOON).with(Features::PLANETS);
+    let kinds = [Features::NONE, Features::GRATICULE].into_iter().flat_map(|lines| [Features::NONE, all].map(|others| lines.with(others)));
+    for features in kinds.map(|others| others.with(Features::GROUND).with(Features::PHOTOS)) {
+        let ((less, images, looks, none), (more, with_one, with_looks, one)) = (work(features, false), work(features, true));
+        assert_eq!((with_one, with_looks, none, one), (images + 1, looks + 1, 0, 1), "{features:?}");
+        println!("{features:?}: {} with them, {less} without", more);
+        // What the document says that they take, whatever else is there.
+        assert!((PHOTOS_TAKE..PHOTOS_TAKE + 9).contains(&(more - less)), "{features:?}: {more} with them, {less} without");
+    }
+}
+
+/// So many instructions that do work they take in the program (`docs/parts/photos.md`).
+const PHOTOS_TAKE: usize = 183;
 
 /// The same with an aurora out of an image, through a phone's narrow pixels, with air out of a table, without, and in steps. The first such picture
 /// brings the program that fills the image, which has the code for an aurora and not that of any
@@ -829,11 +883,12 @@ fn e2e_the_driver_hears_of_the_land_only_where_there_is_some() {
     // And there were two of one type until there was relief: its image is on the faces of a cube. And there are five
     // more with the air in them, and one with an aurora, at each of which it looks once. Where the ground has a surface,
     // how far away that is takes the place of the land, and which way is up there that of the lines: two more looks. What covers the
-    // ground is in one more image, of another kind, read in one place, to which a loop comes up to four times.
+    // ground is in one more image, of another kind, read in one place, to which a loop comes up to four times. And its photos are in one
+    // of the kind that the lines and the air have, read in one place by a loop as well.
     assert_eq!(
         of_images(&GLOBE_FRAG),
-        (4, 4 + 5 + 1, 11 + 5 + 1),
-        "the shipped program looks at four images, at five of the air, and at one of an aurora"
+        (4, 5 + 5 + 1, 12 + 5 + 1),
+        "the shipped program looks at five images, at five of the air, and at one of an aurora"
     );
     for output in [OutputMode::SdrSrgb, OutputMode::LinearHdr] {
         let mut eng = engine(output);
@@ -1039,7 +1094,7 @@ fn e2e_the_driver_gets_the_programs_that_enlarge_as_they_are() {
 }
 
 /// The program without the images it looks at whose binding is `first` or a later one: 1 is the
-/// mask, 2 that of the lines, and 3 leaves both. And without that of the slopes, which is in a set
+/// mask, 2 that of the lines, and 3 leaves both. (What covers the ground and its photos come after these.) And without that of the slopes, which is in a set
 /// of its own, but for `relief`, and without the five of the air and that of the aurora, unless
 /// there is a `table`. (With one there is a place for all six.) What it would find there is
 /// anything.
@@ -1064,14 +1119,14 @@ fn without_images(program: &[u32], first: u32, relief: bool, table: bool) -> Vec
         _ => bindings[image] >= first,
     };
     let images: Vec<u32> = said(SET).filter(is_out).map(|(image, _)| image).collect();
-    let count = 3 - first as usize + 2 + usize::from(!relief) + 6 * usize::from(!table);
+    let count = 3 - first as usize + 2 + 2 + usize::from(!relief) + 6 * usize::from(!table);
     assert_eq!(
         images.len(),
         count,
-        "one is the mask, one that of the lines, two are of what covers the ground, one of the slopes, five of the air, and one of the aurora"
+        "one is the mask, one that of the lines, two are of what covers the ground, two of its photos, one of the slopes, five of the air, and one of the aurora"
     );
     let looks: Vec<u32> = all.iter().filter(|i| i[0] as u16 == op::LOAD && images.contains(&i[3])).map(|i| i[2]).collect();
-    // (What covers the ground has numbers in a block, too, which are loaded one by one.)
+    // (What covers the ground has numbers in a block, too, which are loaded one by one, and so have its photos.)
     let places: Vec<u32> = all.iter().filter(|i| i[0] as u16 == op::ACCESS_CHAIN && images.contains(&i[3])).map(|i| i[2]).collect();
     for i in all {
         match i[0] as u16 {

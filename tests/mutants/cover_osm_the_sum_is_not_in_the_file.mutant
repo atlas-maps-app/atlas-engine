@@ -1,0 +1,8 @@
+# Two extracts of one day could not be told apart, and docs/DATA.md says that they can.
+file: xtask/src/cover/osm.rs
+killed-by: -p xtask cover::osm
+--- find
+{as_of}{updates}, SHA-256: {sum} \
+--- replace
+{as_of}{updates}, SHA-256: \
+--- end

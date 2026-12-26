@@ -1,0 +1,8 @@
+# In a window photos stay on the disk, and the ground is as without.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test photos e2e_window_gets_photos_of_the_ground
+--- find
+else { ground.as_mut()?.photos.as_mut() }
+--- replace
+else { ground.as_mut()?.photos.as_mut().filter(|_| false) }
+--- end

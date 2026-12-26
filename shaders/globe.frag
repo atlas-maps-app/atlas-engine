@@ -51,6 +51,7 @@ layout(constant_id = 21) const bool F_AIR_TABLE = true; // the air out of a tabl
 layout(constant_id = 22) const int AURORA_IMAGE = 0;
 layout(constant_id = 23) const bool F_GROUND = true; // the ground has a surface (shaders/ground.vert), and there is no land
 layout(constant_id = 24) const bool F_COVER = true; // land has the colours of what covers it (ground_cover.glsl)
+layout(constant_id = 25) const bool F_PHOTOS = true; // and a ground with a surface those of photos (ground_photos.glsl)
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -120,7 +121,9 @@ layout(location = 10) flat in vec2 v_texels;
 layout(location = 0) out vec4 o_color;
 
 #include "air.glsl"
+#include "ground_tiles.glsl"
 #include "ground_cover.glsl"
+#include "ground_photos.glsl"
 
 // Surface look until real data layers exist (keep in sync with atlas_globe).
 const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if there is no land
@@ -806,14 +809,25 @@ vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, floa
                 float real = 1.0 - smoothstep(REAL_SLOPES.x, REAL_SLOPES.y, wide);
                 up = normalize(mix(n, own, real));
                 shade = 1.0 - real;
+                if (F_PHOTOS) {
+                    // A pixel is longer on a slope that one sees from the side. Between how long and how wide it is stands the root of both.
+                    float slant = max(-dot(own, normalize(d * real_size)), 0.1);
+                    // The place on the map that it is over: straight down, and not towards the middle of the Earth. (On a mountain in the Alps that is
+                    // 15 m to the side.)
+                    vec4 photo = photo_color(s - high * n * vec3(1.0, 1.0, A_OVER_B), max(wide / WGS84_A, 1e-9) * inversesqrt(slant));
+                    albedo = mix(albedo, photo.xyz, photo.w);
+                }
             }
         }
         if (F_LAND) {
             land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
+            float known = 0.0; // for how much of it something finer says what is there
             if (F_COVER) {
                 if (land > 0.0) {
-                    its_albedo = cover_color(s, max((t_ground - eye) * pc.cam_u.w / (dir_len * max(-dot(d, s), 0.05)), 1e-9));
+                    vec4 covered = cover_color(s, max((t_ground - eye) * pc.cam_u.w / (dir_len * max(-dot(d, s), 0.05)), 1e-9));
+                    its_albedo = covered.xyz;
+                    known = covered.w;
                 }
             }
             if (F_RIVERS) {
@@ -828,6 +842,10 @@ vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, floa
                 // From here on ice is land of another colour.
                 samples -= 4.0 * ice;
                 land = 0.25 * samples;
+                if (F_COVER) {
+                    // What covers the ground says itself where ice is, and in far smaller cells.
+                    ice *= 1.0 - known;
+                }
                 its_albedo = mix(its_albedo, ICE_ALBEDO, ice / max(samples, 1.0));
             }
             // A pixel shows the ground if its middle does. Samples of it may be in the sky all

@@ -66,7 +66,7 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 725,632 | 1,154,536 |
+| the library | 725,856 | 1,154,808 |
 | of that: the log, the panel, and the page after a start that has failed | | 137,504 |
 | of that: the names of its functions | | 291,408 |
 | all of it | 10,339,607 | 10,761,495 |

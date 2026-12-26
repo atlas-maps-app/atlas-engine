@@ -28,6 +28,7 @@ pub mod panel;
 #[path = "../../../crates/atlas_engine/src/panel/shaders_gen.rs"]
 pub mod panel_gen;
 pub mod phones;
+pub mod photos;
 pub mod probe_gen;
 pub mod reference;
 pub mod registers;

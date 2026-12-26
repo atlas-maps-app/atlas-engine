@@ -169,20 +169,20 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         write(&to, &read(&package)?)?;
         package = to;
     }
-    println!("apk: {}: {found}\napk: its SHA-256: {}", package.display(), sum(&package)?);
+    println!("apk: {}: {found}\napk: its SHA-256: {}", package.display(), sum(&package).map_err(|why| format!("apk: {why}"))?);
     println!("apk: to install it: adb install -r \"{}\"", package.display());
     Ok(())
 }
 
 /// The SHA-256 of a file, by the program with which others compare it (`docs/RELEASES.md`).
-fn sum(file: &Path) -> Result<String, String> {
+pub(crate) fn sum(file: &Path) -> Result<String, String> {
     let mut asking = told_nothing(Command::new(if cfg!(target_os = "linux") { "sha256sum" } else { "shasum" }));
     if !cfg!(target_os = "linux") {
         asking.args(["-a", "256"]);
     }
     let said = run(asking.arg(file))?;
     let sum = said.get(..64).filter(|sum| sum.bytes().all(|c| c.is_ascii_hexdigit()));
-    sum.map(str::to_string).ok_or_else(|| format!("apk: {}: {said} is no SHA-256", file.display()))
+    sum.map(str::to_string).ok_or_else(|| format!("{}: {said} is no SHA-256", file.display()))
 }
 
 /// Finer heights for a part of the Earth, and whose they are: nobody gets the one without the other.

@@ -1,0 +1,8 @@
+# A river in a tunnel would run over what is above it.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+if is_hidden || is_line {
+--- replace
+if is_line {
+--- end

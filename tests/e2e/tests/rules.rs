@@ -2557,13 +2557,25 @@ const PARTS: &[Part] = &[
         certain: &[glsl::LOG2, glsl::EXP2],
         settings: &[],
     },
+    // The same without the powers.
+    Part {
+        name: "photos of the ground",
+        feature: Features::PHOTOS,
+        switch: 25,
+        within: Some(F_GROUND),
+        output: OutputMode::LinearHdr,
+        calls: &[glsl::LOG2],
+        certain: &[glsl::LOG2],
+        settings: &[],
+    },
 ];
 /// Parts that have code for when all of them are on, by their switches. The air that the Moon
 /// shines on belongs to the atmosphere as much as to the Moon. Out of a table it belongs to all three, for that light has a table
 /// of its own: it is gone as soon as one of them is off. (These were pairs until 2026-12-24, when no part within another had
 /// anything to do with a third.) A surface of the ground ends the way of a ray through an aurora,
-/// moonlight falls on its slopes, and light and shadow as on a map get less where these have their own.
-const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 21], &[5, 23], &[14, 23], &[18, 23]];
+/// moonlight falls on its slopes, and light and shadow as on a map get less where these have their own. Where it is known what covers
+/// the ground there is none of the land's own ice.
+const TOGETHER: &[&[u32]] = &[&[0, 14], &[0, 14, 21], &[5, 23], &[14, 23], &[18, 23], &[10, 11, 24]];
 /// Parts that share code which is there when either of them is on, by their switches: how much of a pixel borders
 /// cover and how much roads do is read at once.
 const EITHER: &[(u32, u32)] = &[(13, 20)];
@@ -2927,10 +2939,13 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// A ground with a surface (`docs/parts/ground.md`) adds 30 to the bare globe: how far away it is, and which of the two is closer. Where
 /// it has none one is left of that, and with an atmosphere two: values that could come from two places and come from one now
 /// (`OpPhi` with one way in), which is no work.
-/// What covers the ground adds 310 and three loops (`docs/parts/cover.md`): where a place is on its face and which level that asks
+/// What covers the ground adds 312 and three loops (`docs/parts/cover.md`): where a place is on its face and which level that asks
 /// for, the row of the table that has the tile, one gather or four, how much each class has of the cells around, and their colours.
 /// The loops are one or two levels, four cells after the other, and the way to a coarser tile while the right one is not there yet.
-const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
+///
+/// Photos of the ground add 183 and two loops (`docs/parts/photos.md`): the same place, level and row of a table, one look at an image that mixes
+/// the four cells around by itself, and how long a pixel is on a slope. The loops are one or two levels, and the way to a coarser tile.
+const PROGRAM_BUDGET: [(Features, usize, usize); 35] = [
     (Features::NONE, 78, 0),
     (Features::GRATICULE, 172, 0),
     (Features::ATMOSPHERE, 337, 1),
@@ -3042,7 +3057,8 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
     // there were 161 and 667.)
     (Features::GROUND, 189, 0),
     (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 695, 1),
-    (Features::LAND.with(Features::COVER), 407, 3),
+    (Features::GROUND.with(Features::PHOTOS), 372, 2),
+    (Features::LAND.with(Features::COVER), 404, 3),
     // By day, with what covers the ground.
     (
         Features::ALL
@@ -3057,7 +3073,7 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
             .with(Features::BORDERS)
             .with(Features::RELIEF)
             .with(Features::ROADS),
-        1105,
+        1104,
         5,
     ),
 ];
@@ -3118,6 +3134,7 @@ fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, u
         (AURORA_IMAGE, image),
         (F_GROUND, on(Features::GROUND)),
         (24, on(Features::COVER)),
+        (25, on(Features::PHOTOS)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));

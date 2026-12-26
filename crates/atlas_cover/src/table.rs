@@ -29,7 +29,7 @@ pub const COLOURS: [[f32; 3]; KINDS] = [
 pub struct Table([u32; Table::WORDS]);
 
 impl Table {
-    /// So many words it has: the tiles, the colours, and three numbers.
+    /// So many words it has: the tiles, the colours, and four numbers.
     pub const WORDS: usize = 4 * ROWS + 4 * KINDS + 4;
     const COLOURS: usize = 4 * ROWS;
     const SCATTER: usize = Self::COLOURS + 4 * KINDS;
@@ -37,8 +37,9 @@ impl Table {
     /// One without a tile, for ground of which there are so many levels.
     pub(crate) fn new(levels: u8) -> Self {
         let mut words = [0; Self::WORDS];
-        for (words, colour) in words[Self::COLOURS..].chunks_exact_mut(4).zip(&COLOURS) {
-            words[..3].copy_from_slice(&colour.map(f32::to_bits));
+        for (class, (words, [r, g, b])) in words[Self::COLOURS..].chunks_exact_mut(4).zip(COLOURS).enumerate() {
+            let is_known = if class > 0 { 1.0 } else { 0.0 };
+            words.copy_from_slice(&[r, g, b, is_known].map(f32::to_bits));
         }
         words[Self::SCATTER] = 1;
         words[Self::SCATTER + 1] = u32::from(levels - 1);
@@ -55,6 +56,8 @@ impl Table {
     /// more than four in a row another number is tried, and with as many tiles as there can be every other one or so is right.
     pub(crate) fn fill(&mut self, tiles: &[(Tile, u32)], coarser: f32) {
         self.0[Self::SCATTER + 2] = coarser.to_bits();
+        // (The coarsest comes first.)
+        self.0[Self::SCATTER + 3] = tiles.first().map_or(0, |(tile, _)| tile.level.into());
         let mut scatter = self.0[Self::SCATTER];
         while !self.try_with(tiles, scatter) {
             // (Any that is odd will do. These are far from each other.)
@@ -147,7 +150,7 @@ mod tests {
         let words = table.words();
         assert_eq!(size_of_val(words), 128 * 16 + 12 * 16 + 16);
         assert_eq!(words[512..516], [0.130f32.to_bits(), 0.170f32.to_bits(), 0.070f32.to_bits(), 0]);
-        assert_eq!(words[512 + 4 * 11 + 2], 0.155f32.to_bits());
+        assert_eq!(words[512 + 4 * 11 + 2..560], [0.155f32, 1.0].map(f32::to_bits));
         assert_eq!(words[560..], [1, 11, 0.75f32.to_bits(), 0]);
         // Number 1 << 3 | 3, times 1: row 0, and the number before what is told.
         assert_eq!(words[..5], [11 << 7 | 5, 0, 0, 0, 0]);

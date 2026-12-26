@@ -1,0 +1,8 @@
+# What is in the file beyond the border would be on the map: strips without any order, as the extract was cut.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+let mut inside = vec![BEYOND; side * side];
+--- replace
+let mut inside = classes.clone();
+--- end

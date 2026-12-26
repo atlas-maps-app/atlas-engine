@@ -1,0 +1,8 @@
+# Whatever stands in the header of an extract would stand in every picture, or refuse the file for its line breaks.
+file: xtask/src/cover/osm.rs
+killed-by: -p xtask cover::osm
+--- find
+updates.filter(is_address)
+--- replace
+updates.filter(|text| is_address(text) || true)
+--- end

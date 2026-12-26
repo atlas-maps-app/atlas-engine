@@ -1,0 +1,7 @@
+# A wood that stands in water is a wood from above, and would be a swamp without a tree.
+file: assembler/src/cover/kinds.rs
+killed-by: -p e2e --test cover_osm
+--- find
+    ("wetland", "swamp", TREES),
+--- replace
+--- end

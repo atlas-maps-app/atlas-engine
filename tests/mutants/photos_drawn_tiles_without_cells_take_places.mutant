@@ -1,0 +1,8 @@
+# A tile that is only on the way to finer ones counts as one that needs a place.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test some_places as_many_places_as_there_are_photos_are_enough
+--- find
+is_ok_and(|at| self.known[at].cells)
+--- replace
+is_ok()
+--- end

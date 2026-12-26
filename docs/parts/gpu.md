@@ -286,6 +286,8 @@ texels at a time, and words that say what is where. Places are filled while fram
 those that read the same one, and has the programs wait for the copy). The words are in one buffer, once for each frame in flight,
 and whoever binds the set says which copy (`VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC`). So nobody writes what a frame on its way
 reads, and the watch over the order of commands knows which part of a buffer that is.
+[Photos of the ground](photos.md) are the same with a colour in each texel (`CellKind::Colour`): the GPU makes light of it and mixes the four texels around a place by itself. They
+are at places of their own in a set (5 and 6, beside 3 and 4), so that a program can have both.
 
 ## Known flaws
 

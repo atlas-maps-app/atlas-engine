@@ -1,0 +1,8 @@
+# A later relation over the same way would take back what an earlier one said of it, and the way would fill the hole again.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+is_said[way] |= ways[way].1
+--- replace
+is_said[way] = ways[way].1
+--- end

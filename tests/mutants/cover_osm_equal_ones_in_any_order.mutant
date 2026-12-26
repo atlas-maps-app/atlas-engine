@@ -1,0 +1,8 @@
+# Of two that are equally large the lower number would be on top, against what is written.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+.then(a.id.cmp(&b.id))
+--- replace
+.then(b.id.cmp(&a.id))
+--- end

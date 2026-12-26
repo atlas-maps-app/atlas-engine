@@ -1,0 +1,7 @@
+# From January to February the notice would give the year before.
+file: xtask/src/cover/osm.rs
+killed-by: -p xtask cover::osm
+--- find
+ + i64::from(month < 3)
+--- replace
+--- end

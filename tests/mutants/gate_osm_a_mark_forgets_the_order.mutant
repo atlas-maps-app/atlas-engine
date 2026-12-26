@@ -1,0 +1,8 @@
+# Whoever goes back to a mark reads on as if nothing had come before it. What is there out of order would be let in.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm
+--- find
+        Mark { at: self.at, last: self.last }
+--- replace
+        Mark { at: self.at, last: (Kind::Node, 0) }
+--- end

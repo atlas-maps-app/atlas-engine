@@ -1,0 +1,8 @@
+# Whoever hands over nothing at the end of a file gets something begun that is not there: "incomplete".
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm
+--- find
+        let Some(wanted) = wanted else { return Ok(false) };
+--- replace
+        let wanted = wanted.unwrap_or_default();
+--- end

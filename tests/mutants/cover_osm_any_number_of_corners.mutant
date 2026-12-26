@@ -1,0 +1,8 @@
+# A file of a continent would take all memory that there is.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+    if corners > most {
+--- replace
+    if corners > most && false {
+--- end

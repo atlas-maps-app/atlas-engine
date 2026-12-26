@@ -3,7 +3,7 @@
 //! one thing wrong.
 #![forbid(unsafe_code)]
 
-use atlas_gate::osm::{Block, File, Kind};
+use atlas_gate::osm::{Block, File, Kind, Mark, Pieces};
 use atlas_gate::{Refused, Why};
 use atlas_measure::{AllocScope, CountingAlloc, HeldScope};
 
@@ -23,20 +23,26 @@ struct Map {
     relations: Vec<(i64, Members, Tags)>,
 }
 
-/// Everything a file holds, and in how many blocks. Texts are leaked, to be as
-/// easy to handle as those in the test.
-fn read(file: &[u8]) -> Result<(Map, usize), Refused> {
-    fn tags(tags: atlas_gate::osm::Tags) -> Tags {
-        tags.iter().map(|(k, v)| (&*k.to_string().leak(), &*v.to_string().leak())).collect()
+impl Map {
+    /// Adds what is in a block. Texts are leaked, to be as easy to handle as those in the test.
+    fn take(&mut self, block: &Block) {
+        fn tags(tags: atlas_gate::osm::Tags) -> Tags {
+            tags.iter().map(|(k, v)| (&*k.to_string().leak(), &*v.to_string().leak())).collect()
+        }
+        self.nodes.extend(block.nodes().map(|n| (n.id, n.place.lat(), n.place.lon(), tags(n.tags))));
+        self.ways.extend(block.ways().map(|w| (w.id, w.nodes.to_vec(), tags(w.tags))));
+        let members = |r: &atlas_gate::osm::Relation| r.members().map(|(kind, id, role)| (kind, id, &*role.to_string().leak())).collect();
+        self.relations.extend(block.relations().map(|r| (r.id, members(&r), tags(r.tags))));
     }
+}
+
+/// Everything a file holds, and in how many blocks.
+fn read(file: &[u8]) -> Result<(Map, usize), Refused> {
     let mut file = File::new(file, usize::MAX)?;
     let (mut block, mut map, mut blocks) = (Block::default(), Map::default(), 0);
     while file.next(&mut block)? {
         blocks += 1;
-        map.nodes.extend(block.nodes().map(|n| (n.id, n.place.lat(), n.place.lon(), tags(n.tags))));
-        map.ways.extend(block.ways().map(|w| (w.id, w.nodes.to_vec(), tags(w.tags))));
-        let members = |r: &atlas_gate::osm::Relation| r.members().map(|(kind, id, role)| (kind, id, &*role.to_string().leak())).collect();
-        map.relations.extend(block.relations().map(|r| (r.id, members(&r), tags(r.tags))));
+        map.take(&block);
     }
     assert_eq!(file.next(&mut block), Ok(false), "after the end");
     Ok((map, blocks))
@@ -288,6 +294,169 @@ fn e2e_whatever_is_in_a_file_comes_out() {
     assert!(seen.nodes.len() > 5000 && seen.ways.len() > 5000 && seen.relations.len() > 5000);
 }
 
+/// The same by its pieces: what is in each block, and where that begins. Every byte is wanted once, one after the other.
+fn by_pieces(file: &[u8]) -> Result<Vec<(Mark, Map)>, Refused> {
+    let (mut pieces, mut block, mut all, mut end) = (Pieces::new(file.len() as u64, usize::MAX), Block::default(), Vec::new(), 0);
+    while let Some(range) = pieces.wants()? {
+        assert_eq!(range.start, end);
+        end = range.end;
+        let mark = pieces.mark();
+        if pieces.take(&file[range.start as usize..range.end as usize], &mut block)? {
+            let mut map = Map::default();
+            map.take(&block);
+            all.push((mark, map));
+        }
+    }
+    assert_eq!((end, pieces.wants()), (file.len() as u64, Ok(None)));
+    Ok(all)
+}
+
+/// A file that nobody has in memory says the same, and is refused for the same reason. And any of its blocks can be read again.
+#[test]
+fn e2e_a_file_in_pieces_is_the_same_file() {
+    let mut r = Random(1866);
+    for n in 0..300 {
+        let (file, map, blocks) = random_file(&mut r);
+        let all = by_pieces(&file).unwrap();
+        let mut together = Map::default();
+        for (_, part) in &all {
+            together.nodes.extend(part.nodes.clone());
+            together.ways.extend(part.ways.clone());
+            together.relations.extend(part.relations.clone());
+        }
+        assert_eq!((together, all.len()), (map, blocks), "file {n}");
+        // Back to any block, also from the middle of a piece.
+        let (mut pieces, mut block) = (Pieces::new(file.len() as u64, usize::MAX), Block::default());
+        let step = |pieces: &mut Pieces, block: &mut Block| {
+            let range = pieces.wants().unwrap().unwrap();
+            pieces.take(&file[range.start as usize..range.end as usize], block).unwrap()
+        };
+        (0..3).for_each(|_| assert!(!step(&mut pieces, &mut block), "the header of the file"));
+        for i in 0..6 {
+            let (mark, part) = &all[r.below(all.len() as u64) as usize];
+            pieces.go_to(*mark);
+            assert_eq!(pieces.mark(), *mark);
+            while !step(&mut pieces, &mut block) {}
+            let mut again = Map::default();
+            again.take(&block);
+            assert_eq!(again, *part, "file {n}");
+            (0..i % 3).for_each(|_| _ = pieces.wants().unwrap().is_some_and(|_| step(&mut pieces, &mut block)));
+        }
+    }
+    // Whatever is missing at its end, and whichever byte is wrong.
+    for end in 0..SMALL.len() {
+        let mut wrong = SMALL.to_vec();
+        wrong[end] ^= 0x41;
+        for file in [&SMALL[..end], &wrong] {
+            assert_eq!(by_pieces(file).map(|_| ()), read(file).map(|_| ()), "{end}");
+        }
+    }
+}
+
+/// What comes before a block counts, also for whoever goes back to it. And nothing is taken but what was asked for.
+#[test]
+fn e2e_a_piece_is_what_was_asked_for() {
+    let data = |id: i64| {
+        let mut texts = Table(vec![""]);
+        let group = group(&Map { nodes: vec![(id, 0, 0, vec![])], ..Map::default() }, &mut texts, [100, 0, 0]);
+        blob("OSMData", &[texts.write(), group].concat())
+    };
+    let file = [header(), data(5), data(4)].concat();
+    let (mut pieces, mut block) = (Pieces::new(file.len() as u64, usize::MAX), Block::default());
+    assert_eq!((pieces.wants(), pieces.as_of()), (Ok(Some(0..4)), None));
+    let wrong = |at: usize| Err(Refused { at, why: Why::Truncated });
+    assert_eq!([&[][..], &file[..3], &file[..5]].map(|bytes| pieces.take(bytes, &mut block)), [wrong(0); 3]);
+    let mut second = None;
+    let refused = loop {
+        let range = pieces.wants().unwrap().unwrap();
+        let bytes = &file[range.start as usize..range.end as usize];
+        match pieces.take(bytes, &mut block) {
+            Ok(true) => second = Some(pieces.mark()),
+            Ok(false) => {}
+            Err(refused) => break refused,
+        }
+    };
+    let at = file.len() - data(4).len();
+    assert_eq!(refused, Refused { at, why: Why::Unsupported("things that are not in the order of their ids") });
+    // The same bytes are wanted again, and from the mark on they are no better.
+    pieces.go_to(second.unwrap());
+    let again = loop {
+        let range = pieces.wants().unwrap().unwrap();
+        if let Err(refused) = pieces.take(&file[range.start as usize..range.end as usize], &mut block) {
+            break refused;
+        }
+    };
+    assert_eq!((again, block.nodes().len()), (refused, 0));
+    let range = pieces.wants().unwrap().unwrap();
+    assert_eq!(range, at as u64 + (data(4).len() - range.clone().count()) as u64..file.len() as u64);
+    assert_eq!(pieces.take(&file[range.start as usize..range.end as usize], &mut block), Err(refused));
+
+    // At the end nothing is wanted and nothing taken, however often somebody comes with it.
+    let file = [header(), data(5)].concat();
+    let mut pieces = Pieces::new(file.len() as u64, usize::MAX);
+    while let Some(range) = pieces.wants().unwrap() {
+        pieces.take(&file[range.start as usize..range.end as usize], &mut block).unwrap();
+    }
+    for _ in 0..3 {
+        assert_eq!((pieces.take(&[], &mut block), pieces.wants()), (Ok(false), Ok(None)));
+        assert_eq!((pieces.take(&[0; 4], &mut block), pieces.wants()), (wrong(file.len()), Ok(None)));
+    }
+}
+
+/// Nobody is asked for more than a blob may have, whatever a file says and however long it is: whoever reads would make room for that first.
+#[test]
+fn e2e_no_piece_is_longer_than_a_blob_may_be() {
+    // 100 GB, of which only the beginning is ever read. (What is missing of a blob would be asked for.)
+    let long = |kind: &[u8], size: u64| {
+        let head = [put(1, kind), num(3, size)].concat();
+        let file = [header(), (head.len() as u32).to_be_bytes().to_vec(), head].concat();
+        let (mut pieces, mut block) = (Pieces::new(100_000_000_000, 1 << 20), Block::default());
+        let mut longest = 0;
+        loop {
+            let range = pieces.wants().unwrap().unwrap();
+            longest = longest.max(range.end - range.start);
+            if range.end > file.len() as u64 {
+                return Ok(longest);
+            }
+            if let Err(refused) = pieces.take(&file[range.start as usize..range.end as usize], &mut block) {
+                // (And so it goes on.)
+                assert_eq!(pieces.wants(), Ok(Some(range)));
+                return Err((longest, refused));
+            }
+        }
+    };
+    assert_eq!(long(b"OSMData", (32 << 20) - 1), Ok((32 << 20) - 1));
+    let refused = Refused { at: header().len(), why: Why::Malformed("a blob of 32 MB or more") };
+    for size in [32 << 20, 99_000_000_000, 1 << 40, u64::MAX] {
+        let (longest, why) = long(b"OSMData", size).unwrap_err();
+        assert!(longest < 100 && why == refused, "{size}: {longest} bytes, {why:?}");
+    }
+}
+
+/// Up to when a file knows what was changed is in its header, and where one gets what came after that.
+#[test]
+fn e2e_a_file_says_of_which_day_it_is() {
+    let day = |more: &[Vec<u8>]| {
+        let file = blob("OSMHeader", &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes"), more.concat()].concat());
+        let (mut pieces, mut block) = (Pieces::new(file.len() as u64, usize::MAX), Block::default());
+        while let Some(range) = pieces.wants()? {
+            pieces.take(&file[range.start as usize..range.end as usize], &mut block)?;
+        }
+        Ok((pieces.as_of(), pieces.updates().map(str::to_string)))
+    };
+    assert_eq!(day(&[num(32, 1_798_146_000), num(33, 4711)]), Ok((Some(1_798_146_000), None)));
+    assert_eq!([day(&[]), day(&[num(33, 4711)]), day(&[num(32, 0)])], [Ok((None, None)), Ok((None, None)), Ok((Some(0), None))]);
+    let address = "https://example.org/updates";
+    assert_eq!(day(&[num(32, 7), put(34, address.as_bytes())]), Ok((Some(7), Some(address.to_string()))));
+    for (wrong, why) in [
+        (vec![num(32, 1), num(32, 2)], "a field that is there twice"),
+        (vec![put(34, b"a"), put(34, b"a")], "a field that is there twice"),
+        (vec![put(34, b"\xe6")], "text that is not UTF-8"),
+    ] {
+        assert_eq!(day(&wrong), Err(Refused { at: 0, why: Why::Malformed(why) }));
+    }
+}
+
 /// Everything that is there is there once and in order, whichever blocks it is
 /// in.
 #[test]
@@ -373,6 +542,8 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
         ("32 MB as they are", framed("OSMHeader", &put(1, &vec![0; 32 << 20])), bad("a blob of 32 MB or more")),
         ("LZ4", framed("OSMHeader", &[num(2, 1), put(6, b"a")].concat()), rare("a compression other than zlib")),
         ("something else in a blob", framed("OSMHeader", &[body.clone(), put(9, b"b")].concat()), unknown),
+        // (None of these 32 MB is there: what the blob says of itself is enough.)
+        ("32 MB, says what comes before them", head([put(1, b"OSMHeader"), num(3, 32 << 20)].concat()), bad("a blob of 32 MB or more")),
         ("two sizes", head([put(1, b"OSMHeader"), num(3, 0), num(3, 1)].concat()), twice),
         ("damaged", framed("OSMHeader", &[num(2, 1), put(3, &[&stored(b"a")[..8], &[0; 4]].concat())].concat()), Why::Damaged),
         ("cut off inside", framed("OSMHeader", &[num(2, 1), put(3, &stored(b"a")[..9])].concat()), early),
@@ -380,11 +551,15 @@ fn e2e_every_broken_rule_of_openstreetmaps_format_is_named() {
     for (name, file, why) in headers {
         assert_eq!(first(file), Refused { at: 0, why }, "{name}");
     }
-    // A size beyond 32 bits is not cut off to one that fits.
+    // A size beyond 32 bits is not cut off to one that fits. (Such a blob was once refused only for it was not in the file. In one that is
+    // long enough it would have been read.)
     let sized = |size: u64| [head([put(1, b"OSMHeader"), num(3, size)].concat()), body.clone()].concat();
     assert!(File::new(&sized(body.len() as u64), usize::MAX).is_ok());
     let far = sized((1 << 32) + body.len() as u64);
-    assert_eq!(first(far.clone()), Refused { at: far.len(), why: Why::Truncated });
+    assert_eq!(first(far), Refused { at: 0, why: bad("a blob of 32 MB or more") });
+    // One that is only not there is cut off, up to the last byte that a blob may have.
+    let short = sized((32 << 20) - 1);
+    assert_eq!(first(short.clone()), Refused { at: short.len(), why: Why::Truncated });
 
     // Blocks: a group of nodes, of ways, of relations.
     let nodes = |fields: &[Vec<u8>]| [texts.clone(), put(2, &put(2, &fields.concat()))].concat();
@@ -584,10 +759,14 @@ fn e2e_memory_for_a_file_is_bounded() {
     assert_eq!(allocations.len(), 10);
     assert!(allocations[0] > 0 && allocations[2..].iter().all(|n| *n == 0), "{allocations:?}");
 
-    // 30 MB, says a blob of 30 bytes. And 4 GB, says the header of a blob.
+    // 30 MB, says a blob of 30 bytes. And 31 MB, and 4 GB, says the header of a blob.
     let claims = framed("OSMData", &[num(2, 30 << 20), put(3, &stored(b"ab"))].concat());
-    let far = [&[0, 0, 0, 15][..], &put(1, b"OSMData"), &num(3, 4_000_000_000)[..]].concat();
-    for (claim, why) in [(claims, Why::Malformed("a size that contradicts itself")), (far, Why::Truncated)] {
+    let far = |size: u64| {
+        let header = [put(1, b"OSMData"), num(3, size)].concat();
+        [&[0, 0, 0, header.len() as u8][..], &header].concat()
+    };
+    let (contradiction, too_long) = (Why::Malformed("a size that contradicts itself"), Why::Malformed("a blob of 32 MB or more"));
+    for (claim, why) in [(claims, contradiction), (far(31 << 20), Why::Truncated), (far(4_000_000_000), too_long)] {
         let file = [header(), claim].concat();
         let mut open = File::new(&file, usize::MAX).unwrap();
         let scope = AllocScope::begin();

@@ -1,0 +1,8 @@
+# A file of 20 KB could ask for hundreds of MB: things that lie over all sheets, each in the list of every one.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+if times > extract.corners {
+--- replace
+if times == usize::MAX {
+--- end

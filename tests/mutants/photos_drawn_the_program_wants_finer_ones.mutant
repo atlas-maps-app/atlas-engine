@@ -1,0 +1,8 @@
+# Where there are too few places the program for the GPU still looks for the finest tiles.
+file: shaders/ground_photos.glsl
+killed-by: -p e2e --test photos e2e_every_pixel_reads_its_own_level
+--- find
+- photos.coarser, 0.0
+--- replace
+- 0.0 * photos.coarser, 0.0
+--- end

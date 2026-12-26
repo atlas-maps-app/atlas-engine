@@ -1,0 +1,9 @@
+# Where the data once came from is taken for the address of what has changed since.
+file: crates/atlas_gate/src/osm.rs
+killed-by: -p atlas_gate --test osm
+--- find
+            (34, Field::Bytes(bytes)) => once(&mut updates,
+--- replace
+            (34, Field::Bytes(_)) => {}
+            (17, Field::Bytes(bytes)) => once(&mut updates,
+--- end

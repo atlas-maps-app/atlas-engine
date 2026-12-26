@@ -3,6 +3,7 @@
 
 use atlas_assembler::buildings::Id;
 use atlas_geo::Place;
+use std::ops::Range;
 
 /// Texts by which things say what they are.
 pub type Tags<'a> = &'a [(&'a str, &'a str)];
@@ -67,15 +68,37 @@ impl Map {
 
     /// The file.
     pub fn file(&self) -> Vec<u8> {
-        let mut file = blob("OSMHeader", &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes")].concat());
-        // As many in a block as others write.
-        for (block, nodes) in self.nodes.chunks(8000).enumerate() {
-            let first = (block * 8000) as i64 + 1;
+        let mut file = header();
+        let [nodes, ways, relations] = [self.nodes.len(), self.ways.len(), self.relations.len()];
+        // As many in a block as others write, and of one kind.
+        let blocks = |all: usize| (0..all).step_by(8000).map(move |first| first..(first + 8000).min(all));
+        blocks(nodes).for_each(|some| file.extend(self.block([some, 0..0, 0..0])));
+        blocks(ways).for_each(|some| file.extend(self.block([0..0, some, 0..0])));
+        file.extend(self.block([0..0, 0..0, 0..relations]));
+        file
+    }
+
+    /// The same with so many things in each block, whatever they are: where one kind ends the next one begins, in the same block.
+    pub fn mixed(&self, many: usize) -> Vec<u8> {
+        let mut file = header();
+        let ends = [self.nodes.len(), self.nodes.len() + self.ways.len(), self.nodes.len() + self.ways.len() + self.relations.len()];
+        for first in (0..ends[2]).step_by(many) {
+            let part = |begin: usize, end: usize| first.clamp(begin, end) - begin..(first + many).clamp(begin, end) - begin;
+            file.extend(self.block([part(0, ends[0]), part(ends[0], ends[1]), part(ends[1], ends[2])]));
+        }
+        file
+    }
+
+    /// Some of the nodes, some of the ways and some of the relations, each kind in a group of its own.
+    fn block(&self, [nodes, ways, relations]: [Range<usize>; 3]) -> Vec<u8> {
+        let (mut texts, mut groups) = (Texts::default(), Vec::new());
+        if !nodes.is_empty() {
+            let first = nodes.start as i64 + 1;
+            let nodes = &self.nodes[nodes];
             let ids = list(1, differences((first..).take(nodes.len())));
             let places =
                 [list(8, differences(nodes.iter().map(|p| p.lat().into()))), list(9, differences(nodes.iter().map(|p| p.lon().into())))];
             // What each of them says, and a 0 after that. If none does, nothing at all.
-            let mut texts = Texts::default();
             let here = |id: i64| self.points.iter().find(|(point, _)| *point == id).map(|(_, tags)| tags);
             let mut says: Vec<u64> = Vec::new();
             for id in (first..).take(nodes.len()) {
@@ -83,31 +106,36 @@ impl Map {
                 says.push(0);
             }
             let says = if says.iter().any(|n| *n > 0) { list(10, says) } else { vec![] };
-            file.extend(data(&texts, &put(2, &[ids, places.concat(), says].concat())));
+            groups.push(put(2, &[ids, places.concat(), says].concat()));
         }
-        for (block, ways) in self.ways.chunks(8000).enumerate() {
-            let (mut texts, mut group) = (Texts::default(), Vec::new());
-            for (i, (nodes, tags)) in ways.iter().enumerate() {
-                let id = num(1, (block * 8000 + i + 1) as u64);
-                group.extend(put(3, &[id, texts.tags(tags), list(8, differences(nodes.iter().copied()))].concat()));
+        if !ways.is_empty() {
+            let mut group = Vec::new();
+            for (id, (nodes, tags)) in (ways.start as u64 + 1..).zip(&self.ways[ways]) {
+                group.extend(put(3, &[num(1, id), texts.tags(tags), list(8, differences(nodes.iter().copied()))].concat()));
             }
-            file.extend(data(&texts, &group));
+            groups.push(group);
         }
-        let (mut texts, mut group) = (Texts::default(), Vec::new());
-        for (i, (members, tags)) in self.relations.iter().enumerate() {
-            let roles: Vec<u64> = members.iter().map(|(_, role)| texts.number(role)).collect();
-            let (id, tags) = (num(1, i as u64 + 1), texts.tags(tags));
-            let (kinds, ids): (Vec<u64>, Vec<i64>) = members
-                .iter()
-                .map(|(id, _)| match id {
-                    Id::Way(id) => (1, *id),
-                    Id::Relation(id) => (2, *id),
-                })
-                .unzip();
-            group.extend(put(4, &[id, tags, list(8, roles), list(9, differences(ids)), list(10, kinds)].concat()));
+        if !relations.is_empty() {
+            let mut group = Vec::new();
+            for (id, (members, tags)) in (relations.start as u64 + 1..).zip(&self.relations[relations]) {
+                let roles: Vec<u64> = members.iter().map(|(_, role)| texts.number(role)).collect();
+                let (id, tags) = (num(1, id), texts.tags(tags));
+                let (kinds, ids): (Vec<u64>, Vec<i64>) = members
+                    .iter()
+                    .map(|(id, _)| match id {
+                        Id::Way(id) => (1, *id),
+                        Id::Relation(id) => (2, *id),
+                    })
+                    .unzip();
+                group.extend(put(4, &[id, tags, list(8, roles), list(9, differences(ids)), list(10, kinds)].concat()));
+            }
+            groups.push(group);
         }
-        file.extend(data(&texts, &group));
-        file
+        // (Some write a group of nothing where there is nothing.)
+        if groups.is_empty() {
+            groups.push(Vec::new());
+        }
+        data(&texts, &groups)
     }
 }
 
@@ -170,10 +198,15 @@ fn differences(numbers: impl IntoIterator<Item = i64>) -> Vec<u64> {
     numbers.into_iter().map(difference).collect()
 }
 
-/// A block of data: its texts and one group.
-fn data(texts: &Texts, group: &[u8]) -> Vec<u8> {
+/// How a file begins.
+fn header() -> Vec<u8> {
+    blob("OSMHeader", &[put(4, b"OsmSchema-V0.6"), put(4, b"DenseNodes")].concat())
+}
+
+/// A block of data: its texts and its groups.
+fn data(texts: &Texts, groups: &[Vec<u8>]) -> Vec<u8> {
     let texts: Vec<u8> = std::iter::once("").chain(texts.0.iter().map(String::as_str)).flat_map(|text| put(1, text.as_bytes())).collect();
-    blob("OSMData", &[put(1, &texts), put(2, group)].concat())
+    blob("OSMData", &[put(1, &texts), groups.iter().flat_map(|group| put(2, group)).collect()].concat())
 }
 
 /// A blob, packed without making it smaller (RFC 1950 and 1951).

@@ -36,7 +36,7 @@ block that stands before all that still lead to it.
 
 Such an error cannot reach a user. `xtask shaders` cuts every shader in every
 combination of its settings that the engine can ask for (53,761 for the globe, whose
-roads and [what covers the ground](cover.md) are off without land, and whose air comes out of no table without air) and has
+roads and [what covers the ground](cover.md) are off without land, and whose air comes out of no table without air; [photos](photos.md) are off without a ground that has a surface) and has
 `spirv-val` check each result before anything is written, and `ci` does it again. The
 last word is `spirv-val`'s, not this list's, so it is made sure that it is heard: a
 unit test says "invalid" in its place, and it has to find something wrong with half of
@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fifteen programs have 180,356 bytes. In the application they take 62,865 (`pack.rs`). A word
+The fifteen programs have 185,588 bytes. In the application they take 64,867 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -142,31 +142,31 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 17,788 | |
-| all | 11,797 | 1,390 |
-| all but the roads | 11,755 | 1,384 |
-| nor relief | 11,033 | 1,275 |
-| nor the planets | 10,750 | 1,238 |
-| nor the Moon | 9,589 | 1,068 |
-| nor rivers and borders | 9,487 | 1,058 |
-| nor ice | 9,419 | 1,048 |
-| nor any land | 9,259 | 1,034 |
-| nor the sun | 8,952 | 991 |
-| aurora | 6,548 | 638 |
-| atmosphere and graticule | 5,279 | 431 |
-| atmosphere | 4,692 | 337 |
-| atmosphere out of a table | 4,288 | 265 |
-| relief | 3,597 | 187 |
-| Moon | 3,791 | 218 |
-| planets | 3,158 | 115 |
-| sun | 3,182 | 121 |
-| graticule | 3,462 | 172 |
-| land, rivers, borders and roads | 3,179 | 108 |
-| land, rivers and borders | 3,137 | 102 |
-| land and ice | 3,103 | 102 |
-| land | 3,035 | 92 |
-| land and what covers it | 5,253 | 407 |
-| none | 2,875 | 78 |
+| the whole shader | 19,096 | |
+| all | 11,883 | 1,390 |
+| all but the roads | 11,841 | 1,384 |
+| nor relief | 11,119 | 1,275 |
+| nor the planets | 10,836 | 1,238 |
+| nor the Moon | 9,675 | 1,068 |
+| nor rivers and borders | 9,573 | 1,058 |
+| nor ice | 9,496 | 1,048 |
+| nor any land | 9,331 | 1,034 |
+| nor the sun | 9,024 | 991 |
+| aurora | 6,620 | 638 |
+| atmosphere and graticule | 5,351 | 431 |
+| atmosphere | 4,764 | 337 |
+| atmosphere out of a table | 4,360 | 265 |
+| relief | 3,669 | 187 |
+| Moon | 3,863 | 218 |
+| planets | 3,230 | 115 |
+| sun | 3,254 | 121 |
+| graticule | 3,534 | 172 |
+| land, rivers, borders and roads | 3,256 | 108 |
+| land, rivers and borders | 3,214 | 102 |
+| land and ice | 3,189 | 102 |
+| land | 3,112 | 92 |
+| land and what covers it | 5,310 | 404 |
+| none | 2,947 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and

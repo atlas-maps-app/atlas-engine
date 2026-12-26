@@ -2,8 +2,10 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test names_life
 --- find
-        self.drop_cover();
+            sheets.into_iter().for_each(|mut sheets| sheets.destroy(&mut self.gpu));
+        }
         self.drop_names();
 --- replace
-        self.drop_cover();
+            sheets.into_iter().for_each(|mut sheets| sheets.destroy(&mut self.gpu));
+        }
 --- end

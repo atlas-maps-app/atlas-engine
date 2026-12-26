@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/osm.rs
 killed-by: -p atlas_gate --test osm e2e_a_file_is_in_order
 --- find
-        (self.last, self.at) = (last, next);
+                        self.last = last;
 --- replace
-        (self.last, self.at) = ((last.0, 0), next);
+                        self.last = (last.0, 0);
 --- end

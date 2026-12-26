@@ -32,7 +32,7 @@ page with the files; where an account is needed, it says so. Notices are in [2.7
 
 | what | source and release | how fine | size | licence | reader |
 |---|---|---|---:|---|---|
-| roads, rail, houses, water, woods, all other names | [OpenStreetMap, planet](https://planet.openstreetmap.org/) of 17 December 2026; for trials [Geofabrik's extracts](https://download.geofabrik.de/) by country | as drawn; nobody states an error | 96,463,946,993; Luxembourg 48,202,610 | ODbL 1.0 | PBF: **have**, but not yet piece by piece, as a file this large needs it |
+| roads, rail, houses, water, woods, all other names | [OpenStreetMap, planet](https://planet.openstreetmap.org/) of 17 December 2026; for trials [Geofabrik's extracts](https://download.geofabrik.de/) by country | as drawn; nobody states an error | 96,463,946,993; Luxembourg 48,202,610; Switzerland 554,225,116 | ODbL 1.0 | PBF: **have**, also piece by piece ([gate](parts/gate.md)); nothing larger than Switzerland was read yet |
 | the sea as areas | [osmdata](https://osmdata.openstreetmap.de/data/water-polygons.html), new every day | the coast of OSM | 912,676,814 | ODbL 1.0 | shapefile: **have** |
 | names of towns and countries | Natural Earth, the full tables [`ne_10m_populated_places`](https://naciscdn.org/naturalearth/10m/cultural/ne_10m_populated_places.zip), [`ne_10m_admin_0_countries`](https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip) | [26 languages](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/packages/Natural_Earth_quick_start/LOCALIZATION.md) | 2,811,199; 4,930,492 | public domain | dBASE: **have** |
 | names, if gaps stay | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) | | 104.6 GB | CC0 | JSON |
@@ -121,6 +121,22 @@ has them, and whose they are stands in the file, in the words that its maker was
 
 Trees in 3D are grown by the program out of class, height and region. The sun by season needs no data.
 
+**What covers a whole country can also come out of OpenStreetMap** ([how](parts/cover.md#out-of-openstreetmap)): one source for all that is inside
+of its border, and never one for the holes of the other ([why](#4-how-licences-meet)). So much of the ground has a class there:
+
+| | km² | with a class, % | the file, 20 m |
+|---|---:|---:|---:|
+| Luxembourg | 2,592 | 93.6 | 439,074 bytes |
+| Switzerland, all of it | 41,182 | **75.9** | 4,175,890 bytes |
+| around Zermatt, 10 x 9 km | 103 | 99.2 | |
+| Norway around Reine, on the Lofoten: of the land, counted before there was a tool | | 14.2 | |
+
+**Luxembourg and Switzerland come out of OpenStreetMap, Norway out of WorldCover.** The bar is 90 % of the land, a number for whoever chooses and
+not for the program: WorldCover has a class everywhere, but only 76.7 % of them are right, while what OpenStreetMap has was drawn by somebody who looked. Where
+more than a tenth is missing one sees the holes first. Switzerland as a whole is below that, though the ground around Zermatt is above it, and it is
+taken nevertheless. Where OpenStreetMap says nothing there, a photo gives the colour, and where there is no photo the program's own rule of height, steepness
+and latitude does. Nothing is filled from another map.
+
 ### 2.6 The inside of the Earth, and surfaces of things
 
 | what | source and release | size | licence | reader |
@@ -195,9 +211,16 @@ enough). Our file is made to be read as data, so it is [a database](https://osmf
 | ground, land cover, climate beside OSM | side by side | [Collective Database](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Collective_Database_Guideline_Guideline) |
 | all buildings of a **whole country** from another source, none of OSM | side by side | the same; [Regional Cuts](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Regional_Cuts_-_Guideline) |
 | the same for one city | not covered: a cut is a country at least | Regional Cuts |
+| what covers the ground: one country out of OSM, another one out of WorldCover | side by side | Regional Cuts: nothing of either inside of the other's border |
+| WorldCover's class where OSM has none | mixed, and CC BY stays out of OSM's layer (below) | Horizontal Layers |
 | OSM's height where it has one, another's elsewhere | mixed, **also if it is only decided while the program runs** | [minutes, 14 September 2026](https://osmfoundation.org/wiki/Licensing_Working_Group/Minutes/2026-09-14) |
 | another's houses only where OSM has none | mixed, even in a layer of their own | [Horizontal Layers](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Horizontal_Map_Layers_-_Guideline) |
 | two sets, doubles taken out by comparing | mixed; may be given away only if all of it can be ODbL | [minutes, 10 November 2025](https://osmfoundation.org/wiki/Licensing_Working_Group/Minutes/2025-11-10) |
+
+**Kinds of the ground, and photos of it.** A photo is drawn wherever there is one, whatever OSM says there, and it never fills a hole: it gives colours, and the
+cover gives kinds. Where there is neither, the ground goes by the program's own rule of height, steepness and latitude, which is no data about places. So nothing
+is mixed, neither in a file nor while the program runs. For the same reason no other cover, WorldCover neither, may stand in for OSM's holes in a country that
+comes out of OSM.
 
 **What may be mixed into the layer of OSM**, going by [OSMF's list](https://osmfoundation.org/wiki/Licence/Licence_Compatibility) for bringing data into OSM: CC0,
 public domain, CDLA Permissive 2.0, [PDL 1.0](https://osmfoundation.org/wiki/PDL_Japan_and_variants) without further notes, and what is offered under the ODbL.
@@ -211,8 +234,10 @@ comes before the first file with such data. To decide late is no way out: where 
 the source of a kind of thing is chosen for a whole country, not house by house.
 
 **The public assembler** is what the ODbL asks for (4.6 b: the changed data, or how it was changed), as
-OSMF's licence group [wrote to another map program](https://github.com/organicmaps/organicmaps/issues/11484). So each file names the assembler's version and all
-inputs with address, date and check sum. The file itself is ODbL, without further terms, and not locked;
+OSMF's licence group [wrote to another map program](https://github.com/organicmaps/organicmaps/issues/11484). So each file names the assembler's version and where
+the assembler is, and of each input its name, its day and its SHA-256. Which address an input was loaded from nobody can read off it, but an extract of OSM may
+say where its updates are, and then that address is in the file too. (`cover --osm` writes all this by itself. For houses it is still whoever makes the file
+who says whose data it is.) The file itself is ODbL, without further terms, and not locked;
 if a shop locks it, the same file lies open elsewhere (4.7, 4.8).
 
 **With every package that has Copernicus heights**, also as DeltaDTM, travel both sentences in 2.7 and

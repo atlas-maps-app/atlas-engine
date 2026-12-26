@@ -1,0 +1,8 @@
+# Whoever looks for what is left out would hear that there is nothing inside of an outline that is not there.
+file: assembler/src/cover/shapes.rs
+killed-by: -p e2e --test cover_osm
+--- find
+if ways.is_empty() { Err(Left::NoWays) }
+--- replace
+if ways.is_empty() { Err(Left::Empty) }
+--- end

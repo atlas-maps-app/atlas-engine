@@ -382,7 +382,7 @@ pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use depth::DepthImages;
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
 pub use picture::Picture;
-pub use sheets::Sheets;
+pub use sheets::{CellKind, Sheets};
 pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
