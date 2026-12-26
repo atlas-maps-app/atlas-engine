@@ -1,0 +1,8 @@
+# The switch for the image of the northern lights switches the table of the air.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_image_of_the_lights_has_a_switch
+--- find
+("fast sky", What::Fast(Features::AURORA_IMAGE), 
+--- replace
+("fast sky", What::Fast(Features::AIR_TABLE), 
+--- end

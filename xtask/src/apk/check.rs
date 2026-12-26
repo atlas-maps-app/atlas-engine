@@ -27,7 +27,7 @@ pub const LARGEST_LIBRARY: usize = 660_000;
 pub const LARGEST_PACKAGE: usize = 10_270_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
-/// them, which take 125,408, and the names of its functions, which take 259,800. The rest is for what is still to come.
+/// them, which take 130,920, and the names of its functions, which take 262,824. The rest is for what is still to come.
 pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
 pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 

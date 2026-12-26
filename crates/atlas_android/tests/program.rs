@@ -1167,9 +1167,8 @@ fn e2e_on_android_powervr_has_northern_lights_out_of_an_image_or_none() {
         let refused = Answer { command: "vkCreateRenderPass", after: 1, times: 1, result: -13, done: false };
         let _refused = is_refused.then(|| answer(&[refused]));
         let stage = Stage::new("--time 1.7e9 --exposure 1e6 --tier 1 --aurora 6 --no-dither --lat 69.6 --lon 19 --alt 1.2e7");
-        let activity = stage.launch();
-        activity.open(shape);
-        stage.shows(&activity, &expected);
+        // (The very first picture. In every other one the lights have moved, and nobody can wait for that one again.)
+        let activity = stage.goes_on_with(&[], shape, &expected);
         let what = format!("maker {vendor:#x}, refused: {is_refused}");
         assert_eq!(
             stage.said("no table of the air: vkCreateRenderPass failed"),
@@ -1367,6 +1366,52 @@ fn e2e_on_android_what_keys_have_changed_stays_so() {
     within("land and names", || activity.life().window.and_then(vulkan::shown).is_some() && last.steps_from(&activity) > 20);
     assert_eq!([stage.said("goes on where it was"), stage.said("no land")], [1, 0], "{:#?}", stage.phone.log());
     stage.end(&activity);
+}
+
+/// Android keeps what a flight has left while a newer package is installed over the older one, and hands it to the newer. A part
+/// that is new there was not on when it was left, though nobody had switched it off. So that one begins at its start, with
+/// everything that is on at first.
+#[test]
+fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
+    let _gpu = on_android();
+    let mut beside = Beside::new();
+    let mut picture = |parts: Features| {
+        let view = View { exposure: 1.0, ..seen_from(usual(UPRIGHT), UPRIGHT, TIME) };
+        beside.draw(&view, TIME, Sky::default(), with_a_sky(parts), 1)
+    };
+    let (start, without) = (picture(Features::ALL), picture(Features::ALL.without(Features::GRATICULE)));
+    let stage = Stage::new(STILL);
+    let activity = stage.launch();
+    activity.open(UPRIGHT);
+    stage.shows(&activity, &start);
+    for action in [ndk::AKEY_EVENT_ACTION_DOWN, ndk::AKEY_EVENT_ACTION_UP] {
+        activity.input(Input::Key { code: code_from_key(Key::G), action, repeats: 0, keyboard_first: false });
+    }
+    stage.shows(&activity, &without);
+    let left = activity.make_way();
+    drop(stage);
+
+    // What the first version left: the same without its last number, and one byte before it says how long it is.
+    let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
+    let first = [&left[..mark - 1], &[left[mark - 1] - 4], b"FLIGHT\0\x01", &left[mark + 8..mark + 84], &left[mark + 88..]].concat();
+    // And what a program leaves that is like this one, but for the newest part: it has none.
+    let mut fewer = left.clone();
+    let there_were = u32::from_le_bytes(left[mark + 84..mark + 88].try_into().unwrap());
+    let others = there_were ^ 1 << there_were.ilog2();
+    for at in [76, 84] {
+        let on = u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap());
+        fewer[mark + at..mark + at + 4].copy_from_slice(&(on & others).to_le_bytes());
+    }
+    assert_ne!(fewer[mark + 76..mark + 80], left[mark + 76..mark + 80], "the newest part is on at first");
+    let [older, other] = ["another version than 2 at byte 7", "the parts of another program at byte 84"];
+    for (left, want, why) in [(&left, &without, None), (&first, &start, Some(older)), (&fewer, &start, Some(other))] {
+        let stage = Stage::new(STILL);
+        let activity = stage.goes_on_with(left, UPRIGHT, want);
+        let refused = why.map_or(String::from("begins at its start"), |why| format!("begins at its start: not supported: {why}"));
+        let said = ["goes on where it was", &refused].map(|what| stage.said(what));
+        assert_eq!(said, [usize::from(why.is_none()), usize::from(why.is_some())], "{:#?}", stage.phone.log());
+        stage.end(&activity);
+    }
 }
 
 /// While a phone sleeps, the clock that a program measures time with stands still, and the Earth does
@@ -2457,6 +2502,7 @@ fn cases(parts: Features) -> Vec<Case> {
     all.push(case(EUROPE, "no relief", 3, parts.without(Features::RELIEF)));
     all.push(case(FINLAND, "no air", 3, parts.without(Features::ATMOSPHERE)));
     all.push(case(AURORA, "no aurora", 3, parts.without(Features::AURORA)));
+    all.push(case(AURORA, "no lights image", 3, parts.without(Features::AURORA_IMAGE)));
     all.push(case(AURORA, "no stars", 3, parts.without(Features::STARS)));
     all.push(case(GLOBE, "again", 3, parts));
     all
@@ -2711,23 +2757,23 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     stage.rests();
     assert_eq!((shown(), lines(), activity.life().finishing), (23, 3, false));
 
-    // The fourth line anew, three others, and a picture of the first one that does not wait.
-    let images = vulkan::ration(4 * 5 + 1);
+    // The fourth line anew, four others, and a picture of the first one that does not wait.
+    let images = vulkan::ration(5 * 5 + 1);
     activity.come_back(UPRIGHT.turned());
-    comes_to(44);
+    comes_to(49);
     activity.does_all(&[Do::Configure, Do::Shape(UPRIGHT), Do::Changed]);
     let laid_out = activity.begin(Do::Layout);
     drop(images);
     laid_out.wait();
     within("it ends by itself", || activity.life().finishing);
-    assert_eq!(shown(), 14 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
+    assert_eq!(shown(), 16 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
     let rows = table(&stage.phone.log());
     // (One draws the globe, one fills the table of its air. The first alone was all until 2026-12-24.)
     assert_eq!(rows[0].made[0], 2.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
     // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
     // be left out either.)
-    let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "globe again"];
+    let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "aurora no lights image", "globe again"];
     let expected: Vec<_> = whats.iter().chain(&whats).map(|what| ((*what).to_owned(), 0)).collect();
     assert_eq!(rows, expected);
     let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::RELIEF).without(Features::DITHER);

@@ -143,7 +143,8 @@ nor any air. Until 2026-12-25 it came only with the table, and so there was none
   the part off, there is no image either, no pass and no command, and the program does not know of it.
 - **On PowerVR's GPUs it is there from everywhere** (`Features::AURORA_IMAGE_ALWAYS`, which `Engine::parts` puts on), with texels
   of two pixels from where there is none on others. From 40,000 km that shows: all of the lights are some hundred
-  pixels wide there. If such a GPU cannot make the image there are no lights.
+  pixels wide there. If such a GPU cannot make the image there are no lights. (`--measure` has a line without the image,
+  "aurora no lights image", which says what the image saves. On such a GPU that line is about noise, on purpose.)
 - **In it is light in kilorayleighs**, as four half floats: of the curtains and of the red glow, in front
   of the air and behind it. The most there can be is 21,000 ([below](#when-it-is-drawn)), and a half
   float holds 65,504.

@@ -51,6 +51,8 @@ of the same files. So what it measures is what the other one would. What is not 
   something is in it that is in no commit, with `-changed` behind it. All three have to be the same.
 - **Android's report of a crash has the names of our functions**, for they stay in the library. That is what takes most
   of what it is larger.
+- **It finds out whether the GPU draws right**, as far as that can be told: after `--measure` and after MEASURE it draws the same
+  pictures twice, and the log says which of them [were not the same](panel.md#the-same-picture-twice).
 - **Finer ground is there for whoever has a surface**, and needs no cable: if there is a file for that in the package,
   the ground [with a surface](ground.md) has it, whether that was switched on in the panel (DO, Everest) or by
   [`--ground`](android.md#what-else-is-asked-of-the-system). `--finer` can still name another one. The log says at each
@@ -60,10 +62,10 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 655,064 | 1,040,272 |
-| of that: the log, the panel, and the page after a start that has failed | | 125,408 |
-| of that: the names of its functions | | 259,800 |
-| all of it | 10,261,428 | 10,646,452 |
+| the library | 656,080 | 1,049,824 |
+| of that: the log, the panel, and the page after a start that has failed | | 130,920 |
+| of that: the names of its functions | | 262,824 |
+| all of it | 10,261,428 | 10,658,740 |
 | budget for the library and for all of it | 656,000 and 10,262,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
@@ -95,8 +97,8 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_ground --tes
 ```
 
 What this package asks of Android beyond what every one does is declared in `ndk/debug.rs` and compared with the NDK's
-headers like all the rest ([android](android.md#sources)), what it asks Java for in `ndk/java.rs`
-([below](#without-any-java-of-our-own)), and how Java is asked at all in [`atlas_sys`](sys.md#java). In tests `stand_in/debug.rs` and `stand_in/java.rs` play both.
+headers like all the rest ([android](android.md#sources)), and what it asks Java for in `ndk/java.rs`
+([below](#without-any-java-of-our-own)). In tests `stand_in/debug.rs` and `stand_in/java.rs` play both.
 
 ## The last lines
 

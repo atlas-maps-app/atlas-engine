@@ -32,9 +32,9 @@ as long as those of today all of it fits but the log; on one of 16 to 9 pages ha
 | page | what is on it |
 |---|---|
 | NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
-| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. In a package that has the internet as well, a switch for that. Over them what a picture takes now, so that everybody sees what a part costs |
+| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. "Fast air" is the table that the air comes out of, and "fast sky" the image that northern lights come out of ([without it](aurora.md#out-of-an-image) every pixel works them out). Quality by itself or fixed. In a package that has the internet as well, a switch for that. Over them what a picture takes now, so that everybody sees what a part costs |
 | LOG | The last 200 lines, moved with a finger. What comes meanwhile does not move what somebody reads |
-| DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was), five places to go to, home, and a crash on purpose, which takes two taps in a row |
+| DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was, and [whether the GPU draws right](#the-same-picture-twice)), five places to go to, home, and a crash on purpose, which takes two taps in a row |
 
 **A mark** is two lines in the log, for the moment in which something looks wrong. The first has all of the page with the
 numbers, the camera to all digits, and whether the northern lights in the picture come out of an image of so many texels or every
@@ -87,6 +87,51 @@ Neither do northern lights over a globe at rest, which are drawn 15 times a seco
 something moves the panel is drawn with the pictures that come anyway.
 
 **While the program measures itself nothing of it is drawn**, neither with `--measure` nor from its button.
+
+## The same picture twice
+
+Out of the same numbers come the same bits. That holds for everything that this engine draws, on each GPU that does as it is told: nothing
+in a picture is left to chance or goes by a clock. A phone's driver had made something else of one program, and each picture of
+northern lights came out in another way. Nobody could say for certain by looking at it whose fault that was. So the debug package looks for
+it by itself, as the last thing that measuring does (`fly/measure/twice.rs`):
+
+- Each place of `--measure` is drawn twice with the same camera, time and exposure, and both pictures are read back and compared, byte
+  by byte: with everything that is on, without the table of the air, without air, and without each part that is left out there for the
+  times. All of that in the quality 1 and 4, or in the one that `--tier` says. That is 44 pictures, twice.
+- There is one place more, **northern lights from afar**: 12,000 km up, over the middle of the night, where each pixel works them
+  out. (PowerVR's GPUs have the image from there as well.) Nothing of the day is in sight, nor its last glow. The eyes would be
+  used to that, and the lights would be too dark to be seen.
+- With the ground's surface on, the mountains are looked at as well. The others are without the surface.
+
+The log has a line for each, and one for all of them:
+
+```
+Europe no names in tier 1: the same twice
+northern lights from afar in tier 4: 1304722 of 2527200 pixels differ, first at 12, 0
+...
+1 of 42 pictures did not come out the same twice, first northern lights from afar in tier 4: this GPU or its driver draws them wrongly
+```
+
+or "every picture came out the same twice". Where a pixel is goes by the image as it was drawn: if the display is turned, so is that. The
+panel says it in one sentence when it is back, and [a log that is handed on](debug.md#what-was-marked) has the last line at its beginning if
+something was wrong.
+
+Those are 42 of the 44. **The two of "aurora no lights image" do not count**, for nobody has northern lights without their image near
+them who has not switched it off. A PowerVR draws noise then, and here it is asked to, on purpose. If it was called wrong for that each time, nobody would
+believe it any more. Where they differ they have a line of their own, also at the beginning of a log that is handed on, and the panel says
+nothing of it:
+
+```
+without their image the lights come out wrong on this GPU: Atlas always takes them out of it
+every other picture came out the same twice
+```
+
+That is what is to be expected of a PowerVR. On any other GPU the first line ends with "from far away Atlas draws them like that". It is news then:
+from far away each pixel works them out there, and people see that.
+
+It takes about ten seconds at most, and what there is no time for is left out, as is quality 4 where a picture in quality 1 takes half a second. The log says how
+many those were. Pictures of a window can be copied only out of images that were made for that. Afterwards it gets the others
+again: what people see then costs what it did before. If a window has none of that kind the log says so, and nothing is compared.
 
 ## What the engine draws (`Frame::panel`)
 
@@ -171,6 +216,11 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   where the words are: every button in all four turns with one to four pixels to a point, every switch against its key, fingers
   that begin on one side and go to the other or that Android takes away, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
   is drawn at rest.
+- Every picture that is drawn twice there is the same. Then each sixth one has a pixel that is wrong the second time
+  (`vulkan_trace::answers::misread`): the log says which pictures those are and where the pixel is, also on a display that is
+  turned. At both places with northern lights a picture with them and one without them differ, in the same light, with
+  an image for them and without.
+- A PowerVR that is wrong where each pixel works out northern lights near them, and nowhere else, is not called wrong. The log has the line about that.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.
 - No page cuts anything off or lays anything over a button at any size of a picture, and writing them asks for no memory. Nothing
@@ -192,6 +242,7 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - A start that hung, and that somebody has left with Home, has "cannot be seen" as its last words on the page after it: that is what the
   window says of itself then. The line before that, which says where it hung, is in the log.
 - After a failed start the page is there also for a start with `--measure`, which waits until a finger closes it.
+- To draw a picture twice does not find what is wrong in the same way both times.
 - MEASURE says "It flies by itself now" while it still waits for light and shadow. A tap on "save the log" takes its place until then,
   without a word.
 - "GPU memory" is without the pictures of the window: at 1080 × 2340 that is 10 MB more for each, and there are three or four.

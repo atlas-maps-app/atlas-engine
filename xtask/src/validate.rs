@@ -37,8 +37,12 @@ const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 19] = [
+const EXPECTED: [(&str, &str, &str, &str); 23] = [
     ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("crates/atlas_android/tests/debug_panel.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("crates/atlas_android/tests/debug_finer.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("crates/atlas_android/tests/internet_page.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
+    ("crates/atlas_android/tests/both_on_the_panel.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/debug_panel_turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/debug_panel.rs", "e2e_a_panel_comes_through_all_that_changes_under_it", OTHER_FORMAT, MOVES),

@@ -12,8 +12,7 @@ publish.workspace = true
 stand-in = ["atlas_app/stand-in"]
 # The debug package (see docs/parts/debug.md). Nothing for everybody enables it.
 debug = ["atlas_app/debug"]
-# The package with internet: a page that turns it on, and the connection (see docs/parts/internet.md and docs/parts/ask.md). Nothing
-# without internet enables it.
+# The package with internet (see docs/parts/internet.md). Nothing without internet enables it.
 internet = ["atlas_app/internet"]
 
 [[test]]

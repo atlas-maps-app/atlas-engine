@@ -17,6 +17,8 @@
 //! [`hold`] has the driver take longer for a command: what comes of a wait can be asked then without a guess
 //! how fast a machine is.
 //!
+//! [`misread`] puts a wrong pixel into pictures that are copied out of an image, as if the GPU had drawn them wrong.
+//!
 //! A test cannot call [`answer`] in a program that it starts. It says so in the
 //! environment instead: `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` are the command,
 //! `after`, `times` and `result` of one [`Answer`] that is not `done`. And `ATLAS_VENDOR=4112` is who has made the GPU
@@ -245,6 +247,26 @@ impl Drop for ProgramsChanged {
     }
 }
 
+/// Every how manieth picture, and how many there were already.
+static MISREAD: Mutex<Option<(u64, u64)>> = Mutex::new(None);
+
+/// Every so manieth picture that is copied out of an image into a buffer is wrong in one pixel, until the returned value is dropped: the
+/// one in its middle looks like the one in its first corner. (For images with four bytes to a pixel.)
+#[must_use]
+pub fn misread(every: u64) -> Misreading {
+    *lock(&MISREAD) = Some((every, 0));
+    Misreading(())
+}
+
+/// See [`misread`].
+pub struct Misreading(());
+
+impl Drop for Misreading {
+    fn drop(&mut self) {
+        *lock(&MISREAD) = None;
+    }
+}
+
 static DEVICE: OnceLock<DeviceFns> = OnceLock::new();
 static INSTANCE: OnceLock<InstanceFns> = OnceLock::new();
 static SURFACE: OnceLock<SurfaceFns> = OnceLock::new();
@@ -268,14 +290,14 @@ pub unsafe fn instance(table: InstanceFns) -> InstanceFns {
     }
 }
 
-/// The device's commands with [`change_programs`] put in between.
+/// The device's commands with [`change_programs`] and [`misread`] put in between.
 ///
 /// # Safety
 /// `table` holds the driver's commands. One driver per process.
 #[must_use]
 pub unsafe fn device(table: DeviceFns) -> DeviceFns {
     DEVICE.get_or_init(|| table);
-    DeviceFns { vkCreateShaderModule: create_shader_module, ..table }
+    DeviceFns { vkCreateShaderModule: create_shader_module, vkCmdCopyImageToBuffer: copy_image_to_buffer, ..table }
 }
 
 /// The surface commands with [`change_surface_capabilities`] and
@@ -351,6 +373,45 @@ unsafe extern "system" fn create_shader_module(
         let program = other.as_deref().unwrap_or(program);
         let info = VkShaderModuleCreateInfo { codeSize: size_of_val(program), pCode: program.as_ptr(), ..*info };
         next(device, &info, alloc, out)
+    }
+}
+
+unsafe extern "system" fn copy_image_to_buffer(
+    cmd: VkCommandBuffer,
+    image: VkImage,
+    layout: u32,
+    buffer: VkBuffer,
+    count: u32,
+    regions: *const VkBufferImageCopy,
+) {
+    let next = DEVICE.get().expect("called through a table made by `device`");
+    // SAFETY: see above.
+    unsafe { (next.vkCmdCopyImageToBuffer)(cmd, image, layout, buffer, count, regions) };
+    let is_wrong = lock(&MISREAD).as_mut().is_some_and(|(every, already)| {
+        *already += 1;
+        *already % *every == 0
+    });
+    if is_wrong {
+        // SAFETY: see above; there is one region at least, and the buffer has room for all of it.
+        let all = unsafe { *regions };
+        let VkExtent3D { width, height, .. } = all.imageExtent;
+        let middle = u64::from(height / 2) * u64::from(width) + u64::from(width / 2);
+        let one = VkBufferImageCopy {
+            bufferOffset: all.bufferOffset + 4 * middle,
+            imageExtent: VkExtent3D { width: 1, height: 1, depth: 1 },
+            ..all
+        };
+        let again = VkMemoryBarrier {
+            srcAccessMask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            dstAccessMask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            ..VkMemoryBarrier::new()
+        };
+        let (stage, none) = (VK_PIPELINE_STAGE_TRANSFER_BIT, core::ptr::null());
+        // SAFETY: the same image, layout and buffer as the caller's, with one pixel that is in both. It is written after the others.
+        unsafe {
+            (next.vkCmdPipelineBarrier)(cmd, stage, stage, 0, 1, &again, 0, none, 0, core::ptr::null());
+            (next.vkCmdCopyImageToBuffer)(cmd, image, layout, buffer, 1, &one);
+        }
     }
 }
 

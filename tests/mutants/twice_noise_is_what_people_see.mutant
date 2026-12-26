@@ -1,0 +1,8 @@
+# Northern lights without their image count as if people saw them. A PowerVR is said to draw wrongly each time that somebody measures.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_lights_without_their_image_are_told_apart
+--- find
+let is_apart = |case: &Case| parts.contains(
+--- replace
+let is_apart = |case: &Case| false && parts.contains(
+--- end

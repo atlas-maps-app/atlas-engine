@@ -11,8 +11,8 @@
 pub mod failed;
 pub mod numbers;
 
-pub use super::measure::PLACES;
 use super::measure::{self, MOUNTAINS};
+pub use super::measure::{PLACES, twice::AFAR};
 pub use super::sheet::paper;
 use super::sheet::{EVERY, Sheet};
 use super::{App, Scene, looks_the_same, toggle};
@@ -48,9 +48,10 @@ pub enum What {
     Page(Page),
     /// The same as this key.
     Key(Key),
-    /// The ground's surface, and the table that air comes out of. (No key does that.)
+    /// The ground's surface. (No key does that.)
     Surface,
-    Table,
+    /// What saves the GPU work: the table that air comes out of, or the image of the northern lights. (Neither has a key.)
+    Fast(Features),
     /// Somebody may be asked for something, or nobody any more. (What the package for everybody has a page for: `super::internet`.)
     #[cfg(feature = "internet")]
     Internet,
@@ -72,7 +73,7 @@ enum Long {
 
 /// The switches of the page about parts, in rows of four where there is room for that: what it says on each, what it does,
 /// and which part that is.
-pub const SWITCHES: [(&str, What, Features); 18] = [
+pub const SWITCHES: [(&str, What, Features); 19] = [
     ("land", What::Key(Key::C), Features::LAND),
     ("lakes", What::Key(Key::K), Features::LAKES),
     ("ice", What::Key(Key::I), Features::ICE),
@@ -86,7 +87,8 @@ pub const SWITCHES: [(&str, What, Features); 18] = [
     ("surface", What::Surface, Features::GROUND),
     ("aurora", What::Key(Key::N), Features::AURORA),
     ("air", What::Key(Key::T), Features::ATMOSPHERE),
-    ("fast air", What::Table, Features::AIR_TABLE),
+    ("fast air", What::Fast(Features::AIR_TABLE), Features::AIR_TABLE),
+    ("fast sky", What::Fast(Features::AURORA_IMAGE), Features::AURORA_IMAGE),
     ("sun", What::Key(Key::U), Features::SUN),
     ("Moon", What::Key(Key::M), Features::MOON),
     ("planets", What::Key(Key::O), Features::PLANETS),
@@ -119,6 +121,8 @@ pub struct Panel {
     may_crash: bool,
     /// What takes long is done when people have seen that it begins: with the picture after so many.
     wants: Option<(Long, u64)>,
+    /// So many of the pictures that measuring has drawn twice were not the same, of how many.
+    pub(super) unlike: [usize; 2],
 }
 
 impl Default for Panel {
@@ -144,6 +148,7 @@ impl Panel {
             lent_surface: false,
             may_crash: false,
             wants: None,
+            unlike: [0; 2],
         }
     }
 
@@ -212,10 +217,13 @@ fn does(app: &mut App, what: What) {
                 Err(why) => app.panel.regrets(format_args!("surface: {why}")),
             }
         }
-        What::Table if !app.has_table => panel.regrets(format_args!("fast air: the GPU could not make its table")),
-        What::Table => {
-            app.features = toggle(app.features, Features::AIR_TABLE);
-            app.wanted = with(app.wanted, Features::AIR_TABLE, app.features.contains(Features::AIR_TABLE));
+        What::Fast(Features::AURORA_IMAGE) if !app.has_table => {
+            panel.regrets(format_args!("fast sky: the GPU could not make an image for it"))
+        }
+        What::Fast(_) if !app.has_table => panel.regrets(format_args!("fast air: the GPU could not make its table")),
+        What::Fast(part) => {
+            app.features = toggle(app.features, part);
+            app.wanted = with(app.wanted, part, app.features.contains(part));
         }
         #[cfg(feature = "internet")]
         What::Internet => {
@@ -256,7 +264,7 @@ fn does(app: &mut App, what: What) {
             match surface(app, true) {
                 // (Nobody would find them in the ground that ships. Any finer one is taken for one of here.)
                 Ok(()) if app.ground.as_ref().is_some_and(|given| given.notice.is_none()) => {
-                    app.panel.says(format_args!("There: {}, too coarse for a peak (12.5 km). The surface is on for it.", place.name))
+                    app.panel.says(format_args!("There: {}, too coarse for a peak. Cells: 12.5 km. The surface is on for it.", place.name))
                 }
                 Ok(()) => app.panel.says(format_args!("There: {}, at its time of day. The surface is on for it.", place.name)),
                 Err(why) => app.panel.regrets(format_args!("There: {}, but no surface: {why}", place.name)),
@@ -571,6 +579,10 @@ fn measures(app: &mut App) -> Result<(), String> {
     app.panel.sheet.let_go();
     match result {
         Ok(()) if app.quit => {}
+        Ok(()) if app.panel.unlike[0] > 0 => {
+            let [unlike, of] = app.panel.unlike;
+            app.panel.regrets(format_args!("Wrong on this GPU: {unlike} of {of} pictures. The log says which."));
+        }
         Ok(()) => app.panel.says(format_args!("Measured, in {} seconds: it is in the log.", begin.elapsed().as_secs())),
         Err(why) => {
             complain("not everything was measured", &why);
@@ -837,7 +849,8 @@ fn above(paper: &Pages<'_>, buttons: u32) -> u32 {
 }
 
 /// What came of the last thing that was done. Whether there is anything of that. (More than there is room for is in the log, and
-/// three points say that there is more.)
+/// three points say that there is more. On a phone that lies on its side there is one row of 43 letters for it, so what matters is
+/// said in the first 39.)
 fn result(paper: &mut Pages<'_>, above: u32, (color, said): &(Color, Line)) -> bool {
     let across = paper.text_across();
     let rows = rows_of(said.text(), across, |nth, part| {
@@ -873,7 +886,7 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
     }
     // Somebody wants it, or has asked for it here, and it is not there. (A tap says why, and tries again.)
     let is_missing = |part: Features| match part {
-        Features::AIR_TABLE => !facts.has_table,
+        Features::AIR_TABLE | Features::AURORA_IMAGE => !facts.has_table,
         _ => !facts.features.contains(part) && (refused.contains(part) || facts.wanted.contains(part)),
     };
     let switches = SWITCHES.into_iter().map(|(name, what, part)| (name, what, facts.features.contains(part), is_missing(part)));

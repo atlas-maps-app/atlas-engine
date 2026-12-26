@@ -8,12 +8,16 @@
 use atlas_app::panel::failed::{self, Does};
 use atlas_app::panel::numbers::{A_SECOND, AT_LEAST, Numbers, OVER_AFTER, PICTURES, Sum, why};
 use atlas_app::panel::paper::{self, Buttons, Line, MADE_FOR, MOST, Paper, Place, rows_of};
-use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What, beside};
+use atlas_app::panel::{AFAR, Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What, beside};
 use atlas_app::sheet::Sheet;
 use atlas_camera::Camera;
+use atlas_engine::{Settings, build_frame_under};
 use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
-use atlas_frame::{Features, Frame};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::Geodetic;
+use atlas_geo::moon::moon_ecef;
+use atlas_geo::sun::sun_direction_ecef;
+use atlas_globe::look::{exposure_for, light_in_view_with};
 use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_sys::Instant;
 use atlas_window::{Phase, debug};
@@ -249,6 +253,50 @@ fn mountains_are_in_the_middle_of_what_is_free() {
             // (Sideways it is a little off, for the camera does not look along the horizon.)
             let off = found.iter().zip(right).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
             assert!(off < 0.01 * height, "{size:?}: {found:?}, not {right:?}");
+        }
+    }
+}
+
+/// Two places are looked at for their northern lights, to see whether those are the same twice. So they have to be on show there: without
+/// them it is another picture, in the same light. From one place a phone has them out of an image, and from the other no phone has. (That
+/// one was over the pole at first. A part of the day was in sight, the eyes were used to it, and with the lights and
+/// without them it was the same picture.)
+#[test]
+fn northern_lights_are_on_show_where_they_are_looked_at() {
+    let _gpu = e2e::gpu_lock();
+    let everything = [Features::AIR_TABLE, Features::AURORA, Features::AURORA_IMAGE, Features::MOON];
+    let everything = everything.into_iter().fold(Features::ATMOSPHERE, Features::with);
+    let near = PLACES.iter().find(|place| place.name == "aurora").expect("a place");
+    let frame = |view: &View, seconds: f64, features: Features| {
+        let mut frame = Frame::new();
+        let settings = Settings { features, tier: 3, output: OutputMode::SdrSrgb };
+        build_frame_under(&mut frame, view, &Sky { kp: 3.0, seconds }, &settings).expect("a frame");
+        frame
+    };
+    let mut engine = e2e::engine(270, 585, OutputMode::SdrSrgb);
+    for (place, has_image) in [(near, true), (&AFAR, false)] {
+        let (time, name) = (place.time, place.name);
+        // (The lens of the program, 45 degrees along the shorter side.)
+        let view = |(width, height): (u32, u32)| {
+            let (sun_dir, sun_illuminance) = (sun_direction_ecef(time), std::f32::consts::PI);
+            let sides = f64::from(height) / f64::from(width.min(height));
+            let camera = place.camera(0.0, 2.0 * (22.5f64.to_radians().tan() * sides).atan());
+            let view = View { camera, width, height, density: 1.0, sun_dir, sun_illuminance, exposure: 1.0 };
+            View { exposure: exposure_for(light_in_view_with(&view, everything, Some(moon_ecef(time)))), ..view }
+        };
+        for size in [(1080, 2340), (2340, 1080), (1440, 3120), (720, 1600)] {
+            assert_eq!(frame(&view(size), time, everything).aurora.is_some(), has_image, "{name} at {size:?}");
+        }
+        for features in
+            [Features::NONE, Features::AIR_TABLE, Features::ATMOSPHERE, Features::AURORA_IMAGE].map(|part| everything.without(part))
+        {
+            let view = view(engine.size());
+            let [with, without] = [features, features.without(Features::AURORA)].map(|features| {
+                engine.render(&frame(&view, time, features)).expect("a picture");
+                e2e::decode_rgb8(engine.pixel_layout(), engine.pixels())
+            });
+            let brighter = with.iter().zip(&without).filter(|(a, b)| a[1] >= b[1].saturating_add(16)).count();
+            assert!(brighter * 200 > with.len(), "{name} with {features:?}: {brighter} of {} pixels show them", with.len());
         }
     }
 }

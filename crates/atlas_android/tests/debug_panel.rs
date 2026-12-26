@@ -6,8 +6,10 @@
 
 mod person;
 
+use atlas_engine::vulkan_trace::answers::{Report, change_reports, change_surface_capabilities, misread};
 use atlas_engine::vulkan_trace::{counts, journal, since};
 use atlas_frame::panel::Panel;
+use atlas_vk::VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 use atlas_window::android::stand_in::{Do, Fingers, Model, Packed, Phone, Reader, Shape};
 use atlas_window::{Key, ndk};
 use e2e::panel::read;
@@ -60,9 +62,9 @@ impl Person<'_> {
 }
 
 /// In the order in which they are on the page, for it is moved down from one to the next.
-const PARTS: [&str; 24] = [
+const PARTS: [&str; 25] = [
     "land", "lakes", "ice", "relief", "rivers", "borders", "roads", "houses", "names", "grid", "surface", "aurora", "air", "fast air",
-    "sun", "Moon", "planets", "stars", "exposure", "auto", " 1 ", " 2 ", " 3 ", " 4 ",
+    "fast sky", "sun", "Moon", "planets", "stars", "exposure", "auto", " 1 ", " 2 ", " 3 ", " 4 ",
 ];
 const TO_DO: [&str; 11] = [
     "MARK THIS",
@@ -636,6 +638,40 @@ fn e2e_on_android_a_mark_says_that_every_pixel_works_the_lights_out() {
     let again = person.said("mark 1 again: ").expect("how to see it again");
     assert!(again.contains(" --no-aurora-image"), "{again}");
     assert_eq!(person.said("makes a program: what fills the image of the aurora"), None);
+    person.ends();
+}
+
+/// The image has a switch on the page about parts, "fast sky", so that somebody can see on a phone what comes out of it and what each pixel works out.
+#[test]
+fn e2e_on_android_the_image_of_the_lights_has_a_switch() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let phone = phone(display, "--time 1.75e9 --tier 0 --no-dither --no-stars");
+    let mut person = Person::new(&phone, display);
+    person.opens();
+    person.page("DO");
+    person.taps("aurora");
+    person.waits_for("There: aurora");
+    person.waits("lights", |person| person.said("makes a program: what fills the image of the aurora").is_some());
+    // (Lights that are in the picture never let it rest.)
+    for (nth, before, after, said, origin) in [
+        (1, "●fast sky ", "○fast sky ", "switched: fast sky off", ", northern lights that every pixel works out, "),
+        (2, "○fast sky ", "●fast sky ", "switched: fast sky on", ", northern lights out of an image of "),
+    ] {
+        person.taps("PARTS");
+        person.waits_for("● on");
+        person.brings(before);
+        person.taps(before);
+        person.waits_for(after);
+        assert_eq!(person.said("switched: "), Some(said.into()));
+        person.taps("DO");
+        person.taps("MARK THIS");
+        person.waits("a mark", |person| person.said(&format!("mark {nth} again: ")).is_some());
+        let line = person.said(&format!("mark {nth}: ")).expect("a mark");
+        assert!(line.contains(origin), "{line}");
+        let again = person.said(&format!("mark {nth} again: ")).expect("how to see it again");
+        assert_eq!(again.contains(" --no-aurora-image"), nth == 1, "{again}");
+    }
     person.ends();
 }
 
@@ -1368,12 +1404,14 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     let _gpu = on_android();
     let display = DISPLAYS[0];
     let told = journal::record();
-    // How pictures are handed over, each time that this was said to the driver. (It hears much in some minutes, so this looks again and again.)
+    // How pictures are handed over, and what their images can be used for, each time that this was said to the driver. (It hears much in some
+    // minutes, so this looks again and again.)
     let modes = std::cell::RefCell::new(Vec::<String>::new());
     let hears = || {
         let lines = told.take();
         let new = lines.iter().filter(|line| line.starts_with("vkCreateSwapchainKHR("));
-        let mode = |line: &String| line.split_once("presentMode: ").expect("a mode").1.split([',', ' ']).next().unwrap().to_string();
+        let word = |line: &String, name: &str| line.split_once(name).expect("a word").1.split([',', ' ']).next().unwrap().to_string();
+        let mode = |line: &String| ["presentMode: ", "imageUsage: "].map(|name| word(line, name)).join(" for ");
         modes.borrow_mut().extend(new.map(mode));
     };
     let phone = phone(display, "--time 1.75e9 --no-dither --no-atmosphere --frames 2 --tier 1 --lat 45 --lon 9 --no-relief");
@@ -1406,10 +1444,134 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     person.waits_for("Measured, in ");
     person.rests();
     hears();
-    assert!(modes.borrow().iter().any(|mode| *mode != begins), "it waits for the display while it measures: {modes:?}");
-    assert_eq!(modes.borrow().last(), Some(&begins), "it goes on without the display: {modes:?}");
+    let is_other = |nth: usize| modes.borrow().iter().any(|mode| mode.split(" for ").nth(nth) != begins.split(" for ").nth(nth));
+    assert!(is_other(0), "it waits for the display while it measures: {modes:?}");
+    assert!(is_other(1), "it has read no picture: {modes:?}");
+    assert_eq!(modes.borrow().last(), Some(&begins), "it goes on without the display, or with images to be copied: {modes:?}");
     drop(told);
     assert_eq!(is(&mut person, 2), before);
+    person.ends();
+}
+
+/// What measuring draws twice, in its order, with all files that ship and without the ground's surface.
+fn drawn_twice() -> Vec<String> {
+    const WITHOUT: [(&str, &[&str]); 5] = [
+        ("globe", &[]),
+        ("Europe", &["no names", "no lines", "no land", "no relief"]),
+        ("Finland", &[]),
+        ("aurora", &["no aurora", "no lights image", "no stars"]),
+        ("northern lights from afar", &[]),
+    ];
+    WITHOUT
+        .iter()
+        .flat_map(|(place, parts)| {
+            ["", " no air table", " no air"]
+                .iter()
+                .map(move |what| format!("{place}{what}"))
+                .chain(parts.iter().map(move |what| format!("{place} {what}")))
+        })
+        .collect()
+}
+
+/// The last thing that measuring does is to draw pictures twice and to compare them, all places with everything and without this and that. A GPU
+/// that does as it is told draws the same. For another one the log says which pictures and where in them, also on a display that is
+/// turned, and the panel says it as well. And if no picture can be read back that is all that is said.
+#[test]
+fn e2e_on_android_the_same_picture_is_the_same_twice() {
+    let _gpu = on_android();
+    let all = drawn_twice();
+    let options = "--measure --frames 2 --tier 2";
+    let measured = |display: Display, last: &str| {
+        let phone = Phone::new(&Model { options: options.into(), dots: 160, files: shipped(), ..Model::default() });
+        let person = Person::new(&phone, display);
+        person.waits("the last line", |person| person.said(last).is_some());
+        let log = phone.log();
+        person.ends();
+        let begins = log.iter().position(|line| line.contains("draws each of 22 pictures twice")).expect("a first line");
+        let tells = [" in tier ", "without their image", last];
+        log[begins + 1..].iter().filter(|line| tells.iter().any(|part| line.contains(part))).cloned().collect::<Vec<_>>()
+    };
+
+    let lines = measured(DISPLAYS[0], "every picture came out the same twice");
+    assert_eq!(lines.len(), all.len() + 1, "{lines:#?}");
+    for (line, name) in lines.iter().zip(&all) {
+        assert!(line.ends_with(&format!("{name} in tier 3: the same twice")), "{line}, not {name}");
+    }
+
+    // Each sixth picture has a pixel in its middle that is not what was drawn, the second time. (Of the last three nobody would see
+    // it: the middle of a dark Earth looks like the corner of the picture.)
+    let wrong = misread(12);
+    let lines = measured(DISPLAYS[1], "did not come out the same twice");
+    drop(wrong);
+    let [lines @ .., lights, last] = &lines[..] else { panic!("{lines:#?}") };
+    assert_eq!(lines.len(), all.len(), "{lines:#?}");
+    for (nth, (line, name)) in (1..).zip(lines.iter().zip(&all)) {
+        // (The image is as the display has it, which is on its side: 360 across and 800 down.)
+        let right = if nth % 6 == 0 { "1 of 288000 pixels differ, first at 180, 400" } else { "the same twice" };
+        assert!(line.ends_with(&format!("{name} in tier 3: {right}")), "{line}, not {name}: {right}");
+    }
+    // (The last of the three was "aurora no lights image". Nobody sees that, so it is no picture of the others and has a line of its own.)
+    let right = "without their image the lights come out wrong on this GPU: from far away Atlas draws them like that";
+    assert_eq!(lights, right);
+    let right =
+        "2 of 21 pictures did not come out the same twice, first Europe no air in tier 3: this GPU or its driver draws them wrongly";
+    assert!(last.ends_with(right), "{last}");
+
+    // Who measures from the panel sees it there, and has not to look for it in the log. (On its side a phone has one row for that.) If
+    // nobody has fixed the quality it is the least and the best.
+    let options = "--time 1.75e9 --exposure 1 --no-dither --no-atmosphere --frames 2";
+    for (is_readable, tier) in [(true, ""), (false, " --tier 0")] {
+        let _none =
+            (!is_readable).then(|| change_surface_capabilities(|caps| caps.supportedUsageFlags &= !VK_IMAGE_USAGE_TRANSFER_SRC_BIT));
+        let _wrong = misread(6);
+        let phone = self::phone(DISPLAYS[3], &format!("{options}{tier}"));
+        let mut person = Person::new(&phone, DISPLAYS[3]);
+        person.opens();
+        person.page("DO");
+        person.taps("measure it");
+        let (_, row) = person.waits_for(if is_readable { "Wrong on this GPU: " } else { "Measured, in " });
+        assert!(!is_readable || person.reads()[row as usize].contains(" pictures."), "{:#?}", person.reads());
+        assert_eq!(person.said("no picture can be read back from this window").is_some(), !is_readable);
+        let compared = [1, 2, 3, 4].map(|tier| person.said(&format!(" in tier {tier}: ")).is_some());
+        assert_eq!(compared, [is_readable, false, false, is_readable]);
+        person.ends();
+    }
+}
+
+/// A PowerVR draws noise where each pixel works out northern lights, and nobody sees that there: they always come out of their image. If
+/// that is all that differs the log says so in one line, and neither the log nor the panel calls the GPU wrong.
+#[test]
+fn e2e_on_android_lights_without_their_image_are_told_apart() {
+    let _gpu = on_android();
+    let _maker = change_reports(|report| {
+        if let Report::Device(device) = report {
+            // (Its driver is not one of the old ones, which get narrower pictures.)
+            (device.vendorID, device.driverVersion) = (0x1010, 23 << 22);
+        }
+    });
+    let all = drawn_twice();
+    let nth = 1 + all.iter().position(|name| name == "aurora no lights image").expect("it is drawn");
+    // The second time that this one is drawn, and there are not as many pictures again.
+    assert!(4 * nth > 2 * all.len());
+    let _wrong = misread(2 * nth as u64);
+    let options = "--time 1.75e9 --no-dither --frames 2 --tier 2";
+    let phone = Phone::new(&Model { options: options.into(), dots: 160, files: shipped(), ..Model::default() });
+    let mut person = Person::new(&phone, DISPLAYS[3]);
+    person.opens();
+    person.page("DO");
+    person.taps("measure it");
+    person.waits_for("Measured, in ");
+    let log = phone.log();
+    let begins = log.iter().position(|line| line.contains("draws each of 22 pictures twice")).expect("a first line");
+    let tells = [" differ, ", "without their image", "the same twice"];
+    let told = log[begins + 1..].iter().filter(|line| tells.iter().any(|part| line.contains(part)) && !line.ends_with(": the same twice"));
+    let lines: Vec<&str> = told.map(String::as_str).collect();
+    let [differs, lights, last] = lines[..] else { panic!("{lines:#?}") };
+    assert!(differs.contains("aurora no lights image in tier 3: 1 of 288000 pixels differ"), "{lines:#?}");
+    assert_eq!(lights, "without their image the lights come out wrong on this GPU: Atlas always takes them out of it");
+    // (What goes to the system's log as an error stands at the beginning of one that is handed on.)
+    assert!(phone.errors().iter().any(|line| line == lights), "{:#?}", phone.errors());
+    assert_eq!(last, "every other picture came out the same twice");
     person.ends();
 }
 

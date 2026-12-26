@@ -15,8 +15,8 @@ use atlas_gate::{Flight, flight};
 use atlas_globe::MAX_TIER;
 use atlas_window::Window;
 
-/// The parts that there are, a bit each, up to the newest one.
-const PARTS: u32 = 2 * Features::GROUND.0 - 1;
+/// The parts that there are, a bit each, up to the newest one that somebody can switch.
+const PARTS: u32 = 2 * Features::AURORA_IMAGE.0 - 1;
 
 /// Where the flight begins, and with which camera: where the options say, or where it was when the
 /// system ended the program.
@@ -43,7 +43,7 @@ pub fn keep(app: &App) {
     // (Where somebody has gone to look with the panel it is another time of day only as long as they do.)
     #[cfg(feature = "debug")]
     let moved = moved - app.panel.lent();
-    app.window.keep(&Flight { pos, orient, moved, exposure, parts, tier }.bytes());
+    app.window.keep(&Flight { pos, orient, moved, exposure, parts, tier }.bytes(PARTS));
 }
 
 #[cfg(test)]
@@ -62,7 +62,7 @@ mod tests {
                     let Camera { pos, orient, .. } = args.camera();
                     let (exposure, tier) = (args.exposure_given.then_some(args.exposure), args.tier_given.then_some(args.tier));
                     let there = Flight { pos, orient, moved: 0.0, exposure, parts: args.features.0, tier };
-                    assert_eq!(flight(&there.bytes(), PARTS, MAX_TIER + 1), Ok(there), "{place}{rest}");
+                    assert_eq!(flight(&there.bytes(PARTS), PARTS, MAX_TIER + 1), Ok(there), "{place}{rest}");
                 }
             }
         }

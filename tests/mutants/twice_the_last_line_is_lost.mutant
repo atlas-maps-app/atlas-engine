@@ -1,0 +1,8 @@
+# Nobody says what came of all of it if nothing was wrong.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_same_picture_is_the_same_twice
+--- find
+        0 => say(format_args!("every {}picture came out the same twice", if noise { "other " } else { "" })),
+--- replace
+        0 => {}
+--- end

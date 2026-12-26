@@ -903,6 +903,17 @@ impl Engine {
         }
     }
 
+    /// From now on frames are not copied to memory any more, until somebody asks for one again. The next one gets images that
+    /// can only be drawn to, as before the first was asked for, and the room for a copy goes. (Out of images that can be copied
+    /// from, some GPUs may show slower.) Only the debug package goes on after it has read some.
+    #[cfg(feature = "panel")]
+    pub fn stop_capturing(&mut self) {
+        if let Target::Present(p) = &mut self.target {
+            p.stale |= p.copyable;
+            (p.copyable, p.capture_next) = (false, false);
+        }
+    }
+
     /// Lets go of the surface: call it before the window goes away (on Android
     /// that is whenever the application leaves the screen). Waits for the
     /// frames in flight. The device, the compiled programs and everything

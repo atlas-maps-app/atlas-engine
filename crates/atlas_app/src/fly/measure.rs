@@ -8,6 +8,11 @@
 //!
 //! If the ground has a surface (`--ground`, docs/parts/ground.md) all of it is about that, at one place in front of mountains: as people
 //! see it, without it, and with as many triangles as it says.
+//!
+//! The debug package then draws some of these pictures twice, to see whether they come out the same.
+
+#[cfg(feature = "debug")]
+pub mod twice;
 
 use super::{App, PATIENCE, Scene, angle_along};
 use crate::{Args, Made, moon_at, say, view_from};
@@ -71,14 +76,16 @@ const ON_THE_GROUND: [(&str, &[Features], Option<usize>, bool); 9] = [
     ("1M counted", &[], Some(489), true),
 ];
 
-/// What is left out, and at which of these places, to see what it costs there.
-const WITHOUT: [(usize, &str, &[Features]); 7] = [
+/// What is left out, and at which of these places, to see what it costs there. (Without their image every pixel works northern lights
+/// out. PowerVR's GPUs draw noise then, which is why they have the image from everywhere. It is drawn there as well, on purpose: to be measured.)
+const WITHOUT: [(usize, &str, &[Features]); 8] = [
     (1, "no names", &[Features::NAMES]),
     (1, "no lines", &[Features::RIVERS, Features::BORDERS]),
     (1, "no land", &[Features::LAND]),
     (1, "no relief", &[Features::RELIEF]),
     (2, "no air", &[Features::ATMOSPHERE]),
     (3, "no aurora", &[Features::AURORA]),
+    (3, "no lights image", &[Features::AURORA_IMAGE]),
     (3, "no stars", &[Features::STARS]),
 ];
 
@@ -130,6 +137,9 @@ fn cases(args: &Args, mut parts: Features, can_count: bool) -> Vec<Case> {
     if !parts.contains(Features::LAND) {
         // The lines are on the land.
         parts = parts.without(Features::RIVERS).without(Features::BORDERS);
+    }
+    if !parts.contains(Features::AURORA) {
+        parts = parts.without(Features::AURORA_IMAGE);
     }
     let best = if args.tier_given { args.tier.min(MAX_TIER) } else { MAX_TIER };
     let tiers = if args.tier_given { best..=best } else { 0..=best };
@@ -257,6 +267,8 @@ pub fn everything(app: &mut App) -> Result<(), String> {
     let there = app.engine.gpu_stats();
     let (bytes, seconds) = (there.live_bytes, begin.elapsed().as_secs_f64());
     say(format_args!("measured everything in {seconds:.0} seconds; the GPU has {bytes} bytes for it, without the images of the window"));
+    #[cfg(feature = "debug")]
+    twice::look(app, cases[0].parts, best)?;
     Ok(())
 }
 

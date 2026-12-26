@@ -183,7 +183,7 @@ phones with little of it do every day, and an activity is made anew when somethi
 does not name. For people the program has never been away. So the flight goes on where it was.
 
 What the flight itself has changed is kept: where the camera is and which way it looks, how far keys
-have moved the time, and to what they have fixed the exposure, the parts and the quality. That is 84
+have moved the time, and to what they have fixed the exposure, the parts and the quality. That is 88
 bytes (`atlas_gate::Flight`). In every round of its loop the program leaves them with the window
 (`Window::keep`), so they are there whenever the system asks (`onSaveInstanceState`), whatever the
 program is doing, and nobody waits for it. The system keeps them, and hands them to the next activity.
@@ -192,7 +192,9 @@ last bit something that the program could have written is said to be so in the l
 begins at its start.
 
 The options are kept with them, and compared. With others than before somebody wants to see something
-else, and nothing is taken up. A part that somebody wants and whose file could not be read is looked
+else, and nothing is taken up. Nor is it if there were other parts than now, which the flight says too:
+Android hands a package that was installed over an older one what that one has left, and a part that is
+new would be off there, though nobody has switched it off. A part that somebody wants and whose file could not be read is looked
 for again. Nothing else goes on: the ground does not glide any further, and eyes are used to the light.
 
 ## The size of the window

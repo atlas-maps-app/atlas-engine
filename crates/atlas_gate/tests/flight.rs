@@ -36,13 +36,15 @@ fn read(bytes: &[u8]) -> Result<Flight, Refused> {
     flight(bytes, PARTS, TIERS)
 }
 
-/// What the description says of these numbers.
+/// What the description says of these numbers. (Of version 2, which also says which parts there were. Version 1 ended with the tier, and
+/// what it left let a newer program go on without its newest part.)
 fn written(long: [f64; 8], exposure: f32, [parts, tier]: [u32; 2]) -> Vec<u8> {
-    let mut out = b"FLIGHT\0\x01".to_vec();
+    let mut out = b"FLIGHT\0\x02".to_vec();
     long.iter().for_each(|number| out.extend(number.to_le_bytes()));
     out.extend(exposure.to_le_bytes());
     out.extend(parts.to_le_bytes());
     out.extend(tier.to_le_bytes());
+    out.extend(PARTS.to_le_bytes());
     out
 }
 
@@ -74,7 +76,7 @@ fn e2e_a_flight_goes_on_where_it_was() {
             parts: r.next() as u32 & PARTS,
             tier: Some((r.next() % 5) as u8).filter(|tier| *tier < TIERS),
         };
-        let bytes = flight.bytes();
+        let bytes = flight.bytes(PARTS);
         let (DVec3 { x, y, z }, q) = (flight.pos, flight.orient);
         let last = [flight.parts, flight.tier.map_or(0, |tier| u32::from(tier) + 1)];
         let want = written([x, y, z, q.x, q.y, q.z, q.w, flight.moved], flight.exposure.unwrap_or(0.0), last);
@@ -136,7 +138,7 @@ fn e2e_every_broken_rule_of_a_flight_is_named() {
     let (long, exposure, short) = example();
     let good = written(long, exposure, short);
     let flight = read(&good).expect("all is right");
-    assert_eq!((good.len(), flight.bytes()[..].to_vec()), (FLIGHT, good.clone()));
+    assert_eq!((good.len(), flight.bytes(PARTS)[..].to_vec()), (FLIGHT, good.clone()));
     assert_eq!((flight.exposure, flight.parts, flight.tier), (Some(2.5), PARTS, Some(TIERS - 1)));
     let free = read(&written(long, 0.0, [0, 0])).expect("nothing is fixed");
     assert_eq!((free.exposure, free.parts, free.tier), (None, 0, None));
@@ -185,14 +187,21 @@ fn e2e_every_broken_rule_of_a_flight_is_named() {
     for tier in [u32::from(TIERS) + 1, 256, 257, u32::MAX] {
         assert_eq!(read(&written(long, exposure, [PARTS, tier])), refused(80, no_tier), "tier {tier}");
     }
+    // Another program had a part more or one less, whether that was on or not.
+    for bit in 0..32 {
+        let others = [&good[..84], &(PARTS ^ 1 << bit).to_le_bytes()].concat();
+        assert_eq!(read(&others), refused(84, Why::Unsupported("the parts of another program")), "part {bit}");
+    }
 
     // The mark, the version and the length.
     for at in 0..8 {
         let mut other = good.clone();
         other[at] ^= 1;
-        let why = if at < 7 { Why::Malformed("something else than a flight") } else { Why::Unsupported("another version than 1") };
+        let why = if at < 7 { Why::Malformed("something else than a flight") } else { Why::Unsupported("another version than 2") };
         assert_eq!(read(&other), refused(if at < 7 { 0 } else { 7 }, why), "byte {at}");
     }
+    let first = [b"FLIGHT\0\x01", &good[8..84]].concat();
+    assert_eq!(read(&first), refused(7, Why::Unsupported("another version than 2")), "as the first version wrote it");
     for end in 0..FLIGHT {
         assert_eq!(read(&good[..end]), refused(end, Why::Truncated), "{end} bytes of it");
     }
@@ -219,7 +228,7 @@ fn e2e_a_damaged_flight_is_no_other_place() {
             return;
         };
         let_in += 1;
-        assert_eq!(flight.bytes()[..], *bytes);
+        assert_eq!(flight.bytes(PARTS)[..], *bytes);
         let camera = Camera { pos: flight.pos, orient: flight.orient, fov_y: 0.8 };
         assert!((-10_002.0..1.1e9).contains(&camera.altitude()), "{flight:?}");
         for (axis, length) in [(camera.forward(), 1.0), (camera.right(), 1.0), (camera.up(), 1.0)] {

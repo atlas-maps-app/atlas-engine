@@ -1,5 +1,5 @@
 # The system says that it waits, and a moment later that the server is there: the question goes out, though it was over.
-file: crates/atlas_sys/src/question.rs
+file: crates/atlas_sys/src/connection.rs
 killed-by: -p e2e --test wire e2e_after_the_end_nothing_is_sent
 --- find
     let happened = wait(&|happened| happened.ready).map_err(Unsent)?;
