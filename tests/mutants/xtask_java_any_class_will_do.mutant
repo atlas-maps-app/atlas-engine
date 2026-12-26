@@ -1,0 +1,8 @@
+# Then only a phone would find that a class is not there, and somebody would have to have it in hand.
+file: xtask/src/java.rs
+killed-by: -p xtask what_java_is_asked_for_has_to_be_there_as_it_is_written
+--- find
+if kind == "Class" { there.iter().any(|found| found.class == class) }
+--- replace
+if kind == "Class" { true }
+--- end

@@ -1,0 +1,8 @@
+# What the one who asked could have ended is not given back to Java when it is over.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_a_question_goes_out_and_nothing_else
+--- find
+        java.give_back(theirs);
+--- replace
+        drop(theirs);
+--- end

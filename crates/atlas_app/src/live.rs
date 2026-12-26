@@ -166,7 +166,12 @@ impl Lights {
 
     /// The one place of the program that has somebody asked. (Nobody gets here where there is no connection.)
     fn start(&mut self) -> Option<Live> {
-        let started = self.folder().and_then(|folder| Live::start(KP, &folder, Https));
+        // (On a phone it is Java that has a connection.)
+        let wire = Https {
+            #[cfg(feature = "internet")]
+            java: atlas_window::java(),
+        };
+        let started = self.folder().and_then(|folder| Live::start(KP, &folder, wire));
         // (It would hardly go better in the next picture.)
         self.may_ask = started.is_ok();
         let why = match started {
@@ -184,6 +189,10 @@ impl Lights {
     fn folder(&self) -> Result<Path, String> {
         if self.time.is_some_and(|time| (time - now()).abs() > NEAR) {
             return Err("nobody has a number for a moment that is so far away (--time)".to_string());
+        }
+        #[cfg(feature = "internet")]
+        if let Some(folder) = atlas_window::folder() {
+            return Ok(folder);
         }
         let home = variable(c"HOME").filter(|home| home.starts_with('/')).ok_or("HOME does not say where the folder of the user is")?;
         let folder = Path::from(&home).join(FOLDER);

@@ -3,7 +3,9 @@
 file: xtask/src/main.rs
 killed-by: -p e2e --test rules e2e_what_only_the_debug_package_has_is_asked_for_by_name
 --- find
-"-p", "atlas_window", "-p", "atlas_app",
+    "-p", "atlas_window", "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
+    "--features", "atlas_window/debug,
 --- replace
-"-p", "atlas_window",
+    "-p", "atlas_window", "-p", "atlas_android", "-p", "e2e",
+    "--features", "atlas_window/debug,
 --- end

@@ -1,0 +1,8 @@
+# Java would talk by a version that is not secret enough any more, as the oldest Android does if nobody says anything.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_a_server_that_is_not_who_it_should_be_hears_nothing
+--- find
+java.texts(&[b"TLSv1.3\0", b"TLSv1.2\0"])?
+--- replace
+java.texts(&[b"TLSv1.3\0", b"TLSv1.2\0", b"TLSv1.1\0"])?
+--- end

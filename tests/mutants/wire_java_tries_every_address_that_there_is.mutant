@@ -1,0 +1,8 @@
+# A server with many addresses is tried at all of them.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_every_address_has_its_turn
+--- find
+java.count(places).min(PLACES)
+--- replace
+java.count(places)
+--- end

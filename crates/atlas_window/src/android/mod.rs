@@ -1154,3 +1154,33 @@ pub fn log_error(what: fmt::Arguments<'_>) -> bool {
         true
     }
 }
+
+/// The Java of this process, for whoever needs something that nobody else on a phone has. `None` where no program of an activity
+/// runs.
+#[cfg(feature = "internet")]
+pub fn java() -> Option<atlas_sys::java::Machine> {
+    // SAFETY: the activity is there for as long as its program runs, and what it has is the Java of the process, which is there for
+    // as long as that.
+    here(|shared| unsafe { atlas_sys::java::Machine::new((*shared.activity).vm.cast(), shared.level) })
+}
+
+/// The folder that Android has made for this program alone. `None` if it has none, or where no program of an activity runs.
+#[cfg(feature = "internet")]
+pub fn folder() -> Option<atlas_sys::Path> {
+    // SAFETY: the activity is there for as long as its program runs.
+    here(|shared| unsafe { folder_of(shared.activity) }).filter(|folder| !folder.as_bytes().is_empty())
+}
+
+/// The same, for whoever has an activity. It has nothing in it if there is none.
+///
+/// # Safety
+/// `activity` is there, as the system has made it.
+#[cfg(any(feature = "internet", feature = "debug"))]
+unsafe fn folder_of(activity: *mut ANativeActivity) -> atlas_sys::Path {
+    // SAFETY: per the contract above. It is a text that ends, or null.
+    let folder = unsafe {
+        let folder = (*activity).internalDataPath;
+        if folder.is_null() { c"" } else { CStr::from_ptr(folder) }
+    };
+    atlas_sys::Path::from(folder.to_bytes())
+}

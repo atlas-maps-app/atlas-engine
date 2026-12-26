@@ -1,0 +1,9 @@
+# The program ends as usual, and takes apart what a thread of Java's looks at a hundred times a second: once in a hundred times that says then
+# that somebody has changed what is done about signals.
+file: tests/e2e/src/bin/asks.rs
+killed-by: -p e2e --features internet --test internet_wire e2e_internet_the_server_gets_the_question_and_nothing_else
+--- find
+atlas_sys::java::leave(
+--- replace
+std::process::exit(
+--- end

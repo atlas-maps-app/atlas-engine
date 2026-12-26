@@ -1,0 +1,10 @@
+# The question goes out as soon as the server is ready, and nobody asks whether it still may.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_what_nobody_can_end_ends_by_itself
+--- find
+        if !self.may_go() {
+            return Err(GONE);
+        }
+--- replace
+
+--- end

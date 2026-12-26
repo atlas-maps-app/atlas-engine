@@ -7,5 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# How a program without any Java asks Java for something, which is the only one on Android that has it (see
+# docs/parts/sys.md). Nothing for everybody enables it.
+java = []
+# One question to a server at a time, by Java's HTTPS (see docs/parts/ask.md). Only the package for phones that may use the
+# internet enables it.
+internet = ["java"]
+# Exposes `java::table()` for cross-checking against the C headers, and lets a test play Java. Nothing that ships enables it.
+abi-table = ["java"]
+
 [lints]
 workspace = true
