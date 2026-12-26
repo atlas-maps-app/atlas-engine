@@ -1,0 +1,9 @@
+# Two pictures that somebody compares may differ in one switch and nothing else. The first ones that came from a phone did, and nothing in the
+# log said which.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_mark_says_where_the_lights_come_from
+--- find
+        say(format_args!("switched: {text}"));
+--- replace
+        let _ = text;
+--- end

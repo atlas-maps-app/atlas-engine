@@ -130,7 +130,8 @@ without air, nothing of it is there, and with air every pixel marches.
   Without moonlight nobody makes it, fills it or reads it.
 - **If the GPU cannot make one**, for want of memory or because its driver refuses anything that it takes, that is not the end, as it is with
   other errors: the engine says that it was the table (`Engine::lacks_table`), and the program draws the same picture without. Every
-  pixel goes through the air itself then, until the key that switches the air asks for a table anew.
+  pixel goes through the air itself then. The program asks for a table anew when the picture has another size or another surface (so
+  whenever a phone is turned, or somebody comes back to the program), and after the key that switches the air.
 
 **What a tier says then:** how many samples northern lights get where they do not come [out of an
 image](aurora.md#out-of-an-image), which is far away, and nothing else. All four are the same program and the

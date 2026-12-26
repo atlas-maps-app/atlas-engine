@@ -1,0 +1,8 @@
+# The second picture is of another moment, in which the northern lights have moved: each GPU is said to be wrong.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_same_picture_is_the_same_twice
+--- find
+let scene = *same.get_or_insert_with(|| scene(app, case, 0.0));
+--- replace
+let scene = *same.insert(scene(app, case, if first.is_empty() { 0.0 } else { 1.0 }));
+--- end

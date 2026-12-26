@@ -1170,12 +1170,49 @@ fn e2e_on_android_powervr_has_northern_lights_out_of_an_image_or_none() {
         // (The very first picture. In every other one the lights have moved, and nobody can wait for that one again.)
         let activity = stage.goes_on_with(&[], shape, &expected);
         let what = format!("maker {vendor:#x}, refused: {is_refused}");
-        assert_eq!(
-            stage.said("no table of the air: vkCreateRenderPass failed"),
-            usize::from(is_refused),
-            "{what}: {:#?}",
-            stage.phone.log()
-        );
+        // (Until 2026-12-25 it spoke of the table alone, and nobody heard where the lights were.)
+        let said = ["no table of the air and no image of northern lights: vkCreateRenderPass failed", "no northern lights: this GPU"];
+        let expected = [is_refused, is_refused && vendor == 0x1010].map(usize::from);
+        assert_eq!(said.map(|what| stage.said(what)), expected, "{what}: {:#?}", stage.phone.log());
+        stage.end(&activity);
+    }
+}
+
+/// Where a PowerVR cannot make that image there are no lights, and so nothing moves there: the best picture comes, as it does where
+/// nobody wants any. (Until 2026-12-25 the program went on waiting for the next lights, up to a thousand times a second, and never
+/// drew its best.) What it had no room for once it asks for again when the phone is turned, and when somebody comes back.
+#[test]
+fn e2e_on_android_northern_lights_are_waited_for_only_where_there_can_be_some() {
+    const NIGHT: f64 = 1.7e9;
+    let _gpu = on_android();
+    let _maker = change_reports(|report| {
+        if let Report::Device(device) = report {
+            (device.vendorID, device.driverVersion) = (0x1010, 23 << 22);
+        }
+    });
+    let mut beside = Beside::new();
+    let dark = with_a_sky(Features::ALL).without(Features::AIR_TABLE).without(Features::AURORA_IMAGE);
+    let view = View { exposure: NIGHT_EXPOSURE, ..seen_from(start(69.6, 19.0, 1.2e7, UPRIGHT), UPRIGHT, NIGHT) };
+    let [first, best] = [0, 3].map(|tier| beside.draw(&view, NIGHT, Sky { kp: 6.0, seconds: NIGHT }, dark, tier));
+    assert_ne!(first.pixels, best.pixels, "the best picture cannot be told from the first one");
+    for what in ["turns the phone", "goes and comes back"] {
+        let stage = Stage::new("--time 1.7e9 --exposure 1e6 --aurora 6 --no-dither --lat 69.6 --lon 19 --alt 1.2e7");
+        // (The first pass is that of the picture.)
+        let _refused = answer(&[Answer { command: "vkCreateRenderPass", after: 1, times: 1, result: -13, done: false }]);
+        let activity = stage.launch();
+        activity.open(UPRIGHT);
+        stage.shows(&activity, &best);
+        stage.rests();
+        let before = counts();
+        if what == "turns the phone" {
+            activity.reshape(all_ways(UPRIGHT)[1]);
+        } else {
+            activity.leave();
+            activity.come_back(UPRIGHT);
+        }
+        // Now there are lights, and they move.
+        within(what, || calls(&before, "vkQueuePresentKHR") > 20);
+        assert_eq!(stage.said("no northern lights"), 1, "somebody {what}: {:#?}", stage.phone.log());
         stage.end(&activity);
     }
 }
@@ -1369,8 +1406,12 @@ fn e2e_on_android_what_keys_have_changed_stays_so() {
 }
 
 /// Android keeps what a flight has left while a newer package is installed over the older one, and hands it to the newer. A part
-/// that is new there was not on when it was left, though nobody had switched it off. So that one begins at its start, with
-/// everything that is on at first.
+/// that is new there was not on when it was left, though nobody had switched it off. So that one is on as at every start, and what
+/// somebody has switched stays as it was.
+///
+/// What the first version has left does not say which parts there were. So nothing of that is taken up, and all begins as at the
+/// start: that happens once. (Until 2026-12-25 it was to happen with each package that has a part more, and this expected that the
+/// second kind begins at its start as well. The owner of this project has decided that day that it is for once only.)
 #[test]
 fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     let _gpu = on_android();
@@ -1395,22 +1436,26 @@ fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
     let first = [&left[..mark - 1], &[left[mark - 1] - 4], b"FLIGHT\0\x01", &left[mark + 8..mark + 84], &left[mark + 88..]].concat();
     // And what a program leaves that is like this one, but for the newest part: it has none.
+    let parts = |left: &[u8]| {
+        let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
+        [76, 84].map(|at| u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap()))
+    };
+    let [on, there_are] = parts(&left);
+    let (grid, newest) = (Features::GRATICULE.0, 1 << there_are.ilog2());
+    assert_eq!((on & grid, on & newest), (0, newest), "one was switched off, and the newest is on at first");
     let mut fewer = left.clone();
-    let there_were = u32::from_le_bytes(left[mark + 84..mark + 88].try_into().unwrap());
-    let others = there_were ^ 1 << there_were.ilog2();
-    for at in [76, 84] {
-        let on = u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap());
-        fewer[mark + at..mark + at + 4].copy_from_slice(&(on & others).to_le_bytes());
+    for (at, word) in [(76, on), (84, there_are)] {
+        fewer[mark + at..mark + at + 4].copy_from_slice(&(word ^ newest).to_le_bytes());
     }
-    assert_ne!(fewer[mark + 76..mark + 80], left[mark + 76..mark + 80], "the newest part is on at first");
-    let [older, other] = ["another version than 2 at byte 7", "the parts of another program at byte 84"];
-    for (left, want, why) in [(&left, &without, None), (&first, &start, Some(older)), (&fewer, &start, Some(other))] {
+    for (left, want, goes_on) in [(&left, &without, true), (&first, &start, false), (&fewer, &without, true)] {
         let stage = Stage::new(STILL);
         let activity = stage.goes_on_with(left, UPRIGHT, want);
-        let refused = why.map_or(String::from("begins at its start"), |why| format!("begins at its start: not supported: {why}"));
-        let said = ["goes on where it was", &refused].map(|what| stage.said(what));
-        assert_eq!(said, [usize::from(why.is_none()), usize::from(why.is_some())], "{:#?}", stage.phone.log());
-        stage.end(&activity);
+        let refused = if goes_on { "begins at its start" } else { "begins at its start: not supported: another version than 2 at byte 7" };
+        let said = ["goes on where it was", refused].map(|what| stage.said(what));
+        assert_eq!(said, [usize::from(goes_on), usize::from(!goes_on)], "{:#?}", stage.phone.log());
+        // Whatever it began with, it has all of its parts now, and leaves which ones these are.
+        let is_on = if goes_on { on } else { on | grid };
+        assert_eq!(parts(&activity.make_way()), [is_on, there_are], "{:#?}", stage.phone.log());
     }
 }
 
@@ -2502,6 +2547,7 @@ fn cases(parts: Features) -> Vec<Case> {
     all.push(case(EUROPE, "no relief", 3, parts.without(Features::RELIEF)));
     all.push(case(FINLAND, "no air", 3, parts.without(Features::ATMOSPHERE)));
     all.push(case(AURORA, "no aurora", 3, parts.without(Features::AURORA)));
+    all.push(case(AURORA, "no lights image", 3, parts.without(Features::AURORA_IMAGE)));
     all.push(case(AURORA, "no stars", 3, parts.without(Features::STARS)));
     all.push(case(GLOBE, "again", 3, parts));
     all
@@ -2756,23 +2802,23 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     stage.rests();
     assert_eq!((shown(), lines(), activity.life().finishing), (23, 3, false));
 
-    // The fourth line anew, three others, and a picture of the first one that does not wait.
-    let images = vulkan::ration(4 * 5 + 1);
+    // The fourth line anew, four others, and a picture of the first one that does not wait.
+    let images = vulkan::ration(5 * 5 + 1);
     activity.come_back(UPRIGHT.turned());
-    comes_to(44);
+    comes_to(49);
     activity.does_all(&[Do::Configure, Do::Shape(UPRIGHT), Do::Changed]);
     let laid_out = activity.begin(Do::Layout);
     drop(images);
     laid_out.wait();
     within("it ends by itself", || activity.life().finishing);
-    assert_eq!(shown(), 14 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
+    assert_eq!(shown(), 16 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
     let rows = table(&stage.phone.log());
     // (One draws the globe, one fills the table of its air. The first alone was all until 2026-12-24.)
     assert_eq!(rows[0].made[0], 2.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
     // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
     // be left out either.)
-    let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "globe again"];
+    let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "aurora no lights image", "globe again"];
     let expected: Vec<_> = whats.iter().chain(&whats).map(|what| ((*what).to_owned(), 0)).collect();
     assert_eq!(rows, expected);
     let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::RELIEF).without(Features::DITHER);
@@ -2921,9 +2967,10 @@ fn e2e_on_android_a_line_takes_about_a_second() {
     activity.open(UPRIGHT);
     within("two lines", || lines() >= 2);
     let (took, pictures) = (begin.elapsed().as_secs_f64(), calls(&before, "vkQueuePresentKHR"));
-    // 0.3 seconds of each do not count, and 0.9 do.
+    // 0.3 seconds of each do not count, and 0.9 do. All of them take a minute at most. (Until 2026-12-25 it was less than one, for 48 lines.
+    // Two more say what the image of the northern lights saves, in each of both tables, and it is a minute now.)
     let there = 2 * cases(everything()).len();
-    assert!(took >= 2.0 * 1.2 && 1.2 * (there as f64) < 60.0, "{took} s for two lines, and there are {there}");
+    assert!(took >= 2.0 * 1.2 && 1.2 * (there as f64) <= 60.0, "{took} s for two lines, and there are {there}");
     for row in &table(&stage.phone.log())[..2] {
         // No more pictures count than there were. (What the log says is rounded to a hundredth.)
         let every = 1.0e-3 * row.times[0];

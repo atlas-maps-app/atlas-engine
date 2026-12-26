@@ -46,7 +46,7 @@ Cover::ground(tile, above)                  -> Result<Option<Ground::{All(class)
 Cover::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::cover::Cells, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
-flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, tier }, Refused>
+flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, known, tier }, Refused>
 star_list(file)             -> Result<Vec<atlas_geo::stars::Star>, Refused>
 stars(file, limit)          -> Result<atlas_geo::stars::Stars, Refused>
 world(head)                 -> Result<World { bytes, layers }, Refused>
@@ -160,7 +160,8 @@ asked for is not in it).
   below the ground and a million kilometres above it, with a direction of unit length to 1 in 10 to the
   power of 12, a moved time and an exposure within what the options allow, parts and a tier that there
   are. There is one way to write each, so nothing in it has to be put right: what is let in is what was
-  written, to the last bit. It is described in `flight.rs`.
+  written, to the last bit. It also says which parts the program had that wrote it, for a newer one may read it.
+  What only a program has that is newer than the reader is left out. It is described in `flight.rs`.
 - **A list of stars**, the one that [ours](stars.md) are made from: a line of text for each, with six
   things between commas under a first line that says which. Numbers are plain decimal ones, with as many
   digits as that list has, places are in the sky, and a star without a colour has none. What it is called

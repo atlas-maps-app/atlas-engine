@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_android --test program e2e_on_android_powervr_has_northern_lights_out_of_an_image_or_none
 --- find
-        let features = self.engine.parts(features, self.has_table);
+        let features = self.engine.parts(features, self.has_table());
 --- replace
-        let features = if self.has_table { features } else { self.engine.parts(features, false) };
+        let features = if self.has_table() { features } else { self.engine.parts(features, false) };
 --- end

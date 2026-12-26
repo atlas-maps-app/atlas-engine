@@ -1,5 +1,5 @@
 # The panel keeps only the corners of the display free, and Android lays its three buttons over the lowest ones of the panel.
-file: crates/atlas_app/src/fly/panel/paper.rs
+file: crates/atlas_app/src/fly/sheet/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel nothing_is_under_the_bar
 --- find
 const BAR: f64 = 48.0;

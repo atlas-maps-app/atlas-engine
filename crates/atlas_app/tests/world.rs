@@ -163,7 +163,8 @@ fn e2e_one_file_shows_its_land_without_a_table_of_the_air() {
     let run = atlas(&view).args(world).arg("--out").arg(&out).env("ATLAS_ANSWERS", "vkCreateRenderPass 3 1 -13").output();
     let run = run.expect("start the program");
     assert!(run.status.success(), "{:?}", said(&run));
-    assert_eq!(said(&run).1, "no table of the air: vkCreateRenderPass failed with VkResult -13\n");
+    // (Until 2026-12-25 it spoke of the table alone. But the image of northern lights comes and goes with it.)
+    assert_eq!(said(&run).1, "no table of the air and no image of northern lights: vkCreateRenderPass failed with VkResult -13\n");
     assert!(std::fs::read(&out).ok() == Some(right), "another picture: {}", out.display());
 }
 

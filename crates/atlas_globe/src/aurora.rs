@@ -1,8 +1,8 @@
 //! The aurora out of an image (docs/parts/aurora.md, "Out of an image").
 //!
 //! How much light comes along a ray takes many samples to find out, and in the next pixel it is
-//! nearly the same: nothing in the model is finer than some 5 km. So a picture whose air comes out
-//! of a table has an image for its aurora, with fewer texels than the picture has pixels, and every
+//! nearly the same: nothing in the model is finer than some 5 km. So a picture has an image for its
+//! aurora, with fewer texels than it has pixels, whether there is air in it or not, and every
 //! texel gets as many samples as its ray needs. The globe's own program fills it, with nothing but
 //! the aurora on. How wide a texel is and how far it is from one sample to the next goes by where
 //! the viewer is and by the lens. It does not go by the tier, nor by whether anything moves: so

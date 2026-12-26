@@ -1,0 +1,8 @@
+# The GPU had no room for the image of the northern lights once. Somebody turns the phone, or comes back to it, and still there are none.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_northern_lights_are_waited_for
+--- find
+                *no_table_at = None;
+--- replace
+                let _ = &*no_table_at;
+--- end

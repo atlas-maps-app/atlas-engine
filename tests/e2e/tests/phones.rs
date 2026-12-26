@@ -190,6 +190,7 @@ fn undrawn() -> Answering {
     answer(&[undrawn("vkQueueSubmit"), undrawn("vkWaitForFences")])
 }
 
+/// (Until 2026-12-25 this went by the table of the air, without which there was no image. Now it has a switch of its own.)
 fn fills_lights(features: Features) -> bool {
     features.contains(Features::AURORA.with(Features::AURORA_IMAGE))
 }

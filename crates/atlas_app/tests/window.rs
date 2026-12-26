@@ -433,7 +433,8 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
 }
 
 /// There is no memory for the table that the air comes out of: the program says so, and every pixel goes through the air
-/// itself, as if somebody had left the table out, until the key that switches the air has brought it anew.
+/// itself, as if somebody had left the table out, until the key that switches the air has brought it anew, or the picture has another
+/// size. (Before 2026-12-25 only the key did.)
 #[test]
 fn e2e_window_goes_on_when_there_is_no_memory_for_the_air() {
     let _gpu = gpu_lock();
@@ -444,10 +445,20 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_air() {
     // copied from. The first of the table's images comes, and the second does not.
     let driver = "vkAllocateMemory 8 1 -2";
     let Some((_, complaint)) = fly_with_a_driver_that_says("air_memory", "320x200", &script, driver) else { return };
-    assert_eq!(complaint, "no table of the air: vkAllocateMemory failed with VkResult -2\n");
+    // (Until 2026-12-25 it spoke of the table alone. But the image of northern lights comes and goes with it.)
+    assert_eq!(complaint, "no table of the air and no image of northern lights: vkAllocateMemory failed with VkResult -2\n");
     let pictures = [Features::AIR_TABLE, Features::ATMOSPHERE, Features::NONE].map(|off| picture(start(), PARTS.without(off), (320, 200)));
     assert!(pictures[0] != pictures[2] && pictures[1] != pictures[2], "pictures that prove nothing");
     for (shot, right) in shots.iter().zip(&pictures) {
+        assert!(std::fs::read(shot).expect("a picture") == *right, "not the picture that should be on show: {}", shot.display());
+    }
+    let shots = ["small", "large"].map(|name| file(&format!("air_memory_{name}.png")));
+    let script = format!("capture {}\nresize 400 260\ncapture {}\n", shots[0].display(), shots[1].display());
+    let Some((_, complaint)) = fly_with_a_driver_that_says("air_memory_sizes", "320x200", &script, driver) else { return };
+    assert_eq!(complaint.lines().count(), 1, "{complaint}");
+    let [bare, right] = [Features::AIR_TABLE, Features::NONE].map(|off| picture(start(), PARTS.without(off), (400, 260)));
+    assert!(bare != right, "pictures that prove nothing");
+    for (shot, right) in shots.iter().zip([&pictures[0], &right]) {
         assert!(std::fs::read(shot).expect("a picture") == *right, "not the picture that should be on show: {}", shot.display());
     }
 }

@@ -1,0 +1,14 @@
+# Whoever goes home with a stroke over the large button has turned it on: Android takes the finger away, and that counts as a tap.
+file: crates/atlas_app/src/fly/sheet.rs
+killed-by: -p atlas_android --features internet,e2e/internet --test internet_page e2e_on_android_the_internet_is_off_until
+--- find
+            Phase::Cancelled => {
+                (self.held, self.is_old) = (None, true);
+                None
+            }
+--- replace
+            Phase::Cancelled => {
+                (self.held, self.is_old) = (None, true);
+                held.does.filter(|pressed| does == Some(*pressed))
+            }
+--- end

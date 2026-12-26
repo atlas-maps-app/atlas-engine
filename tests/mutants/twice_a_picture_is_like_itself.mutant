@@ -1,0 +1,8 @@
+# The first picture is compared with itself, and a GPU that draws wrongly is never found out.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_same_picture_is_the_same_twice
+--- find
+(compare(first, pixels, 
+--- replace
+(compare(first, first, 
+--- end

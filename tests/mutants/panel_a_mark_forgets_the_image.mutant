@@ -1,0 +1,8 @@
+# Whoever has marked something without the image of the northern lights is told to look without the table of the air, which is another picture.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p e2e --test rules e2e_a_mark_leaves_out_what_was_off
+--- find
+    (Features::AURORA_IMAGE, "--no-aurora-image"),
+--- replace
+    (Features::AURORA_IMAGE, "--no-air-table"),
+--- end

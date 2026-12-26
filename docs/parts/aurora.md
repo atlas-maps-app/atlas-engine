@@ -138,12 +138,17 @@ nor any air. Until 2026-12-25 it came only with the table, and so there was none
   a whole flight there is one program for a picture with northern lights, and one that fills the image.
 - **It is there where it is of use.** Where a pixel is wider than 9 km at the farthest curtains two of
   them are too wide for a texel, and every pixel works out its own aurora. A picture that is a radian
-  high and has 2,340 rows, as on a phone, has the image up to 14,500 km, one with 1,080 rows up to 4,300
-  km, and one with 385 up to 390 km. Without an aurora in the picture, or with
+  high and has 2,340 rows has the image up to 14,500 km, one with 1,080 rows up to 4,300
+  km, and one with 385 up to 390 km. On a phone the program looks through 35 degrees along the shorter side. With 1,080
+  pixels there the image ends at 9,200 km, and its texels are two pixels wide from 3,400 km on.
+  Without an aurora in the picture, or with
   the part off, there is no image either, no pass and no command, and the program does not know of it.
 - **On PowerVR's GPUs it is there from everywhere** (`Features::AURORA_IMAGE_ALWAYS`, which `Engine::parts` puts on), with texels
   of two pixels from where there is none on others. From 40,000 km that shows: all of the lights are some hundred
-  pixels wide there. If such a GPU cannot make the image there are no lights.
+  pixels wide there. A flight on a phone begins at 17,000 km with 13.8 km to a pixel, so its first picture by night
+  comes about like that, and is most like the last row of the second table below. If such a GPU cannot make the image there are no
+  lights, and nothing waits for any. (`--measure` has a line without the image,
+  "aurora no lights image", which says what the image saves. On such a GPU that line is about noise, on purpose.)
 - **In it is light in kilorayleighs**, as four half floats: of the curtains and of the red glow, in front
   of the air and behind it. The most there can be is 21,000 ([below](#when-it-is-drawn)), and a half
   float holds 65,504.
@@ -166,7 +171,8 @@ nor any air. Until 2026-12-25 it came only with the table, and so there was none
 | the limb from 300 km | 3.5 / 3.3 / 19 | 22.7 / 16.7 / 66 | 7.2 / 5.9 / 28 |
 | the limb from 2,000 km | 5.1 / 3.9 / 25 | 17.0 / 12.7 / 77 | 5.1 / 3.5 / 24 |
 
-It has 1.001 to 1.017 of the light. Air hides much of what is near the horizon. Without any, and from farther away
+It has 1.001 to 1.017 of the light, and from the two places far away in the second table 1.05 and 1.09, of which nobody knows
+yet how much is due to the choice of what is compared (only what shows light). Air hides much of what is near the horizon. Without any, and from farther away
 (`e2e_an_aurora_without_air_is_what_many_rays_see`, `e2e_an_aurora_out_of_an_image_from_afar_is_nearly_what_many_rays_see`):
 
 | without air | out of the image | tier 0 | tier 3 |
@@ -284,7 +290,9 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
   (`e2e_an_image_of_the_aurora_costs_what_it_says`). The image has room for a texel for 2 x 2 pixels,
   of 8 bytes: 5 MB for a picture of 1080 x 2340. It is made with the first aurora in sight, and goes when
   the picture gets another size. A frame allocates nothing. If there is no memory for it a picture comes all
-  the same, and every pixel works out its own (`e2e_an_image_of_the_aurora_that_fails_anywhere_leaves_nothing_behind`).
+  the same (`e2e_an_image_of_the_aurora_that_fails_anywhere_leaves_nothing_behind`): every pixel works out its own, and on
+  PowerVR's GPUs there are no lights. With another size or another surface the program asks for it anew. It cannot tell
+  whether it was this image or a table of the air that failed, and does without both until then.
 - **Without**: no pass, no draw, no texture, no memory of its own, no byte more per frame. Kp
   and time share the one float of the 80-byte block that was unused
   (`pack_sky`), Kp in tenths and the time in 1/128 s.

@@ -9,11 +9,13 @@
 //! what the exposure is fixed to     f32: 0 if it follows the light
 //! the parts that are on             u32: a bit each
 //! the tier that it is fixed to      u32: one more than that, 0 if it chooses by itself
-//! the parts that there were         u32: a bit each
+//! the parts that there were         u32: a bit each, all of them up to the newest
 //! ```
 //!
-//! A program with other parts begins at its start. For it may be a newer one that has been installed over the one that
-//! wrote this: a part that is new would be off then, and nobody has switched it off. (Version 1 did not say which there were.)
+//! A newer program may be installed over the one that wrote this, and what people have switched stays as it is then. A part
+//! that is new there is as it is at every start, for nobody has switched it: so this says which ones there were. For that
+//! each part keeps its bit for ever, and a version that has more to say says it at the end and goes on reading this one.
+//! (Version 1 did not say which parts there were. What it has left is not taken up: that happens once.)
 
 use crate::reader::Reader;
 use crate::{Refused, Why};
@@ -34,6 +36,8 @@ pub struct Flight {
     pub exposure: Option<f32>,
     /// The parts that are on, a bit each.
     pub parts: u32,
+    /// The parts that there were, a bit each. Nobody has switched any other.
+    pub known: u32,
     /// The tier that it is fixed to. If to none, it chooses by itself.
     pub tier: Option<u8>,
 }
@@ -52,12 +56,12 @@ const EXPOSURES: RangeInclusive<f32> = 1.0e-6..=1.0e9;
 const UNIT: RangeInclusive<f64> = 0.999_999_999_999..=1.000_000_000_001;
 
 impl Flight {
-    /// `parts` are those that there are in this program, a bit each.
-    pub fn bytes(&self, parts: u32) -> [u8; FLIGHT] {
+    /// What [`flight`] reads.
+    pub fn bytes(&self) -> [u8; FLIGHT] {
         let mut out = [0; FLIGHT];
         let (DVec3 { x, y, z }, turn) = (self.pos, self.orient);
         let long = [x, y, z, turn.x, turn.y, turn.z, turn.w, self.moved];
-        let short = [self.exposure.map_or(0, f32::to_bits), self.parts, self.tier.map_or(0, |tier| u32::from(tier) + 1), parts];
+        let short = [self.exposure.map_or(0, f32::to_bits), self.parts, self.tier.map_or(0, |tier| u32::from(tier) + 1), self.known];
         out[..8].copy_from_slice(&MARK);
         for (to, number) in out[8..72].chunks_exact_mut(8).zip(long) {
             to.copy_from_slice(&number.to_le_bytes());
@@ -71,7 +75,8 @@ impl Flight {
 
 /// Reads a flight. `parts` are those that there are, a bit each, and `tiers` is how many.
 ///
-/// What comes out is a view that somebody can have come to, and there is one way only to write each.
+/// What comes out is a view that somebody can have come to, and there is one way only to write each. If a newer program has
+/// left it, the parts that only that one has are not in it.
 pub fn flight(bytes: &[u8], parts: u32, tiers: u8) -> Result<Flight, Refused> {
     let refuse = |at: usize, why: Why| Err(Refused { at, why });
     let mut r = Reader { input: bytes, at: 0, short: Why::Truncated };
@@ -100,18 +105,19 @@ pub fn flight(bytes: &[u8], parts: u32, tiers: u8) -> Result<Flight, Refused> {
         return refuse(72, Why::Malformed("an exposure that shows nothing"));
     }
     let on = r.u32()?;
-    if on & !parts != 0 {
-        return refuse(76, Why::Unsupported("a part that there is not"));
-    }
     let tier = r.u32()?;
     if tier > u32::from(tiers) {
         return refuse(80, Why::Unsupported("a tier that there is not"));
     }
-    if r.u32()? != parts {
-        return refuse(84, Why::Unsupported("the parts of another program"));
+    let known = r.u32()?;
+    if known & known.wrapping_add(1) != 0 {
+        return refuse(84, Why::Malformed("parts with a gap between them"));
+    }
+    if on & !known != 0 {
+        return refuse(76, Why::Malformed("a part that there was not"));
     }
     if r.at != bytes.len() {
         return refuse(r.at, Why::Malformed("more after the end"));
     }
-    Ok(Flight { pos, orient, moved, exposure, parts: on, tier: tier.checked_sub(1).map(|tier| tier as u8) })
+    Ok(Flight { pos, orient, moved, exposure, parts: on & parts, known: known & parts, tier: tier.checked_sub(1).map(|tier| tier as u8) })
 }

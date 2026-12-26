@@ -1,0 +1,11 @@
+# The tests of the package with internet are built in a call of their own, which names the packages. One that is missing there would have
+# tests that never run.
+file: xtask/src/main.rs
+killed-by: -p e2e --test rules e2e_what_only_the_debug_package_has_is_asked_for_by_name
+--- find
+    "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
+
+--- replace
+    "-p", "atlas_app", "-p", "e2e",
+
+--- end

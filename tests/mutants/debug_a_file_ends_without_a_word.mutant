@@ -2,7 +2,7 @@
 file: crates/atlas_window/src/android/debug/kept.rs
 killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_file_says_when_it_is_full
 --- find
-        text = kept.text(false, if in_passing { NEARLY_FULL } else { FULL });
+        text = kept.text(false, words);
 --- replace
         return;
 --- end

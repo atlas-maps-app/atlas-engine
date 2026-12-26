@@ -632,7 +632,7 @@ pub struct Engine {
     stars: Option<StarLayer>,
     /// `None` while there are no light and shadow on the ground, likewise.
     relief: Option<ReliefLayer>,
-    /// `None` until a frame has a table of the air, likewise.
+    /// `None` until a frame has a table of the air or an image of the aurora, likewise.
     air: Option<AirLayer>,
     /// The last frame was refused for want of one: [`lacks_table`](Self::lacks_table).
     lacks_table: bool,
@@ -900,6 +900,17 @@ impl Engine {
                 p.stale |= p.capture_next && !p.copyable;
                 p.capture_next
             }
+        }
+    }
+
+    /// From now on frames are not copied to memory any more, until somebody asks for one again. The next one gets images that
+    /// can only be drawn to, as before the first was asked for, and the room for a copy goes. (Out of images that can be copied
+    /// from, some GPUs may show slower.) Only the debug package goes on after it has read some.
+    #[cfg(feature = "panel")]
+    pub fn stop_capturing(&mut self) {
+        if let Target::Present(p) = &mut self.target {
+            p.stale |= p.copyable;
+            (p.copyable, p.capture_next) = (false, false);
         }
     }
 

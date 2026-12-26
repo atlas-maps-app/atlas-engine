@@ -1,0 +1,8 @@
+# The names of the map are seen through the panel, a little, right behind what is to be read there.
+file: crates/atlas_app/src/fly/sheet/paper.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel nothing_on_a_page_is_cut_off_or_covered
+--- find
+ground: Color::Ground, hides: 255 }
+--- replace
+ground: Color::Ground, hides: 244 }
+--- end

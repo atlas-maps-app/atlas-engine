@@ -22,11 +22,24 @@ measure = []
 stand-in = ["atlas_window/stand-in"]
 # The debug package's: a panel over the picture, and what it needs of the window (see docs/parts/debug.md). Nothing
 # for everybody enables it.
-debug = ["atlas_window/debug", "atlas_engine/panel"]
+debug = ["panel", "atlas_window/debug"]
+# The package that may ask somebody, if whoever has it says so on a page over the picture (see docs/parts/internet.md). Nothing without
+# internet enables it.
+internet = ["panel"]
+# What lies over the picture for these two, and the fingers on it. No package has it by itself.
+panel = ["atlas_engine/panel"]
 
 [[test]]
 name = "debug_panel"
 required-features = ["debug"]
+
+[[test]]
+name = "internet_page"
+required-features = ["internet"]
+
+[[test]]
+name = "both_on_the_panel"
+required-features = ["internet", "debug"]
 
 [dependencies]
 atlas_sys.workspace = true

@@ -1,0 +1,8 @@
+# The export looks for marks by the words that the panel says. Whoever changes one of the two has to change the other.
+file: crates/atlas_window/src/android/debug/marked.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_log_is_saved_and_shared
+--- find
+words.starts_with(b"mark ") ||
+--- replace
+words.starts_with(b"marks ") ||
+--- end

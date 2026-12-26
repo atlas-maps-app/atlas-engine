@@ -252,7 +252,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 128 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
+That is 129 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
 own calculates and in whom it asks for something, and those in shaders wherever the compiler makes other
 words of the shaders than the ones in the repository. GitHub's machines have the very compiler that made these.
 
@@ -293,7 +293,7 @@ fails or if the layer says anything that is not in a short list with a reason
 too: its tests are built in a call of their own, as in `ci`. In that list are fourteen tests that tell the
 engine of a surface that the driver does not have, and one that plays a display. Each of
 them runs by itself, and its messages have to come. (A test of `xtask` finds whoever does the first
-and is not on the list.) So has the one message that the three files
+and is not on the list.) So has the one message that the seven files
 bring whose tests play Android: it has the formats of phones, which the driver's surface has
 not. The layer writes into a pipe that this command listens to. So it is heard, too, when a
 test starts the program and keeps what that prints. And it says of every engine that it is

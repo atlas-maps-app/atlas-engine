@@ -659,7 +659,9 @@ fn e2e_a_table_of_the_air_that_cannot_be_made_is_said() {
         let (said, complaint) = said(&run);
         assert!(run.status.success() && said.contains("air table off"), "{said}{complaint}");
         let words: Vec<&str> = answer.split(' ').collect();
-        assert_eq!(complaint, format!("no table of the air: {} failed with VkResult {}\n", words[0], words[3]));
+        // (Until 2026-12-25 it spoke of the table alone. But the image of northern lights comes and goes with it.)
+        let expected = format!("no table of the air and no image of northern lights: {} failed with VkResult {}\n", words[0], words[3]);
+        assert_eq!(complaint, expected);
         assert!(std::fs::read(&out).ok().as_ref() == Some(&right), "not the picture without a table");
     }
 }
@@ -694,7 +696,10 @@ fn e2e_powervr_has_northern_lights_out_of_an_image_or_none() {
         let run = atlas.output().expect("start");
         let ((said, complaint), what) = (said(&run), format!("maker {vendor}, refused: {is_refused}"));
         assert!(run.status.success(), "{what}: {said}{complaint}");
-        let expected = if is_refused { "no table of the air: vkCreateRenderPass failed with VkResult -13\n" } else { "" };
+        // (Until 2026-12-25 it spoke of the table alone, and nobody heard where the lights were.)
+        let without = "no table of the air and no image of northern lights: vkCreateRenderPass failed with VkResult -13\n";
+        let gone = "no northern lights: this GPU draws them wrongly without that image\n";
+        let expected = [if is_refused { without } else { "" }, if is_refused && vendor == "4112" { gone } else { "" }].concat();
         assert_eq!(complaint, expected, "{what}");
         for (name, part) in [("aurora", Features::AURORA), ("air table", Features::AIR_TABLE), ("aurora image", Features::AURORA_IMAGE)] {
             let state = format!(", {name} {}", if features.contains(part) { "on" } else { "off" });

@@ -1,0 +1,8 @@
+# Parts get their bits one after the other, and a flight that says otherwise is damaged. It is let in.
+file: crates/atlas_gate/src/flight.rs
+killed-by: -p atlas_gate --test flight e2e_every_broken_rule
+--- find
+    if known & known.wrapping_add(1) != 0 {
+--- replace
+    if known == 0 && known.wrapping_add(1) != 1 {
+--- end

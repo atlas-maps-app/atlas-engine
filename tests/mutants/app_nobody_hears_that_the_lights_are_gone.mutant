@@ -1,0 +1,8 @@
+# A phone cannot make the image of the northern lights and so has none, and its log does not say so.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_powervr_has_northern_lights
+--- find
+    if gone.contains(Features::AURORA) {
+--- replace
+    if gone.contains(Features::AURORA.with(Features::GROUND)) {
+--- end

@@ -8,11 +8,16 @@
 use atlas_app::panel::failed::{self, Does};
 use atlas_app::panel::numbers::{A_SECOND, AT_LEAST, Numbers, OVER_AFTER, PICTURES, Sum, why};
 use atlas_app::panel::paper::{self, Buttons, Line, MADE_FOR, MOST, Paper, Place, rows_of};
-use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What};
+use atlas_app::panel::{AFAR, Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What, beside};
+use atlas_app::sheet::Sheet;
 use atlas_camera::Camera;
+use atlas_engine::{Settings, build_frame_under};
 use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
-use atlas_frame::{Features, Frame};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::Geodetic;
+use atlas_geo::moon::moon_ecef;
+use atlas_geo::sun::sun_direction_ecef;
+use atlas_globe::look::{exposure_for, light_in_view_with};
 use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_sys::Instant;
 use atlas_window::{Phase, debug};
@@ -21,7 +26,7 @@ use std::time::Duration;
 
 const PLACE: Place = Place { at: [0, 0], columns: 45, rows: 24, scale: 3, free: [0, 0, 1], button: 3 };
 
-fn facts() -> Facts {
+fn facts() -> Facts<'static> {
     Facts {
         size: (1080, 2340),
         interval: 1.0 / 60.0,
@@ -33,6 +38,9 @@ fn facts() -> Facts {
         bytes: 123_456_789,
         heat: Some("light"),
         look: Look { lat: -47.123_45, lon: -128.123_45, height: 12_345_678.0, heading: 359.7, pitch: -89.9, roll: 0.0 },
+        // (What that says is `both_on_the_panel.rs`'s.)
+        #[cfg(feature = "internet")]
+        internet: (atlas_app::internet::State { on: false, lights: true, waits: false, kp: None, asked: 0, last: None, wrong: None }, 3.0),
     }
 }
 
@@ -54,7 +62,7 @@ fn moved(panel: &mut Panel) {
 /// What it says, row by row, with `#` for what is no letter.
 fn text(panel: &Panel, place: Place) -> Vec<String> {
     let letter = |word: &u32| if (32..127).contains(&(word & 0xff)) { (word & 0xff) as u8 as char } else { '#' };
-    panel.drawn.chunks(place.columns as usize).take(place.rows as usize).map(|row| row.iter().map(letter).collect()).collect()
+    panel.sheet.drawn.chunks(place.columns as usize).take(place.rows as usize).map(|row| row.iter().map(letter).collect()).collect()
 }
 
 fn all_places() -> impl Iterator<Item = Place> {
@@ -63,7 +71,8 @@ fn all_places() -> impl Iterator<Item = Place> {
 }
 
 /// On every page, wherever the panel is and however far that is moved: what is on a button is all there, buttons do not lie over each
-/// other nor over any text, and each is as high as a finger needs. And every page can be moved until all of it was seen.
+/// other nor over any text, and each is as high as a finger needs. Nothing of the map is seen through it. And every page can be moved until
+/// all of it was seen.
 #[test]
 fn nothing_on_a_page_is_cut_off_or_covered() {
     let labels = |page: Page| -> Vec<&str> {
@@ -89,10 +98,11 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
             loop {
                 panel.write(place, &facts());
                 let rows = text(&panel, place);
+                assert!(panel.sheet.drawn[..(place.rows * place.columns) as usize].iter().all(|word| word >> 16 & 0xff == 255), "{page:?}");
                 missing.retain(|label| !rows.iter().any(|row| row.contains(label)));
                 assert!(!rows.iter().any(|row| row.contains("to 360")), "north is 0: {rows:#?}");
                 assert!(PAGES.iter().all(|(name, _)| rows[..place.button as usize].iter().any(|row| row.contains(name))), "{rows:#?}");
-                let buttons: Vec<_> = panel.buttons.all[..panel.buttons.count].iter().flatten().collect();
+                let buttons: Vec<_> = panel.sheet.buttons.all[..panel.sheet.buttons.count].iter().flatten().collect();
                 assert!(buttons.len() < paper::MOST_BUTTONS, "there may be more than there is room for");
                 for (nth, button) in buttons.iter().enumerate() {
                     let is_apart = |other: &&&paper::Button<What>| {
@@ -105,18 +115,18 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
                     // Its edges are whole: no text has run over them.
                     for row in button.rows[0]..button.rows[1] {
                         let ends = [button.columns[0], button.columns[1] - 1]
-                            .map(|column| panel.drawn[(row * place.columns + column) as usize] & 0xff);
+                            .map(|column| panel.sheet.drawn[(row * place.columns + column) as usize] & 0xff);
                         let edges = |side: usize| glyph::EDGES.map(|row| row[side]);
                         // (In the last column a sign may say that there is more above or below.)
                         let is_right = edges(2).contains(&ends[1]) || [glyph::ABOVE, glyph::BELOW].contains(&ends[1]);
                         assert!(edges(0).contains(&ends[0]) && is_right, "{:?} on {place:?}: {rows:#?}", button.does);
                     }
                 }
-                let up = panel.moved[page as usize];
-                if up >= panel.farthest {
+                let up = panel.sheet.moved;
+                if up >= panel.sheet.farthest {
                     break;
                 }
-                panel.moved[page as usize] = up + 1;
+                panel.sheet.moved = up + 1;
             }
             assert_eq!(missing, [""; 0], "{page:?} on {place:?}");
         }
@@ -172,7 +182,7 @@ fn pages_fit_on_a_usual_phone() {
             (panel.is_open, panel.page) = (true, page);
             moved(&mut panel);
             panel.write(place, &facts());
-            assert_eq!(panel.farthest, 0, "{page:?} at {size:?}");
+            assert_eq!(panel.sheet.farthest, 0, "{page:?} at {size:?}");
         }
     }
 }
@@ -188,12 +198,12 @@ fn to_write_it_asks_for_no_memory() {
         (panel.is_open, panel.page) = (is_open, page);
         let scope = AllocScope::begin();
         let is_other = panel.write(PLACE, &facts);
-        panel.place = Some(PLACE);
-        panel.put(&mut frame);
+        panel.sheet.place = Some(PLACE);
+        panel.sheet.put(&mut frame);
         assert_eq!(scope.allocs(), 0, "{page:?}");
         assert!(is_other, "{page:?}");
         assert_eq!(frame.panel.check(), Ok(()));
-        assert_eq!(frame.panel.drawn(), &panel.drawn[..45 * 24]);
+        assert_eq!(frame.panel.drawn(), &panel.sheet.drawn[..45 * 24]);
         assert!(!panel.write(PLACE, &facts), "{page:?} is another one though nothing has changed");
     }
 }
@@ -216,6 +226,79 @@ fn a_mark_leads_back_to_its_place() {
                 let off = [there.forward() - back.forward(), there.up() - back.up()].map(|off| off.length());
                 assert!(off.iter().all(|off| *off < 1.0e-6), "{from:?}: {:?}, {off:?}", Look::of(&there));
             }
+        }
+    }
+}
+
+/// Whoever goes to the mountains sees them beside the panel, and not behind its edge: what the camera is to look at is in the middle of what
+/// the panel leaves free, wherever that is. Without a panel it is in the middle of the picture.
+#[test]
+fn mountains_are_in_the_middle_of_what_is_free() {
+    const FOV: f64 = 0.8;
+    let mountains = PLACES.iter().find(|place| place.name == "Everest").expect("a place");
+    let there = mountains.camera(0.0, FOV).forward();
+    let usual =
+        [((1080, 2340), 2.6), ((2340, 1080), 2.6), ((720, 1600), 2.0), ((1600, 720), 2.0), ((1170, 1080), 2.6), ((2560, 1600), 1.0)];
+    for (size, density) in usual {
+        let open = Place::open(size, density);
+        let (width, height) = (f64::from(size.0), f64::from(size.1));
+        for panel in [None, open] {
+            let camera = mountains.past(beside(panel, size, FOV), FOV);
+            let seen = [camera.right(), camera.up(), camera.forward()].map(|side| side.dot(there));
+            let to_a_pixel = 0.5 * height / (0.5 * FOV).tan() / seen[2];
+            let found = [0.5 * width + seen[0] * to_a_pixel, 0.5 * height - seen[1] * to_a_pixel];
+            let right = match panel {
+                None => [0.5 * width, 0.5 * height],
+                Some(place) if place.at[1] > 0 => [0.5 * width, 0.5 * f64::from(place.at[1])],
+                Some(place) => [0.5 * (width + f64::from(place.columns * CELL[0] * place.scale)), 0.5 * height],
+            };
+            // (Sideways it is a little off, for the camera does not look along the horizon.)
+            let off = found.iter().zip(right).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(off < 0.01 * height, "{size:?}: {found:?}, not {right:?}");
+        }
+    }
+}
+
+/// Two places are looked at for their northern lights, to see whether those are the same twice. So they have to be on show there: without
+/// them it is another picture, in the same light. From one place a phone has them out of an image, and from the other no phone has. (That
+/// one was over the pole at first. A part of the day was in sight, the eyes were used to it, and with the lights and
+/// without them it was the same picture.)
+#[test]
+fn northern_lights_are_on_show_where_they_are_looked_at() {
+    let _gpu = e2e::gpu_lock();
+    let everything = [Features::AIR_TABLE, Features::AURORA, Features::AURORA_IMAGE, Features::MOON];
+    let everything = everything.into_iter().fold(Features::ATMOSPHERE, Features::with);
+    let near = PLACES.iter().find(|place| place.name == "aurora").expect("a place");
+    let frame = |view: &View, seconds: f64, features: Features| {
+        let mut frame = Frame::new();
+        let settings = Settings { features, tier: 3, output: OutputMode::SdrSrgb };
+        build_frame_under(&mut frame, view, &Sky { kp: 3.0, seconds }, &settings).expect("a frame");
+        frame
+    };
+    let mut engine = e2e::engine(270, 585, OutputMode::SdrSrgb);
+    for (place, has_image) in [(near, true), (&AFAR, false)] {
+        let (time, name) = (place.time, place.name);
+        // (The lens of the program, 45 degrees along the shorter side.)
+        let view = |(width, height): (u32, u32)| {
+            let (sun_dir, sun_illuminance) = (sun_direction_ecef(time), std::f32::consts::PI);
+            let sides = f64::from(height) / f64::from(width.min(height));
+            let camera = place.camera(0.0, 2.0 * (22.5f64.to_radians().tan() * sides).atan());
+            let view = View { camera, width, height, density: 1.0, sun_dir, sun_illuminance, exposure: 1.0 };
+            View { exposure: exposure_for(light_in_view_with(&view, everything, Some(moon_ecef(time)))), ..view }
+        };
+        for size in [(1080, 2340), (2340, 1080), (1440, 3120), (720, 1600)] {
+            assert_eq!(frame(&view(size), time, everything).aurora.is_some(), has_image, "{name} at {size:?}");
+        }
+        for features in
+            [Features::NONE, Features::AIR_TABLE, Features::ATMOSPHERE, Features::AURORA_IMAGE].map(|part| everything.without(part))
+        {
+            let view = view(engine.size());
+            let [with, without] = [features, features.without(Features::AURORA)].map(|features| {
+                engine.render(&frame(&view, time, features)).expect("a picture");
+                e2e::decode_rgb8(engine.pixel_layout(), engine.pixels())
+            });
+            let brighter = with.iter().zip(&without).filter(|(a, b)| a[1] >= b[1].saturating_add(16)).count();
+            assert!(brighter * 200 > with.len(), "{name} with {features:?}: {brighter} of {} pixels show them", with.len());
         }
     }
 }
@@ -301,6 +384,23 @@ fn it_is_the_lower_or_the_left_half() {
     }
     assert_eq!(Place::open((0, 0), 2.0), None);
     assert_eq!(Place::open((90, 160), 2.0), None, "there is no room for anything");
+}
+
+/// If a window becomes so small that there is no room for it, it is gone, and a finger there is no finger on it. That takes one picture,
+/// and none after it.
+#[test]
+fn it_is_gone_where_there_is_no_room() {
+    let mut sheet = Sheet::<u8>::new();
+    let place = Place::closed((360, 800), 1.0);
+    let at = (40.0, 40.0);
+    assert_eq!(sheet.goes_to(place), place);
+    sheet.show(place.expect("there is room"), true);
+    assert_eq!((sheet.changes(), sheet.takes(1, Phase::Down, at, 1.0)), (1, Some(None)));
+    for _ in 0..2 {
+        assert_eq!(sheet.goes_to(Place::closed((90, 160), 2.0)), None);
+        assert_eq!((sheet.place, sheet.changes(), sheet.is_time(false)), (None, 2, false));
+        assert_eq!(sheet.takes(2, Phase::Down, at, 1.0), None);
+    }
 }
 
 #[test]
@@ -777,7 +877,7 @@ fn a_graph_says_when_it_was_too_much() {
     pictures(&mut panel.numbers, at, &[(20, 1, 1), (20, 16, 2), (20, 17, 2), (40, 99, 2), (20, 5, 2)]);
     panel.write(PLACE, &facts());
     let column = |back: u32| {
-        let word = |row: u32| panel.drawn[((PLACE.button + 3 + row) * PLACE.columns + PLACE.columns - back) as usize];
+        let word = |row: u32| panel.sheet.drawn[((PLACE.button + 3 + row) * PLACE.columns + PLACE.columns - back) as usize];
         [0, 1, 2].map(|row| (word(row) & 0xff, word(row) >> 8 & 15, word(row) >> 12 & 15))
     };
     let nothing = u32::from(b' ');

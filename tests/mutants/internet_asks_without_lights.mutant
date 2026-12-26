@@ -1,0 +1,8 @@
+# The page says that somebody is asked, though the lights are switched off and nobody is.
+file: crates/atlas_app/src/fly/internet.rs
+killed-by: -p atlas_app --features internet,e2e/internet --test internet_page it_says_how_it_stands
+--- find
+        _ if !lights => "It is on, but
+--- replace
+        _ if !lights && waits => "It is on, but
+--- end

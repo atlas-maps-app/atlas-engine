@@ -20,7 +20,7 @@ pub mod names;
 pub mod near;
 pub mod northern_lights;
 pub mod osm;
-#[cfg(feature = "debug")]
+#[cfg(feature = "panel")]
 pub mod panel;
 /// The programs of the panel, which the engine has with its feature alone: what holds for every program holds for these too.
 #[path = "../../../crates/atlas_engine/src/panel/shaders_gen.rs"]

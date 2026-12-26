@@ -150,7 +150,12 @@ fn ci(root: &Path) -> Result<(), String> {
         run(cargo(root).args(["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]));
         // Code that exists in debug builds only leaves other warnings behind.
         run(cargo(root).args(["clippy", "-q", "--release", "-p", "atlas_app", "--", "-D", "warnings"]));
-        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(["--all-targets", "--", "-D", "warnings"]));
+        for apart in [&DEBUG[..], &INTERNET[..]] {
+            run(cargo(root).args(["clippy", "-q"]).args(apart).args(["--all-targets", "--", "-D", "warnings"]));
+        }
+        // (With both there is no page about the internet, and so none of its tests.)
+        let both = ["--lib", "--test", "both*", "--", "-D", "warnings"];
+        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(INTERNET).args(both));
         Ok("clean".into())
     })?;
     step("release build", &|| {
@@ -169,7 +174,7 @@ fn ci(root: &Path) -> Result<(), String> {
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
     step("Android package", &|| apk::ci(root))?;
-    let more = || Ok::<_, String>([ships(root)?, debug(root)?].into_iter().flatten().collect());
+    let more = || Ok::<_, String>([ships(root)?, apart(root)?].into_iter().flatten().collect());
     step("tests", &|| ledger::run_tests(root, more()?, beside::at_once()?, &mut std::io::stdout()))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
@@ -869,7 +874,8 @@ fn android(root: &Path) {
             // that do something on some of them.)
             let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
             let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
-            for package in [&[][..], &["--features", "atlas_android/debug"]] {
+            let [debug, internet] = ["atlas_android/debug", "atlas_android/internet"];
+            for package in [&[][..], &["--features", debug], &["--features", internet], &["--features", debug, "--features", internet]] {
                 run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(package).args(lints));
             }
         }
@@ -881,7 +887,7 @@ fn android(root: &Path) {
 /// the rest is tried all the same: whoever reads the log of another machine wants to know all of it.
 fn tests(root: &Path) -> Result<(), String> {
     let (mut more, mut wrong) = (Vec::new(), String::new());
-    for some in [ships(root), debug(root)] {
+    for some in [ships(root), apart(root)] {
         match some {
             Ok(runs) => more.extend(runs),
             Err(why) => wrong += &format!("\n{why}"),
@@ -936,15 +942,28 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// What cargo is asked for to build these tests, which `cargo test --workspace` leaves out.
-fn debug_tests() -> Vec<&'static str> {
-    [&DEBUG[..], &["--test", "debug*"]].concat()
+/// The same for what only the packages with internet have (docs/parts/internet.md), and its feature `internet`.
+#[rustfmt::skip]
+const INTERNET: [&str; 8] = [
+    "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
+    "--features", "atlas_app/internet,atlas_android/internet,e2e/internet",
+];
+
+/// What cargo is asked for to build all tests that `cargo test --workspace` leaves out, one call after the other: those of either, and what is
+/// only there with both.
+fn apart_tests() -> [Vec<&'static str>; 3] {
+    let debug = [&DEBUG[..], &["--test", "debug*"]].concat();
+    let internet = [&INTERNET[..], &["--test", "internet*"]].concat();
+    let both = [&DEBUG[..], &INTERNET[..], &["--test", "both*"]].concat();
+    [debug, internet, both]
 }
 
-fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
+fn apart(root: &Path) -> Result<Vec<beside::Run>, String> {
     let mut runs = Vec::new();
-    for file in ledger::built(root, &debug_tests())? {
-        runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
+    for asked in apart_tests() {
+        for file in ledger::built(root, &asked)? {
+            runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
+        }
     }
     Ok(runs)
 }

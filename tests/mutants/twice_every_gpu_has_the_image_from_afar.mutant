@@ -1,0 +1,8 @@
+# Of every GPU the log says that Atlas never draws northern lights without their image, and not that it does so from far away.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_same_picture_is_the_same_twice
+--- find
+if is_never_seen { "Atlas always
+--- replace
+if is_never_seen || noise { "Atlas always
+--- end

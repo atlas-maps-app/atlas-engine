@@ -75,7 +75,8 @@ itself. Only what it does something about is listed here.
     (`e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set`). That loop had both, and Dawn goes round two things for this
     maker, whatever the driver's version: a `switch`, for which it writes ifs, and the conditions of loops and branches, which
     it guards (**read in source**, [23]). It was not the reason here. It costs nothing, and stays.
-  - **What nobody has seen yet** is the image from so far away that its texels are only two pixels wide.
+  - **What nobody has seen yet** is the image from so far away that its texels are only two pixels wide. On such a phone that is
+    the first picture of every flight by night. So it is the first thing to look at there.
 
 ## KosmicKrisp (the intended driver on Apple silicon)
 

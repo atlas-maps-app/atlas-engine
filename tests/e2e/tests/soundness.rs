@@ -669,6 +669,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         (packet.key.spec[5], packet.key.spec[6]) = (1, 4);
         frame.push(packet).unwrap();
     });
+    // (Until 2026-12-25 this was "an image and no table", and refused for want of one. An image needs none any more, but somebody to read it.)
     refused_with("an image and nothing else", &|frame| {
         let target = frame.target;
         frame.reset();

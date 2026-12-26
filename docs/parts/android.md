@@ -192,10 +192,13 @@ last bit something that the program could have written is said to be so in the l
 begins at its start.
 
 The options are kept with them, and compared. With others than before somebody wants to see something
-else, and nothing is taken up. Nor is it if there were other parts than now, which the flight says too:
-Android hands a package that was installed over an older one what that one has left, and a part that is
-new would be off there, though nobody has switched it off. A part that somebody wants and whose file could not be read is looked
+else, and nothing is taken up. A part that somebody wants and whose file could not be read is looked
 for again. Nothing else goes on: the ground does not glide any further, and eyes are used to the light.
+
+**A newer package that is installed over an older one** gets what that one has left. What somebody has
+switched stays as it is, and a part that is new is as at every start: it was not on when that was left, but nobody
+has switched it off. So the flight also says which parts there were. (Until 2026-12-25 it did not. What such a
+version has left is not taken up, and all of it begins once as at the first start.)
 
 ## The size of the window
 
@@ -405,9 +408,9 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 655,064 |
-| gaps, the directory, the signature | 19,737 |
-| all of it (budget: 10,262,000, of which the library 656,000) | 10,261,428 |
+| `lib/arm64-v8a/libatlas_android.so` | 656,192 |
+| gaps, the directory, the signature | 22,705 |
+| all of it (budget: 10,270,000, of which the library 660,000) | 10,265,524 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -418,9 +421,10 @@ all of it was over its 10,100,000. So both budgets became larger, 520,000 and 10
 [buildings](houses.md): what reads and draws them takes 70,616 here, and 63,100 on a Mac, though none come with it. And they
 were 616,000 and 10,210,000 once [the ground had a surface](ground.md) if somebody asks for it: 27,440 here, and 18,600 on a Mac. Its finer
 levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a phone what all that costs takes 4,536 here, and the library may have
-640,000 since then. The slopes of its corners take 2,840 of them. Both budgets are 656,000 and
-10,262,000 since [fingers hold that ground and the camera stays above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. That [names
-stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
+640,000 since then. The slopes of its corners take 2,840 of them. Both budgets were 656,000 and
+10,262,000 once [fingers held that ground and the camera stayed above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. And they are 660,000
+and 10,270,000 since [northern lights come out of their image](aurora.md#out-of-an-image) without a table of the air as well, and on some GPUs from everywhere,
+which takes 1,040. That [names stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
 can ask yet: it is refused, and a number out of a file says more of itself than before.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
 library begins at a multiple of that.

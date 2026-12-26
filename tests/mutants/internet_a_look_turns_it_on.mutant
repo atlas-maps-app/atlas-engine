@@ -1,0 +1,13 @@
+# Whoever opens the page to read what it is about has turned it on.
+file: crates/atlas_app/src/fly/internet/page.rs
+killed-by: -p atlas_android --features internet,e2e/internet --test internet_page e2e_on_android_the_internet_is_off_until
+--- find
+        What::Open => (panel.is_open, panel.sheet.moved) = (true, 0),
+
+--- replace
+        What::Open => {
+            (panel.is_open, panel.sheet.moved) = (true, 0);
+            app.lights.turn(true);
+        }
+
+--- end

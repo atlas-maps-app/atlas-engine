@@ -1,0 +1,9 @@
+# After MEASURE the images of the window are still made to be copied out of, which some GPUs draw to more slowly.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_measuring_leaves_all_as_it_was
+--- find
+    app.engine.stop_capturing();
+
+--- replace
+
+--- end

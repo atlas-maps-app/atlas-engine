@@ -1,0 +1,8 @@
+# A file that is full has 16 KB more for marks. Without that the panel says "Mark 1 is in the log", and it is not.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_full_file_has_room_for_marks
+--- find
+        (2, 0, NO_MORE_MARKS)
+--- replace
+        (1, MARKS, FULL)
+--- end

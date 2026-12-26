@@ -1,0 +1,8 @@
+# A window whose pictures cannot be read back is said to have drawn all of them right.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_same_picture_is_the_same_twice
+--- find
+return Ok(Some((Found::Unreadable, Duration::ZERO)));
+--- replace
+return Ok(Some((Found::Same, Duration::ZERO)));
+--- end

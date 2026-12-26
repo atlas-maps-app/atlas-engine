@@ -1,0 +1,9 @@
+# After MEASURE all parts are there that were there when the program began.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_measuring_leaves_all_as_it_was
+--- find
+(app.camera, app.features, app.eyes, app.sky) = before;
+--- replace
+(app.camera, app.features, app.eyes, app.sky) = before;
+    app.features = app.args.features;
+--- end

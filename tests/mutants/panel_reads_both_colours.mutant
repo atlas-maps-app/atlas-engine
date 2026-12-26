@@ -1,0 +1,8 @@
+# Each pixel under the panel reads the colour of the ink and that of the ground, and throws one of them away.
+file: shaders/panel.frag
+killed-by: -p e2e --test programs e2e_a_pixel_of_a_panel_reads_three_words
+--- find
+uint color = word[pc.first + ((ink ? letter >> 8u : letter >> 12u) & 15u)];
+--- replace
+uint color = ink ? word[pc.first + (letter >> 8u & 15u)] : word[pc.first + (letter >> 12u & 15u)];
+--- end

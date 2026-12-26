@@ -8,9 +8,13 @@ extern crate alloc;
 
 mod buildings;
 mod fly;
-/// What only the debug package has, for its tests.
+/// What only some packages have, for its tests.
+#[cfg(feature = "internet")]
+pub use fly::internet;
 #[cfg(feature = "debug")]
 pub use fly::panel;
+#[cfg(feature = "panel")]
+pub use fly::sheet;
 mod ground;
 mod kp;
 mod land;
@@ -586,8 +590,9 @@ fn run(a: &Args) -> Result<(), String> {
         let built = t.elapsed().as_nanos() as u64;
         let mut drawn = engine.render(&frame);
         if let Some(why) = drawn.as_ref().err().filter(|_| engine.lacks_table()) {
-            without_a_table(why);
-            settings.features = engine.parts(settings.features, false);
+            let features = engine.parts(settings.features, false);
+            without_a_table(why, settings.features.without(features));
+            settings.features = features;
             land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
             drawn = engine.render(&frame);
         }
@@ -744,10 +749,13 @@ fn complain(what: &str, why: &str) {
     }
 }
 
-/// The GPU could not make the table that the air comes out of, or the image that northern lights do. What is on then
-/// says [`Engine::parts`].
-fn without_a_table(why: &GpuError) {
-    complain("no table of the air", &why.to_string());
+/// The GPU could not make the table that the air comes out of, or the image that northern lights do. So there is neither now. What is on
+/// then says [`Engine::parts`], and `gone` is what was on before.
+fn without_a_table(why: &GpuError, gone: Features) {
+    complain("no table of the air and no image of northern lights", &why.to_string());
+    if gone.contains(Features::AURORA) {
+        complain("no northern lights", "this GPU draws them wrongly without that image");
+    }
 }
 
 /// Says which program the GPU's driver makes now, and once it is there how long that took. If a driver

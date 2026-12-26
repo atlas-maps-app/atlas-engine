@@ -627,6 +627,19 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
     out
 }
 
+/// A pixel under the debug package's panel reads three words out of the one buffer: what its character is, some of the dots of that, and a colour.
+/// It looks at no image, and there is no loop (docs/parts/panel.md).
+#[test]
+fn e2e_a_pixel_of_a_panel_reads_three_words() {
+    assert_eq!((of_images(&PANEL_FRAG), buffers_of(&PANEL_FRAG)), ((0, 0, 0), 1));
+    let all = instructions(&PANEL_FRAG);
+    let of = |what: u16| all.iter().filter(move |i| i[0] as u16 == what);
+    let buffer = of(op::VARIABLE).find(|i| i[3] == STORAGE_BUFFER).expect("a buffer")[2];
+    let places: Vec<u32> = of(op::ACCESS_CHAIN).filter(|i| i[3] == buffer).map(|i| i[2]).collect();
+    let reads = of(op::LOAD).filter(|i| places.contains(&i[3])).count();
+    assert_eq!((places.len(), reads, of(op::LOOP_MERGE).count()), (3, 3, 0));
+}
+
 /// Every program that the engine has, by what it is made of.
 fn shipped() -> [(&'static str, &'static [u32]); 19] {
     [
@@ -708,7 +721,8 @@ fn e2e_no_program_for_corners_is_left_before_its_end() {
 /// both without being asked: a `switch` with nothing but a default case out of a function, or a program, that is left before its
 /// end, and the other out of what has no value at first. Neither is wrong. But the list of what Dawn goes round in drivers (see
 /// above) says that PowerVR's get a `switch` wrong (`vulkan_polyfill_switch_with_if`). The northern lights had one of each in
-/// their loop, and a phone with such a GPU drew blocks of 16 x 8 pixels in one colour in their place (docs/DRIVERS.md).
+/// their loop, and a phone with such a GPU drew blocks of 16 x 8 pixels in one colour in their place. This was looked at first. It was not
+/// the reason, as the phone said when it was asked again (docs/DRIVERS.md), and it costs nothing.
 #[test]
 fn e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set() {
     let mut ways = 0;

@@ -1,12 +1,10 @@
 # A finger that began on the map and comes over the panel is the panel's from there on.
-file: crates/atlas_app/src/fly/panel.rs
+file: crates/atlas_app/src/fly/sheet.rs
 killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_finger_belongs
 --- find
-        _ => known,
-    };
-    let Some(known)
+            _ => known,
+        };
 --- replace
-        _ => known.or(panel.place.filter(|place| place.cell(at).is_some()).map(|_| 0)),
-    };
-    let Some(known)
+            _ => known.or(self.place.filter(|place| place.cell(at).is_some()).map(|_| 0)),
+        };
 --- end

@@ -1,0 +1,8 @@
+# The GPU had no room for the table of the air once. The window gets another size, and every pixel still goes through the air itself.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_goes_on_when_there_is_no_memory_for_the_air
+--- find
+        self.no_table_at = self.no_table_at.filter(|size| *size == self.engine.size());
+--- replace
+        self.no_table_at = self.no_table_at.filter(|size| *size != (0, 0));
+--- end
