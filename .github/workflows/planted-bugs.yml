@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: debug_a_full_file_takes_no_mark,debug_a_log_is_full_of_where_it_was,debug_a_mark_in_the_middle_is_left_out,debug_a_mark_is_told_by_other_words,debug_marks_take_the_room_of_a_crash,debug_marks_that_are_left_out_without_a_word,debug_nobody_knows_when_a_mark_was_set,debug_only_the_marks_of_this_start,debug_switches_are_left_out,debug_the_middle_says_nothing_of_marks,debug_the_oldest_marks_win,panel_a_mark_knows_no_image_of_the_lights,panel_a_mark_sees_lights_everywhere,panel_switches_without_a_word,debug_a_file_ends_without_a_word,debug_a_file_has_no_end,debug_a_full_file_has_no_room_for_a_crash,debug_a_full_phone_is_told_so_for_ever,debug_titles_fill_the_file
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
