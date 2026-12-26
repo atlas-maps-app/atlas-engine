@@ -1,8 +1,0 @@
-# What is deeper than the mark for nothing is let in.
-file: crates/atlas_gate/src/tiff/survey.rs
-killed-by: -p atlas_gate --test survey e2e_a_cell_of_a_survey_has_a_height_or_says_that_it_has_none
---- find
-**height != self.nothing && !POSSIBLE
---- replace
-!(**height <= self.nothing) && !POSSIBLE
---- end

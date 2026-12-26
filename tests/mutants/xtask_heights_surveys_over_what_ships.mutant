@@ -1,8 +1,0 @@
-# Heights with surveys in them may be written over the file that ships.
-file: xtask/src/heights/surveys.rs
-killed-by: -p xtask heights::surveys::tests::files_that_do_not_go_together_are_refused
---- find
-&& asked.step > 0.0 && asked.to != SHIPS)
---- replace
-&& asked.step > 0.0)
---- end

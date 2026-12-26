@@ -14,8 +14,6 @@ use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
-mod surveys;
-
 /// What ships has cells of 12 km on its last level, in the middle of a face, and steps of 20 m there. (One
 /// level more would fit into three megabytes with steps of 192 m: `docs/parts/heights.md`.)
 const LEVELS: u8 = 4;
@@ -59,13 +57,9 @@ fn options<'a>(args: &[&'a str]) -> Option<Options<'a>> {
 }
 
 pub fn command(root: &Path, args: &[&str]) -> Result<(), String> {
-    if args.contains(&"--survey") {
-        return surveys::command(root, args);
-    }
     let options = options(args).ok_or(
         "usage: cargo run --release -p xtask -- heights [--check] [--levels N --step METRES --to FILE] <ETOPO_2022_v1_60s_N90W180_surface.tif>\n\
-         or, for a part of the Earth: heights --levels N --step METRES --to FILE --notice TEXT <picture.tif>, where TEXT says whose heights they are,\n\
-         or that with surveys in it: heights --survey FILE_OR_FOLDER ...",
+         or, for a part of the Earth: heights --levels N --step METRES --to FILE --notice TEXT <picture.tif>, where TEXT says whose heights they are",
     )?;
     let name = |why: String| format!("heights: {why}");
     let path = Path::new(options.picture);
@@ -130,11 +124,13 @@ fn of_a_part(
             heights[at..at + of_row.len()].copy_from_slice(of_row);
         }
     }
-    let (ships, coarse) = what_ships(root)?;
+    let ships = std::fs::read(root.join(SHIPS)).map_err(|e| format!("{SHIPS}: {e}"))?;
+    let refused = |refused: atlas_gate::Refused| format!("{SHIPS}: {refused}");
+    let coarse = Heights::new(&ships, ships.len() as u64, LIMIT).map_err(refused)?;
     let mut way = coarse.way(&ships);
     let mut around = |s| {
         let (tile, [x, y]) = Tile::seen(s, LEVELS - 1);
-        Ok(way.to(tile).map_err(|refused| format!("{SHIPS}: {refused}"))?.ground(x, y))
+        Ok(way.to(tile).map_err(refused)?.ground(x, y))
     };
     let highest = (0..heights.len()).max_by(|a, b| heights[*a].total_cmp(&heights[*b])).unwrap_or(0);
     let cutout = Cutout { first: picture.centre(0, 0), per_degree: picture.per_degree, columns, heights };
@@ -156,13 +152,6 @@ fn of_a_part(
         );
     }
     Ok((made, levels))
-}
-
-/// The file with the heights of the whole Earth, and what it begins with.
-fn what_ships(root: &Path) -> Result<(Vec<u8>, Heights), String> {
-    let ships = std::fs::read(root.join(SHIPS)).map_err(|e| format!("{SHIPS}: {e}"))?;
-    let coarse = Heights::new(&ships, ships.len() as u64, LIMIT).map_err(|refused| format!("{SHIPS}: {refused}"))?;
-    Ok((ships, coarse))
 }
 
 /// Puts a file where it is wanted, or compares it with what is there, but only if it is right.

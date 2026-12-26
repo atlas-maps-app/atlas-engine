@@ -1,8 +1,0 @@
-# A survey may begin in the middle of a cell.
-file: crates/atlas_gate/src/tiff/survey.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
---- find
-if tied / cell != (tied / cell).round() {
---- replace
-if (tied / cell).is_nan() {
---- end

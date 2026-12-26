@@ -1,8 +1,0 @@
-# Every piece of a survey is read out of its first file.
-file: xtask/src/heights/surveys.rs
-killed-by: -p xtask heights::surveys::tests::sheets_of_surveys_and_pictures_become_one_ground
---- find
-of.push((i, tile));
---- replace
-of.push((0 * i, tile));
---- end

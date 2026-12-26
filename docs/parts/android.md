@@ -38,8 +38,8 @@ Why those steps are what they are:
   up](https://github.com/flutter/flutter/pull/161841) on Vulkan.
 - Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and more ways and
   countries. Of what comes by `adb` it [asks nothing](https://developer.android.com/developer-verification/guides/faq).
-- For its first moments a program shows nothing, or from Android 12 on [its icon until there is a
-  picture](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
+- For its first moments a program shows nothing, or what Android shows for one without a picture of its own; from
+  Android 12 on [until there is one](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
   time the driver has to make its programs then, and if the phone wants the screen back meanwhile, it may ask whether to
   close this one. So it is best left alone for ten seconds.
 - To measure, the program flies by itself over four places, in every quality and then without one part after another,
@@ -411,13 +411,12 @@ than that.) What is in it:
 
 | | bytes |
 |---|---|
-| `AndroidManifest.xml` | 2,796 |
+| `AndroidManifest.xml` | 2,756 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
 | `lib/arm64-v8a/libatlas_android.so` | 666,216 |
-| `res/` and `resources.arsc`: [the icon](#the-icon) | 6,060 |
-| gaps, the directory, the signature | 15,128 |
-| all of it (budget: 10,275,000, of which the library 667,000) | 10,274,071 |
+| gaps, the directory, the signature | 20,873 |
+| all of it (budget: 10,274,000, of which the library 667,000) | 10,273,716 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -443,27 +442,6 @@ are phones with
 [pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 52,592
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
-
-### The icon
-
-[The drawing](icon.md) comes with the package as shapes, and Android draws it itself, in every size. So there are no pixels in the
-package. It is an [adaptive icon](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive): space behind, the globe
-with the A in front, and the phone cuts out its own shape of both. A third layer is the A in its ring in one colour, for the phones on which every
-icon can take the colour of the wallpaper (Android 13 and later).
-
-| | bytes |
-|---|---|
-| `res/drawable/foreground.xml`: the globe and the A | 2,824 |
-| `res/drawable/one_colour.xml`: the A in its ring | 1,188 |
-| `res/drawable/background.xml` | 572 |
-| `res/mipmap-anydpi-v26/icon.xml`: which layer is which | 548 |
-| `resources.arsc`: the list by which the manifest names it | 928 |
-
-They lie in the gap before the library. So the package became larger by 355 bytes, and not by 6,060. That gap has 7,285 bytes left:
-with more than that before the library the package becomes larger by 16,384 at once. `aapt2` compiles all of them out of what
-[`android.rs`](../../xtask/src/icon/android.rs) writes. Before a package is signed they are read back out of it: they have to be the shapes of
-this program's drawing, and nothing else may have a number in the list. The two packages differ in the colour of
-the bar. No phone has shown the icon yet.
 
 **Android 10** (API level 29) is the oldest because 64-bit phones that are not short of memory have to
 have [Vulkan 1.1](https://source.android.com/docs/core/graphics/implement-vulkan) from then on, because Google

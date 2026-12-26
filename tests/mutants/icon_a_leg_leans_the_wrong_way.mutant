@@ -1,8 +1,0 @@
-# One leg of the A is a part of an ellipse that leans to the other side, and no meridian.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask the_a_is_made_of_circles_on_a_globe
---- find
-14.304 74.66 0 1
---- replace
-14.304 -74.66 0 1
---- end

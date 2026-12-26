@@ -1,8 +1,0 @@
-# A Mac gets the orange bar of the debug package.
-file: xtask/src/icon/mac.rs
-killed-by: -p xtask a_mac_reads_the_pictures_as_they_were_drawn
---- find
-= drawing(look);
---- replace
-= drawing(super::DEBUG);
---- end

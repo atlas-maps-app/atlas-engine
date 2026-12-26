@@ -1,8 +1,0 @@
-# Rock is only high up, and no wall lower down.
-file: shaders/globe.frag
-killed-by: -p e2e --test ground e2e_the_ground_is_green_rock_and_snow_where_it_should_be
---- find
-1.0 - smoothstep(0.643, 0.819, level)
---- replace
-0.0
---- end

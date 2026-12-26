@@ -1,8 +1,0 @@
-# The legs of the A are half as wide: at 24 pixels they are a grey among others.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask the_a_can_be_read_at_24_pixels
---- find
-Shape::line(LEGS, leg, 5.6, true)
---- replace
-Shape::line(LEGS, leg, 2.8, true)
---- end

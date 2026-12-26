@@ -1,8 +1,0 @@
-# The second picture stands a cell beside its place.
-file: xtask/src/heights/surveys.rs
-killed-by: -p xtask heights::surveys::tests::sheets_of_surveys_and_pictures_become_one_ground
---- find
-let mut window = Window { first: [from[0] - x, from[1] - y], size, out: &mut heights };
---- replace
-let mut window = Window { first: [from[0] - x + i64::from(x != 0), from[1] - y], size, out: &mut heights };
---- end

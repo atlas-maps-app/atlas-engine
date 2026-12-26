@@ -1,8 +1,0 @@
-# Sheets of two countries are put together as if they were on one plane.
-file: xtask/src/heights/surveys.rs
-killed-by: -p xtask heights::surveys::tests::files_that_do_not_go_together_are_refused
---- find
-(first.plane, first.cell) != (survey.plane, survey.cell)
---- replace
-first.cell != survey.cell
---- end

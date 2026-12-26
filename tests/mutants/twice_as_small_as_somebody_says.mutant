@@ -1,0 +1,8 @@
+# With `--scale` all pictures that are compared have a smaller world.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_one_of_them_has_a_smaller_world
+--- find
+pieces: None, counts: false, scale: 1.0 }
+--- replace
+pieces: None, counts: false, scale: args.scale }
+--- end

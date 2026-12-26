@@ -1,8 +1,0 @@
-# Only the first corner of a survey has to be where its plane is.
-file: crates/atlas_gate/src/tiff/survey.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
---- find
-if !(there.contains(own.start()) && there.contains(own.end())) {
---- replace
-if !there.contains(&tied) {
---- end

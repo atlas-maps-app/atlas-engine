@@ -1,8 +1,0 @@
-# A run of the greatest length that a PNG file can say in one word is written as another length.
-file: xtask/src/icon/png.rs
-killed-by: -p xtask a_picture_is_the_same_out_of_its_file
---- find
-if length == 255 { (285, 0) }
---- replace
-if length == 254 { (285, 0) }
---- end

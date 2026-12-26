@@ -2,7 +2,7 @@
 file: assembler/src/part.rs
 killed-by: -p atlas_assembler --test part e2e_a_part_knows_what_its_tiles_leave_out
 --- find
-if let Some((tile, at)) = tile.and_then(|tile| Some((tile, place.of(tile)?))) {
+if let Some(at) = place.of(tile) {
 --- replace
-if let Some((tile, at)) = tile.and_then(|tile| Some((tile, place.of(tile).filter(|at| *at > 9999)?))) {
+if let Some(at) = place.of(tile).filter(|at| *at > 9999) {
 --- end

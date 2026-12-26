@@ -1,8 +1,0 @@
-# The geoid may be 900 m over the ellipsoid.
-file: crates/atlas_gate/src/tiff.rs
-killed-by: -p atlas_gate --test survey e2e_the_geoid_is_read_and_nothing_else_for_it
---- find
-RangeInclusive<f32> = -110.0..=90.0;
---- replace
-RangeInclusive<f32> = -1100.0..=900.0;
---- end

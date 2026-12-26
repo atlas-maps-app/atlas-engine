@@ -34,7 +34,6 @@ of the same files. So what it measures is what the other one would. What is not 
 | | for everybody | the debug package |
 |---|---|---|
 | what Android calls it | `io.github.atlas_maps_app.atlas` | `io.github.atlas_maps_app.atlas.debug` |
-| [its icon](icon.md) | the bar of the A is green | the bar of the A is orange |
 | what is under its icon | Atlas | Atlas Debug |
 | its version | `0.1.0` | `0.1.0-debug-0123abcd`: from which commit it is |
 | its number for Android | a larger one for each version | always 1 |
@@ -66,8 +65,8 @@ of the same files. So what it measures is what the other one would. What is not 
 | the library | 666,216 | 1,065,640 |
 | of that: the log, the panel, and the page after a start that has failed | | 131,643 |
 | of that: the names of its functions | | 267,781 |
-| all of it | 10,274,071 | 10,675,479 |
-| budget for the library and for all of it | 667,000 and 10,275,000 | 1,100,000 and 10,710,000 |
+| all of it | 10,273,716 | 10,675,124 |
+| budget for the library and for all of it | 667,000 and 10,274,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
 library there have to be some words that only the log has, and in the one for everybody there may be none of them.

@@ -13,7 +13,6 @@
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
 //!   cargo run -p xtask -- apk --debug       the same with a log that can be handed on (docs/parts/debug.md)
 //!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
-//!   cargo run -p xtask -- icon --out FOLDER [--size N]   the icon as pictures, and that of the debug package
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -45,7 +44,6 @@ mod claims;
 mod cover;
 mod heights;
 mod history;
-mod icon;
 mod java;
 mod lines;
 mod names;
@@ -90,7 +88,6 @@ fn main() {
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         ["apk", ref options @ ..] => apk::command(&root, options),
         ["release", ref options @ ..] => release::command(&root, options),
-        ["icon", ref options @ ..] => icon::command(options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["roads", ref options @ ..] => roads::command(&root, options),
@@ -102,7 +99,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|icon --out FOLDER [--size N]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
             );
             std::process::exit(2);
         }
@@ -1529,12 +1526,12 @@ mod mutants {
     }
 
     /// Tests, or files of them, that look elsewhere at no more than the words that this is no Mac: those of
-    /// windows, of a program in a bundle, and of its icon. (And all whose names begin with `e2e_window_`.) And one of sines
+    /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
     /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
     /// the connection by which somebody is asked, which is a Mac's (`wire`), with what the program makes of the answers (`live`). And
     /// that of a phone by a real Java, since it is a Mac that has the fence around it (`internet_wire`).
-    const OF_A_MAC: [&str; 11] = [
+    const OF_A_MAC: [&str; 9] = [
         "window",
         "wire",
         "internet_wire",
@@ -1542,8 +1539,6 @@ mod mutants {
         "night",
         "bundle",
         "e2e_a_program_in_a_bundle_looks_nowhere_else",
-        "a_bundle_has_the_icon_that_its_list_names",
-        "a_mac_reads_the_pictures_as_they_were_drawn",
         "a_sine_and_its_cosine_are_stds_pair",
         "e2e_nothing_is_taken_from_the_folder_it_is_started_in",
     ];
