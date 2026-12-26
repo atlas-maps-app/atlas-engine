@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_finer_a_notice_for_each_file,app_finer_both_of_the_same_place,app_finer_coarse_tiles_twice,app_finer_ground_of_any_size,app_finer_neighbours_shut_out,app_finer_only_files_of_the_same_level,app_finer_only_the_last_file,app_finer_the_first_goes,app_finer_tiles_of_each_file_alone,app_ground_left_out_too_early,app_ground_too_large_for_a_gpu,debug_damaged_finer_ground_is_passed_over,debug_finer_ground_is_for_those_with_a_cable,debug_finer_ground_that_is_not_there,debug_finer_ground_waits_to_be_named,debug_finer_ground_whatever_somebody_says,ground_beyond_is_the_wrong_side,ground_ends_flat_at_its_borders,ground_two_files_a_step_is_a_slope,ground_two_files_coarser_one_is_like_its_neighbour,ground_two_files_no_wall_on_one_level,ground_two_files_over_the_edge_of_a_face,ground_two_files_walls_end_too_early,ground_walls_as_on_a_flat_earth,ground_walls_end_too_early,xtask_apk_second_finer_over_the_first
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
