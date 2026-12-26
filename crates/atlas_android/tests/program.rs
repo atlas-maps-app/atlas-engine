@@ -2329,8 +2329,9 @@ fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
     for pictures in [200, 400, 600] {
         within("a flight", || calls(&first, "vkQueuePresentKHR") > pictures);
     }
-    within_looks(LOOKS, || format!("a smaller world: {:#?}", stage.phone.log()), || stage.said("world at 0.5") > 0);
-    println!("{:#?}", stage.phone.log());
+    // (Half of 90 pixels, without the last one, for that has nothing beside it: that is 44. This waited for "0.5" at first, which a quick machine
+    // happened to write on the way down, and GitHub's did not.)
+    within_looks(LOOKS, || format!("a smaller world: {:#?}", stage.phone.log()), || stage.said("world at 0.49") > 0);
     assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
     stage.end(&activity);
 }

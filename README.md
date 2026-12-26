@@ -110,7 +110,7 @@ before relying on anything.
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
 **2299 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4473 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**4474 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

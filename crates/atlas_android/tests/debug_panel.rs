@@ -931,7 +931,9 @@ fn e2e_on_android_a_finger_that_rolls_off_takes_nothing_away() {
 fn e2e_on_android_a_display_that_slows_down_is_no_news() {
     let _gpu = on_android();
     let display = DISPLAYS[0];
-    let phone = Phone::new(&Model { options: PLAIN.into(), dots: 160, refresh_rate: 120.0, ..Model::default() });
+    // (With all pixels: beside a smaller world the page has other words for how many the display shows.)
+    let options = "--time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither --no-atmosphere --scale 1".into();
+    let phone = Phone::new(&Model { options, dots: 160, refresh_rate: 120.0, ..Model::default() });
     let mut person = Person::new(&phone, display);
     person.opens();
     let (x, y) = person.on_the_map();
@@ -1469,7 +1471,9 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     let mut person = Person::new(&phone, display);
     person.opens();
     person.page("PARTS");
-    for (switch, after) in [("●sun ", "○sun "), ("●grid ", "○grid "), ("●exposure ", "○exposure ")] {
+    for (page, switch, after) in [("PARTS", "●sun ", "○sun "), ("DO", "●exposure auto ", "○exposure auto "), ("PARTS", "●grid ", "○grid ")]
+    {
+        person.page(page);
         person.taps(switch);
         person.waits_for(after);
     }
@@ -1479,13 +1483,18 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     let is = |person: &mut Person<'_>, nth: usize| {
         let camera = person.camera(nth);
         let again = person.said(&format!("mark {nth} again: ")).expect("options");
+        // (The switch for the light is on the other page. No option says whether it goes by itself.)
+        person.page("DO");
+        let (_, row) = person.waits_for("exposure auto ");
+        let light = person.reads()[row as usize].clone();
         person.page("PARTS");
         person.rests();
         let map = person.picture().expect("a picture").1[..360 * 384].to_vec();
-        ((camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec()), map)
+        ((camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec(), light), map)
     };
     let (before, map) = is(&mut person, 1);
     assert!([" --no-sun", " --no-graticule", " --tier 2"].iter().all(|option| before.1.contains(option)), "{}", before.1);
+    assert!(before.3.contains("○exposure auto "), "{}", before.3);
     hears();
     let begins = modes.borrow().last().expect("a swapchain").clone();
     person.page("DO");

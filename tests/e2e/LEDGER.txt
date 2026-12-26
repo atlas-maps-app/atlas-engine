@@ -3753,12 +3753,13 @@ tests/e2e/src/near.rs::<helpers> @ 2adc06767059b505
 tests/e2e/tests/internet_wire.rs::<helpers> @ ea51acc3cd3159c2
 tests/e2e/tests/rules.rs::<helpers> @ 74964200f02cdcf7
 tests/e2e/tests/wire.rs::<helpers> @ d2161d748f24de71
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_display_that_slows_down_is_no_news @ 6750920eccb4406f
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_mark_knows_how_large_the_world_was @ 7913f106237fd521
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels @ 25737161985af6d1
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_switch_does_what_its_key_does @ 0291d8b26ab93d96
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_every_switch_works_over_the_surface @ 6a37171cbe2fd186
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_lights_without_their_image_are_told_apart @ de8eb5984486dbf7
-crates/atlas_android/tests/debug_panel.rs::e2e_on_android_measuring_leaves_all_as_it_was @ daa275094fac4bb9
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_measuring_leaves_all_as_it_was @ 8babad27d7dd887a
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_one_of_them_has_a_smaller_world @ c2215cc6ff2f9636
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_the_log_is_not_full_of_where_it_was @ 151935a36f968489
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_the_same_picture_is_the_same_twice @ cb27378bf2d22199
@@ -3774,7 +3775,7 @@ crates/atlas_android/tests/program.rs::e2e_on_android_a_world_that_moves_has_the
 crates/atlas_android/tests/program.rs::e2e_on_android_everything_happens_in_every_order @ ad26b4f8992f68c5
 crates/atlas_android/tests/program.rs::e2e_on_android_light_and_shadow_come_out_of_the_package @ 61d757b39b581833
 crates/atlas_android/tests/program.rs::e2e_on_android_names_come_out_of_the_package @ 2976d28b5e2217ce
-crates/atlas_android/tests/program.rs::e2e_on_android_no_program_is_made_for_what_comes_into_sight @ cf26ec6d47425109
+crates/atlas_android/tests/program.rs::e2e_on_android_no_program_is_made_for_what_comes_into_sight @ 377a82b2fe0fd2cc
 crates/atlas_android/tests/program.rs::e2e_on_android_quality_follows_the_display @ d9974b7fe3190438
 crates/atlas_android/tests/program.rs::e2e_on_android_the_best_picture_waits_for_a_moment_of_rest @ fcb6362dce0d4da5
 crates/atlas_android/tests/program.rs::e2e_on_android_the_flight_goes_on_where_it_was @ 150b8b6c36424121

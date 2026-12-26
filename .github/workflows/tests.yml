@@ -35,4 +35,4 @@ jobs:
           dpkg-query --show mesa-vulkan-drivers
           rustc --version
       - name: Run every test
-        run: for d in /opt/google/chrome/libvk_swiftshader.so /usr/lib/x86_64-linux-gnu/libvulkan_lvp.so; do for i in 1 2 3; do ATLAS_VK_LIB=$d cargo test -p atlas_android --test program e2e_on_android_no_program_is_made_for_what_comes_into_sight -- --nocapture; done; done; true
+        run: ATLAS_VK_LIB=/opt/google/chrome/libvk_swiftshader.so cargo test --offline -p atlas_android --features debug,e2e/debug --test debug_panel -- --test-threads 1
