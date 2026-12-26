@@ -1,8 +1,0 @@
-# There is a file, and nobody looks what it says.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_whatever_else_is_in_the_file_it_is_off
---- find
-read_file(&file, agreed.len()).is_ok_and(|there| there == agreed.as_bytes())
---- replace
-read_file(&file, agreed.len()).is_ok()
---- end

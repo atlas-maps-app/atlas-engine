@@ -1,9 +1,0 @@
-# A smaller world in which something stands on land is drawn in the pass for one without any.
-# (Seen when an engine draws both, one after the other: a pass has what the first one needed.)
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test scaled e2e_an_enlarged_world_lives_through_everything
---- find
-    on_land + if frame.deep { DEEP[0] } else { 0 }
---- replace
-    if frame.deep { DEEP[0] } else { on_land }
---- end

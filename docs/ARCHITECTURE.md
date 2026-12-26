@@ -88,8 +88,7 @@ Camera (f64 ECEF) ──► build_frame ──► Frame {≤32 DrawPacket, ─�
    first use, LRU-bounded), record one render pass (in two parts if there is land in the picture, in
    three with lines; the last one has a depth buffer and four samples for a pixel if something stands
    there, `docs/parts/depth.md`), and before it a small one if [the table of the
-   air](parts/atmosphere.md#the-table) has to be filled anew, submit. If the frame has its world drawn smaller a
-   second pass enlarges that, and names are drawn there (`docs/parts/pace.md`). Until light and shadow on the ground are
+   air](parts/atmosphere.md#the-table) has to be filled anew, submit. Until light and shadow on the ground are
    all there, some tiles of them are copied into their image before that pass. Offscreen it then waits and
    reads the picture back; on a surface two frames are in flight (`docs/parts/present.md`).
 3. **Report**: `FrameStats`: draws, binds, push bytes, pipelines compiled,

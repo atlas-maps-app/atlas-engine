@@ -1,9 +1,0 @@
-# How large a world may be is reckoned from the sides of the image, and not from those of the picture that people see. On a display that is
-# turned a world that is a step longer is refused.
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test turned e2e_a_turned_display_enlarges_the_same_world
---- find
-<[u32; 2]>::from(self.turn.size(scale::room(self.size().into()).into()))
---- replace
-scale::room([self.width, self.height])
---- end

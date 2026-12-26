@@ -1,8 +1,0 @@
-# What is on the disk says that nobody can say when somebody was asked, and it is told all the same.
-file: crates/atlas_gate/src/kept.rs
-killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_when_nobody_was_asked_nobody_says_so
---- find
-(self.asked != 0 && self.doubted == 0).then_some(self.asked)
---- replace
-(self.asked != 0).then_some(self.asked)
---- end

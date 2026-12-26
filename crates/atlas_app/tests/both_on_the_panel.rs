@@ -13,15 +13,10 @@ use atlas_gate::Kp;
 use atlas_gate::ask::Source;
 use e2e as _;
 
-const OFF: State<'_> = State { on: false, lights: true, waits: false, kp: None, last: None, wrong: None };
+const OFF: State<'_> = State { on: false, lights: true, waits: false, kp: None, asked: 0, last: None, wrong: None };
 /// 24 December 2026, from 6 to 9.
-const NOW: State<'_> = State {
-    on: true,
-    kp: Some(Kp { begins: 20_811 * 86_400 + 6 * 3600, thirds: 13 }),
-    last: Some(20_811 * 86_400),
-    wrong: Some("cut"),
-    ..OFF
-};
+const NOW: State<'_> =
+    State { on: true, kp: Some(Kp { begins: 20_811 * 86_400 + 6 * 3600, thirds: 13 }), asked: 2, last: Some(0), wrong: Some("cut"), ..OFF };
 
 fn written(page: Page, state: State<'static>, (size, density): ((u32, u32), f64)) -> (Panel, Place) {
     let facts = Facts {
@@ -82,13 +77,11 @@ fn now_says_how_it_stands() {
         let said = words(&written(Page::Now, OFF, size));
         assert!(said.contains("internet It is off. Nobody is asked."), "{size:?}: {said}");
         assert!(!said.contains("Kp"), "{size:?}: {said}");
-        // Unless it could not be kept: then it may be on again after a while, and nobody would know why.
-        let said = words(&written(Page::Now, State { wrong: Some("cut"), ..OFF }, size));
-        let is_there = said.contains("internet It is off. Nobody is asked until a restart. Not saved: cut");
-        assert!(is_there && !said.contains("Kp"), "{size:?}: {said}");
         let said = words(&written(Page::Now, NOW, size));
         let credit = Source::Kp.about().credit;
-        for part in ["Kp 4.33, measured from 06:00 to 09:00 UTC", credit, "Last asked on 2026-12-24 at 00:00 UTC.", "What is wrong: cut"] {
+        for part in
+            ["Kp 4.33, measured from 06:00 to 09:00 UTC", credit, "Asked 2 times in 24 hours, last 00:00 UTC.", "What is wrong: cut"]
+        {
             assert!(said.contains(part), "{part:?} at {size:?}: {said}");
         }
         // (An address may be longer than a row.)

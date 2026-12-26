@@ -1,9 +1,0 @@
-# Somebody turns it on and off again before whoever asks has looked at the disk. What he says by then is that nobody was ever asked, and that is
-# what the page shows from now on.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_a_day_that_is_used_up_stays_so
---- find
-self.live.as_ref().filter(|live| live.news() != self.news)
---- replace
-self.live.as_ref()
---- end

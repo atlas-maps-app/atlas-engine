@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --lib a_dash_is_as_long_in_every_picture
 --- find
-let (on, largest) = (eye.parts, LARGEST * eye.ordinary);
+let (on, largest) = (eye.parts, LARGEST * eye.density * eye.pixel);
 --- replace
-let (on, largest) = (eye.parts, (LARGEST * eye.ordinary).min(1.0));
+let (on, largest) = (eye.parts, (LARGEST * eye.density * eye.pixel).min(1.0));
 --- end

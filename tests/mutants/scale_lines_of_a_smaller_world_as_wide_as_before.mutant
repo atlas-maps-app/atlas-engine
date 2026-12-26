@@ -1,8 +1,0 @@
-# Lines have as many pixels in a smaller world, so they are wider once that is enlarged.
-file: crates/atlas_frame/src/scale.rs
-killed-by: -p atlas_frame --lib scale::
---- find
-smaller.density = (f64::from(self.density) * share) as f32;
---- replace
-let _ = share;
---- end

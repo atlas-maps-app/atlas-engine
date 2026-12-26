@@ -1,8 +1,0 @@
-# It could not be kept that it is off, and the page says only that it is off, not that it may be on again.
-file: crates/atlas_app/src/fly/internet.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page while_something_is_wrong_it_promises_nothing
---- find
-        _ if !on && wrong.is_some() =>
---- replace
-        _ if !on && !lights && wrong.is_some() =>
---- end

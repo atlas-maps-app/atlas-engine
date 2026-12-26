@@ -1,9 +1,0 @@
-# What somebody has chosen could not be kept, and nobody says so.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_what_cannot_be_kept_holds_for_this_start
---- find
-            self.trouble = Some(if on { whole } else { why });
-
---- replace
-
---- end

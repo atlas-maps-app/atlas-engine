@@ -1,8 +1,0 @@
-# It is started, and so it is on show, though there is no window yet.
-file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_while_it_is_not_on_show
---- find
-state.started && state.window.is_some()
---- replace
-state.started
---- end

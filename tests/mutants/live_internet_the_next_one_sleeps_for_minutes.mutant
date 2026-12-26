@@ -1,8 +1,0 @@
-# It is turned off and on, and whoever asked before is not gone yet. So nobody looks for five minutes.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_whoever_comes_next_does_not_sleep_for_long
---- find
-if cfg!(feature = "internet") { 1 } else { LOOKS }
---- replace
-LOOKS
---- end

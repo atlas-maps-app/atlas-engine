@@ -16,7 +16,7 @@
 
 use atlas_engine::vulkan_trace::answers::{Report, change_reports};
 use atlas_engine::vulkan_trace::{journal, order};
-use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, PixelLayout, Settings, SurfaceSource, build_frame, target_format};
+use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, PixelLayout, SurfaceSource, target_format};
 use atlas_frame::{Features, Frame, MAX_PUSH_BYTES, OutputMode};
 use atlas_gpu::Gpu;
 use atlas_math::DVec3;
@@ -167,84 +167,6 @@ fn e2e_an_offscreen_frame_is_these_commands_in_this_order() {
     expected.extend(wait_and_reset("VkFence#1"));
     let names = [("FRAMEBUFFER", "VkFramebuffer#1"), ("PIPELINE", "VkPipeline#1"), ("IMAGE", "VkImage#1")];
     assert_lines(&got, &with(expected, &names), "offscreen");
-}
-
-/// A frame whose world is drawn smaller: first that, as any picture of its size is drawn, and then a pass that reads it.
-#[test]
-fn e2e_an_enlarged_frame_is_these_commands_in_this_order() {
-    let _gpu = gpu_lock();
-    let (size, cmd) = ((160, 120), "VkCommandBuffer#1");
-    let mut eng = engine(size.0, size.1, SDR);
-    let mut f = Frame::new();
-    f.scale = 0.7;
-    let view = orbit_view(20.0, 10.0, 2.0, 45.0, size.0, size.1, DVec3::new(1.0, 0.2, 0.3));
-    build_frame(&mut f, &view, &Settings { features: Features::ALL, tier: 0, output: SDR }).unwrap();
-    let [width, height] = f.world.expect("a smaller world");
-    // What it is made with, but for the programs.
-    let made = told(|| {
-        eng.render(&f).unwrap();
-    });
-    let format = target_format(SDR).0;
-    // Its pass leaves the image as it was drawn: what comes next is said below.
-    assert_eq!(line(&made, "vkCreateRenderPass"), render_pass(format, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL));
-    // Between four pixels the mean of them, and at the edge of the image no other colour.
-    let edge = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    let sampler = line(&made, "vkCreateSampler");
-    for part in [
-        format!("magFilter: {VK_FILTER_LINEAR}, minFilter: {VK_FILTER_LINEAR}, mipmapMode: 0, "),
-        format!("addressModeU: {edge}, addressModeV: {edge}, addressModeW: {edge}, mipLodBias: 0, anisotropyEnable: {VK_FALSE}, "),
-        format!("unnormalizedCoordinates: {VK_FALSE} }}"),
-    ] {
-        assert!(sampler.contains(&part), "{part}\nis missing in\n{sampler}");
-    }
-    // Drawn to and read by programs. (Tests copy it as well.)
-    let usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    let image = line(&made, "vkCreateImage");
-    let (across, down) = size;
-    for part in [
-        format!("format: {format}, extent: VkExtent3D {{ width: {across}, height: {down}, depth: 1 }}, mipLevels: 1, arrayLayers: 1, "),
-        format!("tiling: {VK_IMAGE_TILING_OPTIMAL}, usage: {usage}, sharingMode: {VK_SHARING_MODE_EXCLUSIVE}, "),
-    ] {
-        assert!(image.contains(&part), "{part}\nis missing in\n{image}");
-    }
-    // It is read as the barrier below leaves it.
-    let written = line(&made, "vkUpdateDescriptorSets");
-    assert!(written.contains(&format!("imageLayout: {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL} ")), "{written}");
-
-    let got = told(|| {
-        eng.render(&f).unwrap();
-    });
-    let names = [("FRAMEBUFFER", "VkFramebuffer#1"), ("PIPELINE", "VkPipeline#1")];
-    let mut expected = with(drawing(cmd, (width, height), f.packets()[0].push_len as usize), &names);
-    // What the pass has drawn is there before a program reads it. Not a stage more: the corners of the next pass need not wait.
-    expected.push(format!(
-        "vkCmdPipelineBarrier({cmd}, {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT}, {VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT}, 0, 0, null, 0, null, 1, \
-         [VkImageMemoryBarrier {{ srcAccessMask: {VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT}, dstAccessMask: {VK_ACCESS_SHADER_READ_BIT}, \
-         oldLayout: {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}, newLayout: {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, \
-         srcQueueFamilyIndex: {VK_QUEUE_FAMILY_IGNORED}, dstQueueFamilyIndex: {VK_QUEUE_FAMILY_IGNORED}, image: VkImage#1, \
-         subresourceRange: {} }}])",
-        whole_image()
-    ));
-    // The engine's own pass to the target, with a program that has a layout of its own.
-    let second = [
-        ("VkRenderPass#1", "VkRenderPass#2"),
-        ("FRAMEBUFFER", "VkFramebuffer#2"),
-        ("PIPELINE", "VkPipeline#2"),
-        ("VkPipelineLayout#1", "VkPipelineLayout#2"),
-    ];
-    let mut enlarging = with(drawing(cmd, size, 16), &second);
-    enlarging.remove(0);
-    enlarging[4] = format!("vkCmdPushConstants({cmd}, VkPipelineLayout#2, {VK_SHADER_STAGE_VERTEX_BIT}, 0, 16, data)");
-    let graphics = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    enlarging.insert(4, format!("vkCmdBindDescriptorSets({cmd}, {graphics}, VkPipelineLayout#2, 0, 1, [VkDescriptorSet#1], 0, null)"));
-    expected.extend(enlarging);
-    expected.extend(with(readback(cmd, size).to_vec(), &[("IMAGE,", "VkImage#2,")]));
-    expected.push(format!("vkEndCommandBuffer({cmd})"));
-    let until = expected.len();
-    assert_lines(&got[..until], &expected, "enlarged");
-    // From there on it is like any other.
-    let commands: Vec<&str> = got[until..].iter().map(|line| line.split_once('(').expect("a call").0).collect();
-    assert_eq!(commands, ["vkQueueSubmit", "vkWaitForFences", "vkResetFences"]);
 }
 
 /// The names of what one presented frame uses.

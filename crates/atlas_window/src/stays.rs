@@ -23,38 +23,6 @@ pub fn log_error(_: fmt::Arguments<'_>) -> bool {
     false
 }
 
-/// The Java of this process, where there is one before the program. Here there is none.
-#[cfg(all(feature = "internet", not(feature = "stand-in")))]
-#[inline(always)]
-pub fn java() -> Option<atlas_sys::java::Machine> {
-    None
-}
-
-/// The folder for what the program knows of this phone alone. This is none.
-#[cfg(all(feature = "internet", not(feature = "stand-in")))]
-#[inline(always)]
-pub fn folder() -> Option<atlas_sys::Path> {
-    None
-}
-
-/// Whether the program is on show, where the system ends one that is not.
-#[cfg(all(feature = "internet", not(feature = "stand-in")))]
-pub struct OnShow(core::convert::Infallible);
-
-#[cfg(all(feature = "internet", not(feature = "stand-in")))]
-impl OnShow {
-    pub fn is(&self) -> bool {
-        match self.0 {}
-    }
-}
-
-/// Nobody has to know that here.
-#[cfg(all(feature = "internet", not(feature = "stand-in")))]
-#[inline(always)]
-pub fn on_show() -> Option<OnShow> {
-    None
-}
-
 impl Window {
     /// Has `change` follow what there is to draw into: `None`, let go of it; `Some`, take this.
     /// Returns whether there is anything. Here it never changes.

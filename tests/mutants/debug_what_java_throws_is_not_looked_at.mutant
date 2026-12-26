@@ -1,5 +1,5 @@
 # Whatever is asked next ends the program, for Android allows hardly anything until somebody has looked.
-file: crates/atlas_sys/src/java.rs
+file: crates/atlas_window/src/android/debug/java.rs
 killed-by: -p atlas_window --features debug --test debug_export e2e_debug_java_may_refuse_every_step
 --- find
         (unsafe { ExceptionCheck.get(self.jni)(self.jni) } == 0).then_some(())

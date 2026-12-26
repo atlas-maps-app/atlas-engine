@@ -38,7 +38,7 @@ these is missing, Atlas cannot run on that phone, and another one is needed. (`n
 sends nothing. Away again: `adb uninstall io.github.atlas_maps_app.atlas`. That is needed, too, if it says
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: an older one is there with another key.
 
-**2. Start it:** tap "Atlas" among the programs. (It has no icon of its own yet.) **Leave it alone for the first ten seconds:** the phone has to
+**2. Start it:** tap "Atlas" among the programs. Its icon is an A over the globe. **Leave it alone for the first ten seconds:** the phone has to
 prepare a few things, and if it is called away meanwhile it may ask whether to close Atlas.
 
 **3. What should come, in this order:**

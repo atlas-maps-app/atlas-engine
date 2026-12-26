@@ -1,8 +1,0 @@
-# Nobody looks whether anybody may be asked now.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_nothing_begins_while_nobody_may_be_asked
---- find
-self.rests = !self.wire.is_open();
---- replace
-self.rests = false;
---- end

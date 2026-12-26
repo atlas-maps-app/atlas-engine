@@ -1,8 +1,0 @@
-# The window says that the world cannot be enlarged when it is the land that there is no memory for, and draws all pixels from then on.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test window e2e_window_with_a_smaller_world_says_that_it_is_the_land
---- find
-    let is_so = *why == GpuError::NoSmallerWorld;
---- replace
-    let is_so = matches!(why, GpuError::NoSmallerWorld | GpuError::NoTarget);
---- end

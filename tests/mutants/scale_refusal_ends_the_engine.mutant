@@ -1,8 +1,0 @@
-# What cannot be made to enlarge the world ends the engine like any other error.
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test scaled e2e_whoever_cannot_enlarge_draws_as_before
---- find
-        _ => GpuError::NoSmallerWorld,
---- replace
-        _ => e,
---- end

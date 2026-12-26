@@ -1,8 +1,0 @@
-# Somebody was asked before this start, and it is told only once somebody is asked again.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_whatever_somebody_taps_24_a_day_and_the_last_is_known
---- find
-(self.told.last = there.last());
---- replace
-();
---- end

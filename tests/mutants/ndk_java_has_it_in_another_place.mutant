@@ -1,5 +1,5 @@
 # The function beside it in the table takes its arguments in another way.
-file: crates/atlas_sys/src/java.rs
+file: crates/atlas_window/src/ndk/java.rs
 killed-by: -p atlas_window --test ndk e2e_ndk_declarations_are_those_of_the_headers
 --- find
 JNINativeInterface.CallIntMethodA at 51:

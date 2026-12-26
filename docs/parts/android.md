@@ -38,8 +38,8 @@ Why those steps are what they are:
   up](https://github.com/flutter/flutter/pull/161841) on Vulkan.
 - Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and more ways and
   countries. Of what comes by `adb` it [asks nothing](https://developer.android.com/developer-verification/guides/faq).
-- For its first moments a program shows nothing, or what Android shows for one without a picture of its own; from
-  Android 12 on [until there is one](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
+- For its first moments a program shows nothing, or from Android 12 on [its icon until there is a
+  picture](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
   time the driver has to make its programs then, and if the phone wants the screen back meanwhile, it may ask whether to
   close this one. So it is best left alone for ten seconds.
 - To measure, the program flies by itself over four places, in every quality and then without one part after another,
@@ -103,12 +103,6 @@ the phone has got warm.
 A line ends after ten seconds with what there is by then. Where a picture takes longer than half a second the
 better qualities of that place are left out, and the log says so: some drivers take a GPU that works on one for two
 seconds for one that hangs, and stop it. What a part costs is measured with the best quality that is left there.
-
-`world at 0.9`, `world at 0.7` and `world at 0.5` are the same view, drawn at so much of its width and height and
-[enlarged](pace.md#a-smaller-world-enlarged): 81 %, 49 % and 25 % of the pixels. Beside the line without a name they say what
-each pixel costs, and what a picture costs without any. They are there where the four qualities are [one
-program](pace.md#what-a-tier-still-says), in the place of three of them: over Europe, over Finland and under northern lights, with the air out of a table. All
-lines together have to be over within a minute. With `--scale` it is that size alone, in every quality.
 
 If programs were made on the way, a picture stood still for that, and `longest` says for how long.
 What can be done about it depends on how much of that is `made in`, and only a phone can say so
@@ -411,12 +405,13 @@ than that.) What is in it:
 
 | | bytes |
 |---|---|
-| `AndroidManifest.xml` | 2,756 |
+| `AndroidManifest.xml` | 2,796 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 666,216 |
-| gaps, the directory, the signature | 20,873 |
-| all of it (budget: 10,274,000, of which the library 667,000) | 10,273,716 |
+| `lib/arm64-v8a/libatlas_android.so` | 656,192 |
+| `res/` and `resources.arsc`: [the icon](#the-icon) | 12,836 |
+| gaps, the directory, the signature | 10,569 |
+| all of it (budget: 10,270,000, of which the library 660,000) | 10,266,264 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -428,10 +423,9 @@ all of it was over its 10,100,000. So both budgets became larger, 520,000 and 10
 were 616,000 and 10,210,000 once [the ground had a surface](ground.md) if somebody asks for it: 27,440 here, and 18,600 on a Mac. Its finer
 levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a phone what all that costs takes 4,536 here, and the library may have
 640,000 since then. The slopes of its corners take 2,840 of them. Both budgets were 656,000 and
-10,262,000 once [fingers held that ground and the camera stayed above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. They were 660,000
-and 10,270,000 once [northern lights came out of their image](aurora.md#out-of-an-image) without a table of the air as well, and on some GPUs from everywhere,
-which takes 1,040. They have 7,000 and 4,000 more since the world may be [smaller than the picture](pace.md#a-smaller-world-enlarged): that takes
-9,752 here, and 7,300 on a Mac. That [names stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
+10,262,000 once [fingers held that ground and the camera stayed above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. And they are 660,000
+and 10,270,000 since [northern lights come out of their image](aurora.md#out-of-an-image) without a table of the air as well, and on some GPUs from everywhere,
+which takes 1,040. That [names stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
 can ask yet: it is refused, and a number out of a file says more of itself than before.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
 library begins at a multiple of that.
@@ -442,6 +436,28 @@ are phones with
 [pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 52,592
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
+
+### The icon
+
+[The drawing](icon.md) comes with the package as shapes, and Android draws it itself, in every size. So there are no pixels in the
+package. It is an [adaptive icon](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive): space behind, the globe
+with the A in front, and the phone cuts out its own shape of both. A third layer is the A in its ring in one colour, for the phones on which every
+icon can take the colour of the wallpaper (Android 13 and later).
+
+| | bytes |
+|---|---|
+| `res/drawable/foreground.xml`: the globe and the A | 4,420 |
+| `res/drawable/one_colour.xml`: the A in its ring | 1,284 |
+| `res/drawable/background.xml` | 672 |
+| `res/drawable/$….xml`: five paints that go from one colour to another | 4,568 |
+| `res/mipmap-anydpi-v26/icon.xml`: which layer is which | 548 |
+| `resources.arsc`: the list by which the manifest names it | 1,344 |
+
+They lie in the gap before the library. So the package became larger by 740 bytes, and not by 12,836. That gap is full now, but for 189 bytes:
+with more than that before the library the package becomes larger by 16,384 at once. `aapt2` compiles all of them out of what
+[`android.rs`](../../xtask/src/icon/android.rs) writes. Before a package is signed they are read back out of it: they have to be the shapes of
+this program's drawing, and nothing else may have a number in the list. The two packages differ in one of those paints, that of the
+bar. No phone has shown the icon yet.
 
 **Android 10** (API level 29) is the oldest because 64-bit phones that are not short of memory have to
 have [Vulkan 1.1](https://source.android.com/docs/core/graphics/implement-vulkan) from then on, because Google

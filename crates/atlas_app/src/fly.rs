@@ -480,12 +480,7 @@ impl App<'_> {
         for (tier, in_motion) in [(self.first_tier(), true), (MAX_TIER, false)] {
             let scene = Scene { camera, ..self.scene(tier, Seen { adapting: false, aurora: false }, in_motion) };
             self.build(&scene, None)?.map_err(|e| e.to_string())?;
-            let mut ready = self.engine.prepare(&self.frame);
-            if ready.as_ref().is_err_and(|why| crate::draws_all_pixels(why, &mut self.frame)) {
-                self.build(&scene, None)?.map_err(|e| e.to_string())?;
-                ready = self.engine.prepare(&self.frame);
-            }
-            match ready {
+            match self.engine.prepare(&self.frame) {
                 // (The first picture finds that out as well, and says so.)
                 Err(_) if self.engine.lacks_table() => return Ok(()),
                 result => result.map_err(|e| e.to_string())?,
@@ -700,7 +695,6 @@ impl App<'_> {
                 (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
                 return Ok(FrameStats::default()); // as below
             }
-            Err(why) if crate::draws_all_pixels(&why, &mut self.frame) => return self.draw(scene, is_all),
             Err(GpuError::NoTarget) if self.earth.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
@@ -851,7 +845,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
-    app.frame.scale = args.scale;
     app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,

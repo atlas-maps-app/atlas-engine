@@ -1,0 +1,21 @@
+Binary APK
+  type drawable id=01 entryCount=8
+    resource 0x7f010000 drawable/$background__0
+      () (file) res/drawable/$background__0.xml type=XML
+    resource 0x7f010001 drawable/$foreground__0
+      () (file) res/drawable/$foreground__0.xml type=XML
+    resource 0x7f010002 drawable/$foreground__1
+      () (file) res/drawable/$foreground__1.xml type=XML
+    resource 0x7f010003 drawable/$foreground__2
+      () (file) res/drawable/$foreground__2.xml type=XML
+    resource 0x7f010004 drawable/$foreground__3
+      () (file) res/drawable/$foreground__3.xml type=XML
+    resource 0x7f010005 drawable/background
+      () (file) res/drawable/background.xml type=XML
+    resource 0x7f010006 drawable/foreground
+      () (file) res/drawable/foreground.xml type=XML
+    resource 0x7f010007 drawable/one_colour
+      () (file) res/drawable/one_colour.xml type=XML
+  type mipmap id=02 entryCount=1
+    resource 0x7f020000 mipmap/icon
+      (anydpi) (file) res/mipmap-anydpi-v26/icon.xml type=XML

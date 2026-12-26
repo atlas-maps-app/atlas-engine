@@ -1,0 +1,11 @@
+# How much a colour hides is lost on the way into the package: the shadows would be black on a phone, and right in the pictures.
+file: xtask/src/icon/android.rs
+killed-by: -p xtask a_phone_finds_the_icon_of_each_program_and_draws_what_it_should
+--- find
+return format!("  <path android:{what}=\"#{colour:08x}\" {line}android:pathData=\"{path}\"/>\n"),
+--- replace
+{
+                let solid = colour & 0xff_ffff;
+                return format!("  <path android:{what}=\"#{solid:06x}\" {line}android:pathData=\"{path}\"/>\n");
+            }
+--- end

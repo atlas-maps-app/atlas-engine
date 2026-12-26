@@ -2,10 +2,7 @@
 file: crates/atlas_live/src/lib.rs
 killed-by: -p atlas_live --test live
 --- find
-        self.0.off.store(true, Ordering::Release);
-        drop(told);
         self.0.told.wake();
 --- replace
-        self.0.off.store(true, Ordering::Release);
-        drop(told);
+
 --- end

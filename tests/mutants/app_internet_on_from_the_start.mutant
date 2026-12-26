@@ -1,8 +1,0 @@
-# Whoever has taken the package has turned it on.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_until_somebody_turns_it_on
---- find
-read_file(&file, agreed.len()).is_ok_and(|there| there == agreed.as_bytes())
---- replace
-!read_file(&file, agreed.len()).is_ok_and(|there| there != agreed.as_bytes())
---- end

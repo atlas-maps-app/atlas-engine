@@ -114,8 +114,6 @@ layout(location = 7) flat in vec4 v_air_side;
 // And only with the Moon: that of its light has the same rows, and columns of its own.
 layout(location = 8) flat in vec4 v_moon_columns; // of rays to the ground, and of rays to the sky
 layout(location = 9) flat in vec4 v_moon_side;
-// Only where the aurora is read out of an image: how many texels that has, across and down.
-layout(location = 10) flat in vec2 v_texels;
 layout(location = 0) out vec4 o_color;
 
 #include "air.glsl"
@@ -946,9 +944,10 @@ vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, floa
     }
 
     if (AURORA_IMAGE == 1) {
-        // The first texel has its middle at the corner of the picture. (How many of them are drawn on goes by
-        // how fine it has to be, and by how large the world is drawn.)
-        vec2 size = v_texels;
+        // The first texel has its middle at the corner of the picture. (The image has room for one
+        // for 2 x 2 pixels, and there is one behind the last pixel: atlas_globe::aurora. How many
+        // of them are drawn on goes by how fine it has to be.)
+        vec2 size = floor(v_picture.xy) + 2.0;
         vec4 there = textureLod(u_aurora, (gl_FragCoord.xy * pc.cam_f.w + 0.5) / size, 0.0) * (sun_e / PI);
         front = there.xy;
         if (!hit) {

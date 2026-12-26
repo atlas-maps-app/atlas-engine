@@ -1,8 +1,0 @@
-# Nobody can say when somebody was asked, for the file is damaged. A day goes by, and that it began is told as a question.
-file: crates/atlas_live/src/rounds.rs
-killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_when_nobody_was_asked_nobody_says_so
---- find
-used: tomorrow, doubted: now, ..Kept::default()
---- replace
-used: tomorrow, ..Kept::default()
---- end

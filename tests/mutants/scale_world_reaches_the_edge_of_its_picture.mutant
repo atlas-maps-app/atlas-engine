@@ -1,9 +1,0 @@
-# No half pixel is left free at the edges, and reading between pixels comes to what lies beside the
-# world.
-file: crates/atlas_frame/src/scale.rs
-killed-by: -p atlas_frame --lib scale::
---- find
-(f64::from(world[side]) - 1.0) / f64
---- replace
-f64::from(world[side]) / f64
---- end

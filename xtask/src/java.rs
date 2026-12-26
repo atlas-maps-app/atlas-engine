@@ -1,7 +1,6 @@
-//! Compares what Java is asked for by its name, by the debug package (`crates/atlas_window/src/ndk/java.rs`) and by the one that may
-//! use the internet (`crates/atlas_sys/src/java/names.rs`), with a platform of the SDK. Its `android.jar` has every class that a
-//! program may use, and what is in it; `javap`, which comes with Java, says that in words. Beside it lies a list that says since
-//! which Android each of these is there.
+//! Compares what the debug package asks Java for by its name (`crates/atlas_window/src/ndk/java.rs`) with a platform of the SDK. Its
+//! `android.jar` has every class that a program may use, and what is in it; `javap`, which comes with Java, says that in words.
+//! Beside it lies a list that says since which Android each of these is there.
 //!
 //! A name that is not there is no mistake that a compiler would find: the phone says so, and somebody has to have it in hand.
 
@@ -56,8 +55,8 @@ fn found(text: &str) -> Vec<Found<'_>> {
     out
 }
 
-/// Since which Android a class is there with something that it has: a name, or one with what it takes and gives, or nothing for the
-/// class itself. What it has from another class stands there in the list. (`None`: not at all, or not any more.)
+/// Since which Android a class is there with something that it has: a name, or one with what it takes and gives. What it has from
+/// another class stands there in the list. (`None`: not at all, or not any more.)
 fn since(versions: &str, class: &str, what: &str) -> Option<i32> {
     let attribute = |line: &str, name: &str| -> Option<String> {
         let (_, rest) = line.split_once(&format!(" {name}=\""))?;
@@ -76,9 +75,6 @@ fn since(versions: &str, class: &str, what: &str) -> Option<i32> {
     let named = |line: &str, name: &str| attribute(line, "name").is_some_and(|there| there == name);
     let mut lines = versions.lines().skip_while(|line| !(is(line, &["class"]) && named(line, class)));
     let its_own = level(lines.next()?, 1)?;
-    if what.is_empty() {
-        return Some(its_own);
-    }
     let inside: Vec<&str> = lines.take_while(|line| line.trim() != "</class>").collect();
     if let Some(line) = inside.iter().find(|line| is(line, &["method", "field"]) && named(line, what)) {
         return level(line, its_own);
@@ -104,17 +100,11 @@ fn wrong(line: &str, there: &[Found], versions: &str) -> Option<String> {
         let is_what = if kind == "Constant" { found.value == Some(what) } else { found.descriptor == what };
         found.class == class && found.name == name && of_that_kind && is_what
     };
-    // (Of a class that nobody has, `javap` has not said a word.)
-    let is_there = if kind == "Class" { there.iter().any(|found| found.class == class) } else { there.iter().filter(is_it).count() == 1 };
-    if !is_there {
+    if there.iter().filter(is_it).count() != 1 {
         let others: Vec<&Found> = there.iter().filter(|found| found.class == class && found.name == name).collect();
         return Some(format!("android.jar has something else: {others:?}"));
     }
-    let named = match kind {
-        "Class" => String::new(),
-        "Field" | "Constant" => name.to_string(),
-        _ => format!("{name}{what}"),
-    };
+    let named = if ["Field", "Constant"].contains(&kind) { name.to_string() } else { format!("{name}{what}") };
     match since(versions, class, &named) {
         None => Some("nobody says since when that is there".into()),
         Some(since) if from.parse().map_or(true, |from: i32| from < since) => Some(format!("there from {since} on")),
@@ -162,7 +152,6 @@ fn mistakes(lines: &[String]) -> Vec<(&'static str, Vec<String>)> {
             "29 Method android/app/ApplicationExitInfo",
         ),
         with("a constant that is newer than its class", "33 Constant", "32 Constant"),
-        with("a class that is not there, of which nothing else is wanted", "Class java/net/UnknownHost", "Class java/net/NoSuchHost"),
     ]
 }
 
@@ -177,7 +166,7 @@ pub fn write(root: &Path) -> Result<(), String> {
     let there = found(&classes);
     let problems = all_wrong(&lines, &there, &versions);
     if !problems.is_empty() {
-        return Err(format!("abi: Java has something else than what it is asked for:\n  {}", problems.join("\n  ")));
+        return Err(format!("abi: Java has something else than crates/atlas_window/src/ndk/java.rs:\n  {}", problems.join("\n  ")));
     }
     let wrong = mistakes(&lines);
     for (what, lines) in &wrong {
@@ -277,7 +266,6 @@ public interface toys.Kite$Tail {
             "31 Method toys/Kite$Tail fly ()I",
             "31 Method toys/Kite$Tail hold ()V",
             "34 Method toys/Kite$Tail turn ()V",
-            "29 Class toys/Kite class -",
         ] {
             assert_eq!(look(right), None, "{right}");
         }
@@ -299,8 +287,6 @@ public interface toys.Kite$Tail {
             ("33 Method toys/Kite$Tail turn ()V", "from 34 on"),
             ("36 Static toys/Kite make ()Ltoys/Kite;", "from 37 on"),
             ("40 Field toys/Kite WIND Ltoys/Wind;", "nobody says"),
-            ("28 Class toys/Kite class -", "from 29 on"),
-            ("29 Class toys/Kites class -", "something else"),
         ] {
             assert!(look(mistake).is_some_and(|said| said.contains(why)), "{mistake}: {:?}", look(mistake));
         }

@@ -1,8 +1,0 @@
-# Somebody turns it off, and the battery gives out some seconds later. The disk has not heard that the file is gone, and it is on again.
-file: crates/atlas_sys/src/file.rs
-killed-by: -p atlas_sys --features internet --test internet_keeps
---- find
-        Ok(folder) => closed(folder, synced(folder)),
---- replace
-        Ok(folder) => closed(folder, Ok(())),
---- end

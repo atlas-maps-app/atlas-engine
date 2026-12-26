@@ -10,9 +10,8 @@ publish.workspace = true
 [features]
 # For tests of what only the debug package draws. They are built apart from all others (see docs/parts/debug.md).
 debug = ["panel"]
-# The same for what only the package with internet has (docs/parts/internet.md), and for tests of the connection that a phone has, with
-# a real Java (docs/parts/ask.md).
-internet = ["panel", "atlas_live/internet", "atlas_sys/abi-table"]
+# The same for what only the package with internet has (docs/parts/internet.md).
+internet = ["panel"]
 # What lies over a picture in both.
 panel = ["atlas_engine/panel"]
 
@@ -23,10 +22,6 @@ required-features = ["debug"]
 [[test]]
 name = "debug_panel_turned"
 required-features = ["debug"]
-
-[[test]]
-name = "internet_wire"
-required-features = ["internet"]
 
 [dependencies]
 atlas_math.workspace = true

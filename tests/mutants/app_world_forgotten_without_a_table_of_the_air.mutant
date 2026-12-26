@@ -2,13 +2,9 @@
 file: crates/atlas_app/src/lib.rs
 killed-by: -p atlas_app --test world e2e_one_file_shows_its_land_without_a_table_of_the_air
 --- find
-            without_a_table(why, settings.features.without(features));
-            settings.features = features;
             land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
             drawn = engine.render(&frame);
 --- replace
-            without_a_table(why, settings.features.without(features));
-            settings.features = features;
             settings.features = land::present(settings.features, None);
             land::build(None, &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
             drawn = engine.render(&frame);

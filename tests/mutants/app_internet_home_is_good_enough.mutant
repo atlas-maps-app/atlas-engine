@@ -1,9 +1,0 @@
-# The phone names no folder, and so it is written down where people have their files, if anybody says where that is.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_will_be_asked_and_it_says_why
---- find
-    atlas_window::folder().ok_or_else(|| NO_FOLDER.to_string())
---- replace
-    let home = atlas_sys::variable(c"HOME").map(|home| Path::from(&home).join("kept"));
-    atlas_window::folder().or(home).ok_or_else(|| NO_FOLDER.to_string())
---- end

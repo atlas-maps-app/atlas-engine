@@ -99,11 +99,6 @@ impl Ask {
         Date(FIRST + self.0.min(COUNT - 1))
     }
 
-    /// The same, to be shown to people: as in `2026-12-24`.
-    pub fn date(self) -> impl fmt::Display {
-        self.day()
-    }
-
     /// Two days, since just after midnight there is nothing yet of the new one.
     fn day_before(self) -> Date {
         Date(self.day().0 - 1)

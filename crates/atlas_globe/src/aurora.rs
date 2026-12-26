@@ -22,7 +22,7 @@ const BEHIND: f64 = 1_211_000.0;
 const MOST: f64 = 10.0;
 /// ... and none is less: the image has room for one for 2 x 2 pixels.
 const LEAST: f64 = 2.0;
-/// Where a pixel of the picture is wider than this at the farthest curtains, two of them are too many for a texel:
+/// Where a pixel is wider than this at the farthest curtains, two of them are too many for a texel:
 /// every pixel works out its own aurora. In metres.
 const WIDEST: f64 = 9_000.0;
 /// How far it is along a ray from one sample to the next, on average, for every metre to the
@@ -65,14 +65,6 @@ pub const fn image_for(width: u32, height: u32) -> [u32; 2] {
     [width / LEAST as u32 + 2, height / LEAST as u32 + 2]
 }
 
-/// How large that image is, for a program that reads it to draw a world that is smaller than this picture: it
-/// reckons with what it draws, and the image is made for the picture. The number of the instance says so (globe.vert),
-/// 15 bits for each side. The two lowest have how the display is turned.
-pub const fn told(width: u32, height: u32) -> u32 {
-    let [across, down] = image_for(width, height);
-    across << 2 | down << 17
-}
-
 /// How fine the image is from which a picture reads its aurora.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Grid {
@@ -86,12 +78,10 @@ pub struct Grid {
 impl Grid {
     /// For a viewer as far from the Earth's centre as the root of `over` and 1, in its radii, and a
     /// pixel that is so wide, as an angle. Nothing, if every pixel has to work out its own aurora,
-    /// as from very far away. That goes by the pixels of the picture, of which one has `share` of the
-    /// world's on a side ([`Frame::share`](atlas_frame::Frame::share)): in a world that is drawn smaller to
-    /// take less time each pixel would else take several times as long, by another program.
-    pub fn of(over: f32, pixel: f32, share: f64) -> Option<Self> {
+    /// as from very far away.
+    pub fn of(over: f32, pixel: f32) -> Option<Self> {
         let (grid, pixel) = Self::and_pixel(over, pixel);
-        (pixel * share <= WIDEST).then_some(grid)
+        (pixel <= WIDEST).then_some(grid)
     }
 
     /// The same from however far away, for a GPU that draws them wrongly where every pixel works out its own
@@ -147,19 +137,6 @@ mod tests {
     /// The angle of a pixel of a phone 3,120 pixels high, with a lens of a radian.
     const PHONE: f32 = 3.2e-4;
 
-    /// A world that is drawn smaller has its lights out of an image where the whole picture has, and nowhere else.
-    #[test]
-    fn a_smaller_world_has_an_image_where_the_picture_has() {
-        let mut both = [0, 0];
-        for (step, share) in (0..400).flat_map(|step| [0.9, 0.7, 0.5].map(|share| (step, share))) {
-            let over = over(1.0e6 + 1.0e5 * f64::from(step) + 77.0);
-            let whole = Grid::of(over, PHONE, 1.0).is_some();
-            assert_eq!(Grid::of(over, (f64::from(PHONE) / share) as f32, share).is_some(), whole, "{over} at {share}");
-            both[usize::from(whole)] += 1;
-        }
-        assert!(both.iter().all(|times| *times > 100), "{both:?}");
-    }
-
     /// Somebody climbs from the ground to 20,000 km by a percent at a time, and the lens changes by
     /// as much: neither the width of a texel nor how far it is from one sample to the next changes
     /// by more than that from one picture to the next. And they stay within their limits.
@@ -167,19 +144,19 @@ mod tests {
     fn a_grid_changes_by_little() {
         let close = |a: f64, b: f64| (a / b).ln().abs() < 0.0105;
         let close = |a: Grid, b: Grid| close(a.pixels, b.pixels) && close(a.step, b.step);
-        let mut last = Grid::of(0.0, PHONE, 1.0).expect("on the ground");
+        let mut last = Grid::of(0.0, PHONE).expect("on the ground");
         assert_eq!(last, Grid { pixels: MOST, step: STEP * BEHIND });
         let mut height = 1.0;
         while height < 20.0e6 {
-            let grid = Grid::of(over(height), PHONE, 1.0).expect("a pixel is narrow enough");
+            let grid = Grid::of(over(height), PHONE).expect("a pixel is narrow enough");
             assert!(close(grid, last), "{height} m: {grid:?} after {last:?}");
             assert!((LEAST..=MOST).contains(&grid.pixels), "{height} m: {grid:?}");
             assert!((8_000.0..200_000.0).contains(&grid.step), "{height} m: {grid:?}");
             (last, height) = (grid, height * 1.01);
         }
         let mut pixel = 1.0e-5;
-        let mut last = Grid::of(over(400.0e3), pixel, 1.0).expect("through a long lens");
-        while let Some(grid) = Grid::of(over(400.0e3), pixel, 1.0) {
+        let mut last = Grid::of(over(400.0e3), pixel).expect("through a long lens");
+        while let Some(grid) = Grid::of(over(400.0e3), pixel) {
             assert!(close(grid, last), "{pixel} rad: {grid:?} after {last:?}");
             (last, pixel) = (grid, pixel * 1.01);
         }
@@ -196,7 +173,7 @@ mod tests {
         let close = |a: f64, b: f64| (a / b).ln().abs() < 0.0105;
         let (mut height, mut last, mut beyond) = (1.0, None::<Grid>, 0);
         while height < 4.0e10 {
-            let (grid, usual) = (Grid::always(over(height), PHONE).expect("an image"), Grid::of(over(height), PHONE, 1.0));
+            let (grid, usual) = (Grid::always(over(height), PHONE).expect("an image"), Grid::of(over(height), PHONE));
             assert_eq!(usual.unwrap_or(grid), grid, "{height} m");
             if usual.is_none() {
                 assert_eq!(grid.pixels, LEAST, "{height} m");
@@ -218,10 +195,10 @@ mod tests {
     #[test]
     fn a_grid_is_not_made_of_nonsense() {
         for (over, pixel) in [(f32::INFINITY, PHONE), (0.0, f32::INFINITY), (0.0, f32::NAN), (1.0e30, PHONE), (0.0, 1.0)] {
-            assert_eq!(Grid::of(over, pixel, 1.0), None, "{over}, {pixel}");
+            assert_eq!(Grid::of(over, pixel), None, "{over}, {pixel}");
         }
         // (Below the ground is on the ground, and so is no place at all.)
-        assert_eq!([-0.1, f32::NAN].map(|over| Grid::of(over, PHONE, 1.0)), [Grid::of(0.0, PHONE, 1.0); 2]);
+        assert_eq!([-0.1, f32::NAN].map(|over| Grid::of(over, PHONE)), [Grid::of(0.0, PHONE); 2]);
     }
 
     /// Whatever the size of the picture, every pixel lies between texels that are drawn on, and

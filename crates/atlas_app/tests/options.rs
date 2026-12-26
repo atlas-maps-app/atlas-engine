@@ -94,18 +94,12 @@ fn rendered(place: &Place, features: Features, kp: f32, output: OutputMode) -> (
 
 /// The same on a screen of any density.
 fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density: f32) -> (PixelLayout, Vec<u8>) {
-    enlarged(place, features, kp, output, (density, 1.0))
-}
-
-/// The same with the world drawn at any scale.
-fn enlarged(place: &Place, features: Features, kp: f32, output: OutputMode, (density, scale): (f32, f32)) -> (PixelLayout, Vec<u8>) {
     let at = Geodetic::from_degrees(place.lat, place.lon, place.alt);
     let camera = Camera::from_geodetic(at, 0.0, place.pitch.to_radians(), 0.0, place.lens.to_radians());
     let sun_dir = sun_direction_ecef(place.time);
     let view = View { camera, width: SIZE.0, height: SIZE.1, density, sun_dir, sun_illuminance: SUN, exposure: place.exposure };
     let mut eng = engine(SIZE.0, SIZE.1, output);
     let mut frame = Frame::new();
-    frame.scale = scale;
     let settings = Settings { features, tier: 2, output };
     let (sky, land) = (Sky { kp, seconds: place.time }, World::given(&mut eng, features));
     let moon = Some(moon_ecef(place.time));
@@ -623,43 +617,6 @@ fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
     assert!(run(&EUROPE, &["--density", "3"]).0 == picture(&EUROPE, ground, 3.0));
 }
 
-/// The world is drawn as much smaller as somebody says, and as large as the picture where nobody does. What it costs says how
-/// large it was.
-#[test]
-fn e2e_the_world_is_drawn_at_the_scale_given() {
-    let _gpu = gpu_lock();
-    let ground = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
-    let mut pictures = Vec::new();
-    for (scale, option) in [(1.0, None), (1.0, Some("1")), (0.9, Some("0.95")), (0.7, Some("0.7")), (0.5, Some("0.5"))] {
-        let mut options = vec!["--measure"];
-        options.extend(option.iter().flat_map(|scale| ["--scale", scale]));
-        let (written, said) = run(&EUROPE, &options);
-        let (layout, pixels) = enlarged(&EUROPE, ground, 3.0, OutputMode::SdrSrgb, (1.0, scale));
-        let expected = atlas_png::encode_rgb8(SIZE.0, SIZE.1, &decode_rgb8(layout, &pixels).concat());
-        assert!(written == expected, "{options:?}: not the picture at scale {scale}");
-        let line = atlas_frame::scale::world([SIZE.0, SIZE.1], scale).map(|[w, h]| format!("world            {w}x{h}, enlarged"));
-        assert_eq!(said.lines().find(|line| line.starts_with("world ")), line.as_deref(), "{options:?}: {said}");
-        pictures.push(written);
-    }
-    assert!(pictures[0] == pictures[1] && (2..5).all(|n| pictures[n] != pictures[n - 1]));
-}
-
-/// The GPU has no memory for a smaller world. It is drawn as large as the picture then, and the program says why.
-#[test]
-fn e2e_a_world_that_cannot_be_enlarged_is_said() {
-    let _gpu = gpu_lock();
-    let (program, out) = (e2e::program(env!("CARGO_BIN_EXE_atlas")), e2e::source::artefacts("options_scale").join("picture.png"));
-    let right = picture(&DAY, Features::ALL.with(Features::SUN).with(Features::DITHER), 3.0);
-    let _ = std::fs::remove_file(&out);
-    // Memory is asked for twice before that: for the picture, and to read it.
-    let options = ["--no-land", "--no-air-table", "--scale", "0.6", "--frames", "2"];
-    let run = command(&program, &DAY, &options, &out).env("ATLAS_ANSWERS", "vkAllocateMemory 2 1 -2").output().expect("start");
-    let (said, complaint) = said(&run);
-    assert!(run.status.success() && !said.contains("enlarged"), "{said}{complaint}");
-    assert_eq!(complaint, "the world is not enlarged: the GPU could not make what it needs\n");
-    assert!(std::fs::read(&out).ok().as_ref() == Some(&right), "not the picture as large as it is");
-}
-
 /// The GPU has no memory for the corners. It is the same as with anything else that is wrong:
 /// an error for a land that somebody named, and a globe without land for the program's own.
 #[test]
@@ -767,8 +724,7 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
         let err = String::from_utf8_lossy(&run.stderr).to_string();
         assert!(!run.status.success() && err.lines().next().is_some_and(|line| line.contains(option)), "{option} {value}: {err}");
     };
-    let numbers =
-        ["--lat", "--lon", "--alt", "--heading", "--pitch", "--roll", "--fov", "--time", "--exposure", "--aurora", "--density", "--scale"];
+    let numbers = ["--lat", "--lon", "--alt", "--heading", "--pitch", "--roll", "--fov", "--time", "--exposure", "--aurora", "--density"];
     for option in numbers {
         for value in ["nan", "NaN", "inf", "-inf", "1e999", "1e40", "x", ""] {
             refused(option, value);
@@ -785,8 +741,6 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
         ("--aurora", "-0.1"),
         ("--density", "0.9"),
         ("--density", "8.1"),
-        ("--scale", "0.49"),
-        ("--scale", "1.01"),
         ("--size", "0x5"),
         ("--size", "16385x5"),
         ("--tier", "4"),

@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p atlas_land --lib a_tile_of_lines_says_what_they_are
 --- find
-f64::from(density.min(MAX_DENSITY))
+f64::from(view.density.min(MAX_DENSITY))
 --- replace
-f64::from(density)
+f64::from(view.density)
 --- end

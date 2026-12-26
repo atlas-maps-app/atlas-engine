@@ -1,8 +1,0 @@
-# Java goes on after most of what it complains about, and so does the program: whoever only looks at the answer does not see it.
-file: tests/e2e/src/near.rs
-killed-by: -p e2e --features internet --test internet_wire e2e_internet_nobody_overlooks_what_java_complains_about
---- find
-self.java.is_none() || run.stderr.is_empty()
---- replace
-self.java.is_none() || run.status.success()
---- end

@@ -1,8 +1,0 @@
-# It could not be kept that it is off, and what is said of that has the words for it that it is on. Whoever shows it has said that already.
-file: crates/atlas_app/src/live.rs
-killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_what_cannot_be_kept_holds_for_this_start
---- find
-Some(if on { whole } else { why })
---- replace
-Some(whole)
---- end

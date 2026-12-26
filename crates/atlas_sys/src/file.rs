@@ -302,19 +302,6 @@ pub fn remove_file(path: &Path) -> Result<(), Error> {
     gone(&path.for_the_system()?)
 }
 
-/// [`replace_file`], or [`remove_file`] if there are no bytes for it, and waits until the disk knows of that as well. (Otherwise it hears
-/// within a minute that a file is gone or has another name. If the battery gives out until then, what was there before is there again.)
-#[cfg(feature = "internet")]
-pub fn keep_file(path: &Path, bytes: Option<&[u8]>) -> Result<(), Error> {
-    bytes.map_or_else(|| remove_file(path), |bytes| replace_file(path, bytes))?;
-    match open(&path.parent().for_the_system()?, c::O_RDONLY, 0) {
-        Ok(folder) => closed(folder, synced(folder)),
-        // (Where there is no folder there is no file in it.)
-        Err(Error::NOT_THERE) => Ok(()),
-        Err(e) => Err(e),
-    }
-}
-
 /// Both names end with a 0.
 fn renamed(path: &[u8], to: &[u8]) -> Result<(), Error> {
     // SAFETY: two texts that end with a 0.

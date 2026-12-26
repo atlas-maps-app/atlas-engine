@@ -1,8 +1,0 @@
-# The program ends when the GPU cannot make what enlarges the world.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test options e2e_a_world_that_cannot_be_enlarged_is_said
---- find
-        if drawn.as_ref().is_err_and(|why| draws_all_pixels(why, &mut frame)) {
---- replace
-        if drawn.as_ref().is_ok_and(|_| false) {
---- end

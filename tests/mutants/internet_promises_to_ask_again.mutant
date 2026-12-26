@@ -1,8 +1,0 @@
-# The same without a number: it says that it asks again by itself.
-file: crates/atlas_app/src/fly/internet.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page while_something_is_wrong_it_promises_nothing
---- find
-        None if wrong.is_none() =>
---- replace
-        None if !waits =>
---- end

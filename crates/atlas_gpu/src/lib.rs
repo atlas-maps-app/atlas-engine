@@ -74,9 +74,6 @@ pub enum GpuError {
     /// The images with four samples for a pixel and with depth, for a frame in which something
     /// stands, could not be made. One in which nothing stands needs none of them.
     NoDepth,
-    /// What draws the world smaller than the picture and enlarges it could not be made: there is no memory for that, or
-    /// this device cannot read the format between pixels. A world as large as the picture needs none of it.
-    NoSmallerWorld,
     /// The Vulkan implementation is older than 1.1 (the value is the version
     /// found, as `VK_MAKE_API_VERSION`).
     VulkanTooOld(u32),
@@ -112,7 +109,6 @@ impl core::fmt::Display for GpuError {
             Self::TooManySwapchainImages(n) => write!(f, "swapchain has {n} images, more than supported"),
             Self::NoTarget => write!(f, "the render target could not be recreated"),
             Self::NoDepth => write!(f, "there is no room for images with depth, which what stands is drawn to"),
-            Self::NoSmallerWorld => write!(f, "the world cannot be drawn smaller and enlarged"),
             Self::VulkanTooOld(v) => write!(f, "Vulkan 1.1 is required, found {}.{}", VK_API_VERSION_MAJOR(*v), VK_API_VERSION_MINOR(*v)),
             Self::TargetTooLarge { max } => write!(f, "image too large: this device supports at most {max} pixels per side"),
             Self::InvalidArgument(what) => write!(f, "invalid argument: {what}"),
@@ -332,8 +328,6 @@ pub enum PassEnd {
     CopySource,
     /// Ready to be presented (`PRESENT_SRC_KHR`). Needs a surface.
     Present,
-    /// As it was drawn (`COLOR_ATTACHMENT_OPTIMAL`), for whoever goes on with it ([`Picture`]).
-    Drawn,
 }
 
 /// Formats this crate can create and render to. Any other number is refused
@@ -375,12 +369,10 @@ mod cube;
 mod depth;
 mod ground;
 mod layer;
-mod picture;
 mod table;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use depth::DepthImages;
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
-pub use picture::Picture;
 pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
@@ -1451,7 +1443,6 @@ impl Gpu {
             // The layout exists only with the swapchain extension enabled.
             PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
             PassEnd::Present => return Err(GpuError::InvalidArgument("a presenting pass needs a surface")),
-            PassEnd::Drawn => VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         };
         Ok(VkAttachmentDescription {
             flags: 0,

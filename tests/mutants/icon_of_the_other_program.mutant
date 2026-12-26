@@ -1,0 +1,8 @@
+# The debug package has the icon of the one for everybody, and one takes one for the other.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_phone_finds_the_icon_of_each_program_and_draws_what_it_should
+--- find
+icon::drawing(if *self == Self::ForEverybody { icon::FOR_EVERYBODY } else { icon::DEBUG })
+--- replace
+icon::drawing(icon::FOR_EVERYBODY)
+--- end

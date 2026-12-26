@@ -1,9 +1,0 @@
-# When the pass that draws to the image of the world is refused, the image stays: a phone that is short of memory keeps 18 MB for nothing.
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test scaled e2e_whoever_cannot_enlarge_draws_as_before
---- find
-        self.wait_for_all(&mut 0)?;
-        self.drop_world();
---- replace
-        self.wait_for_all(&mut 0)?;
---- end

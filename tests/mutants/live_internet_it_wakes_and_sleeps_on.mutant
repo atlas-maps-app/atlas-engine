@@ -1,8 +1,0 @@
-# It is woken, and sees no reason to look.
-file: crates/atlas_live/src/lib.rs
-killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_the_thread_goes_on_when_it_is_told_to
---- find
-if rests && !self.rests.load(Ordering::Acquire) {
---- replace
-if rests && self.off() {
---- end

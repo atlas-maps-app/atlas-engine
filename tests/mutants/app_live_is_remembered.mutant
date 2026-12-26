@@ -2,9 +2,9 @@
 file: crates/atlas_app/src/live.rs
 killed-by: -p atlas_app --test live e2e_switched_off_nobody_is_there
 --- find
-            may_ask: on,
+            may_ask: args.live,
 --- replace
-            may_ask: on
+            may_ask: args.live
                 || variable(c"HOME").is_some_and(|home| {
                     atlas_sys::read_file(&Path::from(&home).join(FOLDER).join("kp.kept"), 10_000).is_ok()
                 }),

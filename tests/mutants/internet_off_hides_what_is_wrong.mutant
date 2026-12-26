@@ -1,8 +1,0 @@
-# The debug panel has one line about the internet while that is off. That it could not be kept is another one, and is missing.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel now_says_how_it_stands
---- find
- || matches!(ink, Color::Late) {
---- replace
- || matches!(ink, Color::Pressed) {
---- end

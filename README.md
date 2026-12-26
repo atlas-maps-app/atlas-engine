@@ -1,5 +1,7 @@
 # Atlas engine
 
+<img src="docs/images/icon.png" width="128" align="right" alt="The icon: an A out of two meridians and a parallel over the globe">
+
 A map engine built from scratch around an exact globe: pure Rust, native Vulkan, zero dependencies,
 designed for the GPUs of phones first.
 
@@ -84,8 +86,8 @@ before relying on anything.
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
   are written by hand and verified by a C compiler against the real `vulkan_core.h`: 930 layouts and constants,
-  529 field types, 98 function signatures. The release binary has about 605 KB on a Mac (`ci` refuses one over
-  605 KB).
+  529 field types, 98 function signatures. The release binary has about 588 KB on a Mac (`ci` refuses one over
+  589 KB).
 
 **The data**
 
@@ -103,8 +105,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**2226 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4355 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2149 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4231 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -192,8 +194,8 @@ Free Software Foundation. It is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
 or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
 
-Land, lakes, ice, rivers, borders and names in `assets/`, and the land in `assembler/tests/data/`,
-come from Natural Earth, which is in the public domain. The letters in `assets/open_sans.letters`
+Land, lakes, ice, rivers, borders and names in `assets/`, the land in `assembler/tests/data/`, and the land in
+the [icon](docs/parts/icon.md) come from Natural Earth, which is in the public domain. The letters in `assets/open_sans.letters`
 are made from Open Sans (Copyright 2020 The Open Sans Project Authors), and are under the SIL Open
 Font License 1.1, which is beside them in [assets/open_sans.txt](assets/open_sans.txt). The heights
 of the ground in `assets/` were made from ETOPO 2022, which its makers have given to the public (CC0
