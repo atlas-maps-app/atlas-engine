@@ -1,0 +1,8 @@
+# Two releases have pictures that differ in a few pixels, and nobody sees that it is another icon.
+file: xtask/src/icon/releases.rs
+killed-by: -p xtask a_release_with_an_old_icon_is_refused
+--- find
+picture.apart(other, 24) < 0.01
+--- replace
+picture == *other
+--- end

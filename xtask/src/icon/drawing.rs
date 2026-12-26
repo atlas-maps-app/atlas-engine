@@ -19,6 +19,10 @@
 use super::Paint::{Flat, Linear, Radial};
 use super::{Drawing, Shape};
 
+/// The release that this drawing is for. Until 1.0 each one has another icon (`releases.rs`), so whoever draws the next one says so
+/// here first.
+pub const RELEASE: &str = "0.2.0";
+
 /// What is not the same in every icon: the bar. Another colour is one more of these, and no other drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {

@@ -37,6 +37,10 @@ trusted:
   the engine's image has another width, or nothing that can be read yet
   (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
 
+- `Frame::scale` is the wish for a world that is drawn smaller than the picture and
+  [enlarged](pace.md#a-smaller-world-enlarged), and stays from frame to frame. `Frame::world` is the size that came of it. The engine
+  refuses one that has no room in its image (`e2e_a_world_without_room_is_refused`).
+
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and
   tested with this set stays what it was.

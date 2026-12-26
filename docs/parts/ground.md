@@ -183,6 +183,7 @@ in October.
 | `2k triangles` | one piece: beside `no air table` it says what the pass with depth costs. A driver that joins its two parts needs next to nothing for that; one that does not writes depth and slopes to memory and reads them, 16 bytes for each pixel |
 | `100k triangles`, `1M triangles`, `2M triangles` | 49, 489 and 977 pieces, those in sight or the same ones again: beside the line before, what so many small triangles cost, with depth and a slope and nothing else. The most are nearly as many as a frame has room for |
 | `2k counted`, `100k counted`, `1M counted` | the same, and all pieces drawn once more to count in each pixel what is behind the ground: twice as many triangles, and a depth buffer with a count in it (`D32_SFLOAT_S8_UINT`) |
+| `world at 0.9`, `0.7`, `0.5` | the view as people get it, drawn at so much of its width and height, and [enlarged](pace.md#a-smaller-world-enlarged) |
 | `again` | the first once more. If it is slower the phone has got warm |
 
 Before all that the log says whether there is such a buffer. If not the lines with a count are left out.

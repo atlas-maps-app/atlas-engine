@@ -89,3 +89,56 @@ fn packed(bytes: &[u8]) -> Vec<u8> {
     out.extend((all << 16 | one).to_be_bytes());
     out
 }
+
+/// The kind of a part of a PNG file, and what is in it.
+type Part<'a> = (&'a [u8], &'a [u8]);
+
+pub fn parts(png: &[u8]) -> Result<Vec<Part<'_>>, String> {
+    let mut rest = png.strip_prefix(b"\x89PNG\r\n\x1a\n").ok_or("no PNG file")?;
+    let mut parts = Vec::new();
+    while let Some((long, more)) = rest.split_first_chunk() {
+        let long = u32::from_be_bytes(*long) as usize;
+        // (Its kind, what is in it, and a sum, which nobody asks here.)
+        let end = long.checked_add(8).filter(|end| *end <= more.len()).ok_or("a PNG file that ends too soon")?;
+        parts.push((&more[..4], &more[4..4 + long]));
+        rest = &more[end..];
+    }
+    Ok(parts)
+}
+
+/// A picture out of its file, by the reader that the engine reads the stars' and the letters' files with, and by the rules of the
+/// format (PNG, third edition, 9.2), whoever has written it: a square of up to 2048, with red, green, blue and how much there is.
+pub fn read(png: &[u8]) -> Result<Picture, String> {
+    let parts = parts(png)?;
+    let head = parts.first().filter(|part| part.0 == b"IHDR" && part.1.len() == 13).ok_or("a PNG file without a head")?.1;
+    let size = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+    if head[..4] != head[4..8] || head[8..] != [8, 6, 0, 0, 0] || !(1..=2048).contains(&size) {
+        return Err("a picture of another kind than an icon".into());
+    }
+    let long = 4 * size;
+    let packed: Vec<u8> = parts.iter().filter(|part| part.0 == b"IDAT").flat_map(|part| part.1).copied().collect();
+    let mut rows = vec![0; size * (long + 1)];
+    match atlas_gate::zlib(&packed, &mut rows) {
+        Ok(found) if found == rows.len() => {}
+        found => return Err(format!("a PNG file with {found:?} of {} bytes in it", rows.len())),
+    }
+    // (With an empty row before the first one.)
+    let mut rgba = vec![0u8; long];
+    for row in rows.chunks_exact(long + 1) {
+        for (i, new) in row[1..].iter().enumerate() {
+            let there = |back: usize| i32::from(rgba[rgba.len() - back]);
+            let (up, [left, corner]) = (there(long), if i < 4 { [0; 2] } else { [there(4), there(long + 4)] });
+            let to = left + up - corner;
+            let before = match row[0] {
+                0 => 0,
+                1 => left,
+                2 => up,
+                3 => (left + up) / 2,
+                4 => [left, up, corner].into_iter().min_by_key(|of| (of - to).abs()).unwrap_or(0),
+                other => return Err(format!("a row of the kind {other}, which there is not")),
+            };
+            rgba.push(new.wrapping_add(before as u8));
+        }
+    }
+    Ok(Picture { size, rgba: rgba.split_off(long) })
+}

@@ -32,14 +32,16 @@ it does not know who made this one. In more and more countries Google wants to k
    `docs/releases/VERSION.md` what is new and what is known to be wrong. That text is published with the files. For
    phones it points to [the first start](FIRST_START.md), as that page is in this release
    (`blob/vVERSION/docs/FIRST_START.md`; 0.1.0 does not have it yet).
+   Below 1.0.0 [the icon is another one](parts/icon.md#another-one-for-each-release) than that of the last release, and the
+   text begins with it: `cargo run -p xtask -- icon --release` writes the pictures and prints those lines.
 2. When that commit is on `main`, GitHub has [run the tests on Linux](TESTING.md#on-other-machines) there, and `xtask ci` has
    passed on a Mac (only there are the window and the bundle tested, and nobody asks whether you did that), somebody of
    the project starts it by hand: `gh workflow run release.yml`, or "Run workflow" on the page of the workflow.
 
 Everything else does `.github/workflows/release.yml`, in four jobs:
 
-- `ready` refuses every branch but `main`, a version that is there already, one without a text, and a commit of which
-  the tests have not passed after it was pushed to `main`.
+- `ready` refuses every branch but `main`, a version that is there already, one without a text or without the picture of
+  its icon, and a commit of which the tests have not passed after it was pushed to `main`.
 - `programs` runs `xtask release` on a Mac, on Linux on Intel and on Linux on ARM. That packs the archive, unpacks it
   in another place with the system's own `tar`, looks at every file, and lets the program there draw a picture. It
   has to be the one that the program draws in the repository, to the last bit, and a picture of Europe has more

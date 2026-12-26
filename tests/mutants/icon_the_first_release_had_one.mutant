@@ -1,0 +1,8 @@
+# 0.1.0 has to have an icon. It went out without one, and nobody changes a release that is there.
+file: xtask/src/icon/releases.rs
+killed-by: -p xtask a_release_with_an_old_icon_is_refused
+--- find
+const FIRST: [u32; 3] = [0, 2, 0];
+--- replace
+const FIRST: [u32; 3] = [0, 1, 0];
+--- end

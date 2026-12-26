@@ -4,12 +4,16 @@
 //! cargo run -p xtask -- icon --out FOLDER [--size N]
 //!   icon.png         the program for everybody
 //!   icon-debug.png   the debug package, where the bar of the A is orange
+//! cargo run -p xtask -- icon --release
+//!   docs/releases/0.2.0.png and 0.2.0-debug.png, if the drawing is for 0.2.0
 //! ```
 
 pub mod android;
 mod drawing;
 mod fill;
+pub mod mac;
 mod png;
+pub mod releases;
 
 pub use drawing::{DEBUG, FOR_EVERYBODY, drawing};
 use drawing::{LOOKS, Look};
@@ -94,8 +98,11 @@ pub fn shown(shapes: &[Shape], size: usize) -> Result<Picture, String> {
     fill::draw(shapes, Some(&Shape::area(TILE, Paint::Flat(0))), 18.0, 72.0, size)
 }
 
-/// `icon --out FOLDER [--size N]`
+/// `icon --out FOLDER [--size N]` or `icon --release`
 pub fn command(options: &[&str]) -> Result<(), String> {
+    if options == ["--release"] {
+        return releases::write(&super::root().join("docs/releases"));
+    }
     let (mut out, mut size) = (None, 256);
     for pair in options.chunks(2) {
         match *pair {
@@ -108,7 +115,7 @@ pub fn command(options: &[&str]) -> Result<(), String> {
             [] => {}
         }
     }
-    let out = out.ok_or("usage: cargo run -p xtask -- icon --out FOLDER [--size N]")?;
+    let out = out.ok_or("usage: cargo run -p xtask -- icon <--release|--out FOLDER [--size N]>")?;
     fs::create_dir_all(&out).map_err(|e| format!("icon: {}: {e}", out.display()))?;
     for look in LOOKS {
         let file = out.join(format!("{}.png", look.name));
@@ -142,35 +149,13 @@ pub mod tests {
         picture.rgba[i..i + 4].try_into().unwrap()
     }
 
-    /// A PNG file, by the reader that the engine reads the stars' and the letters' files with, and by the rules of the format.
+    /// A PNG file as ours are: with these parts and no others.
     pub fn read(png: &[u8]) -> Picture {
-        let (mut rest, mut parts) = (png.strip_prefix(b"\x89PNG\r\n\x1a\n").unwrap(), Vec::new());
-        while !rest.is_empty() {
-            let long = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
-            parts.push((&rest[4..8], &rest[8..8 + long]));
-            rest = &rest[12 + long..];
-        }
-        assert_eq!(parts.iter().map(|part| part.0).collect::<Vec<_>>(), [b"IHDR", b"sRGB", b"IDAT", b"IEND"]);
+        let kinds: Vec<_> = png::parts(png).unwrap().iter().map(|part| part.0).collect();
+        assert_eq!(kinds, [b"IHDR", b"sRGB", b"IDAT", b"IEND"]);
         // The sum of an empty end is the same in every PNG file there is.
         assert!(png.ends_with(b"IEND\xae\x42\x60\x82"));
-        let size = u32::from_be_bytes(parts[0].1[..4].try_into().unwrap()) as usize;
-        assert_eq!(parts[0].1[4..], [&(size as u32).to_be_bytes()[..], &[8, 6, 0, 0, 0]].concat());
-        let long = 4 * size;
-        let mut rows = vec![0; size * (long + 1) + 1];
-        assert_eq!(atlas_gate::zlib(parts[2].1, &mut rows), Ok(size * (long + 1)));
-        let mut rgba = vec![0u8; long];
-        for row in rows.chunks_exact(long + 1) {
-            for (i, new) in row[1..].iter().enumerate() {
-                let before = match row[0] {
-                    1 if i < 4 => 0,
-                    1 => rgba[rgba.len() - 4],
-                    2 => rgba[rgba.len() - long],
-                    other => panic!("a row of the kind {other}"),
-                };
-                rgba.push(new.wrapping_add(before));
-            }
-        }
-        Picture { size, rgba: rgba.split_off(long) }
+        png::read(png).unwrap()
     }
 
     /// The legs and the bar are where the meridians and the parallel are, by turning places on a ball: as wide as they should be, and
@@ -474,11 +459,15 @@ pub mod tests {
         assert!(all != debug);
         assert!(write(&["--size", "256"]) == [all.clone(), debug], "the same drawing is another file");
         // (Another machine may work out a sine by another last digit.)
-        let shown = read(&fs::read(crate::root().join("docs/images/icon.png")).unwrap());
+        let shown = format!("docs/releases/{}.png", drawing::RELEASE);
+        let shown = read(&fs::read(crate::root().join(shown)).unwrap());
         let near = |a: &Picture, b: &Picture| a.size == b.size && a.rgba.iter().zip(&b.rgba).all(|(a, b)| a.abs_diff(*b) < 3);
-        assert!(near(&shown, &read(&all)), "docs/images/icon.png is another drawing: cargo run -p xtask -- icon --out docs/images");
+        assert!(
+            near(&shown, &read(&write(&["--size", "192"])[0])),
+            "the documents show another drawing: cargo run -p xtask -- icon --release"
+        );
         // Its corners are round, and one sees through them. Its middle is that of the globe.
-        assert_eq!([shown.rgba[3], shown.rgba[4 * 128 + 3], read(&write(&["--size", "24"])[0]).size as u8], [0, 255, 24]);
+        assert_eq!([shown.rgba[3], shown.rgba[4 * 96 + 3], read(&write(&["--size", "24"])[0]).size as u8], [0, 255, 24]);
 
         for (options, why) in [
             (&[][..], "usage: "),

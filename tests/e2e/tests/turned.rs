@@ -26,6 +26,7 @@ use atlas_vk::{
     VK_ERROR_OUT_OF_DEVICE_MEMORY, VK_ERROR_SURFACE_LOST_KHR, VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R8G8B8A8_UNORM,
     VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_TIMEOUT,
 };
+use e2e::enlarging::Enlarged;
 use e2e::land::World;
 use e2e::life::{SDR, above, calls, few_names, live, norway};
 use e2e::middle::pixels_by_their_middle;
@@ -86,7 +87,13 @@ const ALL: Features = NAMED.with(Features::LAND).with(Features::LAKES).with(Feat
 
 /// Of a view as people see it, for a display that is turned like this.
 fn frame_of(view: &View, turn: Turn, features: Features) -> Frame {
+    scaled(view, turn, features, 1.0)
+}
+
+/// The same with the world drawn smaller, and enlarged.
+fn scaled(view: &View, turn: Turn, features: Features, scale: f32) -> Frame {
     let mut frame = Frame::new();
+    frame.scale = scale;
     let land = features.contains(Features::LAND).then(|| &World::with_lines().land);
     let scene = Scene { land, names: Some(&few_names().chosen), ..Scene::default() };
     build_frame_turned(&mut frame, view, turn, &scene, &Settings { features, tier: 1, output: SDR }).expect("frame");
@@ -223,6 +230,57 @@ fn e2e_a_turned_display_shows_the_same_picture() {
         drop(eng);
         assert_eq!(android::surfaces(1), 0);
     }
+}
+
+/// A world that is drawn smaller is so by the picture that people see, however the display is turned: as many pixels, only that
+/// the image has them the other way round. And enlarged it is the same picture. (A pixel is made of four of the world. So four
+/// times as many may be others as in a picture that is not enlarged, above.)
+#[test]
+fn e2e_a_turned_display_enlarges_the_same_world() {
+    let _gpu = on_android();
+    let size = (192, 120);
+    place(1, window(size, 0));
+    let (corners, words) = (Some(&World::with_lines().corners), Some(&few_names().words));
+    let mut off = engine(size.0, size.1, SDR);
+    off.set_land(corners).unwrap();
+    off.set_names(words).unwrap();
+    // Where a driver has the mean of the four in whole steps, it is another one for a picture on its side: another two of them come
+    // first. That is a step in 12 of 100 pixels of this globe, with Mesa's driver as with a program that reckons like that, and in 15 on ARM, where
+    // it takes the lesser step each time and not the nearer one.
+    let once = scaled(&globe(size), Turn::None, GLOBE, 0.9);
+    off.render(&once).unwrap();
+    let in_steps = Enlarged::of(&mut off, [size.0, size.1], once.world.expect("a smaller world")).is_so_in_steps();
+    let mut wrong = Vec::new();
+    for turns in 0..4 {
+        place(1, window(size, turns));
+        android::look(true);
+        let mut eng = engine_on(1);
+        eng.set_land(corners).unwrap();
+        eng.set_names(words).unwrap();
+        for (what, view, features, limits) in [("the globe", globe(size), GLOBE, (1, 0.04)), ("Norway", norway(0, size), ALL, (64, 0.08))] {
+            for scale in [0.9, 0.6] {
+                let frame = scaled(&view, eng.turn(), features, scale);
+                let [w, h] = atlas_frame::scale::world([size.0, size.1], scale).expect("a smaller world");
+                assert_eq!(frame.world, Some(if turns % 2 == 0 { [w, h] } else { [h, w] }), "{what}, {turns} quarters");
+                assert!(eng.capture_next_frame());
+                assert_eq!(eng.render(&frame).unwrap().presents, 1);
+                off.render(&scaled(&view, Turn::None, features, scale)).unwrap();
+                let right = decode_rgb8(off.pixel_layout(), off.pixels());
+                let limits = (limits.0, limits.1 + if in_steps && turns % 2 == 1 { 0.12 } else { 0.0 });
+                let shown = android::shown(1).expect("a picture");
+                assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (size.0, size.1, false, false));
+                let found = apart(&rgb(&shown), &right);
+                if found.0 > limits.0 || found.1 > limits.1 {
+                    wrong.push(format!("{what} at {scale}, {turns} quarters: {found:?}, not {limits:?}"));
+                }
+                let whole = upright(&mut off, &view, features);
+                assert!(apart(&whole, &right).1 > 0.1, "{what} at {scale} would hide a mistake");
+            }
+        }
+        drop(eng);
+        assert_eq!(android::surfaces(1), 0);
+    }
+    assert!(wrong.is_empty(), "in whole steps: {in_steps}, {wrong:#?}");
 }
 
 /// The means of squares of 8 x 8 pixels in a picture that is this wide, of each colour, in steps.

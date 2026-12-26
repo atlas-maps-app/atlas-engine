@@ -1,0 +1,8 @@
+# The program ends if it finds out that the GPU cannot enlarge the world while it gets ready for the buildings, before anything is on show.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test buildings e2e_window_shows_the_buildings_when_it_cannot_enlarge
+--- find
+            if ready.as_ref().is_err_and(|why| crate::draws_all_pixels(why, &mut self.frame)) {
+--- replace
+            if ready.as_ref().is_ok_and(|_| false) {
+--- end

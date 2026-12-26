@@ -14,6 +14,7 @@
 //!   cargo run -p xtask -- apk --debug       the same with a log that can be handed on (docs/parts/debug.md)
 //!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
 //!   cargo run -p xtask -- icon --out FOLDER [--size N]   the icon as pictures, and that of the debug package
+//!   cargo run -p xtask -- icon --release         the same, for the page of the release that it is drawn for
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -102,7 +103,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|icon --out FOLDER [--size N]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|icon <--release|--out FOLDER [--size N]>|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
             );
             std::process::exit(2);
         }
@@ -331,6 +332,8 @@ const SHADERS: &[Shader] = &[
     ),
     ("air_table.vert", "AIR_TABLE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
     ("air_table.frag", "AIR_TABLE_FRAG", "crates/atlas_globe/src/shaders_gen.rs", &[]),
+    ("enlarge.vert", "ENLARGE_VERT", "crates/atlas_engine/src/shaders_gen.rs", &[]),
+    ("enlarge.frag", "ENLARGE_FRAG", "crates/atlas_engine/src/shaders_gen.rs", &[]),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     // For land alone, for land with ice, and for ice.
@@ -997,9 +1000,10 @@ const STARTING: [&str; 15] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 17] = [
+const ANSWERED: [&str; 21] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_a_table_of_the_air_that_cannot_be_made_is_said",
+    "e2e_a_world_that_cannot_be_enlarged_is_said",
     "e2e_no_memory_for_the_buildings_is_said",
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
@@ -1009,12 +1013,15 @@ const ANSWERED: [&str; 17] = [
     "e2e_powervr_has_northern_lights_out_of_an_image_or_none",
     "e2e_window_at_rest_shows_names_that_come_late",
     "e2e_window_at_rest_shows_relief_that_comes_late",
+    "e2e_window_enlarges_a_smaller_world",
     "e2e_window_goes_on_when_the_names_cannot_come",
     "e2e_window_goes_on_when_the_stars_cannot_come",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_air",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_relief",
     "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
+    "e2e_window_shows_the_buildings_when_it_cannot_enlarge",
+    "e2e_window_with_a_smaller_world_says_that_it_is_the_land",
 ];
 
 /// What libtest and cargo print about a test run.

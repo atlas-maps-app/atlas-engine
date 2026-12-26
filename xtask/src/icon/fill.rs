@@ -16,6 +16,16 @@ pub struct Picture {
     pub rgba: Vec<u8>,
 }
 
+impl Picture {
+    /// How many of its pixels are other ones in another picture, by more than so many steps of 255. From 0 to 1, and 1 if that is of
+    /// another size.
+    pub fn apart(&self, other: &Self, steps: u8) -> f64 {
+        let is_other = |(a, b): &(&[u8], &[u8])| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > steps);
+        let others = self.rgba.chunks(4).zip(other.rgba.chunks(4)).filter(is_other).count();
+        if self.size == other.size { others as f64 / (self.size * self.size) as f64 } else { 1.0 }
+    }
+}
+
 /// Draws the square whose upper left corner is at `from` and that is `side` wide, and of it only what is in `mask`.
 pub fn draw(shapes: &[Shape], mask: Option<&Shape>, from: f64, side: f64, size: usize) -> Result<Picture, String> {
     assert!(shapes.len() < 32, "a bit for each of them");

@@ -265,6 +265,105 @@ numbers for its air at every tier, instead of 1,231 to 7,147, and reads three te
 next is how many pixels there are: the next step of the [frame builder](frame.md), and of this crate. Until then it stays
 as it is.
 
+## A smaller world, enlarged
+
+On a weak phone what helps is to draw fewer pixels. So the world may be drawn smaller than the picture, into an image of its own,
+and a second pass enlarges it. Names are drawn after that, as large and as sharp as ever: they are what people read.
+
+`Frame::scale` is the wish, from 0.5 to 1 of the width and the height, and `Frame::world` what came of it when the frame was built
+([`scale`](../../crates/atlas_frame/src/scale.rs)). For now somebody has to say it: `atlas --scale 0.7`, on every system. Nothing
+chooses it by itself yet, so **every program that nobody told otherwise draws as before**: with the same commands to the driver, and with no
+image, sampler, pass or program of all this (`e2e_a_world_that_is_not_enlarged_costs_nothing`).
+
+**What is where.** The image is as large as the picture, and each world is drawn in its upper left corner. The world's
+sides are multiples of 16 pixels. So another scale makes no object, writes no descriptor and allocates nothing, however often it changes
+(`e2e_another_scale_makes_nothing`: 500 pictures at scales by chance, some with something that stands). Between 0.9 and 1 it is drawn at 0.9, for at 0.95 it would
+have nine tenths of the pixels, and a pass more. On 1080 x 2400 the world has 976 x 2160 pixels at 0.9, 768 x 1680 at 0.7 and
+544 x 1200 at 0.5. On 1440 x 3120 it has 1296 x 2800, 1008 x 2176 and 736 x 1568.
+
+One factor holds for both directions, or what is round would not stay round. The height is rounded to its step, and the width is then as
+many steps as cover the picture. The factor is a little less than that of the sizes, so that half a pixel at least is left at each
+edge: reading between four pixels never comes to one that this world has not drawn. The view is as much wider as that rim takes
+(`View::smaller`). A display that is turned has the same world, turned.
+
+**The world is the one of the picture.** What is there does not go by the scale, or coasts and mountains would jump whenever that changes.
+What a pixel shows does, or everything would flicker that is finer than a pixel. So each number that has to do with pixels belongs to
+one of the two:
+
+| the number | counts the pixels of | why |
+|---|---|---|
+| how fine the [tiles](land.md) of land, water, ice and lines are (`Eye::largest`), and which blocks of them are read | the picture | another scale would change coasts and read files |
+| from how far away a river, a border or a road is there, and how large the tiles of dashes are (`Eye::ordinary`: a pixel of an ordinary screen) | the picture | else some of them would come and go, on every screen that is less than twice as fine as an ordinary one |
+| how far the pieces of the [ground](ground.md) may be off (`Lens::pixels` over `Frame::share`) | the picture | another scale would change mountains |
+| how wide lines are (`View::density`) | the picture | enlarged they are as wide as before |
+| size, place and choice of [names](names.md), and the [panel](panel.md) | the picture | they are drawn into it |
+| `cam_u.w`, how wide a pixel looks (`pixel_angle` in `atlas_globe`) | the world | the program goes by it wherever something would be finer than a pixel: the level of the [slopes](relief.md), the edge of the Earth, the graticule, the curtains of the [aurora](aurora.md), the least size of a star. Data on the ground whose level is chosen in the program belong here, too |
+| whether northern lights come out of an image | the picture | every pixel that works out its own takes several times as long, so a smaller world would cost more than the picture |
+| how many pixels a texel of that image has | the world | with that a texel is as wide as before, 10 km at the farthest curtains (from far away it is wider, see below). The image itself has room for the whole picture. The program cannot reckon how large it is from the pixels that it draws, so it is told: the number of the instance says it (`aurora::told`) |
+
+[Buildings](houses.md) go by metres and not by pixels, and the number of steps through the air by the tier. Two tests hold this:
+`a_world_drawn_smaller_has_the_same_tiles` that of land, and `e2e_a_smaller_world_has_the_detail_of_the_picture_and_the_pixels_of_its_own`
+that of the ground and `cam_u.w`. Else the world is what the engine draws in a picture of that size: tests compare them bit by bit
+(`e2e_the_world_is_what_is_drawn_in_a_picture_of_its_size`, `e2e_a_street_lights_and_mountains_are_drawn_in_a_picture_of_its_size`).
+
+**Every kind of pass has one like it for the world**: without land, with land, and with lines; the same three with a [depth
+buffer](depth.md); and the two parts of the [ground's](ground.md#the-picture). It is made when the first frame of its kind has a smaller world, and draws to
+the images that are there for the picture, as large as they are, in the upper left corner. The program of the globe reads the mask, the lines and how far
+away the ground is at the pixel that it is at (`subpassLoad`), so it finds the same corner. Names and the panel are drawn after the last part of such a
+pass otherwise. Here they are drawn after the world is enlarged, with every pixel of the picture, over buildings with one sample instead of four.
+
+**Enlarging** is one triangle and one read a pixel, between the four nearest ones, by how near they are. It is held to an f64 reference in
+every kind of output, and in the 8 and 10 bits that a display gets it is within a step (`e2e_enlarging_is_the_mean_of_the_four_around_a_place`:
+0.51 steps at the most, on SwiftShader. Vulkan leaves a GPU room for 1/256 of the way between two pixels, and most take it). What is
+in the picture stays where it was, to 0.03 pixels (`e2e_an_enlarged_picture_is_where_it_was`).
+
+**What the driver is told.** The world's pass is like the engine's other passes but for how it leaves its image, and Vulkan calls such passes
+compatible. So the programs that are there draw in it, too. Then comes one barrier: what was drawn is written before a pixel of the
+next pass reads it, and the corners of that need not wait. The next frame may draw over the same image although this one is still read:
+its pass begins after the last stage of what was submitted before. That is why there is one image, and not one for each frame in flight.
+(`e2e_an_enlarged_frame_is_these_commands_in_this_order` has all of it, word for word. No test can show that a real GPU waits: the one that
+these run on draws one thing after the other.)
+
+**If it cannot be made**, for want of memory or because a device cannot read this format between pixels, `Engine::render` says
+`NoSmallerWorld`, nothing of all this is left, not even what was there before, and a frame at the scale of 1 is drawn as before. The program says so once and
+goes on with that, whether a picture was refused or what it gets ready before the first one.
+Vulkan promises such reading for all formats that the engine draws to but `A2R10G10B10_UNORM_PACK32`, so the device is asked.
+
+### Budget
+
+| what | at the scale of 1 | enlarged | held by |
+|---|---:|---:|---|
+| memory of the GPU | 0 | 4 bytes for each pixel of the picture: 10.4 MB for 1080 x 2400, 18.0 MB for 1440 x 3120, 4.6 MB for 720 x 1600. 8 bytes in a linear target | `e2e_an_enlarged_world_costs_what_it_says` |
+| Vulkan objects | 0 | 8, the program that enlarges and the image's memory among them, and 2 for each kind of pass that a frame has needed | the same |
+| programs | 0 | 1, and the ones for names and for the panel in a pass without land, unless they are there | the same |
+| a frame: passes, draws, bytes of push constants | as before | 1, 1 and 16 more | the same |
+| pixels drawn | all | those of the world, for each layer that covers it, and once all of the picture with one read each | the same |
+| written to memory and read again, for each picture | 0 | reckoned: 2 x 4 bytes for each pixel of the world, 10.3 MB for 768 x 1680. A GPU that packs its images needs less | nobody |
+| of the program, on macOS | 6,272 bytes of code and 1,028 of constants | | `xtask claims` holds all of it |
+
+**What it brings has not been measured**, on a phone or on any other GPU. `atlas --measure` with `--scale` says it.
+
+### Known flaws
+
+- A phone that this is for has not drawn with it. What the second pass costs there is a guess: a GPU that draws in tiles has to write
+  the world to memory and to fetch it back, which it need not do for a picture of one pass.
+- The image is made for the first frame that wants it, and with it two programs. In the middle of a movement that would be a hitch. Whoever lets a
+  controller choose the scale has to make it before.
+- Enlarging mixes the numbers that a display gets, and not light. Between a bright pixel and a dark one that is a little too dark. Mixing light would take
+  four reads and a curve for each. (In a linear target it is light.)
+- On an ordinary screen a line of one pixel stays one pixel of the world, which is up to two of the picture: no line is drawn narrower than that. (Which lines there are does not go by it.) On a phone, where it
+  is 2 and more, lines keep their width. In the same way no star and no planet is smaller than 1.4 pixels of the world, and the graticule's lines are one
+  wide.
+- Northern lights get softer in a smaller world where a pixel of it is wider than 5 km at the farthest curtains, as from some thousand kilometres up: a
+  texel of their image is never narrower than two pixels, and here those are pixels of the world. At the scale of 0.5 it is up to twice as wide as in the picture.
+- The pattern that hides the steps of colour is enlarged with the world, and so it is weaker and coarser.
+- The land's own images are as large as the picture, though a smaller world uses a part of them only. They need no memory on a GPU that draws in tiles.
+  The world's image is as large, too, though none is drawn that needs more than 0.83 of it on a phone (0.81 on 1080 x 2400). With one that small a pass would have images of two sizes. Vulkan
+  allows that. But where samples are resolved, SwiftShader takes no notice of how large the framebuffer is and works on all of the larger image. Nobody
+  knows which phone's driver does the same, and 3.5 MB on 1440 x 3120 are not worth finding out.
+- The world of a small picture may be no smaller: below 336 pixels a step of 16 can be more than the tenth that it saves. Then it is
+  drawn as large as the picture.
+
 ## Known flaws
 
 - It is a model. The GPU's clocks, the heat and the hiccups are guesses, and a real GPU has caches, tiles

@@ -1,0 +1,8 @@
+# The globe's program asks the image of the northern lights how large it is. The picture is the same.
+file: shaders/globe.frag
+killed-by: -p e2e --test programs e2e_no_program_asks_how_large_an_image_is
+--- find
+vec2 size = v_texels;
+--- replace
+vec2 size = vec2(textureSize(u_aurora, 0));
+--- end

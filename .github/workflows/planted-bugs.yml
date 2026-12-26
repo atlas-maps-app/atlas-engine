@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3]
+        share: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: icon_a_hidden_colour_shines_through,icon_a_layer_may_be_missing,icon_a_leg_leans_the_wrong_way,icon_a_shadow_falls_into_space,icon_anything_may_have_a_number,icon_corners_are_closed_on_the_inside,icon_every_line_ends_round,icon_islands_in_an_outline_are_holes,icon_light_from_the_lower_right,icon_light_is_written_by_its_square_root,icon_nobody_looks_at_the_layers,icon_nothing_shines_through_on_a_phone,icon_of_the_other_program,icon_the_bar_is_lost_on_the_land,icon_the_bar_is_too_low,icon_the_debug_package_looks_like_the_other,icon_the_documents_show_another,icon_the_longest_run_is_one_shorter,icon_the_sahara_is_sea,icon_thin_legs,icon_whatever_was_left_comes_along,icon_wider_than_a_phone_shows,apk_with_all_its_names,apk_takes_whatever_is_in_there,apk_may_be_compressed
+      ONLY: icon_from_edge_to_edge_on_a_mac,icon_its_pictures_stay_behind,icon_of_the_last_release,icon_its_page_shows_another_drawing,icon_two_releases_look_the_same,icon_a_page_without_its_icon,icon_a_page_shows_what_comes_later,icon_another_one_after_1_0,icon_the_first_release_had_one,icon_nobody_asks_before_a_release
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2

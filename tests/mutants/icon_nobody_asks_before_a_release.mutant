@@ -1,0 +1,9 @@
+# `xtask release` makes the files without asking for the icon.
+file: xtask/src/release.rs
+killed-by: -p xtask a_release_asks_for_its_icon_before_it_makes_anything
+--- find
+    icon::releases::ready(&root.join("docs/releases"), VERSION)?;
+
+--- replace
+
+--- end

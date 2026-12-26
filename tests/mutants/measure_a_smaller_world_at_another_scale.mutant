@@ -1,0 +1,8 @@
+# The lines of the measurement for a smaller world draw it at 0.9, whatever scale they name.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program log_says_what_pictures_cost
+--- find
+    app.frame.scale = case.scale;
+--- replace
+    app.frame.scale = case.scale.max(0.9);
+--- end

@@ -1,0 +1,8 @@
+# The pieces of the ground are chosen for the pixels that are drawn, so mountains change whenever the scale does.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p e2e --test scaled e2e_a_smaller_world_has_the_detail_of_the_picture_and_the_pixels_of_its_own
+--- find
+        lens.pixels /= frame.share();
+--- replace
+        lens.pixels /= frame.share().max(1.0);
+--- end

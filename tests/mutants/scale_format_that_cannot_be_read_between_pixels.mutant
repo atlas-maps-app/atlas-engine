@@ -1,0 +1,8 @@
+# Nobody asks whether the device can read this format between pixels.
+file: crates/atlas_gpu/src/picture.rs
+killed-by: -p e2e --test scaled e2e_a_format_that_cannot_be_read_between_pixels_is_not_enlarged
+--- find
+if props.optimalTilingFeatures & READ != READ {
+--- replace
+if props.optimalTilingFeatures & READ == 0 {
+--- end

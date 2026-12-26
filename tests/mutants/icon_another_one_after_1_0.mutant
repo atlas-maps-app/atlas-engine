@@ -1,0 +1,8 @@
+# After 1.0 a release has to have another icon as well.
+file: xtask/src/icon/releases.rs
+killed-by: -p xtask a_release_with_an_old_icon_is_refused
+--- find
+const SETTLED: [u32; 3] = [1, 0, 0];
+--- replace
+const SETTLED: [u32; 3] = [2, 0, 0];
+--- end
