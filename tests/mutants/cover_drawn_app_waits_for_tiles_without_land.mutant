@@ -1,0 +1,8 @@
+# Without land somebody still waits for tiles, which nobody takes.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test cover e2e_window_rests_without_the_land_that_is_covered
+--- find
+self.covering.as_ref().filter(|_| self.earth.is_some())
+--- replace
+self.covering.as_ref()
+--- end

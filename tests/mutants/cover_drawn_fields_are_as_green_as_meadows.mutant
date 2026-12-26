@@ -1,0 +1,8 @@
+# Two classes that nobody can tell apart who sees no red.
+file: crates/atlas_cover/src/table.rs
+killed-by: -p atlas_cover --test colours
+--- find
+[0.390, 0.325, 0.130], // fields
+--- replace
+[0.170, 0.230, 0.060], // fields
+--- end

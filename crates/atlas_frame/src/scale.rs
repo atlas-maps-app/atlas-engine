@@ -88,6 +88,12 @@ impl View {
         smaller.density = (f64::from(self.density) * share) as f32;
         smaller
     }
+
+    /// The view that the world is drawn for at this scale ([`Frame::scale`](crate::Frame::scale)): this one, or a smaller one. Whoever brings
+    /// what the world is drawn out of asks this one how fine that has to be.
+    pub fn of_the_world(&self, scale: f32) -> Self {
+        world([self.width, self.height], scale).map_or(*self, |world| self.smaller(world))
+    }
 }
 
 #[cfg(test)]

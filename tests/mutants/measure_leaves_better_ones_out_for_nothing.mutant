@@ -1,0 +1,8 @@
+# Better tiers of a place are left out however quick its pictures are. The log says why, and its own table shows that it is not so.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program e2e_on_android_the_log_says_what_pictures_cost
+--- find
+            if usual as f64 * 1.0e-9 > TOO_LONG {
+--- replace
+            if usual > 0 {
+--- end

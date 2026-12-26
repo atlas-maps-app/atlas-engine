@@ -1,0 +1,8 @@
+# Borders are made of the four nearest cells only, however large these are: they bend with the cells.
+file: shaders/ground_cover.glsl
+killed-by: -p e2e --test cover e2e_borders_are_where_nine_cells_put_them
+--- find
+const float COVER_ROUND = 1.5;
+--- replace
+const float COVER_ROUND = 1000.0;
+--- end

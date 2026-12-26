@@ -29,11 +29,12 @@ pub mod sheet;
 #[cfg(all(feature = "internet", not(feature = "debug")))]
 use internet::page as panel;
 
+use crate::cover::{self, Covering};
 use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
 use crate::live::{self, Lights};
 use crate::relief::{self, Relief};
-use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from};
+use crate::{Args, buildings, harmless, moon_at, names, now, planets_at, save_png, say, stars, stars_at, view_from, whose};
 use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::touch::{Finger, Hand};
@@ -165,12 +166,16 @@ struct App<'a> {
     earth: Option<Earth>,
     /// Changes when more of the land is there than the last picture shows.
     news: u64,
+    /// The same for what covers it.
+    covered: u64,
     /// Likewise.
     names: Option<Names>,
     /// Likewise.
     stars: Option<Stars>,
     /// There until the engine has all of it.
     relief: Option<Relief>,
+    /// There if somebody named a file with it.
+    covering: Option<Covering>,
     /// There while its part is on.
     houses: Option<Houses>,
     /// The ground, if it has a surface.
@@ -566,16 +571,25 @@ impl App<'_> {
         if let Some(Earth::World(world)) = &mut self.earth {
             self.news = world.look();
         }
+        if let (Some(covering), true) = (&mut self.covering, self.earth.is_some()) {
+            self.covered = covering.news();
+        }
+    }
+
+    /// What covers the land, while there is some. (Without land no picture takes what is on its way, and nobody has to wait for it.)
+    fn covers(&self) -> Option<&Covering> {
+        self.covering.as_ref().filter(|_| self.earth.is_some())
     }
 
     /// Whether more of the land is on its way.
     fn is_waiting(&self) -> bool {
-        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting())
+        matches!(&self.earth, Some(Earth::World(world)) if world.is_waiting()) || self.covers().is_some_and(Covering::is_waiting)
     }
 
     /// How long nobody has to look whether more of the land has come.
     fn nap(&self) -> Duration {
-        if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX }
+        let nap = if let Some(Earth::World(world)) = &self.earth { world.nap() } else { Duration::MAX };
+        self.covers().map_or(nap, |covering| covering.nap().min(nap))
     }
 
     /// Lets `dt` seconds pass. Returns whether anything is in motion.
@@ -693,7 +707,7 @@ impl App<'_> {
             time: self.time,
             sky: self.sky,
             exposure: self.exposure(),
-            news: self.news,
+            news: self.news + self.covered,
             slopes: self.relief.as_ref().map_or(0, Relief::given),
             in_motion,
             #[cfg(feature = "panel")]
@@ -717,12 +731,16 @@ impl App<'_> {
             planets: planets.as_slice().as_flattened(),
             stars: stars_at(scene.features, self.stars.as_ref(), scene.time),
             relief: self.engine.relief(),
+            cover: self.covering.is_some(),
             // (On a phone a rest has the program of the flights around it. To make another one for what is in
             // sight here would hold up the next stroke, and save the GPU 0.2 % of its work.)
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
         let (earth, engine, frame) = (self.earth.as_mut(), &mut self.engine, &mut self.frame);
         frame.scale = scene.scale;
+        if let (Some(covering), Some(is_all), true) = (&mut self.covering, is_all, earth.is_some()) {
+            covering.bring(engine, &view.of_the_world(scene.scale), is_all)?;
+        }
         match is_all {
             Some(is_all) => land::build(earth, engine, frame, &view, shown, &settings, is_all),
             None => land::sketch(earth, engine, frame, &view, shown, &settings).map(Ok),
@@ -847,6 +865,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     }
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, scale, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
+    let covering = cover::give(args.cover.as_ref(), cover::IN_FLIGHT, &mut engine)?;
     let earth = land::give(args, wanted, &mut engine)?;
     #[cfg(feature = "panel")]
     if window.is_handheld() {
@@ -885,9 +904,11 @@ pub fn run(args: &Args) -> Result<(), String> {
         features: built(starry(named(land::present(wanted, earth.as_ref()), names.as_ref()), stars.as_ref()), houses.as_ref()),
         earth,
         news: 0,
+        covered: 0,
         names,
         stars,
         relief,
+        covering,
         houses,
         ground,
         fixed_tier,
@@ -1104,7 +1125,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         // just come more of it may follow.
         let held = core::mem::replace(&mut holds, app.hands.iter().any(Hand::holds));
         let lies = held || holds;
-        if moving || goes_on(shown.as_ref(), lies, app.news) {
+        if moving || goes_on(shown.as_ref(), lies, app.news + app.covered) {
             moved = Instant::now();
         }
         let left = MOMENT - moved.elapsed().as_secs_f64();
@@ -1470,13 +1491,20 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
                 settle(app, "a new size", &|a| a.window.size() == (*w, *h))?;
             }
             Step::Capture(path) => {
+                // (A picture takes only some of what covers the land along.)
+                while app.covers().is_some() {
+                    present(app, tier, 0.0)?;
+                    if !app.is_waiting() {
+                        break;
+                    }
+                }
                 app.follow_window()?;
                 if !app.engine.capture_next_frame() {
                     return Err("this surface cannot be read back".into());
                 }
                 present(app, tier, 0.0)?;
-                let whose = app.lights.whose();
-                let notices = [app.ground.as_ref().and_then(|it| it.notice.as_deref()), whose.as_deref()];
+                let measured = app.lights.whose();
+                let notices = [whose(app.ground.as_ref(), app.covering.as_ref()), measured.as_deref()];
                 save_png(path, &app.engine, notices).map_err(|e| format!("{path}: {e}"))?;
                 println!("time: {:?}", app.time);
             }

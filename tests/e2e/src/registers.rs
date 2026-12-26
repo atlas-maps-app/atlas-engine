@@ -362,6 +362,11 @@ impl Reader {
                 let by = [self.value(*place)?.to_vec(), self.all(more.get(1..).unwrap_or_default())?.concat()].concat();
                 self.make(*ty, *id, vec![by; self.size(*ty)?])
             }
+            // OpImageGather: the same of four places at once, after whose place comes which part of them is meant.
+            (96, [ty, id, _, place, _, more @ ..]) => {
+                let by = [self.value(*place)?.to_vec(), self.all(more.get(1..).unwrap_or_default())?.concat()].concat();
+                self.make(*ty, *id, vec![by; self.size(*ty)?])
+            }
             // OpImage: the image without the way to look at it, which is no number. OpImageQuerySizeLod: how large one is, by how sharp.
             (100, [ty, id, _]) => self.copy(*ty, *id, Vec::new()),
             (103, [ty, id, _, level]) => {
@@ -848,6 +853,9 @@ mod tests {
         };
         assert_eq!(asks(87, &[]), Ok(2));
         assert_eq!(asks(88, &[2, 43]), Ok(3));
+        // And textureGather(image, in.xy).
+        assert_eq!(asks(96, &[ZERO]), Ok(2));
+        assert_eq!(asks(96, &[ZERO, 2, 43]), Ok(3));
     }
 
     #[test]
@@ -1061,8 +1069,8 @@ mod tests {
         assert_eq!(most_alive_in(Half::Place, &program(&[], &[DONE])), Err("this does not say where a corner is".into()));
         assert_eq!(most_alive(&[1, 2, 3, 4, 5]), Err("not a SPIR-V module".into()));
         assert_eq!(keeps(&[(50, &[UINT, 90, 1])], &[DONE]), Err("a program with settings: it has to be cut first".into()));
-        // OpImageGather, and a number of 16 bits.
-        assert_eq!(keeps(&[], &[(96, &[VEC4, 90, 91, 92, 93]), DONE]), Err("this does not know instruction 96".into()));
+        // OpImageDrefGather, and a number of 16 bits.
+        assert_eq!(keeps(&[], &[(97, &[VEC4, 90, 91, 92, 93]), DONE]), Err("this does not know instruction 97".into()));
         assert_eq!(keeps(&[(22, &[90, 16])], &[DONE]), Err("this does not know instruction 22".into()));
     }
 

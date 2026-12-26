@@ -1,0 +1,9 @@
+# The mean of the pictures is taken for the usual one. One that something else has held up makes it so long that the better ones of
+# that place are left out.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_takes_too_long_is_not_measured_better
+--- find
+            let usual = nanoseconds_up_to(0.5, &mut costs.every).unwrap_or(0);
+--- replace
+            let usual = costs.every.iter().sum::<u64>() / costs.every.len().max(1) as u64;
+--- end

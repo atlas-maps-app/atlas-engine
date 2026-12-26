@@ -269,7 +269,8 @@ impl Drop for WithoutTimes {
 pub struct Given {
     /// Its number, if it has one.
     pub number: Option<u32>,
-    /// When it was finished, when the display takes it, and when it is seen.
+    /// When there was an image for it, when it was finished, when the display takes it, and when it is seen.
+    pub begun: u64,
     pub done: u64,
     pub taken: u64,
     pub seen: u64,
@@ -290,6 +291,8 @@ struct Clock {
     now: fn() -> u64,
     every: u64,
     begin: u64,
+    /// When there was an image for the picture that comes next.
+    begun: u64,
     given: Vec<Given>,
     /// How many of them were for swapchains that there are no more, how many it has told of or forgotten, and how many it
     /// can tell of since somebody has asked for their number.
@@ -311,7 +314,7 @@ pub struct Refreshing(());
 /// made from now on.
 pub fn refreshing(every: Duration, now: fn() -> u64) -> Refreshing {
     let every = every.as_nanos() as u64;
-    *clock() = Some(Clock { now, every, begin: now(), given: Vec::new(), before: 0, told: 0, known: 0 });
+    *clock() = Some(Clock { now, every, begin: now(), begun: 0, given: Vec::new(), before: 0, told: 0, known: 0 });
     Refreshing(())
 }
 
@@ -334,7 +337,7 @@ impl Clock {
         let next = done + self.every - (done - self.begin) % self.every;
         let taken = self.given.last().map_or(0, |last| last.taken + self.every).max(next);
         let waited = 1 + self.given.iter().filter(|before| before.taken > done).count();
-        self.given.push(Given { number, done, taken, seen: taken + SEEN_AFTER * self.every, waited });
+        self.given.push(Given { number, begun: self.begun, done, taken, seen: taken + SEEN_AFTER * self.every, waited });
         self.told = self.told.max(self.given.len().saturating_sub(FORGOTTEN_AFTER));
     }
 
@@ -842,6 +845,9 @@ unsafe extern "system" fn acquire(
         return VK_TIMEOUT;
     }
     sleep(needs);
+    if let Some(clock) = clock().as_mut() {
+        clock.begun = (clock.now)();
+    }
     // SAFETY: see above.
     unsafe { (below(&SWAPCHAIN).vkAcquireNextImageKHR)(device, swapchain, timeout, semaphore, fence, index) }
 }

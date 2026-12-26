@@ -1,0 +1,8 @@
+# From when the display has told of a picture the program knows when it takes the next ones. Then none is begun one refresh earlier.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_pictures_do_not_queue_up_for_the_display
+--- find
+                        taken = self.queue.done(picture, Instant::now().nanoseconds(), took, refresh);
+--- replace
+                        taken = self.queue.done(picture, Instant::now().nanoseconds(), took, refresh).saturating_sub(refresh);
+--- end

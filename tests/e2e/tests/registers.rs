@@ -24,6 +24,7 @@ const WITH_LIGHTS: &str = "globe.frag with northern lights";
 const OUT_OF_AN_IMAGE: &str = "globe.frag with northern lights out of an image";
 const STEPS_AND_AN_IMAGE: &str = "globe.frag with air in steps and northern lights out of an image";
 const ON_A_SURFACE: &str = "globe.frag on a surface of the ground";
+const WITH_COVER: &str = "globe.frag with what covers the ground";
 const FILLS_IMAGE: &str = "globe.frag that fills the image of northern lights";
 const CORNERS_WITH_TABLE: &str = "globe.vert with air out of a table";
 const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern lights";
@@ -31,7 +32,7 @@ const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern ligh
 /// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
-const EXCEPTIONS: [(&str, usize); 15] = [
+const EXCEPTIONS: [(&str, usize); 16] = [
     // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
     // both. Without points it keeps 6. When it had 32 there was room for one in the second half that Mesa makes of it.)
     ("globe.vert", 27),
@@ -61,6 +62,10 @@ const EXCEPTIONS: [(&str, usize); 15] = [
     // As with air in steps alone. There are pictures of this kind since 2026-12-25: where the
     // ground has a surface, or somebody has switched the table off.
     (STEPS_AND_AN_IMAGE, 43),
+    // Where cells are large it reads four of them at a time, and keeps which classes the nearest have, how near these are and how much
+    // each class has so far. That is 33, and all that is kept for what comes after the land. (While all sixteen cells
+    // were kept until the end it was 87.)
+    (WITH_COVER, 50),
     // At every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning,
     // and what came together so far. It runs for no more than the 6,144 texels of a table, and not for every picture.
     ("air_table.frag", 49),
@@ -159,7 +164,10 @@ fn count_all() -> Vec<(&'static str, usize)> {
         count(&mut most, "house.frag", &pixels);
     }
 
-    // The globe's, with every set of parts that makes others of them.
+    // The globe's, with every set of parts that makes others of them. (With what covers the ground these are as many again. All else
+    // that is on the land comes after it and is done when it begins. So there these are all on, or all off.)
+    let on_land = [Features::ICE, Features::RIVERS, Features::BORDERS, Features::ROADS].into_iter().fold(Features::NONE, Features::with);
+    let covered = (0..1 << 17).filter(|set| [0, on_land.0].contains(&(set & on_land.0))).map(|set| Features(set | Features::COVER.0));
     let mut keys = BTreeSet::new();
     // (On a surface of the ground there is no land yet, and no table of the air.)
     let on_a_surface = |features: &Features| !features.contains(Features::LAND) && !features.contains(Features::AIR_TABLE);
@@ -167,6 +175,7 @@ fn count_all() -> Vec<(&'static str, usize)> {
     let sets: Vec<Features> = (0..1 << 17)
         .map(Features)
         .chain(surfaces)
+        .chain(covered)
         .filter(|features| keys.insert(pipeline_key(*features, 0, OutputMode::SdrSrgb).spec))
         .collect();
     for switch in [&GLOBE_VERT[..], &GLOBE_FRAG].iter().flat_map(|program| Module::parse(program).unwrap().switches()) {
@@ -216,9 +225,11 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
             count(&mut most, if table { CORNERS_WITH_TABLE } else { "globe.vert" }, vert);
         }
         if !features.contains(Features::STARS) {
+            let covered = features.contains(Features::LAND.with(Features::COVER));
             let name = match features {
                 _ if features.contains(Features::GROUND) => ON_A_SURFACE,
                 _ if features.contains(Features::AURORA) => WITH_LIGHTS,
+                _ if covered => WITH_COVER,
                 _ if table => WITH_TABLE,
                 _ if features.contains(Features::ATMOSPHERE) => WITH_AIR,
                 _ => "globe.frag",
@@ -227,7 +238,11 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
             // And the same with an image of the aurora. To corners it is no other program.
             if features.contains(Features::AURORA) {
                 let key = aurora::out_of_an_image(key);
-                let name = if features.contains(Features::ATMOSPHERE) && !table { STEPS_AND_AN_IMAGE } else { OUT_OF_AN_IMAGE };
+                let name = match features.contains(Features::ATMOSPHERE) && !table {
+                    _ if covered => WITH_COVER,
+                    true => STEPS_AND_AN_IMAGE,
+                    false => OUT_OF_AN_IMAGE,
+                };
                 count(&mut most, name, atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap());
             }
         }

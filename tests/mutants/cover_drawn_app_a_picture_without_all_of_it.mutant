@@ -1,0 +1,9 @@
+# A picture is made, and not a word said, though a part of the file cannot be read.
+file: crates/atlas_app/src/cover.rs
+killed-by: -p atlas_app --lib cover::
+--- find
+                if is_all {
+                    return Err(why);
+                }
+--- replace
+--- end

@@ -1,0 +1,8 @@
+# A camera that has not moved for one picture rests, so a slow hand makes a picture flicker between two levels.
+file: crates/atlas_app/src/cover.rs
+killed-by: -p atlas_app --lib cover::
+--- find
+self.choice.may_be_finer() && self.moved.elapsed() >= REST
+--- replace
+self.choice.may_be_finer()
+--- end

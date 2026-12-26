@@ -12,7 +12,8 @@ from the inside. `atlas --help` lists what can be said to it.
   whole, 64 MB of it at most, and goes [through the gate](gate.md). Without one of them the program
   shows what it can, and says what is missing. But if somebody names a file of their own (`--land
   FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
-  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
+  well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)). [What covers the
+  ground](cover.md) does not come with the program: `--cover FILE` names it, and it is read in the same way.
 - **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
   through it by itself ([atmosphere](atmosphere.md#the-table)), and `--no-aurora-image` does the same with northern lights
   ([aurora](aurora.md#out-of-an-image)): that is how to find out what the table and the image are worth on a GPU, with `--measure`.
@@ -42,9 +43,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 605,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 604,864. The file grows in steps of 16 KB, and there is room
-for 6 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 655,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 654,608. The file grows in steps of 16 KB, and there is room
+for 7 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -119,6 +120,27 @@ Rust's `clamp` for numbers of 64 bits brought half a KB along, to say what is wr
 It was 589,000 before [the world could be drawn smaller than the picture and enlarged](pace.md#a-smaller-world-enlarged) (`--scale`). That takes 6.3 KB of
 machine code and 1 KB of constants, half of these the two programs that enlarge. There was room for 4 KB, so it is one step. (The table below was made before.)
 That the program chooses [by itself how much smaller](pace.md#what-chooses-the-scale) takes 5.7 KB of machine code and 0.5 KB of constants more of that step.
+
+It was 605,000 before [the ground](ground.md) could be as fine as it was surveyed, in several places at once, and was rock and snow high up. That takes
+5.3 KB, 4.2 of them machine code, and is one step: 4,000 bytes for more than one place, 700 for cells of 3 m, 400 for what the ground is made of. (What makes
+such ground out of surveys is not in the program.)
+
+It was 622,000 before the program could show [what covers the ground](cover.md). That takes 41.0 KB, and since there was room for 14, two
+steps. It was 38.9 KB when this was counted, 30,268 bytes of them machine code, by where in the source each of them began:
+
+| what covers the ground takes | bytes |
+|---|---:|
+| the reader: a thread that reads tiles and keeps the last of them, the option, what is said (`atlas_app`, `atlas_sys`) | 8,300 |
+| the gate: the head of the file, where its tiles are, and each out of its bytes (`atlas_gate`, and the questions and tables in `atlas_geo`) | 8,400 |
+| the drawing: which tiles a picture reads, and the table by which the program finds them (`atlas_cover`) | 4,800 |
+| the drawing: an image with places, the buffer that tiles go through, what each frame is told (`atlas_engine`, `atlas_gpu`) | 4,800 |
+| pieces of Rust and of mathematics that nobody needed before | 4,000 |
+| constants: what [the globe's program](spirv.md#packed) has more | 6,200 |
+| constants: the colours, and the tables of the reader | 1,800 |
+| texts, and how functions use the stack | 600 |
+| together | 38,900 |
+
+(Compiled to be as small as can be, the gate and the choice of tiles would have 2.9 KB less.)
 
 What its machine code consists of, in bytes:
 

@@ -1,0 +1,8 @@
+# The other places of the image have no layout in which anybody may read them.
+file: crates/atlas_gpu/src/sheets.rs
+killed-by: -p e2e --test cover_life e2e_each_place_is_ready_before_it_is_read
+--- find
+&[to_read((0, sheets.places))]
+--- replace
+&[to_read((0, 1))]
+--- end
