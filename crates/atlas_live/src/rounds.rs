@@ -28,6 +28,9 @@ const NO_CLOCK: &str = "the clock cannot be right";
 const NO_DISK: &str = "the disk does not keep when somebody was asked";
 /// (The connection says it in the same words.)
 const TOO_LATE: &str = "there was no whole answer in time";
+/// Seconds until somebody who finds that another one asks looks again. On a phone that is whoever was switched off a moment ago, and
+/// he is gone at once.
+const TAKEN: u32 = if cfg!(feature = "internet") { 1 } else { LOOKS };
 
 /// What [`Rounds`] has to know of the world, and whom it tells what it knows.
 pub trait Around {
@@ -81,9 +84,19 @@ pub struct Told {
     pub came: u64,
     /// Why there is nothing newer, if something is wrong.
     pub wrong: Option<String>,
+    /// When somebody was asked last, or the program tried to, also before it was started: seconds since the beginning of 1970, in UTC.
+    /// `None` if nobody ever was, or if nobody can say when.
+    #[cfg(feature = "internet")]
+    pub last: Option<i64>,
 }
 
 impl Told {
+    /// Nothing but when somebody was asked last.
+    #[cfg(feature = "internet")]
+    pub fn only(last: Option<i64>) -> Self {
+        Self { last, ..Self::default() }
+    }
+
     /// The number for a moment, with the time from which on it holds. None if all are too old for it.
     pub fn kp(&self, moment: i64) -> Option<Kp> {
         self.index?.at(moment)
@@ -155,6 +168,9 @@ pub struct Rounds<W> {
     /// When somebody was asked last, by the clock that nobody can set.
     last: Option<u64>,
     told: Told,
+    /// Nobody may be asked now, so nothing was looked at.
+    #[cfg(feature = "internet")]
+    rests: bool,
 }
 
 impl<W: Wire> Rounds<W> {
@@ -170,6 +186,8 @@ impl<W: Wire> Rounds<W> {
             kept: Vec::new(),
             last: None,
             told: Told::default(),
+            #[cfg(feature = "internet")]
+            rests: false,
         }
     }
 
@@ -177,10 +195,24 @@ impl<W: Wire> Rounds<W> {
         &self.told
     }
 
+    /// Whether there was nothing to be done in the last round but to see that nobody may be asked.
+    #[cfg(feature = "internet")]
+    pub fn rests(&self) -> bool {
+        self.rests
+    }
+
     /// Does what is to be done now, and says for how many seconds there is nothing to be done then. `None`
     /// if nobody wants to know any more.
     pub fn round(&mut self, around: &impl Around) -> Option<u32> {
         let (now, chance, about) = (around.now(), around.chance(), self.source.about());
+        // (First of all: then there is nothing to look for, and above all nothing to write down.)
+        #[cfg(feature = "internet")]
+        {
+            self.rests = !self.wire.is_open();
+            if self.rests {
+                return Some(LOOKS);
+            }
+        }
         let ask = match self.source {
             Source::Kp => Ask::kp(now),
         };
@@ -208,7 +240,7 @@ impl<W: Wire> Rounds<W> {
         let lock = self.lock.clone();
         let alone = match around.alone(&lock) {
             Ok(Some(alone)) => alone,
-            Ok(None) => return Some(LOOKS),
+            Ok(None) => return Some(TAKEN),
             Err(_) => return self.no_disk(),
         };
         match self.look(around, now) {
@@ -220,7 +252,7 @@ impl<W: Wire> Rounds<W> {
             // finds that it lacks something, and writes the next one.)
             Found::Nothing | Found::Wrong => {
                 let tomorrow = now + i64::from(DAY);
-                self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, ..Kept::default() });
+                self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, doubted: now, ..Kept::default() });
                 return self.no_disk();
             }
             Found::Unreadable => return self.no_disk(),
@@ -241,7 +273,7 @@ impl<W: Wire> Rounds<W> {
                 again: now + later(about.period, chance),
                 answered: before.answered.min(now),
                 used: now,
-                doubted: 0,
+                doubted: now,
                 ..before
             };
             let known = if (1..=now).contains(&before.doubted) { given_up } else { doubted };
@@ -351,6 +383,8 @@ impl<W: Wire> Rounds<W> {
                 (self.told.index, self.told.answered, self.told.wrong) = (Some(index), there.answered, None);
             }
         }
+        #[cfg(feature = "internet")]
+        (self.told.last = there.last());
         self.kept = file;
         Found::Last
     }
@@ -377,6 +411,8 @@ impl<W: Wire> Rounds<W> {
         let bytes = known.bytes(self.source.about().name);
         let kept = around.replace(&self.file, &bytes).is_ok();
         if kept {
+            #[cfg(feature = "internet")]
+            (self.told.last = known.last());
             self.kept = bytes;
         }
         kept
@@ -427,6 +463,14 @@ impl<W: Wire> Rounds<W> {
             }
         }
     }
+}
+
+/// When somebody was asked last, by what is on the disk: for whoever wants to see it and asks nobody now.
+#[cfg(feature = "internet")]
+pub fn last_of(source: Source, folder: &Path) -> Option<i64> {
+    let about = source.about();
+    let file = read_file(&folder.join(&format!("{}.kept", about.name)), KEPT + about.most).ok()?;
+    kept(&file, about.name).ok()?.last()
 }
 
 /// What is kept, or that nobody was ever asked.

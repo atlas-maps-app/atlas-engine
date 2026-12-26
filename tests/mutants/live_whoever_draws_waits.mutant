@@ -3,12 +3,8 @@ file: crates/atlas_live/src/lib.rs
 killed-by: -p atlas_live --test live
 --- find
             let Some(wait) = rounds.round(self) else { return };
-            self.tell(rounds.told());
-
 --- replace
             let held = self.told.lock();
             let Some(wait) = rounds.round(self) else { return };
             drop(held);
-            self.tell(rounds.told());
-
 --- end

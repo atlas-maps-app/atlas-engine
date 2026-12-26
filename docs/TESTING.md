@@ -157,7 +157,9 @@ switches it on (`crates/atlas_app/tests/live.rs`), need a Mac, with macOS 15 for
 `openssl` for the certificates, and `sandbox-exec`, the fence that lets nothing out of this machine. Nobody else is asked
 anything, whatever goes wrong in them, and nobody else gets to their servers. Certificates and keys are made anew each time, and
 no list and no keychain of the system's knows of them. An older Mac says what it has not looked at. Elsewhere these tests
-require that the program says that it has no connection.
+require that the program says that it has no connection. The tests of a phone's connection with a real Java
+(`tests/e2e/tests/internet_wire.rs`) need the same Mac and a Java beside it, the one that `JAVA_HOME` names. Without them they say what
+nobody has looked at. The phone that is played (`crates/atlas_window/tests/internet.rs`) is there on every system.
 
 Not covered: real GPUs of any kind, a roadmap item. Correct Vulkan usage rests on
 review, on the argument checks, on the asserted command lists, on the order watch,
@@ -258,7 +260,7 @@ machine would work for five. No push begins it, only somebody of the project, by
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 133 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
+That is 140 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
 own calculates and in whom it asks for something, and those in shaders wherever the compiler makes other
 words of the shaders than the ones in the repository. GitHub's machines have the very compiler that made these.
 

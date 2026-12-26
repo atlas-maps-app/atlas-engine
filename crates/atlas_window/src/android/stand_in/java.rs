@@ -1,11 +1,13 @@
-//! Plays Java for the debug package: the few classes that it asks for something, behind the table of functions that Java hands
-//! out. It is as strict as Android is when it looks for such mistakes (`adb shell setprop debug.checkjni 1`), and stricter: a
-//! reference belongs to the thread and the frame that got it, and a frame has no more of them than were asked for; a method has
-//! exactly one signature; nothing is called while something has been thrown that nobody has looked at; and whatever is got is
-//! given back. Every mistake is a fault.
+//! Plays Java for whoever asks it for something: the few classes that somebody does ask, behind the table of functions that Java
+//! hands out. (What a connection does is in `server.rs`.) It is as strict as Android is when it looks for such mistakes
+//! (`adb shell setprop debug.checkjni 1`), and stricter: a reference belongs to the thread and the frame that got it, and a frame
+//! has no more of them than were asked for; a method has exactly one signature; nothing is called while something has been thrown
+//! that nobody has looked at; and whatever is got is given back. Every mistake is a fault.
 
+use super::server::{Demands, Line, Servers, Talk, cause, is_as_well};
 use super::*;
-use crate::ndk::java::*;
+use crate::ndk::java::FLAG_ACTIVITY_NEW_TASK;
+use atlas_sys::java::{JNIEnv, JavaVM, jobject, *};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::os::fd::AsRawFd;
@@ -60,7 +62,7 @@ pub enum Refusal {
 
 /// What there is in this Java.
 #[derive(Clone)]
-enum Object {
+pub(super) enum Object {
     Class(&'static str),
     Text(String),
     Integer(i32),
@@ -79,6 +81,23 @@ enum Object {
     Exit(Exit),
     Intent(Arc<Mutex<Intent>>),
     Thrown(&'static str, String),
+    Bytes(Arc<Mutex<Vec<u8>>>),
+    /// A row of things of this class.
+    Things(&'static str, Arc<Mutex<Vec<Option<Object>>>>),
+    /// No proxy.
+    Straight,
+    /// One of the addresses of a server, and the same with a port.
+    Address(usize),
+    Door(usize, i32),
+    Socket(Arc<Mutex<Line>>),
+    /// The one that is on top of it.
+    Secret(Arc<Mutex<Line>>),
+    /// Whether it was told to begin.
+    Context(Arc<Mutex<bool>>),
+    Factory,
+    Demands(Arc<Mutex<Demands>>),
+    To(Arc<Mutex<Line>>),
+    From(Arc<Mutex<Line>>),
 }
 
 impl Object {
@@ -97,27 +116,41 @@ impl Object {
             Self::List(_) => &["java/util/List"],
             Self::Exit(_) => &["android/app/ApplicationExitInfo", "android/os/Parcelable"],
             Self::Intent(_) => &["android/content/Intent", "android/os/Parcelable"],
-            Self::Thrown(..) => &["java/lang/Throwable"],
+            Self::Thrown(own, _) if *own == class => return true,
+            Self::Thrown(own, _) => return class == "java/lang/Throwable" || is_as_well(own).contains(&class),
+            Self::Bytes(_) => &["[B"],
+            Self::Things(of, _) => return class.strip_prefix("[L") == Some(of),
+            Self::Straight => &["java/net/Proxy"],
+            Self::Address(_) => &["java/net/InetAddress"],
+            Self::Door(..) => &["java/net/InetSocketAddress", "java/net/SocketAddress"],
+            Self::Socket(_) => &["java/net/Socket"],
+            Self::Secret(_) => &["javax/net/ssl/SSLSocket", "java/net/Socket"],
+            Self::Context(_) => &["javax/net/ssl/SSLContext"],
+            Self::Factory => &["javax/net/ssl/SSLSocketFactory"],
+            Self::Demands(_) => &["javax/net/ssl/SSLParameters"],
+            Self::To(_) => &["java/io/OutputStream"],
+            Self::From(_) => &["java/io/InputStream"],
         };
         class == "java/lang/Object" || classes.contains(&class)
     }
 }
 
 /// An argument, by what the signature says.
-enum Given {
+pub(super) enum Given {
+    YesNo(bool),
     Number(i32),
     Thing(Option<Object>),
 }
 
 /// What a method gives.
-enum Answer {
+pub(super) enum Answer {
     Nothing,
     Number(i32),
     Long(i64),
     Thing(Option<Object>),
 }
 
-type Thrown = (&'static str, String);
+pub(super) type Thrown = (&'static str, String);
 
 /// References of a thread: how many there may be, and what they stand for.
 struct Frame {
@@ -132,15 +165,16 @@ const AT_LEAST: usize = 16;
 struct Asking {
     /// What the thread was given for that.
     jni: usize,
+    name: String,
     frames: Vec<Frame>,
     thrown: Option<Object>,
 }
 
 impl Asking {
-    fn new() -> Self {
+    fn new(name: String) -> Self {
         // (It is never given back: whoever has it may look there for as long as the test runs. It is small.)
         let jni = Box::leak(Box::new(table().as_ptr() as usize)) as *mut usize as usize;
-        Self { jni, frames: vec![Frame { room: AT_LEAST, there: HashMap::new() }], thrown: None }
+        Self { jni, name, frames: vec![Frame { room: AT_LEAST, there: HashMap::new() }], thrown: None }
     }
 }
 
@@ -151,8 +185,12 @@ type Known = (&'static str, &'static str, &'static str, bool);
 pub(super) struct Java {
     vm: usize,
     threads: HashMap<ThreadId, Asking>,
-    /// References that all threads may use.
+    /// References that all threads may use, and how many of them the program has made.
     global: HashMap<usize, Object>,
+    kept: usize,
+    /// So many calls wait for something.
+    waits: usize,
+    pub servers: Servers,
     known: HashMap<usize, Known>,
     pub exits: Vec<Exit>,
     /// Where the shared files are on this machine.
@@ -168,6 +206,8 @@ pub(super) struct Java {
     /// How often something was asked for that can be refused, and what is to be refused.
     asked: usize,
     refuse: Option<(usize, Refusal)>,
+    /// The thread that gets nothing any more.
+    deaf_to: Option<String>,
 }
 
 /// What this Java has, by class, name and signature: whether the class itself has it, and since which Android it is there.
@@ -198,10 +238,38 @@ const HAS: &[(&str, &str, &str, bool, i32)] = &[
     ("android/os/ParcelFileDescriptor", "close", "()V", false, 1),
     ("android/os/ParcelFileDescriptor", "getFd", "()I", false, 12),
     ("android/provider/MediaStore$Downloads", "EXTERNAL_CONTENT_URI", "Landroid/net/Uri;", true, 29),
+    ("java/io/IOException", "class", "-", false, 1),
+    ("java/io/InputStream", "read", "([BII)I", false, 1),
+    ("java/io/OutputStream", "write", "([B)V", false, 1),
     ("java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;", true, 1),
+    ("java/lang/SecurityException", "class", "-", false, 1),
+    ("java/lang/String", "class", "-", false, 1),
+    ("java/lang/Throwable", "getCause", "()Ljava/lang/Throwable;", false, 1),
     ("java/lang/Throwable", "toString", "()Ljava/lang/String;", false, 1),
+    ("java/net/InetAddress", "getAllByName", "(Ljava/lang/String;)[Ljava/net/InetAddress;", true, 1),
+    ("java/net/InetSocketAddress", "<init>", "(Ljava/net/InetAddress;I)V", false, 1),
+    ("java/net/Proxy", "NO_PROXY", "Ljava/net/Proxy;", true, 1),
+    ("java/net/Socket", "<init>", "(Ljava/net/Proxy;)V", false, 1),
+    ("java/net/Socket", "close", "()V", false, 1),
+    ("java/net/Socket", "connect", "(Ljava/net/SocketAddress;I)V", false, 1),
+    ("java/net/Socket", "getInputStream", "()Ljava/io/InputStream;", false, 1),
+    ("java/net/Socket", "getOutputStream", "()Ljava/io/OutputStream;", false, 1),
+    ("java/net/Socket", "setSoTimeout", "(I)V", false, 1),
+    ("java/net/Socket", "shutdownInput", "()V", false, 1),
+    ("java/net/UnknownHostException", "class", "-", false, 1),
+    ("java/security/cert/CertificateException", "class", "-", false, 1),
     ("java/util/List", "get", "(I)Ljava/lang/Object;", false, 1),
     ("java/util/List", "size", "()I", false, 1),
+    ("javax/net/ssl/SSLContext", "getInstance", "(Ljava/lang/String;)Ljavax/net/ssl/SSLContext;", true, 1),
+    ("javax/net/ssl/SSLContext", "getSocketFactory", "()Ljavax/net/ssl/SSLSocketFactory;", false, 1),
+    ("javax/net/ssl/SSLContext", "init", "([Ljavax/net/ssl/KeyManager;[Ljavax/net/ssl/TrustManager;Ljava/security/SecureRandom;)V", false, 1),
+    ("javax/net/ssl/SSLException", "class", "-", false, 1),
+    ("javax/net/ssl/SSLParameters", "setEndpointIdentificationAlgorithm", "(Ljava/lang/String;)V", false, 24),
+    ("javax/net/ssl/SSLParameters", "setProtocols", "([Ljava/lang/String;)V", false, 9),
+    ("javax/net/ssl/SSLSocket", "getSSLParameters", "()Ljavax/net/ssl/SSLParameters;", false, 9),
+    ("javax/net/ssl/SSLSocket", "setSSLParameters", "(Ljavax/net/ssl/SSLParameters;)V", false, 9),
+    ("javax/net/ssl/SSLSocket", "startHandshake", "()V", false, 1),
+    ("javax/net/ssl/SSLSocketFactory", "createSocket", "(Ljava/net/Socket;Ljava/lang/String;IZ)Ljava/net/Socket;", false, 1),
 ];
 
 impl Java {
@@ -220,9 +288,13 @@ impl Java {
         self.global.remove(&activity);
     }
 
-    /// Files that are still open, and threads that have not said that they are done.
+    /// Files and connections that are still open, things that were kept, and threads that have not said that they are done.
     pub(super) fn left(&self) -> usize {
-        self.open() + self.threads.len()
+        self.open() + self.servers.open() + self.kept + self.threads.len()
+    }
+
+    pub(super) fn has_threads(&self) -> bool {
+        !self.threads.is_empty()
     }
 
     fn open(&self) -> usize {
@@ -232,7 +304,7 @@ impl Java {
 
     /// The main thread has come from Java, and may ask from the beginning on.
     pub(super) fn comes_from_java(&mut self) {
-        self.threads.insert(thread::current().id(), Asking::new());
+        self.threads.insert(thread::current().id(), Asking::new("main".into()));
     }
 
     /// It goes back there, and takes all references with it, and what was thrown. What is wrong with that, if something is.
@@ -277,6 +349,9 @@ impl Java {
     /// Something is asked for that can be refused. Whether it is to be, and how.
     fn refused(&mut self) -> Option<Refusal> {
         self.asked += 1;
+        if self.deaf_to.is_some() && self.mine().map(|mine| mine.name.clone()) == self.deaf_to {
+            return Some(Refusal::Throws);
+        }
         let (_, how) = self.refuse.take_if(|(at, _)| *at == self.asked)?;
         if let Refusal::ThrowsTwice(after) = how {
             self.refuse = Some((self.asked + 1 + after, Refusal::Throws));
@@ -297,7 +372,16 @@ impl Java {
                 takes = rest;
                 continue;
             }
-            let (class, rest) = takes.split_once(';').ok_or("a kind of argument that nobody uses")?;
+            if let Some(rest) = takes.strip_prefix('Z') {
+                // SAFETY: the signature says that it is one of these, which is a byte.
+                given.push(Given::YesNo(unsafe { argument.z } != 0));
+                takes = rest;
+                continue;
+            }
+            let (class, rest) = match takes.strip_prefix("[B") {
+                Some(rest) => ("[B", rest),
+                None => takes.split_once(';').ok_or("a kind of argument that nobody uses")?,
+            };
             takes = rest;
             // SAFETY: as above, and it is only looked for.
             let reference = unsafe { argument.l };
@@ -306,7 +390,7 @@ impl Java {
                 continue;
             }
             let object = self.find(reference).ok_or(format!("argument {} is no reference (any more)", given.len()))?;
-            if !class.strip_prefix('L').is_some_and(|class| object.is_a(class)) {
+            if !object.is_a(class.strip_prefix('L').unwrap_or(class)) {
                 return Err(format!("argument {} is no {class}", given.len()));
             }
             given.push(Given::Thing(Some(object)));
@@ -343,6 +427,21 @@ unsafe fn name(text: *const c_char) -> String {
     unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
 }
 
+/// What this thread is called.
+fn called_by_the_system() -> String {
+    unsafe extern "C" {
+        #[link_name = "pthread_self"]
+        fn this_thread() -> usize;
+        fn pthread_getname_np(thread: usize, name: *mut c_char, room: usize) -> c_int;
+    }
+    let mut room = [0; 64];
+    // SAFETY: this thread is there, and there is so much room for a name, which ends.
+    unsafe {
+        pthread_getname_np(this_thread(), room.as_mut_ptr(), room.len());
+        name(room.as_ptr())
+    }
+}
+
 unsafe extern "C" fn attach(vm: *mut JavaVM, jni: *mut *mut JNIEnv, options: *mut c_void) -> i32 {
     // SAFETY: per the contract of the real one these are there, or nothing.
     let options = unsafe { options.cast::<JavaVMAttachArgs>().as_ref() };
@@ -360,12 +459,13 @@ unsafe extern "C" fn attach(vm: *mut JavaVM, jni: *mut *mut JNIEnv, options: *mu
         return -1;
     }
     // (Whatever it is called here, it is called that from now on.)
-    if called.as_deref() != Some("atlas") {
-        things.fault(format!("AttachCurrentThread: this thread was called atlas, and now it is {called:?}"));
+    let before = called_by_the_system();
+    if called.as_ref() != Some(&before) {
+        things.fault(format!("AttachCurrentThread: this thread was called {before}, and now it is {called:?}"));
         return -1;
     }
     let java = &mut things.debug.java;
-    let mine = java.threads.entry(thread::current().id()).or_insert_with(Asking::new);
+    let mine = java.threads.entry(thread::current().id()).or_insert_with(|| Asking::new(before));
     // SAFETY: per the contract of the real one there is room for it.
     unsafe { jni.write(mine.jni as *mut JNIEnv) };
     0
@@ -467,12 +567,33 @@ unsafe extern "C" fn static_field_id(jni: *mut JNIEnv, class: jclass, called: *c
 /// A call of a method, or a look at a field, by whichever function that `gives` this kind of thing: what stands behind the `)`
 /// of a signature, or nothing for a new object.
 fn call(who: &str, jni: *mut JNIEnv, on: jobject, method: usize, arguments: *const jvalue, gives: &str) -> Answer {
+    let (begin, mut waited) = (std::time::Instant::now(), None);
+    loop {
+        // (What waits does so without having the phone for itself. A thousandth of a second later it is tried again.)
+        match call_now(who, jni, on, method, arguments, gives, waited) {
+            Some(answer) => return answer,
+            None => thread::sleep(Duration::from_millis(1)),
+        }
+        waited = Some(begin.elapsed());
+    }
+}
+
+/// The same, or nothing if it has to wait. `waited`: for so long it has done so.
+fn call_now(
+    who: &str,
+    jni: *mut JNIEnv,
+    on: jobject,
+    method: usize,
+    arguments: *const jvalue,
+    gives: &str,
+    waited: Option<Duration>,
+) -> Option<Answer> {
     let answer = enter(who, jni, false, |things| {
         let java = &mut things.debug.java;
         let (on, known) = (java.find(on), java.known.get(&method).copied());
         let (Some(on), Some((class, name, signature, of_the_class))) = (on, known) else {
             things.fault(format!("{who}: there is no such object, or no such method"));
-            return Answer::Nothing;
+            return Some(Answer::Nothing);
         };
         let what = format!("{who}: {class}.{name}{signature}");
         let is_new = name == "<init>";
@@ -490,50 +611,58 @@ fn call(who: &str, jni: *mut JNIEnv, on: jobject, method: usize, arguments: *con
         };
         if !fits || kind != gives {
             things.fault(format!("{what}: not of this object, or it gives something else"));
-            return Answer::Nothing;
+            return Some(Answer::Nothing);
         }
         let arguments = if signature.starts_with('(') { java.given(signature, arguments) } else { Ok(Vec::new()) };
         let arguments = match arguments {
             Ok(arguments) => arguments,
             Err(why) => {
                 things.fault(format!("{what}: {why}"));
-                return Answer::Nothing;
+                return Some(Answer::Nothing);
             }
         };
-        match java.refused() {
-            Some(Refusal::GivesNothing) if gives == "L" => return Answer::Thing(None),
+        match if waited.is_none() { java.refused() } else { None } {
+            Some(Refusal::GivesNothing) if gives == "L" => return Some(Answer::Thing(None)),
             // (It has changed nothing.)
-            Some(Refusal::GivesNothing) if name == "update" => return Answer::Number(0),
+            Some(Refusal::GivesNothing) if name == "update" => return Some(Answer::Number(0)),
             Some(_) => {
                 java.throw(("java/lang/SecurityException", format!("nobody may call {name}")));
-                return Answer::Nothing;
+                return Some(Answer::Nothing);
             }
             None => {}
         }
-        match java.does(on, class, name, &arguments) {
-            Ok(answer) => answer,
+        java.waits -= usize::from(waited.is_some());
+        let of_a_connection = java.servers.does(&on, name, &arguments, waited.unwrap_or_default());
+        match of_a_connection.unwrap_or_else(|| java.does(on, class, name, &arguments)) {
+            Ok(answer) => Some(answer),
+            Err(Wrong::NotYet) => {
+                java.waits += 1;
+                None
+            }
             Err(Wrong::Throws(thrown)) => {
                 java.throw(thrown);
-                Answer::Nothing
+                Some(Answer::Nothing)
             }
             Err(Wrong::Fault(why)) => {
                 things.fault(format!("{what}: {why}"));
-                Answer::Nothing
+                Some(Answer::Nothing)
             }
         }
     });
-    answer.unwrap_or(Answer::Nothing)
+    answer.unwrap_or(Some(Answer::Nothing))
 }
 
 /// Why a method does not do what it is asked.
-enum Wrong {
+pub(super) enum Wrong {
+    /// It is still waiting for something.
+    NotYet,
     /// It says no, as it might on a phone.
     Throws(Thrown),
     /// Nobody should have asked it like this.
     Fault(String),
 }
 
-fn fault<T>(why: &str) -> Result<T, Wrong> {
+pub(super) fn fault<T>(why: &str) -> Result<T, Wrong> {
     Err(Wrong::Fault(why.into()))
 }
 
@@ -546,6 +675,7 @@ impl Java {
             ("toString", Object::Thrown(class, words), []) => {
                 Answer::Thing(Some(Object::Text(format!("{}: {words}", class.replace('/', ".")))))
             }
+            ("getCause", Object::Thrown(_, words), []) => Answer::Thing(cause(&words)),
             ("valueOf", _, [Number(number)]) => Answer::Thing(Some(Object::Integer(*number))),
             ("EXTERNAL_CONTENT_URI", ..) => Answer::Thing(Some(Object::Files)),
 
@@ -806,6 +936,153 @@ unsafe extern "C" fn string_region(jni: *mut JNIEnv, text: jstring, from: i32, l
     unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), into.cast(), bytes.len()) };
 }
 
+unsafe extern "C" fn is_instance(jni: *mut JNIEnv, on: jobject, class: jclass) -> u8 {
+    let is_one = enter("IsInstanceOf", jni, false, |things| {
+        let java = &mut things.debug.java;
+        let (Some(on), Some(Object::Class(class))) = (java.find(on), java.find(class)) else {
+            things.fault("IsInstanceOf: there is no such object, or no such class".into());
+            return false;
+        };
+        on.is_a(class)
+    });
+    u8::from(is_one == Some(true))
+}
+
+unsafe extern "C" fn new_global(jni: *mut JNIEnv, of: jobject) -> jobject {
+    let kept = enter("NewGlobalRef", jni, false, |things| {
+        let java = &mut things.debug.java;
+        let refused = java.refused();
+        if refused.is_some_and(|how| how != Refusal::GivesNothing) {
+            java.throw(("java/lang/OutOfMemoryError", "no room for a reference".into()));
+        }
+        let Some(object) = java.find(of).filter(|_| refused.is_none()) else { return null_mut() };
+        let address = new_address();
+        java.global.insert(address, object);
+        java.kept += 1;
+        address as jobject
+    });
+    kept.unwrap_or(null_mut())
+}
+
+unsafe extern "C" fn delete_global(jni: *mut JNIEnv, of: jobject) {
+    // (This one may be called at any time.)
+    enter("DeleteGlobalRef", jni, true, |things| {
+        let java = &mut things.debug.java;
+        match java.global.remove(&(of as usize)) {
+            Some(Object::Activity) | None => things.fault("DeleteGlobalRef: that is nobody's any more, or not the program's".into()),
+            Some(_) => java.kept -= 1,
+        }
+    });
+}
+
+/// Something that is made of memory, unless there is none.
+fn made(who: &str, jni: *mut JNIEnv, what: impl FnOnce(&mut super::Things) -> Option<Object>) -> jobject {
+    let made = enter(who, jni, false, |things| {
+        match things.debug.java.refused() {
+            Some(Refusal::GivesNothing) => return null_mut(),
+            Some(_) => {
+                things.debug.java.throw(("java/lang/OutOfMemoryError", "no room for it".into()));
+                return null_mut();
+            }
+            None => {}
+        }
+        let object = what(things);
+        things.debug.java.give(object)
+    });
+    made.unwrap_or(null_mut())
+}
+
+unsafe extern "C" fn new_things(jni: *mut JNIEnv, count: i32, class: jclass, first: jobject) -> jobject {
+    made("NewObjectArray", jni, |things| {
+        let java = &mut things.debug.java;
+        let (class, first) = (java.find(class), java.find(first));
+        let Some(Object::Class(class)) = class else {
+            things.fault("NewObjectArray: that is no class".into());
+            return None;
+        };
+        Some(Object::Things(class, Arc::new(Mutex::new(vec![first; count as usize]))))
+    })
+}
+
+unsafe extern "C" fn new_bytes(jni: *mut JNIEnv, count: i32) -> jobject {
+    made("NewByteArray", jni, |_| Some(Object::Bytes(Arc::new(Mutex::new(vec![0; count as usize])))))
+}
+
+/// Looks for a row of something, and does something with it. If it cannot, Java throws something.
+fn row<T>(
+    who: &str,
+    jni: *mut JNIEnv,
+    all: jobject,
+    may_refuse: bool,
+    work: impl FnOnce(&mut super::Things, Object) -> Option<T>,
+) -> Option<T> {
+    let done = enter(who, jni, false, |things| {
+        let Some(all @ (Object::Things(..) | Object::Bytes(_))) = things.debug.java.find(all) else {
+            things.fault(format!("{who}: that is no row of anything"));
+            return None;
+        };
+        let refused = may_refuse && things.debug.java.refused().is_some();
+        let done = if refused { None } else { work(things, all) };
+        if done.is_none() {
+            things.debug.java.throw(("java/lang/ArrayIndexOutOfBoundsException", "not so many, or not of this kind".into()));
+        }
+        done
+    });
+    done.flatten()
+}
+
+fn of<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+unsafe extern "C" fn length(jni: *mut JNIEnv, all: jobject) -> i32 {
+    let length = row("GetArrayLength", jni, all, false, |_, all| match all {
+        Object::Things(_, all) => Some(of(&all).len()),
+        Object::Bytes(all) => Some(of(&all).len()),
+        _ => None,
+    });
+    length.unwrap_or(0) as i32
+}
+
+unsafe extern "C" fn thing_at(jni: *mut JNIEnv, all: jobject, at: i32) -> jobject {
+    let thing = row("GetObjectArrayElement", jni, all, true, |things, all| {
+        let Object::Things(_, all) = all else { return None };
+        let thing = of(&all).get(at as usize).cloned()?;
+        Some(things.debug.java.give(thing))
+    });
+    thing.unwrap_or(null_mut())
+}
+
+unsafe extern "C" fn put_thing_at(jni: *mut JNIEnv, all: jobject, at: i32, what: jobject) {
+    row("SetObjectArrayElement", jni, all, true, |things, all| {
+        let Object::Things(class, all) = all else { return None };
+        let what = things.debug.java.find(what).filter(|what| what.is_a(class));
+        *of(&all).get_mut(at as usize)? = Some(what?);
+        Some(())
+    });
+}
+
+unsafe extern "C" fn put_bytes(jni: *mut JNIEnv, all: jobject, from: i32, count: i32, bytes: *const i8) {
+    row("SetByteArrayRegion", jni, all, true, |_, all| {
+        let Object::Bytes(all) = all else { return None };
+        // SAFETY: per the contract of the real one so many are there.
+        let bytes = unsafe { core::slice::from_raw_parts(bytes.cast::<u8>(), count as usize) };
+        of(&all).get_mut(from as usize..from as usize + count as usize)?.copy_from_slice(bytes);
+        Some(())
+    });
+}
+
+unsafe extern "C" fn take_bytes(jni: *mut JNIEnv, all: jobject, from: i32, count: i32, into: *mut i8) {
+    row("GetByteArrayRegion", jni, all, true, |_, all| {
+        let Object::Bytes(all) = all else { return None };
+        let all = of(&all);
+        let bytes = all.get(from as usize..from as usize + count as usize)?;
+        // SAFETY: per the contract of the real one there is room for so many.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), into.cast(), bytes.len()) };
+        Some(())
+    });
+}
+
 /// Whatever else is in the tables.
 unsafe extern "C" fn nothing_of_this() {
     android().things().fault("something of Java was called that nobody has declared".into());
@@ -832,6 +1109,16 @@ fn table() -> &'static [usize] {
     NewStringUTF.put(&mut table, new_string);
     GetStringLength.put(&mut table, string_length);
     GetStringUTFRegion.put(&mut table, string_region);
+    IsInstanceOf.put(&mut table, is_instance);
+    NewGlobalRef.put(&mut table, new_global);
+    DeleteGlobalRef.put(&mut table, delete_global);
+    GetArrayLength.put(&mut table, length);
+    NewObjectArray.put(&mut table, new_things);
+    GetObjectArrayElement.put(&mut table, thing_at);
+    SetObjectArrayElement.put(&mut table, put_thing_at);
+    NewByteArray.put(&mut table, new_bytes);
+    GetByteArrayRegion.put(&mut table, take_bytes);
+    SetByteArrayRegion.put(&mut table, put_bytes);
     Box::leak(table.into_boxed_slice())
 }
 
@@ -864,6 +1151,31 @@ impl Phone {
         let mut things = self.android.things();
         let java = &mut things.debug.java;
         java.refuse = Some((java.asked + next, how));
+    }
+
+    /// Refuses whatever the thread of this name asks Java for from now on.
+    pub fn refuses_all_to(&self, thread: &str) {
+        self.android.things().debug.java.deaf_to = Some(thread.into());
+    }
+
+    /// The connections that the program has begun, each as far as it got.
+    pub fn talks(&self) -> Vec<Talk> {
+        self.android.things().debug.java.servers.talks()
+    }
+
+    /// Java closes the connections that nobody has any more, as it does sooner or later. (Whoever needs that has not closed one.)
+    pub fn tidies_up(&self) {
+        self.android.things().debug.java.servers.tidy_up();
+    }
+
+    /// How many calls into Java wait for something, right now.
+    pub fn waits(&self) -> usize {
+        self.android.things().debug.java.waits
+    }
+
+    /// Whether some thread of the program still asks Java for something, or is about to.
+    pub fn asks_java(&self) -> bool {
+        self.android.things().debug.java.has_threads()
     }
 
     /// How often Java was asked for something that it might have refused.

@@ -34,7 +34,7 @@ use crate::ndk::*;
 use crate::{Event, Key, Phase, Touch, Touched, WindowConfig, WindowError};
 use alloc::sync::Arc;
 use alloc::{boxed::Box, string::String, vec::Vec};
-use atlas_gpu::{SurfaceSource, size_at_most};
+use atlas_gpu::SurfaceSource;
 use atlas_sys::{Instant, PerThread, Thread};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_void};
@@ -582,11 +582,9 @@ pub struct Window {
     shared: Arc<Shared>,
     /// The number of the window that is drawn into.
     held: Option<u64>,
-    /// The size of the pictures for it and how many of their pixels are along a point, and how many of them there may
-    /// be across.
+    /// Its size, which is that of the pictures for it, and how many pixels are along a point.
     size: (u32, u32),
     density: f64,
-    most_across: u32,
     /// What the system had said when the program looked last.
     started: bool,
     refresh: Option<Duration>,
@@ -611,10 +609,6 @@ pub struct Window {
     _of_this_thread: PhantomData<*mut c_void>,
 }
 
-/// A picture has no more pixels than this across the screen, along its shorter side, if nobody asks for all of them
-/// ([`WindowConfig::high_density`]). The display enlarges it, with hardware of its own as a rule. Phones that have 1440
-/// come with as many set, and for a GPU they are 44 % less: the first real one needed 20 ms for all of its 4.5 million.
-const MOST_ACROSS: u32 = 1080;
 /// What has not worked is tried again after this time, then after twice as long, and so on...
 const SOON: Duration = Duration::from_millis(50);
 /// ...until it has not worked so many times without a picture in between, which takes three seconds.
@@ -636,8 +630,9 @@ const _: () = {
 
 impl Window {
     /// Waits until the system gives the activity its window. All of the configuration is the
-    /// system's business here, but for how many of its pixels are drawn.
-    pub fn open(config: &WindowConfig) -> Result<Self, WindowError> {
+    /// system's business here. Every pixel is drawn, whether somebody asks for that
+    /// ([`WindowConfig::high_density`]) or not.
+    pub fn open(_: &WindowConfig) -> Result<Self, WindowError> {
         let is_first = HERE.with(|[_, opened]| opened.replace(1) == 0);
         let shared = here(Arc::clone).filter(|_| is_first).ok_or(WindowError::NotMainThread)?;
         let mut state = shared.state.lock();
@@ -651,11 +646,10 @@ impl Window {
             }
         };
         state.in_use = true;
-        let mut window = Self {
+        Ok(Self {
             held: Some(given.serial),
             size: given.size,
             density: shared.density,
-            most_across: if config.high_density { u32::MAX } else { MOST_ACROSS },
             started: state.started,
             refresh: state.refresh,
             fresh: true,
@@ -670,17 +664,7 @@ impl Window {
             by_hand: false,
             shared: shared.clone(),
             _of_this_thread: PhantomData,
-        };
-        drop(state);
-        window.fits(given.size);
-        Ok(window)
-    }
-
-    /// Pictures are for a window of this size from now on.
-    fn fits(&mut self, window: (u32, u32)) {
-        let across = |(width, height): (u32, u32)| f64::from(width.min(height));
-        self.size = size_at_most(window, self.most_across);
-        self.density = self.shared.density * across(self.size) / across(window);
+        })
     }
 
     /// Hands everything that happened since the last call to `sink`, in order. Does not wait.
@@ -743,7 +727,7 @@ impl Window {
         state.in_use = true;
         drop(state);
         (self.held, self.fresh) = (Some(given.serial), true);
-        self.fits(given.size);
+        self.size = given.size;
         match change(Some(self.surface_of(given))) {
             Ok(()) => Ok(true),
             Err(why) => {
@@ -830,8 +814,7 @@ impl Window {
         }
     }
 
-    /// The size in pixels of a picture for the window, or nothing while there is none. A window that has more than
-    /// 1080 across is larger itself, unless it was opened to have every pixel drawn ([`WindowConfig::high_density`]).
+    /// The size in pixels of the window, or nothing while there is none.
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
@@ -914,7 +897,6 @@ impl Window {
     }
 
     fn as_it_is_here(&self, source: SurfaceSource) -> SurfaceSource {
-        let source = source.at_most(self.most_across);
         if self.is_android_10() { source.not_asked() } else { source }
     }
 
@@ -1153,4 +1135,59 @@ pub fn log_error(what: fmt::Arguments<'_>) -> bool {
         write(ANDROID_LOG_ERROR, what);
         true
     }
+}
+
+/// The Java of this process, for whoever needs something that nobody else on a phone has. `None` where no program of an activity
+/// runs.
+#[cfg(feature = "internet")]
+pub fn java() -> Option<atlas_sys::java::Machine> {
+    // SAFETY: the activity is there for as long as its program runs, and what it has is the Java of the process, which is there for
+    // as long as that.
+    here(|shared| unsafe { atlas_sys::java::Machine::new((*shared.activity).vm.cast(), shared.level) })
+}
+
+/// The folder for what this program knows of this phone alone, which may have to be made first. `None` where no program of an activity runs,
+/// or if Android has no folder for it.
+///
+/// It is the one beside [`folder_of`] that Android leaves out when it makes a copy of what a program has, or moves that to another
+/// phone. (`Context.getNoBackupFilesDir()` has this name for it, on every Android so far.)
+#[cfg(feature = "internet")]
+pub fn folder() -> Option<atlas_sys::Path> {
+    // SAFETY: the activity is there for as long as its program runs.
+    let folder = here(|shared| unsafe { folder_of(shared.activity) }).filter(|folder| !folder.as_bytes().is_empty())?;
+    Some(folder.parent().join("no_backup"))
+}
+
+/// Whether a program is on show, for whoever is not on its thread and has to know. This may be there for longer than the program.
+#[cfg(feature = "internet")]
+pub struct OnShow(Arc<Shared>);
+
+#[cfg(feature = "internet")]
+impl OnShow {
+    /// Whether people can see it now, or could in a moment: it has a window, and it is between `onStart` and `onStop`. Once either
+    /// of the two calls has returned that end this it is over.
+    pub fn is(&self) -> bool {
+        let state = self.0.state.lock();
+        state.started && state.window.is_some()
+    }
+}
+
+/// Whether the program of this thread is on show. `None` where no program of an activity runs.
+#[cfg(feature = "internet")]
+pub fn on_show() -> Option<OnShow> {
+    here(|shared| OnShow(shared.clone()))
+}
+
+/// The same, for whoever has an activity. It has nothing in it if there is none.
+///
+/// # Safety
+/// `activity` is there, as the system has made it.
+#[cfg(any(feature = "internet", feature = "debug"))]
+unsafe fn folder_of(activity: *mut ANativeActivity) -> atlas_sys::Path {
+    // SAFETY: per the contract above. It is a text that ends, or null.
+    let folder = unsafe {
+        let folder = (*activity).internalDataPath;
+        if folder.is_null() { c"" } else { CStr::from_ptr(folder) }
+    };
+    atlas_sys::Path::from(folder.to_bytes())
 }

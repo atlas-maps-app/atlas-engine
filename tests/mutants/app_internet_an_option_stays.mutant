@@ -1,0 +1,8 @@
+# Somebody has typed `--live kp` for one start, and it is on from then on.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_an_option_is_for_one_start
+--- find
+let on = args.live || !args.measure && is_on();
+--- replace
+let on = args.live && keep(true).is_ok() || !args.measure && is_on();
+--- end

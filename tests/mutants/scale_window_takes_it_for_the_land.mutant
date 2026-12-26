@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test window e2e_window_enlarges_a_smaller_world
 --- find
-            Err(why) if crate::draws_all_pixels(&why, &mut self.frame) => return self.draw(scene, is_all),
+            Err(why) if self.draws_all_pixels(&why) => return self.draw(&Scene { scale: 1.0, ..*scene }, is_all),
 --- replace
             Err(GpuError::NoSmallerWorld) => {
                 self.drop_land()?;

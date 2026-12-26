@@ -1275,8 +1275,8 @@ fn e2e_on_android_a_second_tap_does_not_close_the_page() {
     }
 }
 
-/// A display with more than 1080 pixels across enlarges its pictures. The page is as large as anywhere, and a finger finds its buttons:
-/// also once the window has become so small that a pixel of the picture is one of the display.
+/// A display with many pixels has all of them drawn. The page is as large as anywhere, and a finger finds its buttons: also once the
+/// window has become smaller. (Until 2026-12-25 a picture had no more than 1080 pixels across, and the display enlarged it.)
 #[test]
 fn e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels() {
     let _gpu = on_android();
@@ -1305,9 +1305,8 @@ fn e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels() {
             let along = |at: u32, dots: f32| at as f32 + dots * scale as f32;
             (along(at[0], 4.0 * columns as f32), along(at[1], 16.0 * (row().unwrap() as f32 + 0.5)))
         };
-        // A picture of 1080 x 2340 with 2.625 pixels to a point, and the display has 1440 for 1080 of them.
-        let (x, y) = finds(&person, (1080, 2340), ([72, 402], 39, 32, 3));
-        let mut at = (x * 1440.0 / 1080.0, y * 1440.0 / 1080.0);
+        // A picture of 1440 x 3120 with 3.5 pixels to a point.
+        let mut at = finds(&person, (1440, 3120), ([96, 536], 39, 32, 4));
         if becomes_smaller {
             // (The system asks for a picture then, too. It may have done so before the program has looked, and then this is all.)
             let smaller = Shape::new(900, 2000, 0);

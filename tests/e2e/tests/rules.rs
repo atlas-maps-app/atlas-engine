@@ -217,7 +217,11 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
         &[("atlas_sys::args", 1), ("atlas_sys::program_file", 1), ("atlas_sys::variable", 1), ("atlas_sys::write_file", 1)],
     ),
     // Where the user's folder is, and a folder of the program's own in it. That is for `--live` only.
-    ("crates/atlas_app/src/live.rs", &[("atlas_sys::make_folder", 1), ("atlas_sys::variable", 1)]),
+    // On a phone whose program can use the internet also what somebody has chosen there: a file that is read, written and taken away.
+    (
+        "crates/atlas_app/src/live.rs",
+        &[("atlas_sys::keep_file", 1), ("atlas_sys::make_folder", 1), ("atlas_sys::read_file", 1), ("atlas_sys::variable", 1)],
+    ),
     // The Earth in one file (`--world`): it stays open, and a thread reads what comes into view and hands it to the gate.
     ("crates/atlas_app/src/world.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // Whether this is a bundle, which has its own driver. (`std` is in test builds only here
@@ -228,7 +232,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_live/src/rounds.rs", &[("atlas_sys::Alone", 1), ("atlas_sys::read_file", 1), ("atlas_sys::replace_file", 1)]),
     // ...and the one place from which something is sent to somebody. What that is, is looked at below
     // (`e2e_one_place_sends_and_only_what_may_be_asked`).
-    (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1)]),
+    (WIRE, &[("atlas_sys::NoAnswer", 2), ("atlas_sys::https", 1), ("atlas_sys::java", 2)]),
     // The functions are in a list of their own, below.
     (
         SYSTEM,
@@ -255,6 +259,11 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
     // Where that question is answered.
     ("crates/atlas_sys/src/file.rs", &[("Path::is_file", 1)]),
+    // A real Java for a test, which looks for its library itself. (Nothing that ships has it: it comes with the table for the
+    // comparison with the NDK's headers.)
+    ("crates/atlas_sys/src/java/begin.rs", &[("_exit", 2), ("dlopen", 2), ("dlsym", 2)]),
+    // A phone's connection, in the package that may use the internet and in no other: it is Java's, and these are its parts.
+    (NAMES_OF_JAVA, CONNECTION_IN_JAVA),
     // Where all memory comes from. (That `malloc` is looked for outside of the file above is for what one
     // activity leaves to the next, below.)
     ("crates/atlas_sys/src/memory.rs", &[("malloc", 1)]),
@@ -273,12 +282,14 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // there when a thread has crashed, the one program that is started, which says what the system's log has of it, and all
     // of that put together in a file that Java makes when somebody asks for it...
     ("crates/atlas_window/src/android/debug/crash.rs", CRASH_ON_ANDROID),
+    ("crates/atlas_window/src/android/debug/ended.rs", &[("atlas_sys::java", 1)]),
     (
         "crates/atlas_window/src/android/debug/export.rs",
-        &[("Path::is_file", 3), ("atlas_sys::File", 1), ("atlas_sys::remove_file", 1), ("atlas_sys::write_to", 1)],
+        &[("Path::is_file", 3), ("atlas_sys::File", 1), ("atlas_sys::java", 1), ("atlas_sys::remove_file", 1), ("atlas_sys::write_to", 1)],
     ),
     // (Whether this Android says how hot it is.)
     ("crates/atlas_window/src/android/debug/heat.rs", &[("dlsym", 1)]),
+    ("crates/atlas_window/src/android/debug/java.rs", &[("atlas_sys::java", 3)]),
     (
         "crates/atlas_window/src/android/debug/kept.rs",
         &[
@@ -337,7 +348,20 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("waitpid", 1),
         ],
     ),
-    ("crates/atlas_window/src/android/stand_in/java.rs", &[("Path::metadata", 1), ("std", 5), ("std::fs", 2)]),
+    // (What a thread is called there is what it is called here.)
+    (
+        "crates/atlas_window/src/android/stand_in/java.rs",
+        &[
+            ("Path::metadata", 1),
+            ("atlas_sys::java", 1),
+            ("link_name=\"pthread_self\"", 1),
+            ("pthread_getname_np", 2),
+            ("std", 6),
+            ("std::fs", 2),
+            ("this_thread", 2),
+        ],
+    ),
+    ("crates/atlas_window/src/android/stand_in/server.rs", &[("std", 2)]),
     ("crates/atlas_window/src/lib.rs", &[("std", 1)]),
     // A window, its events, and the layer that is drawn to.
     (
@@ -403,6 +427,19 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ),
     // And what that asks of Java: a file where others see it, whom to give it to, and why the program has ended.
     ("crates/atlas_window/src/ndk/java.rs", JAVA),
+    // (Where there is no Java before the program.)
+    ("crates/atlas_window/src/stays.rs", &[("atlas_sys::java", 1)]),
+];
+
+/// (All that is asked of them is in `abi/java.txt` as well, and what they are handed is looked at below.)
+#[rustfmt::skip]
+const CONNECTION_IN_JAVA: &[(&str, usize)] = &[
+    ("Java's java/io/IOException", 1), ("Java's java/io/InputStream", 1), ("Java's java/io/OutputStream", 1),
+    ("Java's java/lang/SecurityException", 1), ("Java's java/lang/String", 1), ("Java's java/lang/Throwable", 1),
+    ("Java's java/net/InetAddress", 1), ("Java's java/net/InetSocketAddress", 1), ("Java's java/net/Proxy", 1),
+    ("Java's java/net/Socket", 1), ("Java's java/net/UnknownHostException", 1), ("Java's java/security/cert/CertificateException", 1),
+    ("Java's javax/net/ssl/SSLContext", 1), ("Java's javax/net/ssl/SSLException", 1), ("Java's javax/net/ssl/SSLParameters", 1),
+    ("Java's javax/net/ssl/SSLSocket", 1), ("Java's javax/net/ssl/SSLSocketFactory", 1),
 ];
 
 /// (What exactly is in `abi/java.txt`, which is compared with Android's own classes.)
@@ -412,7 +449,7 @@ const JAVA: &[(&str, usize)] = &[
     ("Java's android/content/ContentResolver", 1), ("Java's android/content/ContentValues", 1), ("Java's android/content/Context", 2),
     ("Java's android/content/Intent", 2), ("Java's android/os/ParcelFileDescriptor", 1), ("Java's android/provider/MediaStore$Downloads", 1),
     ("Java's android/provider/MediaStore$MediaColumns", 1), ("Java's java/lang/Integer", 1), ("Java's java/lang/Throwable", 1),
-    ("Java's java/util/List", 1),
+    ("Java's java/util/List", 1), ("atlas_sys::java", 4),
 ];
 
 /// (Where in memory whose code is, and the file of this start, are opened before.)
@@ -443,7 +480,8 @@ const ACTIVITY_OF_ANDROID: &[(&str, usize)] = &[
     ("AConfiguration_getDensity", 1), ("AConfiguration_new", 1), ("AInputQueue_attachLooper", 1), ("AInputQueue_detachLooper", 1),
     ("ALooper_forThread", 1), ("ANativeActivity_finish", 3), ("ANativeActivity_setWindowFlags", 2), ("ANativeWindow_acquire", 1),
     ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1), ("__android_log_write", 1), ("__system_property_get", 1),
-    ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("dlsym", 1), ("link(name=\"android\")", 1), ("link(name=\"log\")", 1), ("malloc", 1),
+    ("asm!", 2), ("atlas_sys::Thread", 1), ("atlas_sys::fail", 1), ("atlas_sys::java", 2), ("dlsym", 1), ("link(name=\"android\")", 1),
+    ("link(name=\"log\")", 1), ("malloc", 1),
 ];
 
 #[rustfmt::skip]
@@ -456,7 +494,7 @@ const STAND_IN: &[(&str, usize)] = &[
     ("ALooper_forThread", 1), ("AMotionEvent_getAction", 1), ("AMotionEvent_getEventTime", 1), ("AMotionEvent_getPointerCount", 1),
     ("AMotionEvent_getPointerId", 1), ("AMotionEvent_getX", 1), ("AMotionEvent_getY", 1), ("ANativeActivity_finish", 1),
     ("ANativeActivity_setWindowFlags", 1), ("ANativeWindow_acquire", 1), ("ANativeWindow_getHeight", 1), ("ANativeWindow_getWidth", 1), ("ANativeWindow_release", 1),
-    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 13), ("std::env", 1),
+    ("__android_log_write", 1), ("__system_property_get", 1), ("dlsym", 1), ("malloc", 1), ("std", 14), ("std::env", 1),
 ];
 
 /// (The field `env` of an activity is Java's, not the environment.)
@@ -929,6 +967,9 @@ fn e2e_nobody_else_knows_whom_to_ask() {
 const WIRE: &str = "crates/atlas_live/src/wire.rs";
 /// Where the system does it, for whoever says to whom and what.
 const CONNECTION: &str = "crates/atlas_sys/src/connection.rs";
+/// Where Java does it, on a phone, and all that it is asked for there.
+const CONNECTION_OF_JAVA: &str = "crates/atlas_sys/src/java/connection.rs";
+const NAMES_OF_JAVA: &str = "crates/atlas_sys/src/java/names.rs";
 
 /// What stands between the brackets of each call of a function, without spaces.
 fn handed_over(text: &str, function: &str) -> Vec<String> {
@@ -956,7 +997,8 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
     };
     // (That `atlas_sys::https` is not taken anywhere under another name is in the list above.)
     let from_an_ask = "ask.source().about().host,ask.text().as_bytes(),room,limit,wanted";
-    assert_eq!(calls("https"), [(WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
+    let by_java = format!("java,me,{from_an_ask}");
+    assert_eq!(calls("https"), [(WIRE, by_java), (WIRE, from_an_ask.to_string())], "CLAUDE.md rule 9: what is sent, and by whom");
     let send = "self.connection,data,c::_nw_content_context_default_message,true,then.at()";
     assert_eq!(calls("nw_connection_send"), [(CONNECTION, send.to_string())]);
     assert_eq!(calls("nw_endpoint_create_host"), [(CONNECTION, "exchange.host.as_ptr().cast(),PORT.as_ptr()".to_string())]);
@@ -965,7 +1007,29 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // Who has it asked. (That this one does nothing without `--live` is what `crates/atlas_app/tests/live.rs` is about.)
+    // The same by Java: whom it looks for, who the server has to be, and what it gets. Whatever else Java is asked for there does not
+    // take a text, and nobody else has these names (above).
+    let of_java: Vec<(&str, String)> = ["call", "number", "one"].iter().flat_map(|how| calls(how)).collect();
+    let handed = |member: &str| -> Vec<(&str, &str)> {
+        let begin = format!("&{member},");
+        of_java.iter().filter_map(|(file, what)| Some((*file, what.strip_prefix(&begin)?))).collect()
+    };
+    for (member, what) in [
+        ("ADDRESSES", "NONE,&[thing(host)]"),
+        ("DOOR", "NONE,&[thing(java.place(places,n)?),number(PORT)]"),
+        ("SECRET_ON_TOP", "factory,&[thing(socket),thing(host),number(PORT),yes()]"),
+        ("WRITE", "to,&[thing(text)]"),
+    ] {
+        assert_eq!(handed(member), [(CONNECTION_OF_JAVA, what)], "CLAUDE.md rule 9: what Java is asked for, {member}");
+    }
+    let there = read(&root, CONNECTION_OF_JAVA);
+    let texts = ["&errand.host", "b\"TLS\\0\"", "b\"HTTPS\\0\"", "text"];
+    assert_eq!(
+        (handed_over(&there, "text"), handed_over(&there, "bytes")),
+        (texts.map(String::from).to_vec(), vec!["&errand.text".to_string()])
+    );
+    // Who has it asked. (That this one does nothing until somebody has said `--live`, or on a phone has turned it on, is what `live.rs`
+    // and `internet_switch.rs` in `crates/atlas_app/tests` are about.)
     let asks = |text: &str| lex(text).unwrap().iter().any(|t| t.is("Https"));
     let who: Vec<&str> = sources.iter().filter(|(_, text)| asks(text)).map(|(file, _)| file.as_str()).collect();
     assert_eq!(

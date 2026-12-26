@@ -18,7 +18,7 @@ flight (through `atlas_camera::FlyControls`) and decides when to draw.
 - **Elsewhere** `Window::open` returns `Unsupported`.
 - **Displays with several pixels where others have one** are given one pixel for each point, and
   the system makes them larger. With `--high-density` all of them are drawn: four times as many
-  on most. (A phone draws up to 1080 pixels across without it: [android](android.md#vulkan-on-android).)
+  on most. (A phone draws every pixel without it, too: [android](android.md#vulkan-on-android).)
   `Window::density` says how many there are along a point, and
   [lines](lines.md) are as many times as wide and [names](names.md) as large, so that they look the
   same.
@@ -58,12 +58,14 @@ engine may outlive the window.
   all the time, that is a new picture every few seconds, as for the sun itself.
 - **Not while nobody can see it**: covered window, locked screen, hidden or
   minimised application.
-- **In motion** the quality tier follows the time the GPU works on a frame
-  (`docs/parts/measure.md`), with 85% of the refresh interval as the target.
-  A time counts only if its frame was drawn with the present tier. The GPU's program draws all that
+- **In motion** the world is drawn with [as many pixels as the GPU does in time](pace.md#what-chooses-the-scale), from all of them to
+  half the width and height, and enlarged. That and the quality tier follow the time the GPU works on a frame
+  (`docs/parts/measure.md`). Names and the panel have all pixels. The key 5 and `--scale 1` want them for the world, too, always, and `--scale 0.7` that share.
+  The tier alone follows then, with 85% of the refresh interval as the target, and
+  a time counts only if its frame was drawn with the present tier. The GPU's program draws all that
   is on and may come into sight ([gpu](gpu.md#one-program-for-a-whole-flight)).
-- **After a moment of rest**, 0.3 s, one more frame is drawn at the best tier, if that is another picture. (With the air
-  out of [a table](atmosphere.md#the-table) it is none, though with northern lights on it is drawn all the same.) Until then it is the tier
+- **After a moment of rest**, 0.3 s, one more frame is drawn with all pixels and at the best tier, if that is another picture. (With the air
+  out of [a table](atmosphere.md#the-table) no tier is, though with northern lights on it is drawn all the same.) Until then it is the tier
   that motion has, and so it is for the very first picture and whenever the system wants another one. A
   picture at the best tier takes a GPU several times as long: who begins to move, or strokes again, does not
   have to wait for one that nobody would have looked at. A finger that lies on the screen holds it back as
@@ -125,6 +127,7 @@ are always the same.
 | shift, control | 4 times faster, 4 times slower |
 | comma, period | turn time back or forward, an hour per second: sun, Moon, planets and stars go with it |
 | 1 to 4, 0 | fix the quality tier, or let the program choose |
+| 5 | draw the world with all pixels in flight, too, or with [as many as the GPU does in time](pace.md#what-chooses-the-scale) |
 | G, T, N, U, M, O, H | graticule, atmosphere, northern lights, sun, Moon, planets, stars on or off |
 | C, K, I | land (its coasts), lakes, ice on or off |
 | V, B, Y | rivers, borders, roads on or off |

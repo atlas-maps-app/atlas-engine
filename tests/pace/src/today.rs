@@ -5,9 +5,12 @@
 
 use crate::flights::Flight;
 use crate::phone::{Dice, Gpu, Phone};
+use atlas_frame::Features;
 use atlas_frame::adaptive::{Adaptive, Target};
+use atlas_frame::pace::{Choice, Drawn, Pace, TIERS};
 use atlas_frame::queue::Queue;
-use atlas_globe::MAX_TIER;
+use atlas_frame::scale::LARGEST;
+use atlas_globe::{MAX_TIER, tier_prices};
 
 /// The share of the time until the next picture that the GPU may work on one, in flight.
 pub const GPU_SHARE: f64 = 0.85;
@@ -32,6 +35,10 @@ pub struct Picture {
     /// When the input was read that it shows.
     pub input: f64,
     pub tier: u8,
+    /// Of the world, in width and height.
+    pub scale: f64,
+    /// A program was made for it.
+    pub made: bool,
     /// Not at rest.
     pub moving: bool,
     /// It is the first after a rest: when the movement began.
@@ -66,11 +73,91 @@ pub fn as_android_tells(done: u64, taken: u64, seen: u64, refresh: u64) -> (u64,
     (early, margin)
 }
 
+/// What chooses how a picture is drawn while something moves, and hears of it when its time is known.
+pub trait Control {
+    fn next(&mut self, now: f64) -> Choice;
+    /// `interval` is how long after the one before it was given to the GPU, if that was in motion, too.
+    fn drawn(&mut self, now: f64, picture: &Picture, interval: Option<f64>);
+}
+
+/// Tiers alone, by [`Adaptive`]: as it is on a desk, and was on phones.
+struct Tiers {
+    quality: Adaptive,
+    target: Target,
+    says: f64,
+    cpu: f64,
+}
+
+impl Control for Tiers {
+    fn next(&mut self, _: f64) -> Choice {
+        Choice { scale: 1.0, tier: self.quality.tier() }
+    }
+    fn drawn(&mut self, _: f64, picture: &Picture, _: Option<f64>) {
+        // (That it took no time is not handed on by the engine: some GPUs say so of every picture.)
+        let says = picture.gpu * self.says;
+        if says > 0.0 {
+            self.quality.update_drawn_at(picture.tier, (says.max(self.cpu) * 1.0e9) as u64, self.target);
+        }
+    }
+}
+
+/// And what drives the scale of the world, too: [`Pace`].
+struct Scales {
+    pace: Pace,
+    refresh: f64,
+    prices: [f32; TIERS],
+    says: f64,
+    cpu: f64,
+}
+
+impl Control for Scales {
+    fn next(&mut self, now: f64) -> Choice {
+        let Choice { scale, tier } = self.pace.next(now, self.refresh, self.prices, None);
+        // (What the engine makes of it: nothing between nine tenths and all.)
+        Choice { scale: if scale < 1.0 { scale.min(LARGEST) } else { 1.0 }, tier }
+    }
+    fn drawn(&mut self, now: f64, picture: &Picture, interval: Option<f64>) {
+        let ns = |seconds: f64| (seconds * 1.0e9) as u64;
+        self.pace.drawn(
+            now,
+            &Drawn {
+                choice: Choice { scale: picture.scale as f32, tier: picture.tier },
+                prices: self.prices,
+                gpu_ns: (self.says > 0.0).then_some(ns(picture.gpu * self.says)),
+                cpu_ns: ns(self.cpu),
+                interval_ns: interval.map(ns),
+                made_a_program: picture.made,
+            },
+        );
+    }
+}
+
 /// The same seed gives the same flight, to the last bit, on every machine.
 pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
+    let target = Target::from((GPU_SHARE / phone.hertz * 1.0e9) as u64);
+    let quality = Adaptive::new(phone.first_tier, MAX_TIER);
+    fly_by(flight, phone, seed, &mut Tiers { quality, target, says: phone.says, cpu: phone.build + phone.record })
+}
+
+/// What the program believes that a pixel costs at each tier.
+pub fn prices_of(phone: &Phone) -> [f32; TIERS] {
+    tier_prices(if phone.table { Features::ATMOSPHERE.with(Features::AIR_TABLE) } else { Features::ATMOSPHERE }, false)
+}
+
+/// The same flight with a world that is drawn smaller when it has to be.
+pub fn fly_scaled(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
+    let mut control = Scales {
+        pace: Pace::new(phone.first_tier, MAX_TIER),
+        refresh: 1.0 / phone.hertz,
+        prices: prices_of(phone),
+        says: phone.says,
+        cpu: phone.build + phone.record,
+    };
+    fly_by(flight, phone, seed, &mut control)
+}
+
+fn fly_by(flight: &Flight, phone: &Phone, seed: u64, control: &mut dyn Control) -> Flown {
     let refresh = 1.0 / phone.hertz;
-    let target = Target::from((GPU_SHARE * refresh * 1.0e9) as u64);
-    let mut quality = Adaptive::new(phone.first_tier, MAX_TIER);
     let (mut gpu, mut dice, mut queue) = (Gpu::new(phone), Dice::new(seed), Queue::default());
     // Programs that have been made: for every tier one without the aurora and one with it. There are no
     // others on a phone, whatever comes into sight, neither in motion nor at rest.
@@ -98,7 +185,8 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
             rest = Some((now + SUN_MOVED, moves));
         }
         let input = now;
-        let tier = if rest.is_none() { quality.tier() } else { MAX_TIER };
+        let Choice { scale, tier } = if rest.is_none() { control.next(now) } else { Choice { scale: 1.0, tier: MAX_TIER } };
+        let scale = f64::from(scale);
         let earlier = |n: usize| pictures.len().checked_sub(n).map(|i| pictures[i]);
 
         // The picture is built. Then the engine waits until its command buffer is free again,
@@ -112,7 +200,7 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
         let gone = earlier(phone.images - 1).map_or(0, |p| p.taken + 1);
         now = now.max(gone.saturating_sub(1) as f64 * refresh) + phone.record;
         let given = now;
-        let (began, done) = gpu.draw(now.max(gone as f64 * refresh), phone.work(&seen, tier, &mut dice));
+        let (began, done) = gpu.draw(now.max(gone as f64 * refresh), phone.work(&seen, tier, scale, &mut dice));
         // Android accepts a picture only when the one before it is done.
         now = now.max(earlier(1).map_or(0.0, |p| p.done));
         handed_over = now;
@@ -142,16 +230,23 @@ pub fn fly(flight: &Flight, phone: &Phone, seed: u64) -> Flown {
         // The display takes one at a refresh, in order. (The billionth is for what is rounded off.)
         let taken = ((done / refresh - 1.0e-9).ceil() as u64).max(earlier(1).map_or(0, |p| p.taken + 1));
 
-        // By now the time of the picture before last is known, whose command buffer this one used. (That it
-        // took no time is not handed on by the engine: some GPUs say so of every picture.)
+        // By now the time of the picture before last is known, whose command buffer this one used.
         if let (true, false, Some(timed)) = (seen.moving, new_program, earlier(FRAMES_IN_FLIGHT)) {
-            let says = timed.gpu * phone.says;
-            if says > 0.0 {
-                let work = says.max(phone.build + phone.record);
-                quality.update_drawn_at(timed.tier, (work * 1.0e9) as u64, target);
-            }
+            let before = earlier(FRAMES_IN_FLIGHT + 1).filter(|p| p.moving && timed.moving && timed.answers.is_none());
+            control.drawn(now, &timed, before.map(|p| timed.given - p.given));
         }
-        pictures.push(Picture { input, tier, moving: seen.moving, answers, given, gpu: done - began, done, taken });
+        pictures.push(Picture {
+            input,
+            tier,
+            scale,
+            made: new_program,
+            moving: seen.moving,
+            answers,
+            given,
+            gpu: done - began,
+            done,
+            taken,
+        });
     }
     Flown { pictures, seconds: flight.seconds(), refresh, busy: gpu.busy, throttled: gpu.throttled }
 }

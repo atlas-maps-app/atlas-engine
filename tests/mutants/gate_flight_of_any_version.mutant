@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/flight.rs
 killed-by: -p atlas_gate --test flight e2e_every_broken_rule
 --- find
-    if r.bytes(1)? != &MARK[7..] {
+    if ![2, MARK[7]].contains(&version) {
 --- replace
-    if r.bytes(1)?.is_empty() {
+    if version < 2 {
 --- end

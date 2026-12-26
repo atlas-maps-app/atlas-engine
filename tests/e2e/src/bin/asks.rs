@@ -1,7 +1,8 @@
 //! `asks TIMES SECONDS WANTED ROOM`: asks as the program does, by the connection that it has, and says what came of it. For
 //! tests, behind their fence (`near.rs`). **Without the fence it asks nobody.**
 //!
-//! WANTED is for how many milliseconds somebody wants to know, and ROOM how many bytes there is room for.
+//! WANTED is for how many milliseconds somebody wants to know, and ROOM how many bytes there is room for. With the feature `internet`
+//! it can ask by a Java, as the program does on a phone (`near::java`).
 #![forbid(unsafe_code)]
 
 use atlas_gate::ask::Ask;
@@ -14,10 +15,22 @@ fn main() -> ExitCode {
         eprintln!("asks: this is not behind the fence, so nobody is asked");
         return ExitCode::FAILURE;
     }
+    #[cfg(feature = "internet")]
+    if let Some(java) = e2e::near::java() {
+        // (A thread of its own, as in the program, which Java has not seen before. What it is called Java hears from the program.)
+        let wire = Https { java: Some(java), ..Https::default() };
+        let asks = std::thread::Builder::new().name("atlas-live".into()).spawn(move || ask(wire));
+        let is_done = asks.expect("a thread").join().is_ok();
+        atlas_sys::java::leave(if is_done { 0 } else { 1 });
+    }
+    ask(Https::default());
+    ExitCode::SUCCESS
+}
+
+fn ask(mut wire: Https) {
     let mut numbers = std::env::args().skip(1).map(|a| a.parse::<u64>().expect("a number"));
     let mut next = || numbers.next().expect("TIMES SECONDS WANTED ROOM");
     let (times, seconds, wanted, room) = (next(), next(), next(), next());
-    let mut wire = Https;
     for n in 0..times {
         // (So that what is left of the one before could be gone.)
         std::thread::sleep(std::time::Duration::from_millis(if n == 0 { 0 } else { 300 }));
@@ -37,5 +50,4 @@ fn main() -> ExitCode {
             Err(Nothing::Unanswered(why)) => println!("{took} unanswered {why}"),
         }
     }
-    ExitCode::SUCCESS
 }

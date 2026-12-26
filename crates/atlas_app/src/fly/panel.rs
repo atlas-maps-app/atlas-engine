@@ -228,12 +228,14 @@ fn does(app: &mut App, what: What) {
         What::Internet => {
             let on = !app.lights.state().on;
             app.lights.turn(on);
-            let about = atlas_gate::ask::Source::Kp.about();
-            match on {
-                true => {
+            let (about, wrong) = (atlas_gate::ask::Source::Kp.about(), app.lights.state().wrong);
+            match (on, wrong) {
+                (true, None) => {
                     app.panel.says(format_args!("GFZ Potsdam ({}) is asked now, at most {} times in 24 hours.", about.host, about.a_day))
                 }
-                false => app.panel.says(format_args!("Nobody is asked any more.")),
+                (false, None) => app.panel.says(format_args!("Nobody is asked any more.")),
+                // (NOW says what that means.)
+                (_, Some(why)) => app.panel.regrets(format_args!("internet: {why}")),
             }
         }
         What::Mark => mark(app),
@@ -828,12 +830,13 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'
     let heading = (heading + 0.5) as u32 % 360;
     row(paper, at, "looks", format_args!("to {heading}°, {:.0}° {}", pitch.abs(), if pitch < 0.0 { "down" } else { "up" }));
     row(paper, at, "commit", format_args!("{}", debug::COMMIT));
-    // (Whoever has made a number has to be named where it is shown. As long as it is off that is all there is to say.)
+    // (Whoever has made a number has to be named where it is shown. As long as it is off that is all there is to say, unless it could
+    // not be kept.)
     #[cfg(feature = "internet")]
     {
         let ((state, usual), mut name) = (&facts.internet, "internet");
-        super::internet::how_it_stands(state, *usual, |_, line| {
-            if state.on || !name.is_empty() {
+        super::internet::how_it_stands(state, *usual, |ink, line| {
+            if state.on || !name.is_empty() || matches!(ink, Color::Late) {
                 row(paper, at, core::mem::take(&mut name), format_args!("{}", line.text()));
             }
         });

@@ -20,7 +20,7 @@ const USUAL: f32 = 3.0;
 const DAY: i64 = 20_811 * 86_400;
 const LONG: &str = "the folder of this program cannot be written to, for there is no room left on this phone (error 28)";
 
-const OFF: State<'_> = State { on: false, lights: true, waits: false, kp: None, asked: 0, last: None, wrong: None };
+const OFF: State<'_> = State { on: false, lights: true, waits: false, kp: None, last: None, wrong: None };
 const ON: State<'_> = State { on: true, ..OFF };
 
 fn measured(hour: i64, thirds: u8) -> Option<Kp> {
@@ -32,8 +32,8 @@ fn states() -> Vec<State<'static>> {
     let mut all = Vec::new();
     for (on, lights, waits) in (0..8).map(|n| (n & 1 == 1, n & 2 == 2, n & 4 == 4)) {
         for kp in [None, measured(21, 26)] {
-            for (asked, last) in [(0, None), (1, Some(DAY + 7 * 3600 + 12 * 60)), (24, Some(DAY + 86_399))] {
-                all.extend([None, Some(LONG)].map(|wrong| State { on, lights, waits, kp, asked, last, wrong }));
+            for last in [None, Some(DAY + 7 * 3600 + 12 * 60), Some(DAY + 86_399)] {
+                all.extend([None, Some(LONG)].map(|wrong| State { on, lights, waits, kp, last, wrong }));
             }
         }
     }
@@ -124,7 +124,7 @@ fn nobody_can_turn_it_on_while_something_is_out_of_sight() {
                 let there = above[from..].find(&format!("{about} {words}"));
                 from += there.unwrap_or_else(|| panic!("{words:?} is not there as a whole: {what}\n{rows:#?}"));
             }
-            let stands = above.find("It is off. Nobody is asked.").expect("how it stands");
+            let stands = above.find("It is off. Nobody is asked").expect("how it stands");
             assert!(stands < above.find(&all[0].1).unwrap(), "{what}");
             count += 1;
         }
@@ -273,18 +273,12 @@ fn it_says_how_it_stands() {
     };
     let usual = "Kp 3.00, as usual. Nobody has measured it.";
     assert_eq!(says(OFF), ["It is off. Nobody is asked.", usual]);
-    // What was asked before is said also when it is off. And a number that is not on show is not said.
-    let last = Some(DAY + 7 * 3600 + 12 * 60 + 59);
-    let asked = State { asked: 5, last, kp: measured(6, 13), ..OFF };
-    assert_eq!(says(asked), ["It is off. Nobody is asked.", usual, "Asked 5 times in 24 hours, last 07:12 UTC."]);
+    // When somebody was asked last is said also when it is off, and on which day. And a number that is not on show is not said.
+    let (last, asked_last) = (Some(DAY + 7 * 3600 + 12 * 60 + 59), "Last asked on 2026-12-24 at 07:12 UTC.");
+    let asked = State { last, kp: measured(6, 13), ..OFF };
+    assert_eq!(says(asked), ["It is off. Nobody is asked.", usual, asked_last]);
     assert_eq!(says(State { waits: true, ..ON }), ["It is on, and asks just now.", usual]);
-    let without = [
-        "It is on, but there is no number yet. It asks again by itself.",
-        usual,
-        "Asked once in 24 hours, last 07:12 UTC.",
-        "What is wrong: no answer",
-    ];
-    assert_eq!(says(State { asked: 1, last, wrong: Some("no answer"), ..ON }), without);
+    assert_eq!(says(ON), ["It is on, but there is no number yet. It asks again by itself.", usual]);
     let measured = State { on: true, ..asked };
     let with = [
         "It is on. It asks when a new number is due.",
@@ -292,12 +286,31 @@ fn it_says_how_it_stands() {
         "by GFZ Helmholtz Centre for Geosciences,",
         "CC BY 4.0",
         "creativecommons.org/licenses/by/4.0",
-        "Asked 5 times in 24 hours, last 07:12 UTC.",
+        asked_last,
     ];
     assert_eq!([false, true].map(|waits| says(State { waits, ..measured })), [with, with]);
     // Lights that are not in the picture ask nobody, and have no strength.
     let dark = "It is on, but the lights are switched off. Until they are back nobody is asked.";
-    assert_eq!(says(State { lights: false, asked: 0, last: None, ..measured }), [dark]);
+    assert_eq!(says(State { lights: false, last: None, ..measured }), [dark]);
+}
+
+/// Something is wrong, and that may be why nobody will be asked. So it is not said that somebody is, or will be: neither with a number nor
+/// without one. And if it could not be kept that it is off, that is said, with what follows from it.
+#[test]
+fn while_something_is_wrong_it_promises_nothing() {
+    let says = |state: State<'_>| {
+        let mut all = Vec::new();
+        how_it_stands(&state, USUAL, |_, line| all.push(line.text().to_string()));
+        all
+    };
+    let is_wrong = State { wrong: Some("no folder"), ..ON };
+    let what = "What is wrong: no folder";
+    assert_eq!(says(is_wrong), ["It is on, but there is no number yet.", "Kp 3.00, as usual. Nobody has measured it.", what]);
+    let with = says(State { kp: measured(6, 13), ..is_wrong });
+    assert_eq!((with[0].as_str(), with.last().unwrap().as_str()), ("It is on.", what));
+    let off = says(State { on: false, ..is_wrong });
+    assert_eq!(off[0], "It is off. Nobody is asked until a restart.");
+    assert_eq!(off.last().unwrap(), "Not saved: no folder");
 }
 
 /// Whatever it says, it says without asking for memory, and it is the same as before if nothing has changed.

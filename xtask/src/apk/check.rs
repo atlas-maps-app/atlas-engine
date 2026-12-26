@@ -23,9 +23,10 @@ use std::{env, fmt};
 /// These were 640,000 and 10,250,000 until fingers held the ground and the camera stayed above it, which takes 11,592. And they were
 /// 656,000 and 10,262,000 until northern lights came out of their image without a table of the air as well, and on some GPUs from
 /// everywhere. That takes 1,040, which was 104 more than there was room for in the library, and in the package it was one step more.
-/// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,080.)
-pub const LARGEST_LIBRARY: usize = 666_000;
-pub const LARGEST_PACKAGE: usize = 10_274_000;
+/// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,080,
+/// and 666,000 and 10,274,000 until the program chose by itself how much smaller, which takes 6,016.)
+pub const LARGEST_LIBRARY: usize = 672_000;
+pub const LARGEST_PACKAGE: usize = 10_278_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 131,336, and the names of its functions, which take 263,128. The rest is for what is still to come.

@@ -3,7 +3,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --lib a_picture_is_drawn_once
 --- find
-Scene { time: 0.0, sky: 0.0, tier: 0, in_motion: false, ..*s }
+Scene { time: 0.0, sky: 0.0, tier: 0, scale: 1.0, in_motion: false, ..*s }
 --- replace
-Scene { time: 0.0, sky: 0.0, tier: 0, ..*s }
+Scene { time: 0.0, sky: 0.0, tier: 0, scale: 1.0, ..*s }
 --- end

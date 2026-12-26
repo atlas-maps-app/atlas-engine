@@ -1,11 +1,12 @@
 # What the program may ask of others (`atlas_gate::ask`, `atlas_live`)
 
-**The program sends nothing to anybody, unless somebody has said `--live kp`.** Then it asks one server
-how strong the northern lights are, eight times a day if all goes well and never more than 24 times (but for [a clock that somebody
-keeps setting](#when-it-asks-atlas_live)), and that is all. This part says what it sends:
-every request that there will ever be, word for word. `atlas --requests` prints the same. So far only
-a Mac has the connection that this takes. Elsewhere the program says so, and on Android it does not
-even ask the system for the permission.
+**The program sends nothing to anybody, unless somebody has said `--live kp`, or has turned it on by hand [on a
+phone](#on-a-phone-a-switch).** Then it asks one server how strong the northern lights are, eight times a day if all
+goes well and never more than 24 times (but for [a clock that somebody keeps setting](#when-it-asks-atlas_live)), and
+that is all. This part says what it sends: every request that there will ever be, word for word. `atlas --requests`
+prints the same. A Mac has the connection that this takes, and so has [a phone](#on-a-phone-java), but only in a program
+that is built with the feature `internet`. No package is yet. Without that the program says that it has none, and on
+Android it does not even ask the system for the permission.
 
 - **A request is a place in a list.** An `Ask` is a number of 16 bits, and its text follows from
   that number alone. Whatever number it is, its text is one of the list's: a test tries all 65,536.
@@ -71,13 +72,12 @@ If it asks:
   are asked in turn, up to the ones who keep the names of `gfz.de`. That is at each attempt, also if
   nobody is reached after it or there is no such name any more: at most 24 times in 24 hours, and in the
   long run twelve times a day, for as long as the program is used, should that name be given up one day.
-- **Nobody is asked about the server's certificate**, neither whether it was taken back nor for a part
-  that the server did not send. Whoever is asked, mostly the one who issued it, would learn that this
-  machine wants to talk to its owner. So the system is told not to
-  (`SecTrustSetNetworkFetchAllowed`), and the tests look whether it still knows that at the moment
-  when it judges. The price: a certificate that was taken back may be taken for a good one until the
-  list has it that the system fetches for itself, for all programs and whether this one runs or not.
-  For Android nobody has looked yet.
+- **Nobody is asked about the server's certificate**, neither whether it was taken back nor for a part that the server
+  did not send. Whoever is asked, mostly the one who issued it, would learn that this machine wants to talk to its
+  owner. So the system is told not to (`SecTrustSetNetworkFetchAllowed`), and the tests look whether it still knows that
+  at the moment when it judges. The price: a certificate that was taken back may be taken for a good one until the list
+  has it that the system fetches for itself, for all programs and whether this one runs or not. Android asks nobody
+  either, [if the package forbids one thing](#what-android-does-otherwise).
 - **A mark that comes back** would be a ticket with which a connection can go on from an earlier one
   (TLS has that to be faster): the server knows by it who has asked before, whatever address they
   have by now. There is none here: every connection begins from nothing.
@@ -85,11 +85,11 @@ If it asks:
 
 ## The connection
 
-`Https` in `crates/atlas_live/src/wire.rs` is the only place in the program from which something is sent
-to somebody. It gets an `Ask`, and hands the name of the server and the text to
-[`atlas_sys::https`](sys.md#a-question-by-https). `rules.rs` holds that nobody else calls this,
-that what is handed over comes from the `Ask`, and that nobody else has the system's functions for a
-connection. So far only a Mac has one. What `Wire` in `crates/atlas_live/src/lib.rs` promises, and
+`Https` in `crates/atlas_live/src/wire.rs` is the only place in the program from which something is sent to somebody. It
+gets an `Ask`, and hands the name of the server and the text to [`atlas_sys::https`](sys.md#a-question-by-https).
+`rules.rs` holds that nobody else calls this, that what is handed over comes from the `Ask`, and that nobody else has
+the system's functions for a connection. That is the one of a Mac. [On a phone](#on-a-phone-java) it is
+`atlas_sys::java::https`, and all of this holds as well. What `Wire` in `crates/atlas_live/src/lib.rs` promises, and
 what looks at it (`tests/e2e/tests/wire.rs`):
 
 | what is promised | how it is seen |
@@ -125,6 +125,111 @@ so that nothing gets out there either.) The program itself knows nothing of this
 
 What is said openly at the beginning of a connection has the name of the server in it, and whoever knows
 how Apple's library greets can tell that this is a Mac.
+
+### On a phone: Java
+
+Only Java has a connection by HTTPS on Android, and there is none in any of our programs. So it is asked for one through
+the functions that it has for [those that are not written in it](sys.md#java):
+`crates/atlas_sys/src/java/connection.rs`. All of this is behind the feature `internet`, and without it not a word of it
+is in the program. **With it a program asks by Java, or it asks nobody**, also on a Mac, which has a way of its own: the
+phones that are played run on one, and a test in which such a phone has lost its Java would ask the real server.
+
+**It is a socket, and nothing above one.** What programs for Android use mostly
+([`HttpsURLConnection`](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection)) adds lines of its
+own, one of them with the kind of phone, goes wherever an answer sends it, and keeps the connection for the next
+question. To a socket one hands the 151 bytes, and these go out. What is said to Java, and what would be so if it were
+not:
+
+| said for each question | without it |
+|---|---|
+| `SSLContext.getInstance("TLS")`, and `init` with nothing of ours | the one that all of a program share [goes on from an earlier connection](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android10-release/common/src/main/java/org/conscrypt/ClientSessionContext.java). A new one knows of none, and [asks for no ticket](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android10-release/common/src/main/java/org/conscrypt/NativeSsl.java) |
+| `setEndpointIdentificationAlgorithm("HTTPS")` | **a good certificate is good for any name.** Who has one for a server of their own could be this one |
+| `setProtocols`: TLS 1.3 and 1.2 | Android 10 would speak 1.1 and 1.0 as well |
+| `new Socket(Proxy.NO_PROXY)` | it goes by whatever proxy Java was told of, and that one learns whom it is for |
+| `getAllByName`, and then no more than four addresses, each for a part of the time | there is no limit for the first, and none for how many there are |
+
+**There is a limit for all of it together, and Java has none.** To learn the address of a server may take as long as it
+likes, and [in the middle of a handshake it begins to count
+anew](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android10-release/common/src/jni/main/cpp/conscrypt/native_crypto.cc)
+with every piece that comes: a server that sends a byte now and then would keep it for as long as it wants. So there are
+two threads. One does what may take long (`atlas-asks`). The other one, which has asked, sleeps beside it until there is
+an answer, or the time is over, or nobody wants to know any more. Then it ends what Java waits for, and goes. The first
+one hears the end, closes everything, and ends as well. Should Java refuse to end it, there is a limit for a server that
+says nothing, a second longer than all the rest.
+
+**It ends that by `shutdownInput`, and not by `close`.** On its way to a server a socket can be closed by another
+thread. After that something else is on top of it, for what is secret, and neither of the two is closed by the one who
+goes:
+
+- The one below: the one on top writes to it by its number, and by then the next file of the program may have that.
+- The one on top: it has things to say to the server before it closes, and locks that whoever waits in it may have
+  ([Android's](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/main/common/src/main/java/org/conscrypt/ConscryptEngineSocket.java)
+  as well as [the one of a Mac's
+  Java](https://github.com/openjdk/jdk17u/blob/master/src/java.base/share/classes/sun/security/ssl/SSLSocketImpl.java)).
+  How long that takes is up to whoever has made it, and another version has another one. The Java 17 of the Mac that
+  tests this is quick: in 40 tries, with servers that said nothing, or a byte now and then, the one who asked was back
+  within 100 ms, as he is without that. On an Android nobody has tried it, and nobody has promised it.
+
+So Java is told that nothing more is to be heard from the one below. That takes no time and leaves the number as it is,
+and whoever waits for the server hears that there is nothing more. If somebody changes this back a test notices it:
+`e2e_internet_whoever_goes_waits_for_nobody`, on the phone that is played, which lets nobody close what another thread
+is in. A clock beside a real Java does not notice it, since that one is quick. (The bugs that are planted for that:
+`wire_java_closes_what_is_below` and `wire_java_closes_what_is_on_top`.)
+
+**The question waits for a word.** The one who has asked gives it, once the server has shown who it is and if somebody
+still wants to know. So "nothing was sent" is true whenever it is said.
+
+What of it is tried, and where:
+
+- **By a phone that is played** (`crates/atlas_window/tests/internet.rs`), with a Java that is as strict as Android is
+  when it looks for mistakes, and that does what Android does: a good certificate is good for any name there, and the
+  versions are those of Android 10. It refuses each of the 95 steps of a question once, by throwing something, by giving
+  nothing, and by throwing something again when it is asked what that was. Every time there is a reason and no answer,
+  "nothing was sent" is said only if that is so, the connection is closed, and everything that was got is given back.
+  The one who asks goes while Java waits for the address, for the server, for its certificate or for its answer, or just
+  when all is ready: he is told at once, and the other thread ends as well. No other thread closes a socket that
+  somebody uses.
+- **By a real Java** (`tests/e2e/tests/internet_wire.rs`), the one of the machine that tests, begun in the program that
+  asks and told to be strict with it (`-Xcheck:jni`): if it says anything by itself, the test fails. The servers are
+  [those from above](#the-connection), and so is the fence. The rows of the table are looked at again, but for four.
+  That a question which nobody wants any more is not sent, and that "nothing was sent" is said only if that is so, the
+  phone that is played looks at. The last two are about what only a Mac's system does. That Java is told of our
+  authority and of the server's address by options that every Java has. What is sent openly names the server, has no
+  ticket, no key and no session from before, and nothing that is sent early. A proxy that this Java is told of hears
+  nothing. Without a Mac, or without a Java on it, the tests say what nobody has looked at.
+- `xtask abi` compares each class, each method and what it takes and gives with [those of
+  Android](debug.md#without-any-java-of-our-own), and `rules.rs` holds which ones there are, and what of ours is handed
+  to them: the name of the server, and the text.
+
+#### What Android does otherwise
+
+These are from its sources, for no phone has asked anybody yet.
+
+- **A proxy that the phone was told of is not used.** On a Mac it is. Where nobody gets out without one, there is no
+  answer.
+- **An authority that the owner of the phone has added is not believed.** Programs for Android 7 and later [believe only
+  those that came with it](https://developer.android.com/privacy-and-security/security-config), unless they say
+  otherwise.
+- **Android 10 to 13 do not know the newest authority behind `kp.gfz.de`**, "HARICA TLS ECC Root CA 2021":
+  [14](https://android.googlesource.com/platform/system/ca-certificates/+/refs/heads/android14-release/files/) was the
+  first that came with it. They know the one from 2015 that has signed for it, and the server sends that along. (It was
+  looked at once, on 26 December 2026, and nothing was asked.) So they get an answer for as long as the server does so,
+  and until 31 August 2029, when that signature is over. Without it the page says of the server that it does not show a
+  good certificate.
+- **About the certificate** nobody is asked as a rule. A server may show what its authority said of it lately, and
+  Android wants to see that. If it is no good, Android 10 to 13 look for a list of those that were taken back, at an
+  address that is in the certificate, and without anything being secret on that way. (Since 14 it is [told not
+  to](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android14-release/common/src/main/java/org/conscrypt/TrustManagerImpl.java).)
+  But a program that is made for Android 9 or later may not have connections of that kind, unless it says so, and ours
+  are made for 16. So nobody is asked there either. (An authority may name no other kind of address there.) The package
+  with the connection is to say it in so many words (`android:usesCleartextTraffic="false"`), for then it can be looked
+  at. (For programs that are made for the API levels from 38 on [that line will count no
+  more](https://developer.android.com/guide/topics/manifest/application-element), and it takes another one.)
+- **Whoever sees the first bytes** can tell that this is an Android, from the way in which its library
+  ([Conscrypt](https://github.com/google/conscrypt)) greets. Neither the phone nor the program is named.
+- **The program may be kept from the internet** by the phone or by its owner. Java says that by throwing something else,
+  and so does the program: `this phone does not let the program ask anybody`. Whether there is no connection or no such
+  name Java does not say.
 
 ## On show: `atlas --live kp`
 
@@ -164,6 +269,66 @@ moment that is shown.
 
       live kp          asked 1, answered 1, failed 0, refused 0, not sent 0, 151 bytes out, 626 in; the
       last answer is of 0:00 h ago
+
+## On a phone: a switch
+
+Whoever has a program with the feature `internet` has turned nothing on by that. **It asks nobody until somebody has
+tapped a switch in it.** What people see there, and what they are told before, is [a page of its own](internet.md). What
+is behind it is `Lights` in `crates/atlas_app/src/live.rs`:
+
+- **On** (`turn(true)`): somebody may be asked from the next picture on. That is kept, and every later start goes by it.
+- **Off** (`turn(false)`): nobody is asked any more, and a question that is on its way is given up at once: what was not
+  sent yet is not sent. The next picture has the lights as strong as usual again. That is kept as well.
+- **`state()`** says all that there is to see of it: whether it is on, whether the lights are, whether a question is on
+  its way, the number with its hours, when somebody was asked last, and in a few words what is wrong. It reads no file,
+  waits for nobody and takes no memory, so a page may look at it for each picture.
+
+**What is kept of it is what somebody has agreed to**, word for word: who is asked, how often, and for what. It is the
+file `kp.on`:
+
+    kp.gfz.de may be asked, at most 24 times in 24 hours:
+    GET /app/json/?start=2026-12-23T00:00:00Z&end=2026-12-24T23:59:59Z&index=Kp HTTP/1.1
+    Host: kp.gfz.de
+    Accept-Encoding: identity
+    Connection: close
+
+It is on only if there is this and nothing else, to the last byte. So a file that is missing or damaged, or that comes
+from somewhere else, means off. **A newer package goes by what an older one has kept**, as long as these words are the
+same. Should one ask somebody else, for something else, or more often, then nobody has agreed to that, and it begins
+with off again. (The days are those of the very first question. They are not what somebody agrees to, but in this way
+one text says all of it.) To turn it off takes the file away. That needs no room, so it can be done on a phone that is
+full. Either way the disk knows of it when the tap has been dealt with, so what was chosen before does not come back if
+the battery gives out a moment later. `--live kp` is good for one start here as well, and nothing remembers it.
+
+**If it is on and nobody will be asked, it is said why**: there is no folder for what has to be kept, or it takes
+nothing; there is no thread; the moment that is shown is far away (`--time`). If only what somebody has chosen could not
+be kept, it holds until the program ends, and that is said with the reason. After "off" the next start finds that it is
+on, since nothing there says otherwise. **All the same it asks nobody as long as that folder takes nothing**, for before
+anybody is asked that has to be written down in there. While it is off nothing else can be wrong but this.
+
+**A program that measures itself asks nobody** (`--measure`), whatever somebody has tapped: it has no page that says
+whose a number is, and two measurements would not be of the same picture. Whoever wants that types `--live kp` beside
+it.
+
+**Tapping brings nobody more questions.** What counts is who was asked, and not who has tapped: that stands on the disk,
+and goes on whether it is on or off. Off and on again it is as if [the program had been started
+anew](#when-it-asks-atlas_live).
+
+**No question begins while the program is not on show**, that is, while it has no window, or before `onStart` and after
+`onStop`. Whoever puts the phone away does not expect it to ask anybody, and nobody sees the lights then. The thread
+looks at that first of all whenever it wakes. As long as it is so it reads nothing and writes nothing, and sleeps on.
+When the program is on show again it is woken, and if a question was due by then it goes out at once.
+
+**One that is on its way goes to its end**, within its 30 seconds, also if the program leaves the display meanwhile: it
+is as good as sent, and whoever comes back sees what it has brought. Only `turn(false)` gives it up at once. Android may
+see that otherwise, and may end the process, or [take the network from
+it](https://developer.android.com/about/versions/15/behavior-changes-all) as Android 15 does, as soon as nobody sees the
+program any more. Then that question has no answer. It counts all the same, for it was written down before it was sent,
+and the next one goes out 15 minutes later at the earliest. Nothing else comes of it. If the process stood still and
+wakes up after those 30 seconds, what was not sent by then is not sent any more.
+
+**When somebody was asked last** comes from the disk, so it is known from the first picture on, also while it is off. If
+nobody can say when that was, nothing is said: after a file was gone or damaged, and while the clock contradicts it.
 
 ## The answer
 
@@ -250,12 +415,12 @@ Whoever starts it brings something that carries a request (`Wire`): the program
   again, or started anew, it does not know that clock's time of the last question any more. So who sets the clock forward by hours
   again and again can have each copy that runs ask 96 times a day, and more if they do that as well.
 
-**One thread does all of that**, with a stack of 256 KB. It sleeps, and looks at the clock and at
-the disk every five minutes, since the clock by which it sleeps stands still while the machine does.
-Whoever draws pictures reads one number to see whether there is something new, and never waits for
-the thread, nor for a server: what the disk has is there before anybody is asked. Switched off,
-nothing has to be waited for either: what still comes is thrown away, and not kept, and the thread
-ends by itself.
+**One thread does all of that**, with a stack of 256 KB, or of 1 MB where Java is asked. (There a second one is beside
+it while a question is on its way, [for all that may take long](#on-a-phone-java).) It sleeps, and looks at the clock
+and at the disk every five minutes, since the clock by which it sleeps stands still while the machine does. Whoever
+draws pictures reads one number to see whether there is something new, and never waits for the thread, nor for a server:
+what the disk has is there before anybody is asked. Switched off, nothing has to be waited for either: what still comes
+is thrown away, and not kept, and the thread ends by itself.
 
 `Told::line` is what `--measure` says, for instance
 
@@ -277,13 +442,24 @@ as for other programs. Whoever starts it with another one each time has it ask e
 If several machines have the user's folder over a network, it is one for all of them. Whether the lock holds there nobody has
 tried.)
 
-- `kp.kept`, 68 bytes and the answer, at most 4,164: when it was asked, when it may be asked again,
-  when the answer was asked for, how much of the day is used up, since when the clock contradicts
-  this, how often in a row nobody answered or the answer was of no use, the answer as it came, and a
-  checksum. It is described in `crates/atlas_gate/src/kept.rs`. What is in it goes through the gate
-  again, the answer through the same reader as when it came. It is written beside the old one, as
-  `kp.kept.new`, and takes its place when the disk has it, so there is always a whole one.
+- `kp.kept`, 68 bytes and the answer, at most 4,164: when it was asked, when it may be asked again, when the answer was
+  asked for, how much of the day is used up, since when the clock contradicts this, how often in a row nobody answered
+  or the answer was of no use, the answer as it came, and a checksum. (Where a day has to go by, since nobody can say
+  when somebody was asked, it has the moment when that was found in the place of the last question, and once more as the
+  one since when there is a doubt. So nobody takes it for a question.) It is described in
+  `crates/atlas_gate/src/kept.rs`. What is in it goes through the gate again, the answer through the same reader as when
+  it came. It is written beside the old one, as `kp.kept.new`, and takes its place when the disk has it, so there is
+  always a whole one.
 - `kp.lock`, which is empty: whoever asks has it locked. That it is there says that somebody was asked before.
+
+**On a phone** they lie in the program's own folder, which no other program can look into, and there in `no_backup`.
+**So another phone does not begin to ask because this one did.** That the package forbids copies
+(`android:allowBackup="false"`) is not enough for that: on the phones of some makers it [does not keep the files of a
+program from being carried to the next phone](https://developer.android.com/about/versions/12/behavior-changes-12). What
+lies in `no_backup` is [left out of every copy and of every
+move](https://developer.android.com/identity/data/autobackup), whatever the package says. There is `kp.on` as well, [if
+it is on](#on-a-phone-a-switch). When the program is taken from the phone all of this goes with it. If Android names no
+folder nobody is asked: `HOME` is for a Mac, and nobody looks at it there.
 
 **It tells when the program last ran** with this switched on, to whoever can read the user's files.
 It stays when it is switched off: otherwise switching it off and on would ask again. It holds
@@ -291,16 +467,15 @@ nothing about the user or what they looked at.
 
 ### How it is switched off
 
-It is off unless somebody says `--live kp`, each time that the program starts: no file, no variable and nothing that is left of
-an earlier start switches it on. Off, there is no
-thread, no connection and no file, nobody is asked, not even for the address of the server, and not
-one of the system's libraries more is loaded than for a program that has a window (which brings
-those for a connection along). `crates/atlas_app/tests/live.rs` looks at all of that. In a window
-the key `N` switches it off with the lights. Whoever switches it off while a question is on its way
-does not wait for it, and its answer is thrown away. The two files stay, and may be deleted: if both are, and no
-copy of the program runs, it does not know any more when it asked, and asks at once when it is started the next time
-with this option. So whoever deletes them before each start has it ask each time. (Whoever deletes only `kp.kept`
-has it wait for a day.)
+On a Mac it is off unless somebody says `--live kp`, each time that the program starts: no file, no variable and nothing
+that is left of an earlier start switches it on. (On a phone [somebody taps](#on-a-phone-a-switch), and that is kept.)
+Off, there is no thread, no connection and no file, nobody is asked, not even for the address of the server, and not one
+of the system's libraries more is loaded than for a program that has a window (which brings those for a connection
+along). `crates/atlas_app/tests/live.rs` looks at all of that. In a window the key `N` switches it off with the lights.
+Whoever switches it off while a question is on its way does not wait for it, and its answer is thrown away. The two
+files stay, and may be deleted: if both are, and no copy of the program runs, it does not know any more when it asked,
+and asks at once when it is started the next time with this option. So whoever deletes them before each start has it ask
+each time. (Whoever deletes only `kp.kept` has it wait for a day.)
 
 ## What was decided before the first question
 
@@ -323,6 +498,9 @@ wrong with this program, and could write to those who make it instead of shuttin
   file, no memory, and the picture is the one from before.
 - **Switched on: one thread** of ours, which sleeps, and those that the system makes for itself while there is a
   connection. A picture takes nothing more: it looks at one number, and nothing is allocated.
+- **For a phone**: the library is larger by 96,072 bytes with the feature `internet`, [the
+  page](internet.md#what-it-costs) among them, and without it nothing of this is in there. While a question is on its
+  way there is one thread more, with 1 MB for its stack.
 - **`atlas` is larger by 36 KB with `--live`**, whether it is used or not: its file grows in steps of 16 KB. 21,200
   bytes of it are machine code. What for is in [app.md](app.md#how-large-it-is).
 - **For the requests and `--kp` it has 6,600 bytes of machine code more with it**, and 1,500 of constants and texts. Its
@@ -378,6 +556,26 @@ library that compares words in any case (2 KB, to be fast with long texts), save
   wrong with the disk, and also if only single calls fail or the lock is taken away; 8.2 a day with a good server;
   and about 3 a day if the disk forgets something every few days, since each time costs a day.
 - `crates/atlas_live/tests/live.rs`: the thread, with a server that hangs.
+- `crates/atlas_window/tests/internet.rs` and `tests/e2e/tests/internet_wire.rs`: [a phone's
+  connection](#on-a-phone-java). They, and all whose names begin with `internet`, are built apart from the others, for
+  they need the feature: `cargo test -p atlas_window --features internet --test internet` and `cargo test -p e2e
+  --features internet --test internet_wire`.
+- `crates/atlas_app/tests/internet_switch.rs`: [the switch](#on-a-phone-a-switch), on the phone that is played, with a
+  program that is nothing but the lights: nobody is asked and nothing is written until somebody turns it on; eleven
+  other things in the place of `kp.on`, and it is off; five ways of not being on show, with and without an earlier
+  question; a question that is on its way when the program leaves, and when somebody turns it off, and fifty taps after
+  that; a day that is used up; a disk that takes nothing, in this start and in the next; no folder, with a `HOME` that
+  nobody may touch; a program that measures itself; an option for one start; that looking at it takes no memory. (`cargo
+  test -p atlas_app --features internet,stand-in --test internet_switch`)
+- `crates/atlas_live/tests/internet_rounds.rs`: the same for whoever asks, by a clock that the test sets. In twelve
+  worlds of 20 days somebody taps, leaves and comes back at any time, and servers do what they like: 24 questions in 24
+  hours at most, and when the last one was is said right all the time. A day on which nobody sees the program: the disk
+  is not touched once.
+- `crates/atlas_android/tests/internet_lights.rs`: the whole program with this feature on that phone. It draws and asks
+  nobody; once it was turned on in an earlier start it asks once, and has the number from the disk in the next one; and
+  all of it with one finger.
+- `crates/atlas_sys/tests/internet_keeps.rs`: whoever keeps what was chosen has waited until the disk knows of it, also
+  that a file is gone, and says so if it does not.
 - `crates/atlas_app/tests/live.rs`: the option, in the program that ships, with [servers on this
   machine](#the-connection): the whole way from the question to the picture, which is the one of
   `--aurora` with the same number; what is said; what is on the disk, and who may read it; that the
@@ -389,13 +587,16 @@ library that compares words in any case (2 KB, to be fast with long texts), save
 - `rules.rs`: no other file of the program has an address in it, the name of a server, or HTTP's
   name, and this one needs nothing of the others.
 
-Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, `live_*`, `wire_*`,
-`app_kp_*` and `app_live_*`.
+Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, `live_*`, `wire_*`, `app_kp_*`,
+`app_live_*`, `app_internet_*`, `window_internet_*` and `sys_internet_*`.
 
 ## Known flaws
 
 - The one who asks and the one who answers in the tests are both the system's. If it does something wrong in the
   same way on both sides, no test here sees it. What is looked at is on the line between them.
+- **No phone has asked anybody.** What Android's Java does is taken from its sources, and what a real one does from one
+  that is not Android's: another library makes its connections secret. It would be seen on a phone, and nowhere before,
+  if Android did something else there than it says.
 - **One real answer has been seen, and no more.** It had a number everywhere, so how a missing one is
   written is still not known: [GFZ's description](https://kp.gfz.de/app/format/json.txt) does not say
   it, and [the text files](https://kp.gfz.de/app/format/Kp_ap.txt) have -1. (`-1` and `null` are let
@@ -419,14 +620,17 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
 - **The lights know tenths of a number only** ([how they are packed](aurora.md)): 4.33 looks like 4.3, and what
   glides in does so in steps of a tenth. Each makes the lights 6 % brighter or fainter, and moves the edge of the
   oval by 23 km at midnight.
-- The program does not remember that somebody has switched it on. It has to be said each time.
+- On a Mac the program does not remember that somebody has switched it on. It has to be said each time.
+- On a phone somebody may turn it off just when nothing can be kept. The page says so, and as long as it stays like that
+  nobody is asked. If the folder takes something again before the next start, and nobody has tapped once more, that
+  start asks.
 - The list ends with the year 2100.
 - **That nobody else in the program knows a server is found by looking at the texts in its source
   code**: for `://`, `HTTP/`, `Host:`, four numbers with points between them, and any word with a
   point in it that is not the name of a file of the program's own. A name that is put together out
   of pieces, or written as numbers, or an address of IPv6, is not found. Who wants to hide one can.
   What the program could do with it is in another list: the functions of the system that it has.
-- That a proxy is used if the user has told the system of one is not tested, since that is a setting of the
+- That a proxy is used on a Mac if the user has told the system of one is not tested, since that is a setting of the
   whole machine. It is the system that does it, and nothing here says otherwise.
 - Should the system have been told of a proxy that listens on this very machine, it would be inside of the
   tests' fence, and hear from two of them of an address that belongs to nobody and of a name that nobody has.

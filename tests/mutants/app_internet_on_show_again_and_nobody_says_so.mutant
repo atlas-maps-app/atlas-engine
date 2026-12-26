@@ -1,0 +1,8 @@
+# The program is on show again, and whoever asks looks for that after minutes.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_while_it_is_not_on_show
+--- find
+if live.rests() && atlas_window::on_show().is_none_or(|it| it.is()) {
+--- replace
+if live.rests() && false {
+--- end

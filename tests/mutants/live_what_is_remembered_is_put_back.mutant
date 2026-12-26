@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/rounds.rs
 killed-by: -p atlas_live --test copies e2e_who_sees_that_the_disk_has_forgotten_tells_all_others
 --- find
-self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, ..Kept::default() });
+self.keep(around, &Kept { asked: now, again: tomorrow, used: tomorrow, doubted: now, ..Kept::default() });
 --- replace
 let _ = (tomorrow, around.replace(&self.file, &self.kept));
 --- end

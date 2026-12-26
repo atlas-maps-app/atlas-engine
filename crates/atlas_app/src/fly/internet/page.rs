@@ -47,8 +47,7 @@ const FULL: State<'_> = State {
     lights: true,
     waits: false,
     kp: Some(Kp { begins: 0, thirds: 0 }),
-    asked: 24,
-    last: Some(0),
+    last: Some(20_811 * 86_400), // (one that can be)
     wrong: Some("one hundred characters that say in a few words what has gone wrong, and what that has to do with this"),
 };
 
@@ -59,15 +58,14 @@ struct Brief {
     lights: bool,
     waits: bool,
     kp: Option<Kp>,
-    asked: u32,
     last: Option<i64>,
     is_wrong: bool,
 }
 
 impl Brief {
     fn of(state: &State<'_>) -> Self {
-        let State { on, lights, waits, kp, asked, last, wrong } = *state;
-        Self { on, lights, waits, kp, asked, last, is_wrong: wrong.is_some() }
+        let State { on, lights, waits, kp, last, wrong } = *state;
+        Self { on, lights, waits, kp, last, is_wrong: wrong.is_some() }
     }
 }
 

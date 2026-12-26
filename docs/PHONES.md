@@ -60,7 +60,7 @@ the least.
 |---|---|---|
 | It drew tier 3 as soon as a finger lay still, 150 times in 318 seconds. Whoever dragged on waited for that | It does so when no finger has been there for 0.3 seconds ([pace](parts/pace.md#how-long-to-wait-at-rest)) | nobody waits for it in the middle of a drag |
 | It looked where the finger is, and then waited for the GPU | It waits first ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 20 ms it is seen 38 ms after the program has looked, and not 53 |
-| It drew each of 4.5 million pixels, and worked out the air anew for each | At most 1080 across, and the display enlarges them ([android](parts/android.md#vulkan-on-android)). The air is read from [a small table](parts/atmosphere.md#the-table) | 44 % fewer pixels, and by day 672 numbers for each instead of 1,677 |
+| It drew each of 4.5 million pixels, and worked out the air anew for each | It draws as many in flight as the GPU does in time, down to a quarter of them, and enlarges the world: names have all of them, and so has all else at rest ([pace](parts/pace.md#what-chooses-the-scale)). (For a day it was 1080 across at the most, always.) The air is read from [a small table](parts/atmosphere.md#the-table) | by day 672 numbers for each pixel instead of 1,677 |
 | Under northern lights every pixel followed its ray through them, with 4 samples on each side of the lowest point in motion and 18 at rest | They come [out of an image](parts/aurora.md#out-of-an-image) that a picture fills first, with fewer texels and more samples | if they filled the screen, 150 to 1,140 numbers for a pixel, and not 1,500 to 3,100 in motion and 5,100 to 10,300 at rest |
 | It began a picture as soon as one of the five images was free. With less to draw all of them would have been full | It begins one when no more than one finished picture waits. The display tells when it has taken them ([pace](parts/pace.md#how-old-the-input-is)) | where a picture takes 5 ms it is seen after 25 ms, and not 45 |
 
@@ -139,8 +139,8 @@ Programs (`.vert`, `.frag`) are in `shaders`, `fly.rs` in `crates/atlas_app/src`
      mode](https://developer.android.com/games/optimize/adpf/fixed-performance-mode). Without a phone Arm's [offline compiler][moc] tells the cycles, and
      so do [Mesa's compilers](#what-compilers-say).
    - **Since:** the third. A pixel reads its air from a table of 64 x 96 rays, which a small program fills before the picture if somebody has moved. Where the
-     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left. And of the second a part: a phone
-     draws at most 1080 pixels across, however many its screen has ([android](parts/android.md#vulkan-on-android)). And the fourth: with the table there is
+     table is off a formula says how deep the air is towards the sun, and the steps along the ray are what is left. And the second: while
+     something moves the world has as many pixels as the GPU does in time, and is enlarged ([pace](parts/pace.md#what-chooses-the-scale)). And the fourth: with the table there is
      [an image for northern lights](parts/aurora.md#out-of-an-image).
 2. **At rest it is always tier 3, and again every 2.4 seconds.** Large for battery and heat.
    - **Where, why:** `interactive` (`fly.rs`) takes `MAX_TIER` when nothing moves, and again when the sun has moved by 0.01 degrees (`SAME_SUN`). In the

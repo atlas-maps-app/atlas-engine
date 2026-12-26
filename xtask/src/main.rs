@@ -831,6 +831,7 @@ fn c_type(t: &str) -> String {
         "c_int" => "int",
         "c_long" => "long",
         "c_ulong" => "unsigned long",
+        "i8" => "int8_t",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",
@@ -944,11 +945,11 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// The same for what only the packages with internet have (docs/parts/internet.md), and its feature `internet`.
+/// The same for what only the packages with internet have (docs/parts/internet.md and docs/parts/ask.md), and its feature `internet`.
 #[rustfmt::skip]
-const INTERNET: [&str; 8] = [
-    "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
-    "--features", "atlas_app/internet,atlas_android/internet,e2e/internet",
+const INTERNET: [&str; 14] = [
+    "-p", "atlas_sys", "-p", "atlas_live", "-p", "atlas_window", "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
+    "--features", "atlas_sys/internet,atlas_live/internet,atlas_window/internet,atlas_app/internet,atlas_android/internet,e2e/internet",
 ];
 
 /// What cargo is asked for to build all tests that `cargo test --workspace` leaves out, one call after the other: those of either, and what is
@@ -996,7 +997,7 @@ const STARTING: [&str; 15] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 21] = [
+const ANSWERED: [&str; 22] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_a_table_of_the_air_that_cannot_be_made_is_said",
     "e2e_a_world_that_cannot_be_enlarged_is_said",
@@ -1015,6 +1016,7 @@ const ANSWERED: [&str; 21] = [
     "e2e_window_goes_on_when_there_is_no_memory_for_the_air",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_relief",
+    "e2e_window_knows_what_there_is_no_memory_for",
     "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
     "e2e_window_shows_the_buildings_when_it_cannot_enlarge",
     "e2e_window_with_a_smaller_world_says_that_it_is_the_land",
@@ -1527,11 +1529,12 @@ mod mutants {
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
     /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
-    /// the connection by which somebody is asked, which only a Mac has so far (`wire`), with what the program makes of the
-    /// answers (`live`).
-    const OF_A_MAC: [&str; 8] = [
+    /// the connection by which somebody is asked, which is a Mac's (`wire`), with what the program makes of the answers (`live`). And
+    /// that of a phone by a real Java, since it is a Mac that has the fence around it (`internet_wire`).
+    const OF_A_MAC: [&str; 9] = [
         "window",
         "wire",
+        "internet_wire",
         "live",
         "night",
         "bundle",
@@ -2007,6 +2010,8 @@ mod tests {
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
             one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
             one("wire", "crates/atlas_sys/src/connection.rs", "-p e2e --test wire"),
+            one("java", "crates/atlas_sys/src/java/connection.rs", "-p e2e --features internet --test internet_wire"),
+            one("played", "crates/atlas_sys/src/java/connection.rs", "-p atlas_window --features internet --test internet"),
             one("live", "crates/atlas_app/src/live.rs", "-p atlas_app --test live"),
             one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
@@ -2017,8 +2022,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "java", "live"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "java", "live", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 

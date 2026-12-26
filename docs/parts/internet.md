@@ -23,13 +23,17 @@ blue while somebody may be.
 **Open** it is one page at the lower edge, or at the left one of a picture that lies, as high as its words and no larger. From top to bottom:
 
 - **How it stands**, in one sentence: "It is off. Nobody is asked." Then the strength of the lights. If somebody has measured it: from when
-  to when, who that was, the licence, and the address of the licence. Then how often somebody was asked in the last 24 hours and when that
-  was last, also if it is off by now. And what is wrong, if anything is.
+  to when, who that was, the licence, and the address of the licence. Then on which day and when somebody was asked last, also if it is off
+  by now. And what is wrong, if anything is.
 - **What is to be known before**, under four words: *what* it is for, *who* is asked and how often at the most, what is *sent*, and what is *seen* by
   whoever is asked: the internet address, when, and roughly which system it is. (All of that, word for word, is in [ask.md](ask.md).)
 - **One large button**: TURN ON, or TURN OFF. One tap is enough, and nobody asks once more whether that was meant. A cross closes the page.
 
-It stays as somebody has set it, until they set it otherwise, also after the program has ended.
+It stays as somebody has set it, until they set it otherwise, also after the program has ended. If it cannot be kept that it is off, on
+a phone whose memory is full or broken, the page says "It is off. Nobody is asked until a restart", and why it was not saved.
+
+**The page promises nothing while something is wrong.** That somebody will be asked again by itself, or when a new number is due, is only there
+as long as nothing is: what is wrong may be just that why nobody will be.
 
 **Nobody can turn it on while a part of what is said before is out of sight.** The page takes smaller letters, or more of the picture than
 a half, before it leaves out a row of that. Once it is on, only how it stands has to be in sight, and the rest can be reached with a
@@ -55,17 +59,18 @@ how it stands, in the same words, at its end: on a phone that lies the page has 
 
 ### What it costs
 
-In bytes of the library for a phone, on 2026-12-25, without the part that asks, which is not here yet:
+In bytes of the library for a phone, on 2026-12-25:
 
 | | the library |
 |---|---:|
-| the package for everybody | 656,080 |
-| with the page | 696,568 |
-| the debug package | 787,032 |
-| the debug package with the internet | 790,856 |
+| the package for everybody | 656,192 |
+| the one with the internet | 752,264 |
+| the debug package | 788,048 |
+| the debug package with the internet | 846,040 |
 
-All four are without the names of functions, which only the debug package keeps. Most of what the page takes is the grid of characters and what draws it:
-the debug package has that already, and there it is 3,824 bytes. The package for everybody is as large as before.
+All four are without the names of functions, which only the debug package keeps. Of the 96,072 bytes that the second one has more some 54,000 are for
+[whoever asks](ask.md#what-it-costs): the connection, the thread, what is kept, and the switch. Most of the others are the grid of characters and what draws it.
+The debug package has that already, and there the page itself is some 3,800 bytes. The package for everybody is as large as before.
 
 ## How it is tested
 

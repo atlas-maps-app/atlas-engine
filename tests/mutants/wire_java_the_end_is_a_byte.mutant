@@ -1,0 +1,8 @@
+# That there is nothing more to read is taken for one more byte.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_a_question_goes_out_and_nothing_else
+--- find
+            let Ok(count) = usize::try_from(count) else { break };
+--- replace
+            let count = count.unsigned_abs() as usize;
+--- end

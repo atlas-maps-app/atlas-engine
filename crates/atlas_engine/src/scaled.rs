@@ -34,6 +34,12 @@ fn kind(frame: &Frame) -> usize {
     on_land + if frame.deep { DEEP[0] } else { 0 }
 }
 
+/// So many frames whose world is as large as the picture, and the image goes: some ten seconds of flight. That is ten times as long as
+/// [those of depth](super::depth::REST) stay, for what chooses the scale may want it again at any time, and just when there is no time.
+const REST: u64 = 600;
+// No frame in flight uses it then.
+const _: () = assert!(REST > FRAMES_IN_FLIGHT as u64);
+
 pub(crate) struct WorldLayer {
     l: LayerFns,
     picture: Picture,
@@ -43,6 +49,8 @@ pub(crate) struct WorldLayer {
     size: [u32; 2],
     /// Null until a frame of that kind comes.
     places: [Place; PLACES],
+    /// The number of the last frame that wanted it.
+    last_used: u64,
 }
 
 impl WorldLayer {
@@ -56,6 +64,7 @@ impl WorldLayer {
             pipeline: VkPipeline::NULL,
             size: [0; 2],
             places: [NOWHERE; PLACES],
+            last_used: 0,
         };
         match layer.make(gpu, to_target) {
             Ok(()) => Ok(layer),
@@ -84,8 +93,8 @@ impl WorldLayer {
         Ok(())
     }
 
-    /// Makes the image, this large, unless it is there. It is there until the target gets another size
-    /// ([`release`](Self::release)).
+    /// Makes the image, this large, unless it is there. It is there until the target gets another size, or nobody has wanted it for
+    /// long ([`release`](Self::release)).
     fn fit(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<(), GpuError> {
         if self.size == [0; 2] {
             // SAFETY: the layer's own picture, which has no image, and no frame in flight uses the one that it had, for that
@@ -214,6 +223,7 @@ impl Engine {
         }
         let layer = self.world.as_mut().expect("made if it was not there");
         layer.fit(&mut self.gpu, [self.width, self.height])?;
+        layer.last_used = self.frame_index;
         Ok(made)
     }
 
@@ -232,6 +242,15 @@ impl Engine {
         self.wait_for_all(&mut 0)?;
         self.drop_world();
         Err(refused(why))
+    }
+
+    /// The image goes when no frame has been enlarged for long, and with it the passes that draw to it. What takes long to make stays: the
+    /// program. Every frame up to the one before the last is complete.
+    pub(crate) fn let_world_rest(&mut self) {
+        let now = self.frame_index;
+        if self.world.as_ref().is_some_and(|world| world.size != [0; 2] && now - world.last_used > REST) {
+            self.release_world();
+        }
     }
 
     /// Destroys what there is for enlarging that goes by the size of the target. No frame in flight uses it.

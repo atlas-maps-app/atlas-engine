@@ -1,0 +1,8 @@
+# It is off until the next start.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_until_somebody_turns_it_on
+--- find
+keep_file(&file, agreed.as_deref().map(str::as_bytes))
+--- replace
+if on { keep_file(&file, agreed.as_deref().map(str::as_bytes)) } else { Ok(()) }
+--- end

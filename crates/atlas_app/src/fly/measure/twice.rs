@@ -39,6 +39,7 @@ enum Found {
 fn cases(args: &Args, parts: Features) -> Vec<Case> {
     let only = [args.tier.min(MAX_TIER)];
     let tiers = if args.tier_given { &only[..] } else { &[0, MAX_TIER] };
+    let scale = args.scale.unwrap_or(1.0);
     let flat = parts.without(Features::GROUND);
     let mut places: Vec<(&'static Place, Features)> = PLACES[..4].iter().chain([&AFAR]).map(|place| (place, flat)).collect();
     if parts != flat {
@@ -51,8 +52,7 @@ fn cases(args: &Args, parts: Features) -> Vec<Case> {
         for (what, parts_left) in ALWAYS.map(|(what, missing)| (what, parts.without(missing))).into_iter().chain(here) {
             // (What is not there cannot be left out.)
             if what.is_empty() || parts_left != parts {
-                let as_good =
-                    |tier: &u8| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false, scale: args.scale };
+                let as_good = |tier: &u8| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false, scale };
                 cases.extend(tiers.iter().map(as_good));
             }
         }

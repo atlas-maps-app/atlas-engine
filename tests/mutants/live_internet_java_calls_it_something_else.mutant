@@ -1,0 +1,8 @@
+# Java gives a thread the name that it is told, so the log of the system has another one for whoever asks.
+file: crates/atlas_live/src/wire.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_until_somebody_turns_it_on
+--- find
+let me = crate::THREAD;
+--- replace
+let me = c"atlas-other";
+--- end

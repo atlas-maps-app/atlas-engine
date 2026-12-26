@@ -1,0 +1,11 @@
+# It is off, and whoever asks goes on until the lights go out.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_a_question_is_given_up_when_it_is_turned_off
+--- find
+            self.remember();
+            self.live = None;
+
+--- replace
+            self.remember();
+
+--- end

@@ -2402,6 +2402,7 @@ impl Engine {
         self.wait_slot(0, blocked_ns)?;
         self.frame_index += 1;
         self.let_depth_rest();
+        self.let_world_rest();
         let mut resolved = Resolved::NONE;
         self.resolve_pipelines(frame, &mut resolved, stats)?;
         if frame.deep {
@@ -2459,6 +2460,7 @@ impl Engine {
         // free once frame f - 1 is complete.
         self.destroy_retired((index + 1).saturating_sub(FRAMES_IN_FLIGHT as u64));
         self.let_depth_rest();
+        self.let_world_rest();
 
         if matches!(&self.target, Target::Present(p) if p.stale) && self.update_swapchain(blocked_ns)? {
             stats.swapchain_recreations = 1;

@@ -7,6 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The connection that a phone has, by Java (see docs/parts/ask.md). Only the package that may use the internet enables it.
+internet = ["atlas_sys/internet"]
+
+[[test]]
+name = "internet_rounds"
+required-features = ["internet"]
+
 [dependencies]
 atlas_gate = { workspace = true }
 atlas_sys = { workspace = true }

@@ -1,0 +1,8 @@
+# It is on, there is a number and something is wrong, which may be that nobody can be asked: the page says that it asks when a new one is due.
+file: crates/atlas_app/src/fly/internet.rs
+killed-by: -p atlas_app --features internet,e2e/internet --test internet_page while_something_is_wrong_it_promises_nothing
+--- find
+        Some(_) if wrong.is_none() =>
+--- replace
+        Some(_) =>
+--- end

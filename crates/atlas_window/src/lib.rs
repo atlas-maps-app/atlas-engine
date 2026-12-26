@@ -64,6 +64,11 @@ pub use stays::{TOUCH_SCREENS, log, log_error};
 #[cfg(target_os = "android")]
 pub use android::{Shipped, TOUCH_SCREENS, Window, log, log_error};
 
+#[cfg(all(feature = "internet", any(target_os = "android", feature = "stand-in")))]
+pub use android::{OnShow, folder, java, on_show};
+#[cfg(all(feature = "internet", not(any(target_os = "android", feature = "stand-in"))))]
+pub use stays::{OnShow, folder, java, on_show};
+
 #[cfg(feature = "debug")]
 pub mod debug;
 
@@ -82,7 +87,7 @@ pub struct WindowConfig<'a> {
     /// Size of the content in points (a point is one or more pixels).
     pub width: u32,
     pub height: u32,
-    /// Draw every pixel of a high-density display: not one per point on a desk, and not at most 1080 across on a phone.
+    /// Draw every pixel of a high-density display, and not one per point. (On a desk. On a phone every pixel is drawn in any case.)
     pub high_density: bool,
     /// Come to the front and take the keyboard. Off for tests, which should
     /// not interrupt whoever is using the machine.

@@ -1,0 +1,8 @@
+# A driver that says too short a time is believed, whatever is lost.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale times_that_are_too_short_are_found_out
+--- find
+        if self.timed && self.wrong >= 2 {
+--- replace
+        if false && self.timed && self.wrong >= 2 {
+--- end

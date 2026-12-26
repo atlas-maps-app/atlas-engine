@@ -1,0 +1,9 @@
+# The same as `wire_java_is_not_told_that_nobody_waits`, with a real Java: the one who asked is gone, and the connection stays for as long as
+# the server says nothing. So there are two of them when the next question comes.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p e2e --features internet --test internet_wire e2e_internet_nobody_waits_for_an_answer_that_is_not_wanted
+--- find
+            let _ = java.call(if is_there { &HEAR_NO_MORE } else { &CLOSE }, open.0, &[]);
+--- replace
+            let _ = (open.0, is_there);
+--- end
