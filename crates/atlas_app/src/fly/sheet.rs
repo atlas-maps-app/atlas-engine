@@ -1,5 +1,5 @@
-//! A sheet of characters over the picture that a finger can press and move: what the debug package's panel is made of
-//! (docs/parts/panel.md). Nothing for everybody has any of it.
+//! A sheet of characters over the picture that a finger can press and move: what the debug package's panel (docs/parts/panel.md) and
+//! the page about the internet (docs/parts/internet.md) are both made of. Nothing for everybody has any of it.
 //!
 //! What stands on it is written with a [`Paper`]. It is written anew twice a second at the most, and at rest there is a picture for
 //! it only if one of its characters has changed. A finger belongs to where it went down until it leaves.

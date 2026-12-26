@@ -3,13 +3,14 @@
 A phone in the hand has no terminal and no keyboard. The panel is what stands in for both in [the debug package](debug.md):
 characters over the picture, and buttons for fingers.
 
-**The program for everybody has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
-`atlas_frame`, which `atlas_app/debug` enables (through `atlas_app/panel`) and nothing else does.
+**The package without internet has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
+`atlas_frame`, which `atlas_app/panel` enables. Two things enable that, and nothing else does: `atlas_app/debug`, for the panel that this
+page is about, and `atlas_app/internet`, for [the page on which somebody turns the internet on](internet.md). What the two share is there once.
 
 ## What people see (`atlas_app/src/fly/panel.rs`)
 
 (What is not about its four pages has a file of its own, `atlas_app/src/fly/sheet.rs`: where it lies, what is written on it, its
-buttons, the fingers on it, and when there is a picture for it. That is behind `atlas_app/panel`, which `debug` enables.)
+buttons, the fingers on it, and when there is a picture for it. The page about the internet is made of that as well.)
 
 It is there on phones alone. **Closed** it is a button in the upper left corner, 24 points off it, with the pictures a second and the GPU's time of the
 last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies, and a little more. The other
@@ -31,7 +32,7 @@ as long as those of today all of it fits but the log; on one of 16 to 9 pages ha
 | page | what is on it |
 |---|---|
 | NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
-| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. Over them what a picture takes now, so that everybody sees what a part costs |
+| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. In a package that has the internet as well, a switch for that. Over them what a picture takes now, so that everybody sees what a part costs |
 | LOG | The last 200 lines, moved with a finger. What comes meanwhile does not move what somebody reads |
 | DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was), five places to go to, home, and a crash on purpose, which takes two taps in a row |
 

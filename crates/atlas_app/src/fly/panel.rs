@@ -51,6 +51,9 @@ pub enum What {
     /// The ground's surface, and the table that air comes out of. (No key does that.)
     Surface,
     Table,
+    /// Somebody may be asked for something, or nobody any more. (What the package for everybody has a page for: `super::internet`.)
+    #[cfg(feature = "internet")]
+    Internet,
     Mark,
     Measure,
     Export(Export),
@@ -189,6 +192,18 @@ pub(super) fn act(app: &mut App, what: What) {
         What::Table => {
             app.features = toggle(app.features, Features::AIR_TABLE);
             app.wanted = with(app.wanted, Features::AIR_TABLE, app.features.contains(Features::AIR_TABLE));
+        }
+        #[cfg(feature = "internet")]
+        What::Internet => {
+            let on = !app.lights.state().on;
+            app.lights.turn(on);
+            let about = atlas_gate::ask::Source::Kp.about();
+            match on {
+                true => {
+                    app.panel.says(format_args!("GFZ Potsdam ({}) is asked now, at most {} times in 24 hours.", about.host, about.a_day))
+                }
+                false => app.panel.says(format_args!("Nobody is asked any more.")),
+            }
         }
         What::Mark => mark(app),
         What::Measure => {
@@ -546,13 +561,15 @@ pub(super) fn look(app: &mut App, moving: bool) {
         bytes: engine.gpu_stats().live_bytes,
         heat: window.heat(),
         look: Look::of(&app.camera),
+        #[cfg(feature = "internet")]
+        internet: (app.lights.state(), app.args.kp),
     };
     let is_other = panel.write(place, &facts);
     panel.sheet.show(place, is_other);
 }
 
 /// What the pages say of the program.
-pub struct Facts {
+pub struct Facts<'a> {
     pub size: (u32, u32),
     pub interval: f64,
     pub fixed_tier: Option<u8>,
@@ -561,13 +578,16 @@ pub struct Facts {
     pub has_table: bool,
     pub exposure_by_itself: bool,
     pub bytes: u64,
-    pub heat: Option<&'static str>,
+    pub heat: Option<&'a str>,
     pub look: Look,
+    /// How it stands with what is asked for, and how strong the northern lights are if nobody is.
+    #[cfg(feature = "internet")]
+    pub internet: (crate::live::State<'a>, f32),
 }
 
 impl Panel {
     /// Writes all of it. Whether anything is another character than what is drawn.
-    pub fn write(&mut self, place: Place, facts: &Facts) -> bool {
+    pub fn write(&mut self, place: Place, facts: &Facts<'_>) -> bool {
         let (is_open, page) = (self.is_open, self.page);
         let up = self.sheet.moved;
         self.sheet.is_from_the_end = page == Page::Log; // that is where the newest line is
@@ -652,7 +672,7 @@ const TOP: u32 = 3;
 const GRAPH: u32 = 3;
 const IN_TIME: u32 = 2;
 
-fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts) {
+fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>) {
     // (What it was then: a display that nobody touches may have become slower.)
     let interval = if sum.pictures > 0 { numbers.interval } else { facts.interval };
     let (color, sentence) = why(sum, interval, numbers.tier, facts.fixed_tier.is_some());
@@ -740,6 +760,16 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts) 
     let heading = (heading + 0.5) as u32 % 360;
     row(paper, at, "looks", format_args!("to {heading}°, {:.0}° {}", pitch.abs(), if pitch < 0.0 { "down" } else { "up" }));
     row(paper, at, "commit", format_args!("{}", debug::COMMIT));
+    // (Whoever has made a number has to be named where it is shown. As long as it is off that is all there is to say.)
+    #[cfg(feature = "internet")]
+    {
+        let ((state, usual), mut name) = (&facts.internet, "internet");
+        super::internet::how_it_stands(state, *usual, |_, line| {
+            if state.on || !name.is_empty() {
+                row(paper, at, core::mem::take(&mut name), format_args!("{}", line.text()));
+            }
+        });
+    }
 }
 
 /// So many rows above the buttons of a page say something, whatever that is: a button never moves away from under a finger.
@@ -765,12 +795,12 @@ fn result(paper: &mut Pages<'_>, above: u32, (color, said): &(Color, Line)) -> b
     !said.text().is_empty()
 }
 
-fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts, refused: Features, said: &(Color, Line)) {
+fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>, refused: Features, said: &(Color, Line)) {
     let (across, high) = (paper.across(), paper.button_rows());
     // (The longest name has eight letters, and there are its sign and two edges.)
     let in_a_row = (across / 11).clamp(1, 5);
     let wide = across / in_a_row;
-    let rows = (SWITCHES.len() as u32 + 1).div_ceil(in_a_row);
+    let rows = (SWITCHES.len() as u32 + 1 + u32::from(cfg!(feature = "internet"))).div_ceil(in_a_row);
     let mut at = above(paper, (rows + 1) * high);
     if !result(paper, at, said) {
         match sum.gpu.filter(|_| sum.tells) {
@@ -792,7 +822,10 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts, ref
     };
     let switches = SWITCHES.into_iter().map(|(name, what, part)| (name, what, facts.features.contains(part), is_missing(part)));
     let exposure = ("exposure", What::Key(Key::X), facts.exposure_by_itself, false);
-    for ((name, what, is_on, is_missing), nth) in switches.chain([exposure]).zip(0..) {
+    let switches = switches.chain([exposure]);
+    #[cfg(feature = "internet")]
+    let switches = switches.chain([("internet", What::Internet, facts.internet.0.on, false)]);
+    for ((name, what, is_on, is_missing), nth) in switches.zip(0..) {
         let (sign, color) = match (is_on, is_missing) {
             (_, true) => ('–', Color::Button),
             (true, _) => ('●', Color::ButtonOn),

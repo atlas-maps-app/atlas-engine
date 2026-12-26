@@ -3,7 +3,7 @@
 file: xtask/src/validate.rs
 killed-by: -p xtask no_test_file_is_left_out_for_its_features
 --- find
-["-p", package]).collect(), super::debug_tests()]
+[vec![all], super::apart_tests().into()].concat()
 --- replace
-["-p", package]).collect(), super::debug_tests().into_iter().take(0).collect()]
+vec![all]
 --- end

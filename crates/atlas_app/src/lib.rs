@@ -8,7 +8,9 @@ extern crate alloc;
 
 mod buildings;
 mod fly;
-/// What only the debug package has, for its tests.
+/// What only some packages have, for its tests.
+#[cfg(feature = "internet")]
+pub use fly::internet;
 #[cfg(feature = "debug")]
 pub use fly::panel;
 #[cfg(feature = "panel")]

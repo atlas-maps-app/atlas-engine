@@ -1,0 +1,8 @@
+# The rule lets the feature `debug` switch on `internet`: then every debug package could ask somebody.
+file: tests/e2e/tests/rules.rs
+killed-by: -p e2e --test rules e2e_what_only_the_debug_package_has_is_asked_for_by_name
+--- find
+NAMES.contains(&name) && (on == name || on == "panel")
+--- replace
+NAMES.contains(&name) && NAMES.contains(&on)
+--- end

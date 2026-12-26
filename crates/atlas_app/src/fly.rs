@@ -17,11 +17,17 @@
 //! gives the same pictures. The input still goes through the window system.
 
 mod again;
+#[cfg(feature = "internet")]
+pub mod internet;
 mod measure;
 #[cfg(feature = "debug")]
 pub mod panel;
 #[cfg(feature = "panel")]
 pub mod sheet;
+
+// What lies over the picture. (The debug package's panel has a switch for what the other one is for.)
+#[cfg(all(feature = "internet", not(feature = "debug")))]
+use internet::page as panel;
 
 use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
