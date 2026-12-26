@@ -1,0 +1,8 @@
+# A text may turn round in which direction it and what stands beside it is written.
+file: crates/atlas_gate/src/seen.rs
+killed-by: -p atlas_gate --lib seen::tests::a_text_with_a_sign_that_nobody_sees_is_none
+--- find
+'\u{2028}'..='\u{202e}'
+--- replace
+'\u{2028}' | '\u{2029}'
+--- end

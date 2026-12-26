@@ -1,0 +1,8 @@
+# Halves of a 16th are rounded down when waves become cells.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+*out = (*out + 128) >> 8
+--- replace
+*out = (*out + 127) >> 8
+--- end

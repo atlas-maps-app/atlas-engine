@@ -170,7 +170,7 @@ fn e2e_every_building_comes_out_of_a_file_as_it_went_in() {
     assert_eq!((file.notice, file.steps(14)), (NOTICE, 32.0));
     let longest = "\u{a9}".repeat(500);
     assert_eq!(File::new(&write(&built.tiles, &longest).unwrap().file, LIMIT).unwrap().notice, longest);
-    for notice in ["", "  ", "two\nlines", &(longest + "!")] {
+    for notice in ["", "  ", "two\nlines", "\u{202e}ti si esohw", &(longest + "!")] {
         assert!(write(&built.tiles, notice).is_err(), "{notice:?}");
     }
     // And everybody is where he is said to be.

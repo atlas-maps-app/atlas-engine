@@ -247,7 +247,7 @@ One crate, `atlas_gate`, owns every byte of foreign origin: bounded readers, lim
 caller, a strict grammar per format, conversion to engine types. It works on bytes in memory and
 opens nothing. So far it takes files out of ZIP archives, areas, lines and points out of shapefiles,
 columns out of the tables beside them, nodes, ways and relations out of OpenStreetMap's files,
-heights of the ground and what covers it out of GeoTIFF, outlines of letters out of typefaces, stars out of a list, and
+heights of the ground, what covers it and photos of it out of GeoTIFF, outlines of letters out of typefaces, stars out of a list, and
 the Kp index out of what GFZ Potsdam answers (`docs/parts/gate.md`).
 
 Map data goes this way: a file from outside → the gate → `atlas_geo`'s types → the assembler, which
@@ -260,6 +260,7 @@ view has to be read, exists as well, and so does what says for every picture whi
 read and which to forget (`atlas_store`). `atlas_land` and the engine draw what is there of it, and
 `atlas --world` reads it on a thread of its own (`docs/parts/store.md`). The heights of the ground go
 the same way, but tile by tile, for the file may be larger than memory (`docs/parts/heights.md`).
+So do what covers the ground and photos of it (`docs/parts/cover.md`, `docs/parts/photos.md`).
 `atlas_relief` makes slopes of them, which the engine keeps in an image (`docs/parts/relief.md`), and
 `atlas_ground` pieces of a surface (`docs/parts/ground.md`). What covers the ground has such a file too, which
 is read tile by tile, and `atlas_cover` says which (`docs/parts/cover.md`).

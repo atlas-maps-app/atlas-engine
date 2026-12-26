@@ -58,7 +58,7 @@ pub struct Written {
 /// has and where that can be read, and of which day it is. An error if there is no such text, or if
 /// there would be more of anything than its places can say.
 pub fn write(tiles: &BTreeMap<Tile, Vec<Building>>, notice: &str) -> Result<Written, String> {
-    if notice.trim().is_empty() || notice.len() > NOTICE || notice.contains(char::is_control) {
+    if !atlas_gate::is_seen(notice) || notice.len() > NOTICE {
         return Err(format!("no text of 1 to {NOTICE} bytes that says where the map comes from, its licence and its day"));
     }
     let tiles: Vec<(Tile, Vec<&Building>)> = tiles.iter().map(|(tile, here)| (*tile, in_order(here))).collect();

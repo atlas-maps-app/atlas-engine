@@ -1,0 +1,8 @@
+# A text may be of Braille without a dot, which looks like a space and is none.
+file: crates/atlas_gate/src/seen.rs
+killed-by: -p atlas_gate --lib seen::tests::a_text_with_a_sign_that_nobody_sees_is_none
+--- find
+ | '\u{17b4}' | '\u{17b5}' | '\u{2800}')
+--- replace
+ | '\u{17b4}' | '\u{17b5}')
+--- end

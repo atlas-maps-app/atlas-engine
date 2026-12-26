@@ -212,10 +212,12 @@ fn e2e_window_rests_without_the_land_that_is_covered() {
     let home = folder("rest");
     let (file, named, shot) = (stripes(25), home.join("stripes"), home.join("shot.png"));
     std::fs::write(&named, &file).expect("write");
-    // One picture, and more tiles than it could take are on their way. (The key comes at rest the second time, and only then.)
-    let script = format!("frames 1\npress c\nrelease c\npress c at rest\ncapture {}\n", shot.display());
+    // One picture, and more tiles than it could take are on their way. (A script goes on after a key at rest when nobody waits for
+    // anything any more. So two of them: one that takes the graticule away while there is no land, and one that brings the land back.)
+    let script = format!("frames 1\npress c\nrelease c\npress g at rest\npress c at rest\ncapture {}\n", shot.display());
     let Some(_) = fly(&home, &["--cover", text(&named)], &script) else { return };
-    assert!(std::fs::read(&shot).expect("a picture") == picture(COVERED, Some(&file)), "another picture than with all of it");
+    let right = picture(COVERED.without(Features::GRATICULE), Some(&file));
+    assert!(std::fs::read(&shot).expect("a picture") == right, "another picture than with all of it");
     std::fs::remove_dir_all(&home).expect("clean up");
 }
 

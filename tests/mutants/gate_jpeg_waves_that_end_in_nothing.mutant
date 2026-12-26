@@ -1,0 +1,8 @@
+# A block may end with sixteen waves that are nothing, for which there is a shorter way to say it.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_jpeg_stream_is_named
+--- find
+if wave > 63 || wave == 63 && bits == 0 {
+--- replace
+if wave > 63 {
+--- end

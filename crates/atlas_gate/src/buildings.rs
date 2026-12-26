@@ -19,7 +19,7 @@
 //!         n, 3 to 5: on level 14 a metre has 2^n steps             1 byte
 //!         how many bytes the text has that follows, 1 to 1000     u16
 //!         where the map comes from, what licence it has, and of
-//!         which day it is: UTF-8 without control characters
+//!         which day it is: UTF-8 that is seen
 //!         how long the codes are                                  72 bytes
 //!         the most that any solid has of everything: corners,
 //!         ways round it, nodes, corners of faces, ways round
@@ -150,7 +150,7 @@
 //! one of those before and is said anew, and the number of a corner that follows the one before.
 
 use crate::reader::Reader;
-use crate::{Refused, Why, sums};
+use crate::{Refused, Why, is_seen, sums};
 use alloc::vec::Vec;
 use atlas_buildings::{CORNERS, Link, Roof, Solid, WORK, steps, triangles};
 use atlas_geo::cube::{FACES, Tile};
@@ -798,7 +798,7 @@ impl<'a> File<'a> {
         }
         let (from, count) = (r.at, usize::from(r.u16()?));
         let text = if count <= NOTICE { r.bytes(count)? } else { &[] };
-        let Some(notice) = core::str::from_utf8(text).ok().filter(|text| !text.is_empty() && !text.contains(char::is_control)) else {
+        let Some(notice) = core::str::from_utf8(text).ok().filter(|text| is_seen(text)) else {
             return refuse(from, Why::Malformed("nothing that says where the map comes from"));
         };
         let from = r.at;

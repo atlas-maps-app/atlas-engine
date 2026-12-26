@@ -1,0 +1,8 @@
+# Four cells have the same difference of colour, and there is a step to the next four.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_a_photo_comes_out_as_it_went_in
+--- find
+3 * at(x / 2) + at(beside)
+--- replace
+4 * at(x / 2)
+--- end

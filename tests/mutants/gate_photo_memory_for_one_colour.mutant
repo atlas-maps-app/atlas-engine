@@ -1,0 +1,8 @@
+# The room for a tile is counted as if a cell had one byte.
+file: crates/atlas_gate/src/tiff/photo.rs
+killed-by: -p atlas_gate --test photo e2e_memory_for_a_photo_is_bounded_by_the_caller
+--- find
+    cell: 3,
+--- replace
+    cell: 1,
+--- end

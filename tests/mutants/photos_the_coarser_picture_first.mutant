@@ -1,0 +1,8 @@
+# Where there are two pictures the coarser one counts.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos the_finer_picture_goes_before_the_coarser_one
+--- find
+a.cell.total_cmp(&b.cell)
+--- replace
+b.cell.total_cmp(&a.cell)
+--- end

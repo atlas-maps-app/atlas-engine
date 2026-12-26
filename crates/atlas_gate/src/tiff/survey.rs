@@ -29,13 +29,14 @@ impl Plane {
         }
     }
 
-    /// Where a survey can be: to the right, and up.
-    fn reaches(self) -> [RangeInclusive<f64>; 2] {
-        match self {
+    /// Whether a survey can be there: its corner on the left and above, and how wide and high it is.
+    pub(super) fn has(self, [left, up]: [f64; 2], [wide, high]: [f64; 2]) -> bool {
+        let there: [RangeInclusive<f64>; 2] = match self {
             Self::Swiss => [2_480_000.0..=2_840_000.0, 1_070_000.0..=1_300_000.0],
             // (To 54 degrees north in the middle of a side.)
             Self::Arctic => [-4_000_000.0..=4_000_000.0, -4_000_000.0..=4_000_000.0],
-        }
+        };
+        there[0].contains(&left) && there[0].contains(&(left + wide)) && there[1].contains(&up) && there[1].contains(&(up - high))
     }
 }
 
@@ -100,15 +101,11 @@ impl Survey {
             return refuse(at, Why::Unsupported("cells that are not square, or not so many halves of a metre wide"));
         }
         let (at, corner) = all.tie()?;
-        let [left, up] = corner;
-        let reaches = [left..=left + f64::from(columns) * cell, up - f64::from(rows) * cell..=up];
-        for ((own, there), tied) in reaches.iter().zip(plane.reaches()).zip(corner) {
-            if !(there.contains(own.start()) && there.contains(own.end())) {
-                return refuse(at, Why::Malformed("a survey that is not where its plane is"));
-            }
-            if tied / cell != (tied / cell).round() {
-                return refuse(at, Why::Unsupported("cells that do not begin with a whole one"));
-            }
+        if !plane.has(corner, [columns, rows].map(|cells| f64::from(cells) * cell)) {
+            return refuse(at, Why::Malformed("a survey that is not where its plane is"));
+        }
+        if corner.iter().any(|tied| tied / cell != (tied / cell).round()) {
+            return refuse(at, Why::Unsupported("cells that do not begin with a whole one"));
         }
         Ok(Self { columns, rows, side, plane, cell, corner, nothing, predicted: predictor == 3, parts })
     }

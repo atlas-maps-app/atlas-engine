@@ -1,0 +1,8 @@
+# Every chance begins at one half, whatever the photos are like.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos a_photo_takes_few_bytes
+--- find
+*first = ((256 * (yes + 1)) / (no + yes + 2)).clamp(1, 254) as u8;
+--- replace
+*first = if no + yes == u64::MAX { 1 } else { 128 };
+--- end

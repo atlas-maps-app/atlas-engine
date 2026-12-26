@@ -1,0 +1,8 @@
+# Neighbours agree about their border if they have as many cells there.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::a_file_whose_neighbours_differ_is_not_written
+--- find
+strips(cells).map(short)
+--- replace
+strips(cells).map(|strip| short((vec![[0; 3]; strip.0.len()], strip.1)))
+--- end

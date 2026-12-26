@@ -1,0 +1,8 @@
+# A tile that says itself how fine its waves are told is unpacked by the steps that all tiles of the file have.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_what_a_tile_says_itself_goes_before_what_all_have
+--- find
+self.steps[number] = Some(steps);
+--- replace
+self.steps[number].get_or_insert(steps);
+--- end

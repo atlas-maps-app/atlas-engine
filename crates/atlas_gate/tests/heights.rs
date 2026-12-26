@@ -939,6 +939,10 @@ fn e2e_every_broken_rule_of_a_part_of_the_earth_is_named() {
     for notice in [&b"two\nlines"[..], b"\x1b[2J", b"\xff\xfe"] {
         assert_eq!(with(&|part| part.notice = notice.to_vec()), refuse(14 + 3 * 8, nobody));
     }
+    // Nor will one do that nobody sees, or in which something is that nobody sees.
+    for notice in [" ", "\u{2060}", "\u{2800}", "© \u{202e}ydobemos", "two\u{2028}lines"] {
+        assert_eq!(with(&|part| part.notice = notice.into()), refuse(14 + 3 * 8, nobody), "{notice:?}");
+    }
     let astray = bad("tiles that are not on the face, or not in those of the level before");
     for (level, area) in [
         (0, [7, 12, 0, 1]),

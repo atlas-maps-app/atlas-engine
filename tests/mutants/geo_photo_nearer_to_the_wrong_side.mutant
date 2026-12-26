@@ -1,0 +1,8 @@
+# The cells behind the middle of a coarser one are expected to be like those before it.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+    before([d, c, b, a])
+--- replace
+    before([a, b, c, d])
+--- end

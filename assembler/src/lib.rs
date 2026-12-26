@@ -34,6 +34,8 @@
 //! [`cover()`] makes a file of what covers the ground out of a map with a class in every cell. It is read by
 //! `atlas_gate::Cover`.
 //!
+//! [`photos()`] makes a file of photos of the ground. It is read by `atlas_gate::Photos`.
+//!
 //! [`buildings()`] makes solids out of what is a building in OpenStreetMap.
 //!
 //! [`stars`] makes of what a list says about stars what eyes see of them. [`write_stars`] makes a file
@@ -42,6 +44,7 @@
 
 pub mod buildings;
 mod cells;
+mod code;
 mod cover;
 mod curve;
 mod edges;
@@ -56,6 +59,7 @@ mod mosaic;
 mod names;
 mod pack;
 mod part;
+mod photos;
 mod planes;
 mod repair;
 mod rim;
@@ -84,6 +88,7 @@ pub use heights::{Level, heights};
 pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};
 pub use part::{Around, Cutout, heights_of_a_part, heights_of_surveys};
+pub use photos::{NOTHING, PhotoAbout, PhotoLevel, PhotoSources, photos};
 pub use planes::{from_plane, to_plane};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};

@@ -1,0 +1,8 @@
+# A code may be nothing but ones, which the book does not allow.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_jpeg_stream_is_named
+--- find
+if code + 1 >= 1 << long {
+--- replace
+if code + 1 > 1 << long {
+--- end

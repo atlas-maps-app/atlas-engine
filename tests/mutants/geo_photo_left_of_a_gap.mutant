@@ -1,0 +1,8 @@
+# Behind blocks without a photo the last one before them still counts as the one to the left.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+(left, *under) = ([0; 3], [0; 3]);
+--- replace
+*under = [0; 3];
+--- end

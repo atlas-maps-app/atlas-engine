@@ -1,0 +1,8 @@
+# A stream may have one difference for four cells though the file says that each has one, or the other way round.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_jpeg_stream_is_named
+--- find
+if sides != if i == 0 && shared { 0x22 } else { 0x11 } {
+--- replace
+if sides != if i == 0 && sides != 0x11 { 0x22 } else { 0x11 } {
+--- end

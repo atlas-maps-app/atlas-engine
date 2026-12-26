@@ -1,0 +1,8 @@
+# A tile that only a corner of the pictures is in has no photo.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos a_tile_has_a_photo_if_only_its_corner_is_in_the_picture
+--- find
+here.into_iter().chain(beside)
+--- replace
+here.into_iter().chain(beside.into_iter().take(0))
+--- end

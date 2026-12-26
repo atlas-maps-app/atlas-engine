@@ -1,0 +1,8 @@
+# Photos have to end further to the east than they begin, also where the date changes.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+low.lon() == high.lon()
+--- replace
+low.lon() >= high.lon()
+--- end

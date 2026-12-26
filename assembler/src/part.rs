@@ -161,7 +161,7 @@ fn written(
     notice: &str,
     mut surveys: Option<(&mut Surveys<'_, '_>, &[bool])>,
 ) -> Result<(Vec<u8>, Vec<Level>), String> {
-    if notice.is_empty() || notice.len() > NOTICE || notice.contains(char::is_control) {
+    if !atlas_gate::is_seen(notice) || notice.len() > NOTICE {
         return Err("nothing that says where the heights come from".into());
     }
     let (first, last) = (place.first, place.first + steps.len() as u8 - 1);

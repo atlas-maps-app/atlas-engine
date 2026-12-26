@@ -1,0 +1,8 @@
+# The name of a place may have line breaks and other signs in it that nobody sees.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_every_broken_rule_of_a_file_of_photos_is_named
+--- find
+own.filter(|own| is_seen(own))
+--- replace
+own.filter(|own| !own.is_empty())
+--- end

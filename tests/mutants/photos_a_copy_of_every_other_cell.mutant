@@ -1,0 +1,8 @@
+# A cell of a coarser copy is one of the four that it consists of, and not their middle.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos a_coarser_cell_has_the_light_of_all_that_is_in_it
+--- find
+four.iter().map(|light| u32::from(light[c])).sum::<u32>()
+--- replace
+4 * u32::from(four[0][c])
+--- end

@@ -1,0 +1,8 @@
+# The finest level has cells twice as wide as those of the picture.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos every_cell_has_the_colour_that_is_there
+--- find
+/ cell / 1.35)
+--- replace
+/ cell / 2.7)
+--- end

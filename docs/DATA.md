@@ -113,7 +113,11 @@ of 2026](https://www.wur.nl/en/longread/sea-levels-much-higher-than-assumed-how-
 | warmth, rain, cloud, wind speed | [CHELSA V2.1](https://www.chelsa-climate.org/datasets/chelsa_climatologies), 1981 to 2010 | about 1 km, 12 months | 60 to 346 MB a month | CC0 1.0 | GeoTIFF |
 | where the wind comes from | [ERA5-Land, by month](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land-monthly-means?tab=overview) | 0.1° | as asked for | CC BY 4.0 | GRIB; [needs an account](https://cds.climate.copernicus.eu/how-to-api) |
 | colour of the ground | [WorldCover's Sentinel-2 medians](https://registry.opendata.aws/esa-worldcover-vito-composites/), 2021 | 10 m; red, green, blue, infrared | not summed | CC BY 4.0 | GeoTIFF |
+| photos from the air: Switzerland | [SWISSIMAGE](https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10), squares of 1 km | 10 cm, or 20 to 25 cm in the Alps; ±15 cm; 2 m as well | 120 squares at 2 m: 19,664,335 | [free, name the source](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) | GeoTIFF, JPEG, those of 2017 to 2025: **have**, and [what is made of it](parts/photos.md); from 2026 on four colours with DEFLATE: not yet |
 | lights at night | [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps), grey | 3 km or 500 m | not stated | [NASA, free](https://www.nasa.gov/nasa-brand-center/images-and-media/) | GeoTIFF |
+
+**Of photos from the air nothing is in the repository**, neither a file nor anything that was made of one. `xtask photos` makes tiles of them for whoever
+has them, and whose they are stands in the file, in the words that its maker was given ([2.7](#27-notices-word-for-word)).
 
 Trees in 3D are grown by the program out of class, height and region. The sun by season needs no data.
 
@@ -139,6 +143,7 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 | Surface water | "Source: EC JRC/Google", and the paper named on its page |
 | CHMv2 | Meta and World Resources Institute, 2026, and "Source imagery for CHM © 2016 Vantor" |
 | 3DBAG; Switzerland | "© 3DBAG by tudelft3d and 3DGI" with [a link](https://docs.3dbag.nl/en/copyright); "©swisstopo" |
+| SWISSIMAGE | "©swisstopo"; for the middle of the 20 largest lakes, in photos from 2018 on, [its page](https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10) wants "Includes material © (2016-2018) Planet. All rights reserved" ([whose photos they are](parts/photos.md#whose-photos-they-are)) |
 | ArcticDEM | with a picture ["DEM(s) courtesy of the Polar Geospatial Center"](https://www.pgc.umn.edu/guides/user-services/acknowledgement-policy/), elsewhere the longer sentence on that page, and: Porter et al., 2023, "ArcticDEM - Mosaics, Version 4.1", DOI 10.7910/DVN/3VDC4W |
 | other CC BY sources | [name, licence with its link, and that it was changed](https://creativecommons.org/licenses/by/4.0/deed.en); the citation stands on the linked page |
 | ETOPO; GEBCO | "NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model.", DOI 10.25921/fd45-gt74; the name GEBCO_2026, DOI 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, and that it is not for navigation |
@@ -175,6 +180,9 @@ Canada have files two to three times as large, and nobody has measured one. A fi
 **What gives way, in this order:** (1) outlines beyond OSM: packages by region from the start; (2) land
 cover at 10 m, which has given way already; (3) heights under woods, in longer steps; (4) the last level of
 shapes away from towns. Fine ground, real roofs, textures and colour at 10 m are always packages by region.
+
+**Photos taken from the air do not count towards the 100 GB** (decided on 25 December 2026): there are none of the whole Earth, and whoever has
+some of a place makes a file of its own for it.
 
 ## 4. How licences meet
 

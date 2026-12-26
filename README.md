@@ -114,8 +114,8 @@ before relying on anything.
   them. What ships has cells of 12.5 km. With `--finer` a part of the Earth is there as finely as it was surveyed, down to cells of 3 m,
   and `xtask` [makes such files](docs/parts/heights.md#several-maps-one-ground) out of swisstopo's surveys, ArcticDEM and Copernicus.
 
-**2387 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4669 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2425 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4727 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

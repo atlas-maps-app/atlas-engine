@@ -1,0 +1,8 @@
+# More bytes may stand behind the answers that tell a tile.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_every_broken_rule_of_a_file_of_photos_is_named
+--- find
+if let (true, Some(left)) = (is_some, told.answers.left()) {
+--- replace
+if let (false, Some(left)) = (is_some, told.answers.left()) {
+--- end

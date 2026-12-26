@@ -11,7 +11,7 @@
 //!             for each level the tiles that there are:
 //!             the column and the row of the first one,
 //!             and how many columns and rows                   4 u16
-//!             the notice: where the heights come from         UTF-8
+//!             the notice: where the heights come from         UTF-8 that is seen
 //!         the step of every level, in 64ths of a metre        u16 each
 //!         for every doubt the chances of the kinds, in 1024ths    13 x 63 u16
 //!         every tile: how many bytes it has                   u16
@@ -55,7 +55,7 @@
 
 use crate::buildings::NOTICE;
 use crate::reader::Reader;
-use crate::{Refused, Why, sums};
+use crate::{Refused, Why, is_seen, sums};
 use alloc::{string::String, vec, vec::Vec};
 use atlas_geo::cube::{FACES, Tile};
 use atlas_geo::heights::{Bounds, DOUBTS, Grid, MAX_LEVELS, METRE, POSSIBLE, Room, Steps, finer};
@@ -298,7 +298,7 @@ impl Heights {
             None => None,
             Some((part, notice)) => {
                 start = notice.end;
-                let text = core::str::from_utf8(&head[notice.clone()]).ok().filter(|text| !text.contains(char::is_control));
+                let text = core::str::from_utf8(&head[notice.clone()]).ok().filter(|text| is_seen(text));
                 let Some(text) = text else { return refuse(notice.start, NO_NOTICE) };
                 Some(Part { notice: text.into(), ..part })
             }

@@ -1,0 +1,8 @@
+# Whoever reads a whole file goes on for as long as its blocks name each other.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::a_file_that_names_its_blocks_again_and_again_is_refused
+--- find
+if read > file.len() as u64 {
+--- replace
+if read == u64::MAX {
+--- end

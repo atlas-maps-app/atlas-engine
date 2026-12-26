@@ -58,6 +58,9 @@ share it, so both expect the same.
 **What covers the ground** (`cover`) has [its own document](cover.md) as well: a class for each of 256 x 256 cells and for one
 more on every side, and the questions that a tile is told by, which the assembler and the reader share.
 
+**Photos of the ground** (`photo`) have [theirs](photos.md): a colour for each of 256 x 256 cells and for four more on every side, and how a tile is told
+after the coarser one, which is shared in the same way.
+
 **Names of places** (`names`): a place, whether it is a country or a town, from when on it is seen,
 a rank as well, and 1 to 63 bytes of text. `Names` are in the order in which they matter, all texts
 in one piece of memory. What a text may consist of is checked when one is added: no control

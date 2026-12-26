@@ -1024,6 +1024,12 @@ fn e2e_every_broken_rule_of_a_file_of_buildings_is_named() {
         let expected = if is_one { Ok(text) } else { Err(Refused { at: 9, why: bad("nothing that says where the map comes from") }) };
         assert_eq!(File::new(&sealed(file), 1 << 20).map(|file| file.notice.to_string()), expected.map(str::to_string));
     }
+    // Nor will one do that nobody sees, or in which something is that nobody sees.
+    for text in [" ", "\u{2060}", "\u{2800}", "© \u{202e}ydobemos", "two\u{2028}lines"] {
+        let file = [&good[..9], &(text.len() as u16).to_le_bytes(), text.as_bytes(), &good[CODES..end]].concat();
+        let why = bad("nothing that says where the map comes from");
+        assert_eq!(File::new(&sealed(file), 1 << 20).err(), Some(Refused { at: 9, why }), "{text:?}");
+    }
     // As many as the longest tile has bits are let in, and not one more.
     let ends: Vec<u32> = (0..5).map(|i| u32::from_le_bytes(own(i, 10, 4).try_into().unwrap())).collect();
     let longest = ends.iter().zip([&[0][..], &ends].concat()).map(|(end, begin)| end - begin).max().unwrap();

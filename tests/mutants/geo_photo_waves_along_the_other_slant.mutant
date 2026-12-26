@@ -1,0 +1,8 @@
+# The waves of a block are told along the slants the other way round.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+if hills % 2 == 1 { (i, hills - i) }
+--- replace
+if hills % 2 == 0 { (i, hills - i) }
+--- end

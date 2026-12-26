@@ -297,7 +297,7 @@ fn what_is_no_map_is_refused() {
     assert!(with(&|_, part| Ok(vec![12; if part % 4 == 3 { 6000 } else { 10_000 }]), NOTICE, SHEET).unwrap().ends_with(has_not));
     assert_eq!(with(&|_, _| Err("no such file".into()), NOTICE, SHEET).as_deref(), Some("no such file"));
     assert_eq!(with(&nothing, NOTICE, SHEET + 1).as_deref(), Some("a map that is not made of whole sheets"));
-    for notice in ["", "two\nlines", &"a".repeat(1001)] {
+    for notice in ["", "two\nlines", " ", "\u{202e}ti si esohw", &"a".repeat(1001)] {
         assert_eq!(with(&nothing, notice, SHEET).as_deref(), Some("a text about whose data it is that is none"));
     }
     let unknown = |sheets: &[Sheet]| made(&|_, _| 0, sheets, 2, 2).err();

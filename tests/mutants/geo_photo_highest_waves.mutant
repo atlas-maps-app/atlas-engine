@@ -1,0 +1,8 @@
+# A wave can have one binary digit less than it may.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+while digits < 15 && by.either
+--- replace
+while digits < 14 && by.either
+--- end

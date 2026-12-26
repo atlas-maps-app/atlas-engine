@@ -1,0 +1,8 @@
+# A tile may say that there is a photo in it, and then there is none.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_every_broken_rule_of_a_file_of_photos_is_named
+--- find
+if is_some && !out.cells.is_some() {
+--- replace
+if !is_some && out.cells.is_some() {
+--- end

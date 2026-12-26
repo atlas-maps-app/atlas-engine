@@ -20,6 +20,8 @@ mod merge;
 mod pack;
 mod sample;
 
+pub(crate) use sample::around;
+
 use atlas_geo::cover::{CELLS, Cells, MAX_LEVELS, SIDE, UNKNOWN};
 use atlas_geo::cube::{Tile, axes};
 pub use merge::LEAST;
@@ -305,7 +307,7 @@ pub fn cover(map: &ClassMap<'_>, count: u8, notice: &str) -> Result<(Vec<u8>, Ve
     if count == 0 || count > MAX_LEVELS {
         return Err(format!("{count} levels, and there can be 1 to {MAX_LEVELS}"));
     }
-    if notice.is_empty() || notice.len() > atlas_gate::Cover::NOTICE || notice.contains(char::is_control) {
+    if !atlas_gate::is_seen(notice) || notice.len() > atlas_gate::Cover::NOTICE {
         return Err("a text about whose data it is that is none".into());
     }
     let levels = levels(map, count)?;

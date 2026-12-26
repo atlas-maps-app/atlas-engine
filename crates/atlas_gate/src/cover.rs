@@ -3,7 +3,7 @@
 //! ```text
 //! file    "COVER", 1 (the version)                             6 bytes
 //!         levels                                               1 byte
-//!         whose data it is: how many bytes, and the text       u16, UTF-8
+//!         whose data it is: how many bytes, and the text       u16, UTF-8 that is seen
 //!         the learned numbers                                  i8 each
 //!         the blocks of tiles, those of quarters before the one of the tile that they are quarters of
 //!         the six faces: where the first of their blocks is    u40
@@ -42,10 +42,11 @@
 //! Zeros at the end of a block are left out: behind its last byte there are as many as are asked for. (Many numbers say
 //! the same answers, and any of them will do. So a tile can be written in more ways than one.)
 
+use crate::answers::Answers as Packed;
 use crate::reader::Reader;
-use crate::{Refused, Why, sums};
+use crate::{Refused, Why, is_seen, sums};
 use alloc::{string::String, vec::Vec};
-use atlas_geo::cover::{Answers, CLASSES, Cells, MAX_LEVELS, Room, WEIGHTS, WHOLE, chance, finer};
+use atlas_geo::cover::{Answers, CLASSES, Cells, MAX_LEVELS, Room, WEIGHTS, chance, finer};
 use atlas_geo::cube::{FACES, Tile};
 use core::borrow::Borrow;
 use core::ops::Range;
@@ -158,7 +159,7 @@ impl Cover {
             return refuse(7, Why::TooLarge);
         }
         let text = core::str::from_utf8(r.bytes(count)?).ok();
-        let Some(notice) = text.filter(|text| !text.is_empty() && !text.contains(char::is_control)) else {
+        let Some(notice) = text.filter(|text| is_seen(text)) else {
             return refuse(HEAD, Why::Malformed("a text about whose data it is that is none"));
         };
         let numbers = r.bytes(WEIGHTS)?;
@@ -257,11 +258,10 @@ impl Cover {
             return refuse(long - 1, Why::Malformed("a zero at the end that is not needed"));
         }
         let Some(weights) = self.weights.first_chunk() else { return Err(MISSING) };
-        let mut packed = Packed { weights, input: answers, at: 4, range: u32::MAX, code: 0 };
-        packed.code = (0..4).fold(0, |code, i| code << 8 | u32::from(answers.get(i).copied().unwrap_or(0)));
-        finer(above.map(|above| &above.cells), tile.within().map_or(0, |(_, quarter)| quarter), &mut packed, room, &mut out.cells);
-        if packed.at < answers.len() {
-            return refuse(at + packed.at, Why::Malformed("more answers than questions"));
+        let mut told = Told { weights, packed: Packed::new(answers) };
+        finer(above.map(|above| &above.cells), tile.within().map_or(0, |(_, quarter)| quarter), &mut told, room, &mut out.cells);
+        if let Some(left) = told.packed.left() {
+            return refuse(at + left, Why::Malformed("more answers than questions"));
         }
         out.is = Some((tile, self.sum));
         Ok(&out.cells)
@@ -387,33 +387,16 @@ impl<C: Borrow<Cover>, F: AsRef<[u8]>> CoverWay<C, F> {
 
 const MISSING: Refused = Refused { at: 0, why: Why::Missing };
 
-/// Takes the answers out of the bytes of a tile.
-struct Packed<'a> {
+/// Tells a tile out of its bytes.
+struct Told<'a> {
     weights: &'a [i8; WEIGHTS],
-    input: &'a [u8],
-    /// Where the next byte is. Beyond the end there are zeros.
-    at: usize,
-    range: u32,
-    code: u32,
+    packed: Packed<'a>,
 }
 
-impl Answers for Packed<'_> {
+impl Answers for Told<'_> {
     #[inline(always)]
     fn are<const N: usize>(&mut self, _: u8, _: Range<usize>, _: Range<usize>, by: [usize; N]) -> bool {
         let sum = by.iter().map(|place| i32::from(self.weights[*place])).sum();
-        let bound = self.range / WHOLE * chance(sum);
-        let yes = self.code < bound;
-        if yes {
-            self.range = bound;
-        } else {
-            self.range -= bound;
-            self.code -= bound;
-        }
-        while self.range < 1 << 24 {
-            self.range <<= 8;
-            self.code = self.code << 8 | u32::from(self.input.get(self.at).copied().unwrap_or(0));
-            self.at += 1;
-        }
-        yes
+        self.packed.next(chance(sum))
     }
 }

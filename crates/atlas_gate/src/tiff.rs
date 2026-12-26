@@ -32,6 +32,8 @@
 //! A survey is as swisstopo writes swissALTI3D and the Polar Geospatial Center the mosaic of ArcticDEM: its cells are so many metres
 //! wide in a plane ([`Plane`]), it is packed as LZW, and it says which number stands in a cell that has no height. The second is a file
 //! for more than 4 GB, in which places have 64 bits.
+//!
+//! And a photo ([`Photo`]) is as swisstopo writes SWISSIMAGE: in the same plane, with three colours in a cell, packed as JPEG.
 
 use crate::lzw;
 use crate::reader::Reader;
@@ -42,7 +44,9 @@ use atlas_geo::{cover, heights};
 use atlas_math::Float as _;
 use core::ops::{Range, RangeInclusive};
 
+mod photo;
 mod survey;
+pub use photo::{Photo, Shown};
 pub use survey::{Plane, Survey, Surveyed};
 
 /// No ground is lower or higher than that, in metres.
@@ -165,6 +169,10 @@ const PASSED_OVER: [u16; 6] = [262, 270, 306, 33_432, 34_736, 34_737];
 const TEXT: u16 = 2;
 const U16: u16 = 3;
 const U32: u16 = 4;
+/// Two whole numbers, the first of which has to be divided by the second.
+const PARTS: u16 = 5;
+/// Bytes of which TIFF does not say what they are.
+const BYTES: u16 = 7;
 const F64: u16 = 12;
 /// Only in a file for more than 4 GB.
 const U64: u16 = 16;
@@ -172,7 +180,7 @@ const U64: u16 = 16;
 /// How many bytes a number of a kind has.
 const fn long(kind: u16) -> usize {
     match kind {
-        TEXT => 1,
+        TEXT | BYTES => 1,
         U16 => 2,
         U32 => 4,
         _ => 8,
@@ -256,7 +264,7 @@ impl<'a> Directory<'a> {
                 return refuse(at, Why::Malformed("tags that are not in order"));
             }
             before = tag;
-            if !(matches!(kind, TEXT | U16 | U32 | F64) || large && kind == U64) {
+            if !(matches!(kind, TEXT | U16 | U32 | PARTS | BYTES | F64) || large && kind == U64) {
                 return refuse(at + 2, Why::Unsupported("another kind of number"));
             }
             // Up to four bytes stand here, or eight; more of them somewhere else.
@@ -330,6 +338,7 @@ pub struct Picture {
 pub struct Room {
     bytes: Vec<u8>,
     heights: Vec<f32>,
+    colours: Vec<[u8; 3]>,
 }
 
 /// The cells of one tile, as far as the picture reaches.

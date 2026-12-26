@@ -1,0 +1,8 @@
+# There is a photo at a corner if one of the blocks around it is known.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos there_is_a_photo_where_all_of_it_is_known
+--- find
+is(x, y) && is(x + 1, y) && is(x, y + 1) && is(x + 1, y + 1)
+--- replace
+is(x, y) || is(x + 1, y) || is(x, y + 1) || is(x + 1, y + 1)
+--- end

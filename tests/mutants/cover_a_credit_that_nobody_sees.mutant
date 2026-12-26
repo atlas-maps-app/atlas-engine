@@ -1,0 +1,8 @@
+# Whose data covers the ground is said in a text that may be of signs that nobody sees.
+file: crates/atlas_gate/src/cover.rs
+killed-by: -p atlas_gate --test cover e2e_every_broken_rule_of_what_covers_the_ground_is_named
+--- find
+text.filter(|text| is_seen(text))
+--- replace
+text.filter(|text| !text.is_empty())
+--- end

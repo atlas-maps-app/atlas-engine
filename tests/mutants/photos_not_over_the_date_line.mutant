@@ -1,0 +1,10 @@
+# West and east are the smallest and the largest number, also where the date changes.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos a_file_says_where_its_photos_are
+--- find
+(lon - first + 540.0).rem_euclid(360.0) - 180.0;
+    let ends
+--- replace
+lon - first;
+    let ends
+--- end

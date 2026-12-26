@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff/survey.rs
 killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
 --- find
-if tied / cell != (tied / cell).round() {
+if corner.iter().any(|tied| tied / cell != (tied / cell).round()) {
 --- replace
-if (tied / cell).is_nan() {
+if corner.iter().any(|tied| (tied / cell).is_nan()) {
 --- end

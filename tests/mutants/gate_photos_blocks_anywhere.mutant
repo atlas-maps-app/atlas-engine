@@ -1,0 +1,8 @@
+# The blocks of quarters may lie behind the one that says where they are.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_every_broken_rule_of_a_file_of_photos_is_named
+--- find
+first >= within.start && at <= within.end
+--- replace
+first >= within.start
+--- end

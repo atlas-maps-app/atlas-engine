@@ -1,0 +1,8 @@
+# Only the first of three colours has to have 8 bits.
+file: crates/atlas_gate/src/tiff/photo.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_photo_is_named
+--- find
+if bytes.chunks_exact(2).any(|two| two != [number, 0]) {
+--- replace
+if bytes.chunks_exact(2).take(1).any(|two| two != [number, 0]) {
+--- end

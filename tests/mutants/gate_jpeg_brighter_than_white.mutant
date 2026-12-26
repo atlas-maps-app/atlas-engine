@@ -1,0 +1,8 @@
+# A first wave may add up to anything.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_jpeg_stream_is_named
+--- find
+if before.unsigned_abs() > 2047 {
+--- replace
+if before.unsigned_abs() > 1 << 20 {
+--- end

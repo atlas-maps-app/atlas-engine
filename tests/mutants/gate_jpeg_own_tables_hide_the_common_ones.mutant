@@ -1,0 +1,8 @@
+# A tile that has codes of its own forgets the steps that all tiles have.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_a_photo_comes_out_as_it_went_in
+--- find
+own.get_or_insert_with(|| self.clone())
+--- replace
+own.get_or_insert_with(Self::default)
+--- end

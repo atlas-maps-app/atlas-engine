@@ -1,0 +1,8 @@
+# Both ways on which a chance learns are the quick one.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+*slow += (u16::MAX - *slow) >> 7;
+--- replace
+*slow += (u16::MAX - *slow) >> 4;
+--- end

@@ -1,8 +1,8 @@
 # All bytes of a block are answers. More of them are something else than a tile.
-file: crates/atlas_gate/src/cover.rs
+file: crates/atlas_gate/src/answers.rs
 killed-by: -p atlas_gate --test cover
 --- find
-if packed.at < answers.len() {
+(self.at < self.input.len())
 --- replace
-if packed.at < answers.len() / 2 {
+(self.at < self.input.len() / 2)
 --- end

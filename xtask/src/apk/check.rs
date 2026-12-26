@@ -30,7 +30,7 @@ use std::{env, fmt};
 /// 10,283,000 until releases were signed with a key that lasts, which has twice as many bits: that takes 4,096. These were 676,000
 /// and 10,287,000 until ground could have cells of 3 m, in several places at once, and was rock and snow high up. That takes 5,192, and in the
 /// package two steps of 4,096, for the signature begins at a multiple of that. These were 682,000 and 10,295,000 until the program could show
-/// what covers the ground, which takes 45,520.)
+/// what covers the ground, which takes 45,376.)
 pub const LARGEST_LIBRARY: usize = 728_000;
 pub const LARGEST_PACKAGE: usize = 10_340_000;
 

@@ -1,0 +1,8 @@
+# The first wave of a block is not told by the one before it.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_a_photo_comes_out_as_it_went_in
+--- find
+*before += self.number(bits.into())?;
+--- replace
+*before = self.number(bits.into())?;
+--- end

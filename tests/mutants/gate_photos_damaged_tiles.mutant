@@ -1,0 +1,8 @@
+# The sum of a tile is not looked at.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_a_damaged_file_of_photos_is_noticed
+--- find
+if sums::crc32(bytes) != place.sum {
+--- replace
+if bytes.is_empty() {
+--- end

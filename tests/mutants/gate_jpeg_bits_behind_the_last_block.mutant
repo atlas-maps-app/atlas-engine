@@ -1,0 +1,8 @@
+# What fills up the last byte may be anything.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_jpeg_stream_is_named
+--- find
+if self.bits > 7 || self.held != !(u64::MAX >> self.bits) {
+--- replace
+if self.bits > 7 {
+--- end

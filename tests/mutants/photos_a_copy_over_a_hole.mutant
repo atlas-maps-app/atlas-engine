@@ -1,0 +1,8 @@
+# A cell of a coarser copy is there if the first of its four is, and gets light from where there is no picture.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos nothing_is_made_up_where_a_picture_ends
+--- find
+if !four.contains(&NOTHING) {
+--- replace
+if four[0] != NOTHING {
+--- end

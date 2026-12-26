@@ -1,0 +1,8 @@
+# White in a photo counts as ground that gives back all light.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::photos_are_put_together_as_light
+--- find
+(65_534.0 * LIGHT * light)
+--- replace
+(65_534.0 * light)
+--- end

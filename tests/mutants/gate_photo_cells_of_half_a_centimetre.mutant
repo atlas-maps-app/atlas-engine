@@ -1,0 +1,8 @@
+# A cell may be any part of a centimetre wide.
+file: crates/atlas_gate/src/tiff/photo.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_photo_is_named
+--- find
+if cell != down || !(0.01..=10.0).contains(&cell) || !whole(cell) {
+--- replace
+if cell != down || !(0.005..=10.01).contains(&cell) {
+--- end

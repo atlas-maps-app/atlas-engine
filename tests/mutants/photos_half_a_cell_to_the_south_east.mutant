@@ -1,0 +1,10 @@
+# The light is taken from the corner of a cell, and not from its middle.
+file: assembler/src/photos.rs
+killed-by: -p atlas_assembler --test photos every_cell_has_the_colour_that_is_there
+--- find
+let from = place.map(|at| (at - 0.5).floor());
+        let [x, y] = [place[0] - 0.5 - from[0], place[1] - 0.5 - from[1]]
+--- replace
+let from = place.map(f64::floor);
+        let [x, y] = [place[0] - from[0], place[1] - from[1]]
+--- end

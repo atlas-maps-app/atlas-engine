@@ -1,0 +1,8 @@
+# Each tile of a photo has to fit into its file, and not all of them together: one that is there once can be told again and again.
+file: crates/atlas_gate/src/tiff/photo.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_photo_is_named
+--- find
+.sum::<u64>() > size {
+--- replace
+.max().unwrap_or(0) > size {
+--- end

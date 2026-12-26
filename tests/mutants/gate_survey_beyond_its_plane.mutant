@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff/survey.rs
 killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
 --- find
-if !(there.contains(own.start()) && there.contains(own.end())) {
+there[0].contains(&left) && there[0].contains(&(left + wide)) && there[1].contains(&up) && there[1].contains(&(up - high))
 --- replace
-if !there.contains(&tied) {
+(wide, high).1 > 0.0 && there[0].contains(&left) && there[1].contains(&up)
 --- end

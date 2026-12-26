@@ -1,0 +1,8 @@
+# The second row of tiles of a photo is laid to the north of the first one.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::the_tiles_of_a_photo_are_where_they_belong
+--- find
+photo.corner[1] - f64::from(shown.row) * photo.cell
+--- replace
+photo.corner[1] + f64::from(shown.row) * photo.cell
+--- end

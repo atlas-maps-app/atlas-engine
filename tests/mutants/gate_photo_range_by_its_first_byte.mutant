@@ -1,0 +1,8 @@
+# Black may be another number than 0, if it only begins like that.
+file: crates/atlas_gate/src/tiff/photo.rs
+killed-by: -p atlas_gate --test photo e2e_every_broken_rule_of_a_photo_is_named
+--- find
+if part != [whole, 0, 0, 0, 1, 0, 0, 0] {
+--- replace
+if part[..4] != [whole, 0, 0, 0] {
+--- end

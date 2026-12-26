@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/buildings.rs
 killed-by: -p atlas_gate --test buildings e2e_every_broken_rule_of_a_file
 --- find
-!text.is_empty() && !text.contains(char::is_control)
+.filter(|text| is_seen(text))
 --- replace
-!text.is_empty()
+.filter(|text| !text.is_empty())
 --- end

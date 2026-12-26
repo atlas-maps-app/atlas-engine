@@ -245,6 +245,7 @@ have it would be 79 to 105 GB. So these are meant to be packages by region from 
 Dense LiDAR ("as fine as possible") for the whole planet does not fit in
 100 GB at any honest quality; it will be an optional, regional, streamed
 layer on top of the 100 GB base.
+[Photos taken from the air](parts/photos.md) do not count towards the 100 GB of the whole Earth either (decided on 25 December 2026).
 
 The [container](parts/store.md) exists, and the far map in it is measured. How the shapes of
 OpenStreetMap were scaled from one small city, and what that cannot say, is written there. Every other

@@ -1,0 +1,8 @@
+# The proof compares the left border of a tile with the left one of its neighbour.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::borders_that_differ_are_seen
+--- find
+[(0, true), (end, true), (0, false), (end, false)]
+--- replace
+[(0, true), (0, true), (0, false), (end, false)]
+--- end

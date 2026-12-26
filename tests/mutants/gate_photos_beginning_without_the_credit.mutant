@@ -1,0 +1,8 @@
+# Whoever reads as much of the beginning as is said to be enough does not get all of a long credit.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_the_beginning_of_a_file_says_what_it_is
+--- find
+HEAD + TEXTS[0] + TEXTS[1] + TEXTS[2] + TAIL
+--- replace
+HEAD + TEXTS[0] + TEXTS[1] + TAIL
+--- end

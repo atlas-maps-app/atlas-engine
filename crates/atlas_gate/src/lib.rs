@@ -19,6 +19,7 @@
 
 extern crate alloc;
 
+mod answers;
 pub mod ask;
 pub mod buildings;
 mod cover;
@@ -26,6 +27,7 @@ mod flight;
 mod heights;
 mod http;
 mod inflate;
+mod jpeg;
 mod kept;
 mod kp;
 mod letters;
@@ -33,8 +35,10 @@ mod lzw;
 mod mosaic;
 mod names;
 pub mod osm;
+mod photos;
 mod plain;
 mod reader;
+mod seen;
 mod shapefile;
 mod star_list;
 mod stars;
@@ -57,7 +61,9 @@ pub use kp::{Kp, KpIndex, kp_index};
 pub use letters::letters;
 pub use mosaic::mosaic;
 pub use names::names;
+pub use photos::{PhotoPlace, PhotoWay, Photos, UnpackedPhoto};
 pub use plain::plain;
+pub use seen::is_seen;
 pub use shapefile::{shapefile_areas, shapefile_areas_without_narrow, shapefile_lines, shapefile_points};
 pub use star_list::star_list;
 pub use stars::stars;

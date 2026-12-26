@@ -31,6 +31,8 @@
 //!                                            buildings in it, and a file with them for the engine
 //!   cargo run --release -p xtask -- cover --to FILE ESA_WorldCover...tif...   tiles of what covers the ground
 //!   cargo run --release -p xtask -- cover --of FILE ESA_WorldCover...tif...   how much of the map is in them
+//!   cargo run --release -p xtask -- photos --to FILE --name PLACE --when DAY --notice TEXT swissimage...tif...   tiles of photos of the ground
+//!   cargo run --release -p xtask -- photos --of FILE   what such a file says of itself
 //!
 //! `shaders` and `abi` need tools from the Android NDK (glslc, spirv-opt, spirv-val,
 //! vulkan_core.h) or equivalents named by ATLAS_GLSLC / ATLAS_SPIRV_OPT /
@@ -52,6 +54,7 @@ mod lines;
 mod names;
 mod ndk;
 mod phones;
+mod photos;
 mod release;
 mod roads;
 mod stars;
@@ -96,6 +99,7 @@ fn main() {
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["roads", ref options @ ..] => roads::command(&root, options),
         ["cover", ref options @ ..] => cover::command(options),
+        ["photos", ref options @ ..] => photos::command(options),
         ["heights", ref options @ ..] => heights::command(&root, options),
         ["names", ref options @ ..] => names::command(&root, options),
         ["stars", ref options @ ..] => stars::command(&root, options),
@@ -103,7 +107,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--internet] [--debug] [--finer FILE] [--out FOLDER]|release [--phone]|icon --out FOLDER [--size N]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--internet] [--debug] [--finer FILE] [--out FOLDER]|release [--phone]|icon --out FOLDER [--size N]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...|photos <--to|--of> FILE [--name PLACE --when DAY --notice TEXT FILE...]>"
             );
             std::process::exit(2);
         }

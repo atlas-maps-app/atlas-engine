@@ -1,0 +1,8 @@
+# A credit may be a space: whoever is asked whether to get the file sees none.
+file: crates/atlas_gate/src/seen.rs
+killed-by: -p atlas_gate --lib seen::tests::a_text_of_nothing_but_spaces_is_none
+--- find
+!text.contains(is_hidden) && text.contains(|sign: char| !sign.is_whitespace())
+--- replace
+!text.contains(is_hidden) && !text.is_empty()
+--- end

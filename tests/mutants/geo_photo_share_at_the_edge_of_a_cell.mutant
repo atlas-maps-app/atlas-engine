@@ -1,0 +1,8 @@
+# How much of a photo counts in a cell is what it is at its edge, and not in its middle.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+(2 * (at % BLOCK) + 1) as u32
+--- replace
+(2 * (at % BLOCK)) as u32
+--- end

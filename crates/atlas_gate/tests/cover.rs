@@ -532,6 +532,11 @@ fn e2e_every_broken_rule_of_what_covers_the_ground_is_named() {
         let file = File { notice: notice.to_vec(), ..small(&mut Random(3)) };
         assert_eq!(wrong(&file.written()), refuse(9, text), "{notice:?}");
     }
+    // Nor one that nobody sees, or in which something is that nobody sees.
+    for notice in [" ", "\u{2060}", "\u{2800}", "© \u{202e}ydobemos", "two\u{2028}lines"] {
+        let file = File { notice: notice.into(), ..small(&mut Random(3)) };
+        assert_eq!(wrong(&file.written()), refuse(9, text), "{notice:?}");
+    }
     assert_eq!(wrong(&File { notice: vec![b'a'; 1000], ..small(&mut Random(3)) }.written()), None);
     assert_eq!(wrong(&File { notice: vec![b'a'; 1001], ..small(&mut Random(3)) }.written()), refuse(7, Why::TooLarge));
     for long in 0..written.len() {

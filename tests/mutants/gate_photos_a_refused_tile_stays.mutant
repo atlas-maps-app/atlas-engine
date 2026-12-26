@@ -1,0 +1,10 @@
+# The tile that was there before still counts when the next one is refused.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_every_broken_rule_of_a_file_of_photos_is_named
+--- find
+        out.is = None;
+
+--- replace
+
+
+--- end

@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/heights.rs
 killed-by: -p atlas_gate --test heights e2e_every_broken_rule_of_a_part_of_the_earth_is_named
 --- find
-.filter(|text| !text.contains(char::is_control));
+.filter(|text| is_seen(text));
 --- replace
-.filter(|text| !text.contains(char::is_alphabetic) || !text.is_empty());
+.filter(|text| !text.is_empty());
 --- end

@@ -1,0 +1,8 @@
+# The last tiles of a line keep what is beyond the photo.
+file: crates/atlas_gate/src/tiff/photo.rs
+killed-by: -p atlas_gate --test photo e2e_a_photo_comes_out_as_it_went_in
+--- find
+colours.copy_within(line * side..line * side + wide, line * wide);
+--- replace
+colours.copy_within(line * wide..line * wide + wide, line * wide);
+--- end

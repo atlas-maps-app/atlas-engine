@@ -1,0 +1,8 @@
+# The 0 behind a byte of nothing but ones counts as eight more bits.
+file: crates/atlas_gate/src/jpeg.rs
+killed-by: -p atlas_gate --test photo e2e_a_photo_comes_out_as_it_went_in
+--- find
+Some(255) if self.input.get(self.at + 1) == Some(&0) => (255, 2),
+--- replace
+Some(255) if self.input.get(self.at + 1) == Some(&0) => (255, 1),
+--- end

@@ -1,0 +1,8 @@
+# A thousand pictures are not too many as long as each of them fits into memory by itself.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::more_cells_than_can_be_held_are_refused
+--- find
+cells += u64::from(photo.columns) * u64::from(photo.rows);
+--- replace
+cells = u64::from(photo.columns) * u64::from(photo.rows);
+--- end

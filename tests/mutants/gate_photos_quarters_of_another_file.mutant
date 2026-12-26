@@ -1,0 +1,8 @@
+# A tile of another file will do as the coarser one, if only its place is right.
+file: crates/atlas_gate/src/photos.rs
+killed-by: -p atlas_gate --test photos e2e_every_broken_rule_of_a_file_of_photos_is_named
+--- find
+if above.map(|above| above.is) != coarser.map(|coarser| Some((coarser, self.sum))) {
+--- replace
+if above.map(|above| above.is.map(|(tile, _)| tile)) != coarser.map(Some) {
+--- end

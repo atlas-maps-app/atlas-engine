@@ -42,12 +42,17 @@ tiff::Geoid::new(head, size, limit)         -> Result<tiff::Geoid, Refused>
 tiff::Geoid::read(tile, bytes, &mut room)   -> Result<tiff::Cells, Refused>
 tiff::Survey::new(head, size, limit)        -> Result<tiff::Survey, Refused>
 tiff::Survey::read(tile, bytes, &mut room)  -> Result<tiff::Surveyed, Refused>
+tiff::Photo::new(head, size, limit)         -> Result<tiff::Photo, Refused>
+tiff::Photo::read(tile, bytes, &mut room)   -> Result<tiff::Shown, Refused>
 Heights::new(beginning, size, limit)        -> Result<Heights, Refused>
 Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
 Cover::new(first, last, size)               -> Result<Cover, Refused>
 Cover::ground(tile, above)                  -> Result<Option<Ground::{All(class), Block(place)}>, Refused>
 Cover::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::cover::Cells, Refused>
+Photos::new(first, size)                    -> Result<Photos, Refused>
+Photos::place(tile, above)                  -> Result<Option<PhotoPlace>, Refused>
+Photos::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::photo::Cells, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
 flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, known, tier, scale }, Refused>
@@ -57,6 +62,7 @@ world(head)                 -> Result<World { bytes, layers }, Refused>
 Room::of(layers, limit)     -> Result<Room, Refused>
 Block::read(bytes, room)    -> Result<(Content::{Areas(&Mosaic), Lines(&Strokes)}, &Below), Refused>
 http(&mut received, limit)  -> Result<Answer { status, pause, length }, Refused>
+is_seen(text)               -> bool
 kp_index(answer)            -> Result<KpIndex, Refused>
 kept(file, name)            -> Result<Kept, Refused>
 plain(bytes)                -> String
@@ -145,6 +151,18 @@ asked for is not in it).
   the reader everything is refused that no careful writer makes: a stream that does not begin with a cleared list, a
   list that is cleared twice, a text that is not there yet, one more than there are numbers for, and anything behind
   the end. All 4,420 tiles of the real files hold to that.
+- **Photos of the ground out of a GeoTIFF**, as swisstopo writes SWISSIMAGE: red, green and blue in cells of so many whole
+  centimetres on one of the two planes that surveys may have, Switzerland's or the one over the North Pole, each tile a JPEG stream of its own (TIFF's technical
+  note 2). Black has to be 0 and white 255. Where the photo is has to be where the plane is. Its tiles have no more bytes together than the file, so none of
+  them can stand for a thousand. Whose photo it is no tag has to say: that is for whoever asks to know.
+- **JPEG** (ITU-T T.81), of which this is the plainest kind: 8 bits, brightness and two differences of colour, Huffman's codes, all in one
+  piece from the first line to the last. Of the differences there is one for each cell or one for four, and the file and the stream have to say the
+  same. Tables stand once for all tiles or in a tile; its own go before the common ones. Everything else is refused by its
+  name: more bits, pictures that come in pieces (progressive ones), arithmetic codes, marks to begin again at, comments, and what cameras write
+  about themselves. So is what no writer makes: a code of nothing but ones, one for what 8 bits do not have, waves beyond
+  the 64 of a block, blocks beyond white and black, a stream that ends before its last block or goes on behind it, and bits
+  other than ones that fill up its last byte. All 6,880 tiles of the real files hold to that. The waves are added up with 32-bit floats, and the numbers
+  are the same on every machine.
 - **The geoid**, by how much it is above the ellipsoid, out of the GeoTIFF that PROJ gives away (EGM2008, every 2.5'). It is
   a picture in degrees like the others, but it has to say that it is the geoid, in metres, over WGS84. So nobody takes it for
   the ground, or the ground for it.
@@ -168,6 +186,12 @@ asked for is not in it).
   all answers about a tile can take, so nobody fetches 16 MB for nothing. Every block has its checksum, and no bytes that
   its answers cannot need. (The last four can be others than its maker wrote, if they say the same: a tile can be written in more than one way.) Whether
   the hem of a tile is what its neighbour has is not looked at here.
+- **Photos of the ground in tiles**, the engine's own format ([photos.md](photos.md)), described in
+  `crates/atlas_gate/src/photos.rs`. Its first 1.5 KB say what it is: which place, how finely, how large, from when, and whose
+  photos. The texts among that are UTF-8 that is seen ([below](#texts-that-are-seen)), up to 100, 100 and 1,000 bytes of it, and none may be missing.
+  Then block by block what somebody asks for, with the right tile above it, as with the ground's cover. Blocks have up to 1 MiB, a checksum each, no
+  zeros at their end and no bytes that nobody asks for. A tile that says that there is a photo has to have one. Whether two neighbours agree about
+  their border is not looked at here.
 - **Names of places** and **images of letters**, the engine's own formats, too: `Names` with a place,
   a kind (a country, a sea or a town), the rank from which on it is seen, the one on which what has
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
@@ -250,7 +274,22 @@ asked for is not in it).
   is not looked at: `atlas_buildings` refuses some that do, and makes triangles of the others that
   lie on each other. Of each height a bit says whether somebody has said it, or whether it is only
   what is usual. One solid is in memory at a time. A file says where its map comes from, in 1 to
-  1,000 bytes of UTF-8 without control characters, and is refused if it does not.
+  1,000 bytes of UTF-8 that is seen, and is refused if it does not.
+
+### Texts that are seen
+
+Whose data something is stands in four of the engine's own files: in that of buildings, of heights of a part of the Earth, of what covers the
+ground and of photos. The last one says how the place is called and from when it is as well. People are shown these texts, so one rule holds
+for all of them (`is_seen`), and for what writes such files:
+
+- **There is something to be seen**, and not only spaces of any width.
+- **Nothing in it is hidden or steers**: no control characters, no ends of lines or paragraphs, nothing that turns round the direction of
+  writing or says how letters hang together (Unicode's kinds Cc, Cf, Zl and Zp), no letters that look like nothing (four in Korean, two in
+  Khmer, Braille without a dot), no signs that only say which form the one before them has.
+
+Thirteen signs of the kind Cf are let in, for they are seen: they are drawn around numbers in Arabic, Syriac and Kaithi. The table of all signs
+is not here, but some ranges of it, in `crates/atlas_gate/src/seen.rs`. What the rule keeps out as well are the two signs that hold letters
+apart or together in Persian, in Hindi and in some small pictures.
 
 ## Budget
 
@@ -276,7 +315,7 @@ asked for is not in it).
   byte), but for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one
   of them as it is in the file, and twice that tile unpacked: all of it is compared with the limit
   before the list is made, and used again for the next tile (asserted). A tile that cannot be as
-  large as it says, because it has too few bytes for that, is refused before: of DEFLATE a byte makes 1,032 at most, of LZW 1,363. It
+  large as it says, because it has too few bytes for that, is refused before: of DEFLATE a byte makes 1,032 at most, of LZW 1,363, of JPEG 512. It
   is the same with a survey, whose list of texts takes 31 KB on the stack. Heights in tiles take
   what is said in their first ten bytes, and nothing more after that: a tile is unpacked into what
   the caller hands in (asserted). What the largest solid of a file of buildings takes is in its
@@ -369,6 +408,16 @@ asked for is not in it).
   has the libtiff in it with which nearly everybody writes. Of the real ones every tile was read: 120 sheets around Zermatt, whose lowest and
   highest heights are those that their notes name, one of ArcticDEM with 630 million cells (59 million of them in a
   second on one core of an Apple M1 Pro), and the geoid.
+- **Photos** are written by the tests with a JPEG of their own: 120 random ones, with codes of random lengths up to 16 bits, half of
+  them with one difference for four cells. What has to come out is worked out from the definitions with 64 bits, wave by wave, and 2 in 1,000
+  numbers are not the nearest one. Each rule is broken by itself, two files are cut off after each byte and have every single bit wrong in
+  turn, and 40,000 have random damage. A picture that macOS's `sips` has packed has to come back as its formula says. Of the real ones every tile was
+  read, of 120 squares with cells of 2 m and four with cells of 10 cm: 430 million cells, some 11 million in a second on one core of an Apple M1 Pro that had
+  other work as well. One square was compared with what `sips` makes of it: the brightness is the same to one step in all but 5 of 10,000 cells. How the
+  difference of four cells goes over into that of the next four is left to the reader, and `sips` does it in another way: there 97% of the numbers are the same to two steps.
+- **Photos in tiles** are written by the tests in a second way as well, after the documents alone: 24 files of up to four levels, with waves of
+  every kind up to the highest that can be told and with photos that end anywhere. All their colours have to come out to the last digit, in any order of the tiles. Some 40 files break one rule
+  each, a small one is cut off after each byte and has every single bit wrong in turn, and 3,000 have a right sum over random answers.
 - **Heights in tiles** are written by the tests in a second way, slowly and place by place, after what is
   said in the documents: eight files of one to three levels that have to come out to the last digit, read
   in any order and by two threads at once, every rule broken once, every bit of the beginning wrong in
@@ -496,15 +545,15 @@ asked for is not in it).
   are refused by what their header says. Of that header the box around everything,
   who wrote it, when and where from are not looked at.
 - Overture's files (GeoParquet) are another format, and are not read.
-- Of GeoTIFF only what those five write is read: no other compression than DEFLATE for degrees and LZW for metres, no
+- Of GeoTIFF only what those six write is read: no other compression than DEFLATE for degrees, LZW for metres and JPEG for photos, no
   predictor for whole numbers, no whole numbers but for classes, no strips instead of tiles, more than 4 GB only for surveys, and
   two planes, both in metres. What their heights are over is not known here: swisstopo's file says it only in its
-  name, and ArcticDEM only in its papers. LZW has no checksum, nor has anything else in such a file, so a wrong bit in it can move a height
+  name, and ArcticDEM only in its papers. LZW and JPEG have no checksum, nor has anything else in such a file, so a wrong bit in it can move a height
   without anybody noticing, as long as it is one that some ground has. Of the
   smaller copies of a picture that may follow it nothing is looked at but that they say so. A checksum
   there is only where zlib has one, in each tile: a wrong bit in what is said about the picture can move
-  it. Tiles may be in the same place of the file. A cell with -9,999, which some use for "nothing", is a
-  height if the file does not name it as its mark.
+  it. Tiles may be in the same place of the file (those of photos only as long as all together have no more bytes than it). A cell with -9,999, which
+  some use for "nothing", is a height if the file does not name it as its mark.
 - Of classes only those of WorldCover 2021 are known, in the one order in which ESA numbers them, and only its files of 3 x 3
   degrees were read: one of them, N42E006.
 - The heights of a picture are over the geoid. If a file says over what they are, that is asked for, not

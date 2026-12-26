@@ -1,0 +1,8 @@
+# Where there is a photo is told without the corner below to the right.
+file: crates/atlas_geo/src/photo.rs
+killed-by: -p atlas_gate --test photos e2e_photos_come_out_as_they_went_in
+--- find
+ | at(left, below) << 2 | at(Some(column + 1), below) << 3;
+--- replace
+ | at(left, below) << 2;
+--- end

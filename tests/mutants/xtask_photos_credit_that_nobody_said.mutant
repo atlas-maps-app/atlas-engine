@@ -1,0 +1,8 @@
+# Who does not say whose photos they are is told that they are swisstopo's.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::nobody_is_named_whom_nobody_has_named
+--- find
+notice: "", step: STEP
+--- replace
+notice: "©swisstopo", step: STEP
+--- end

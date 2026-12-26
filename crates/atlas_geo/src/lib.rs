@@ -13,6 +13,7 @@ pub mod heights;
 pub mod moon;
 pub mod mosaic;
 pub mod names;
+pub mod photo;
 mod places;
 mod plane;
 pub mod planets;

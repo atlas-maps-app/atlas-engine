@@ -287,7 +287,7 @@ fn e2e_a_part_that_cannot_be_made_is_refused() {
         let cutout = Cutout { columns, heights: vec![0.0; heights], ..flat([80.0, 20.0]) };
         assert!(refused(&cutout, [4, 5], 1.0).contains("without cells"), "{columns} {heights}");
     }
-    for notice in ["", "two\nlines", &"long".repeat(251)] {
+    for notice in ["", "two\nlines", " ", "\u{202e}ti si esohw", &"long".repeat(251)] {
         let made = heights_of_a_part(&good, &mut |_| Ok(0.0), [4, 5], 1.0, notice);
         assert!(made.unwrap_err().contains("where the heights come from"), "{notice}");
     }

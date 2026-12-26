@@ -1,0 +1,8 @@
+# Whoever asks what a file says can name photos as well, and nobody says that they are not looked at.
+file: xtask/src/photos.rs
+killed-by: -p xtask --bin xtask photos::tests::what_is_no_photo_is_named
+--- find
+is_said == [options.make; 3] && options.pictures.is_empty() != options.make
+--- replace
+is_said == [options.make; 3]
+--- end
