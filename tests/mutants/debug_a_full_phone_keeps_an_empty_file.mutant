@@ -2,7 +2,7 @@
 file: crates/atlas_window/src/android/debug/kept.rs
 killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_full_phone_loses_no_log
 --- find
-        let _ = remove_file(&new);
+        let _ = remove_file(new);
         return Err(why);
 
 --- replace

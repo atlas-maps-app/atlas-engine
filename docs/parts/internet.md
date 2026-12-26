@@ -72,8 +72,8 @@ In bytes of the library for a phone, on 2026-12-26:
 |---|---:|
 | the package for everybody | 666,216 |
 | the one with the internet | 762,864 |
-| the debug package | 798,632 |
-| the debug package with the internet | 858,368 |
+| the debug package | 798,456 |
+| the debug package with the internet | 858,160 |
 
 All four are without the names of functions, which only the debug package keeps. Of the 96,648 bytes that the second one has more some 54,000 are for
 [whoever asks](ask.md#what-it-costs): the connection, the thread, what is kept, and the switch. Most of the others are the grid of characters and what draws it.

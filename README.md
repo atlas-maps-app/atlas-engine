@@ -76,7 +76,9 @@ before relying on anything.
 
 - **[A window to fly in](docs/parts/window.md)** (macOS on Apple silicon so far), from orbit down to two metres
   above the ground. A frame is drawn only when it would differ from the one on show, so at rest the program
-  sleeps. In motion the quality follows the time that the GPU needs, and the exposure follows the light as eyes do.
+  sleeps. In motion the quality follows the time that the GPU needs, and so does [the number of
+  pixels](docs/parts/pace.md#what-chooses-the-scale) of all but the names: at rest it has every pixel, and a key keeps
+  it at that. The exposure follows the light as eyes do.
 - **[A package for Android phones](docs/parts/android.md)**, without Gradle and without a line of Java. **Two phones have
   run it so far**, and [what their logs said](docs/PHONES.md#what-the-first-phone-said) is being mended. It is tested against
   a stand-in for Android. One package asks for no permission at all. [Another](docs/parts/android.md#the-one-that-can-use-the-internet)
@@ -107,8 +109,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**2298 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4470 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2299 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4473 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

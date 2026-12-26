@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: app_introduces_itself_after_the_land,app_the_end_of_a_flight_is_another_picture,app_window_ends_without_a_table_of_the_air,engine_times_after_a_frame_that_was_not_shown_are_of_other_frames,engine_times_after_a_new_swapchain_are_of_other_frames,gate_flight_of_any_version,gate_flight_of_version_2_is_refused,gate_flight_with_a_world_of_any_size,harness_a_test_left_out_of_what_ships,measure_a_smaller_world_at_another_scale,measure_a_smaller_world_that_is_whole,measure_one_tier,pace_a_better_tier_brings_all_pixels_at_once,pace_a_gpu_without_times_begins_with_few_pixels,pace_a_gpu_without_times_loses_its_tier,pace_a_minute_is_an_hour,pace_a_push_brings_all_pixels,pace_a_quick_gpu_waits,pace_a_quicker_display_was_so_before,pace_a_slow_gpu_is_a_slower_display,pace_a_slower_display_is_not_found_out,pace_a_slower_display_stays_one_for_good,pace_a_tier_that_goes_leaps,pace_a_time_of_0_counts,pace_every_display_is_one_of_60,pace_every_picture_is_the_first_after_a_rest,pace_fewer_pixels_are_not_taken_back,pace_fewer_pixels_are_tried_again_and_again,pace_key_changes_nothing,pace_late_for_a_reason_is_for_none,pace_never_draws_a_smaller_world,pace_no_time_is_a_time,pace_pixels_never_come_back,pace_programs_are_made_in_flight,pace_rest_has_the_tier_of_the_flight,pace_table_that_is_missing_ends_the_program,pace_the_input_is_read_when_the_gpu_is_done,pace_the_rate_of_now_counts_for_all,pace_the_very_first_picture_counts,pace_tier_leaves_after_a_rest,pace_time_that_is_lost_says_nothing,pace_times_are_known_a_picture_too_early,pace_times_from_before_a_rest_count,pace_times_of_another_tier_count,pace_world_stays_small_at_rest,panel_a_mark_forgets_the_smaller_world,panel_a_smaller_world_is_a_secret,panel_full_res_is_on_for_any_size,panel_nobody_reads_that_full_res_is_on,panel_the_end_before_the_end,panel_the_least_is_a_half,panel_the_world_stays_small_after_measuring,phone_a_refusal_before_the_first_picture_is_not_heard,phone_does_not_hear_what_the_system_asks_for,phone_every_pixel_whatever_is_asked_for,phone_forgets_how_large_the_world_is,phone_lines_as_wide_as_on_all_pixels,phone_says_the_size_of_the_window,phone_the_rate_of_the_beginning_counts,scale_image_never_rests,scale_image_rests_a_frame_early,scale_image_rests_while_it_is_drawn,scale_option_changes_nothing,scale_refusal_before_the_first_picture,scale_window_does_not_know_the_scale,scale_window_takes_it_for_the_land,twice_as_small_as_somebody_says,twice_the_smaller_world_is_as_large,twice_what_cannot_be_enlarged_is_right,window_android_draws_every_pixel_after_a_turn,window_android_fingers_are_off_after_a_turn,window_dragged_to_another_display_keeps_its_rate
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/5
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

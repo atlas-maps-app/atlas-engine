@@ -1,0 +1,8 @@
+# If a new log cannot be kept for another reason than the size of the phone, the oldest one goes for nothing.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_full_phone_loses_no_log
+--- find
+    if matches!(made, Err(atlas_sys::Error::NO_ROOM)) {
+--- replace
+    if made.is_err() {
+--- end

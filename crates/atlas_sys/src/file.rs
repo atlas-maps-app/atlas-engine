@@ -20,6 +20,8 @@ pub enum Error {
 impl Error {
     /// There is nothing of that name.
     pub const NOT_THERE: Self = Self::System(c::ENOENT);
+    /// The disk is full.
+    pub const NO_ROOM: Self = Self::System(c::ENOSPC);
 
     /// Why the system's last function failed.
     pub(crate) fn last() -> Self {

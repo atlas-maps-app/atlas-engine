@@ -1,0 +1,9 @@
+# Whoever has a phone that is full has no log of any start from then on, though the oldest one goes at every start in any case.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_the_oldest_log_makes_room_for_the_next_one
+--- find
+        let _ = remove_file(&file_of(folder, STARTS - 1));
+        made = begun(folder, &new, ahead, first);
+--- replace
+        made = Err(atlas_sys::Error::NO_ROOM);
+--- end

@@ -307,6 +307,7 @@ pub const EINTR: c_int = 4;
 pub const EIO: c_int = 5;
 pub const EBADF: c_int = 9;
 pub const EINVAL: c_int = 22;
+pub const ENOSPC: c_int = 28;
 pub const EPIPE: c_int = 32;
 
 unsafe extern "C" {

@@ -2329,7 +2329,8 @@ fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
     for pictures in [200, 400, 600] {
         within("a flight", || calls(&first, "vkQueuePresentKHR") > pictures);
     }
-    within("a smaller world", || stage.said("world at 0.5") > 0);
+    within_looks(LOOKS, || format!("a smaller world: {:#?}", stage.phone.log()), || stage.said("world at 0.5") > 0);
+    println!("{:#?}", stage.phone.log());
     assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
     stage.end(&activity);
 }

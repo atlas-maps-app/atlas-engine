@@ -507,9 +507,10 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
 #[test]
 fn e2e_window_knows_what_there_is_no_memory_for() {
     let _gpu = gpu_lock();
-    // Memory is asked for four times for the land. The first of the table's images comes, and the second does not, whoever asks for
-    // it: what enlarges, and then the picture.
-    let driver = "vkAllocateMemory 5 2 -2";
+    // Memory is asked for four times for the land. The first of the table's images comes, and the second does not. (Once: it was refused
+    // twice here at first, for the program asked again with the picture. Now it goes by the first answer, and the second would be about
+    // something else.)
+    let driver = "vkAllocateMemory 5 1 -2";
     let Some((out, complaint)) = fly_with_a_driver_that_says("first_memory", "320x200", "press left at rest\n", driver) else { return };
     assert_eq!(complaint, "no table of the air and no image of northern lights: vkAllocateMemory failed with VkResult -2\n", "{out}");
 }

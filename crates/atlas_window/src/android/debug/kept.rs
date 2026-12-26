@@ -133,20 +133,36 @@ fn begin_a_file(folder: &Path) {
 fn make_a_file(folder: &Path, ahead: i64, first: &str) -> Result<Box<Kept>, atlas_sys::Error> {
     // (It gets its number later.)
     let new = folder.join("log");
+    let mut made = begun(folder, &new, ahead, first);
+    if matches!(made, Err(atlas_sys::Error::NO_ROOM)) {
+        // The oldest one would go now in any case. If that is not room enough no other one goes, neither now nor at the next start:
+        // each of them is worth more than a file with nothing in it.
+        let _ = remove_file(&file_of(folder, STARTS - 1));
+        made = begun(folder, &new, ahead, first);
+    }
+    let kept = made?;
+    make_room(folder);
+    rename_file(&new, &file_of(folder, 0)).map(|()| kept)
+}
+
+/// That file as `new`, with its first line in it, or nothing of that name.
+fn begun(folder: &Path, new: &Path, ahead: i64, first: &str) -> Result<Box<Kept>, atlas_sys::Error> {
     // (It is there if a start was cut off just here.)
-    let _ = remove_file(&new);
-    let file = Growing::new(&new)?;
+    let _ = remove_file(new);
+    let file = Growing::new(new)?;
     let state = atlas_sys::Shared::new(State { long: 0, ended: [false; 3] });
     let (asked, start) = (atlas_sys::Shared::new(Asked::default()), atlas_sys::Shared::new(Start::default()));
     let kept = Box::new(Kept { file, ahead, state, crash: Crash::new(), folder: folder.clone(), asked, start });
     let line = kept.text(false, first.as_bytes());
-    if let Err(why) = kept.file.add(&line.bytes[..line.long]) {
-        let _ = remove_file(&new);
+    let added = kept.file.add(&line.bytes[..line.long]);
+    #[cfg(feature = "stand-in")]
+    let added = added.and_then(|()| stand_in::has_room());
+    if let Err(why) = added {
+        let _ = remove_file(new);
         return Err(why);
     }
     kept.state.lock().long = line.long;
-    make_room(folder);
-    rename_file(&new, &file_of(folder, 0)).map(|()| kept)
+    Ok(kept)
 }
 
 /// Each file is the one before the next from now on, and the oldest goes, and what is too much. (Most of them are not there at first.)

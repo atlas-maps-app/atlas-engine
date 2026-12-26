@@ -420,10 +420,10 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,796 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 673,416 |
+| `lib/arm64-v8a/libatlas_android.so` | 674,648 |
 | `res/` and `resources.arsc`: [the icon](#the-icon) | 6,060 |
-| gaps, the directory, the signature | 15,128 |
-| all of it (budget: 10,283,000, of which the library 675,000) | 10,281,908 |
+| gaps, the directory, the signature | 14,888 |
+| all of it (budget: 10,283,000, of which the library 676,000) | 10,282,263 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a

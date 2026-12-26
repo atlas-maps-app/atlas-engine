@@ -23,7 +23,7 @@ use std::thread_local;
 mod debug;
 mod java;
 mod server;
-pub use debug::{Crash, LIBRARY, Painted, Reader, Report, Sheet, crash, long_enough, maps};
+pub use debug::{Crash, LIBRARY, Painted, Reader, Report, Sheet, crash, has_room, long_enough, maps};
 pub use java::{Exit, Intent, Refusal, SharedFile};
 pub use server::{Place, Says, Server, Shows, Talk, Then};
 
@@ -68,6 +68,8 @@ pub struct Model {
     pub no_memory: bool,
     /// The folder that the program has for itself. `None`: there is nothing where the system says that it is.
     pub folder: Option<PathBuf>,
+    /// So many bytes may be in that folder when a start has begun its log, or the phone is full. `None`: there is room enough.
+    pub room: Option<u64>,
     /// The file that says what is where in the memory of the program.
     pub maps: Option<PathBuf>,
     /// By how many seconds the clocks are ahead of UTC.
@@ -95,6 +97,7 @@ impl Default for Model {
             no_choreographer: false,
             no_memory: false,
             folder: None,
+            room: None,
             maps: None,
             ahead: 0,
             reader: Reader::default(),
@@ -931,9 +934,9 @@ impl Phone {
         assert!(!HAS_ONE.replace(true), "this thread has a phone already");
         let only_one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let Model { level, dots, refresh_rate, options, files, no_choreographer, no_memory, .. } = model.clone();
-        let Model { folder, maps, ahead, reader, exits, shared, long_enough, server, .. } = model.clone();
+        let Model { folder, room, maps, ahead, reader, exits, shared, long_enough, server, .. } = model.clone();
         let mut debug = debug::Things::new(folder, maps, ahead, reader);
-        debug.long_enough = long_enough;
+        (debug.room, debug.long_enough) = (room, long_enough);
         (debug.java.exits, debug.java.shared, debug.java.servers.one) = (exits, shared, server);
         let things = Things { dots, refresh_rate, options, files, no_choreographer, no_memory, debug, ..Things::default() };
         #[cfg(feature = "debug")]
