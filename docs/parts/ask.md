@@ -514,7 +514,7 @@ wrong with this program, and could write to those who make it instead of shuttin
   file, no memory, and the picture is the one from before.
 - **Switched on: one thread** of ours, which sleeps, and those that the system makes for itself while there is a
   connection. A picture takes nothing more: it looks at one number, and nothing is allocated.
-- **For a phone**: the library is larger by 96,648 bytes with the feature `internet`, [the
+- **For a phone**: the library is larger by 83,000 bytes with the feature `internet`, [the
   page](internet.md#what-it-costs) among them, and without it nothing of this is in there. While a question is on its
   way there is one thread more, with 1 MB for its stack.
 - **`atlas` is larger by 36 KB with `--live`**, whether it is used or not: its file grows in steps of 16 KB. 21,200

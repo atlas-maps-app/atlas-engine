@@ -1,0 +1,8 @@
+# A display that shows every other picture of those that it was said to show is not noticed. The world stays small on it.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_display_that_is_slower_than_it_is_said_to_be_is_found_out
+--- find
+            if if self.timed { has_pauses(1.0) || (fewest && has_pauses(refreshes)) } else { not_for_pixels } {
+--- replace
+            if false && if self.timed { has_pauses(1.0) || (fewest && has_pauses(refreshes)) } else { not_for_pixels } {
+--- end

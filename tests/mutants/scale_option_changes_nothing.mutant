@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/lib.rs
 killed-by: -p atlas_app --test options e2e_the_world_is_drawn_at_the_scale_given
 --- find
-    frame.scale = a.scale;
+    frame.scale = a.scale.unwrap_or(1.0);
 --- replace
-    frame.scale = a.scale.max(1.0);
+    frame.scale = 1.0;
 --- end

@@ -1,0 +1,8 @@
+# Half the width, and every other picture is late, and nobody tries whether the clock of the GPU would come up.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale no_gpu_is_caught_at_a_low_clock
+--- find
+            None if too_slow(PUSH) && self.scale > 0.0
+--- replace
+            None if false && too_slow(PUSH) && self.scale > 0.0
+--- end

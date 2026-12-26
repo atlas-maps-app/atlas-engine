@@ -1,0 +1,8 @@
+# Somebody has chosen how many pixels the world has. When Android has ended the program in the background it goes by the options again.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_what_keys_have_changed
+--- find
+        fixed_scale: scale,
+--- replace
+        fixed_scale: args.scale,
+--- end

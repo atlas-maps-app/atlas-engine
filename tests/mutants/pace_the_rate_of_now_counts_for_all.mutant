@@ -1,0 +1,8 @@
+# Pictures that were asked for at a lower rate of the display are late by the one that it has when their times are known.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_display_that_gets_quicker_costs_no_pixels
+--- find
+self.lost.look(drawn.asked.time, gpu,
+--- replace
+self.lost.look(self.time / self.lost.refreshes, gpu,
+--- end

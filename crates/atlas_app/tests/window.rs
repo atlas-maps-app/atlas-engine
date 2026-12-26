@@ -453,6 +453,30 @@ fn e2e_window_with_a_smaller_world_says_that_it_is_the_land() {
     }
 }
 
+/// Whatever this machine had time for in flight, at rest the world has all its pixels, and with the key it has them in flight, too. (That it is
+/// drawn smaller where the GPU is late is held where a GPU can be told how long it takes:
+/// `e2e_on_android_a_world_that_moves_has_the_pixels_that_the_gpu_does_in_time`.)
+#[test]
+fn e2e_window_draws_every_pixel_at_rest_and_with_the_key() {
+    let _gpu = gpu_lock();
+    // (The key for names is one that changes nothing here, for there are none. Each of the two goes on until all is at rest.)
+    let flight = "press w\nlive 1.5\nrelease w\npress p at rest\n";
+    let script = format!("live 0.5\n{flight}press 5\nrelease 5\n{flight}");
+    let options = [("--land", shipped_file()), ("--no-air-table", PathBuf::new())];
+    let Some((out, complaint)) = fly_over(&options, "scale_by_itself", "960x600", &script, "") else { return };
+    assert_eq!(complaint, "");
+    let live: Vec<&str> = out.lines().filter_map(|line| line.strip_prefix("live: ")).collect();
+    let number = |n: usize, after: &str| -> f64 {
+        let rest = live[n].split_once(after).unwrap_or_else(|| panic!("no `{after}` in:\n{out}")).1;
+        rest.split([',', ')']).next().and_then(|number| number.trim().parse().ok()).expect("a number")
+    };
+    assert_eq!([0, 2, 4].map(|n| number(n, "last scale")), [1.0; 3], "at rest:\n{out}");
+    assert_eq!([3, 4].map(|n| number(n, "smallest scale")), [1.0; 2], "with the key:\n{out}");
+    // (A world of 960 x 600 at the least scale has whole steps of 16 pixels: 304 of 600.)
+    assert!([1, 2].iter().all(|n| (0.5..=1.0).contains(&number(*n, "smallest scale"))), "in flight:\n{out}");
+    assert!(pose(&out).0 != start().pos, "it did not fly");
+}
+
 /// The window grows, and there is no memory for what the land is drawn with in that size:
 /// the globe goes on without it, and the program says so. The key brings the land back.
 #[test]
@@ -475,6 +499,20 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
         let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(shown == picture(start(), features, size), "not the picture that should be on show: {}", path.display());
     }
+}
+
+/// Before the first picture of a flight the program makes what enlarges a smaller world, and that needs all that the picture needs as
+/// well. Here there is no memory for one of those things, the table of the air. The program does without that and says so. It
+/// does not end, and nothing is wrong with the enlarging.
+#[test]
+fn e2e_window_knows_what_there_is_no_memory_for() {
+    let _gpu = gpu_lock();
+    // Memory is asked for four times for the land. The first of the table's images comes, and the second does not. (Once: it was refused
+    // twice here at first, for the program asked again with the picture. Now it goes by the first answer, and the second would be about
+    // something else.)
+    let driver = "vkAllocateMemory 5 1 -2";
+    let Some((out, complaint)) = fly_with_a_driver_that_says("first_memory", "320x200", "press left at rest\n", driver) else { return };
+    assert_eq!(complaint, "no table of the air and no image of northern lights: vkAllocateMemory failed with VkResult -2\n", "{out}");
 }
 
 /// There is no memory for the table that the air comes out of: the program says so, and every pixel goes through the air

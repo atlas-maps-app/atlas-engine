@@ -1,0 +1,8 @@
+# NOW takes a half for the least that a world can have. It has whole steps, and on many phones the least is a little more: there is no end then.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel at_least_quality_nothing_is_left_to_give_up
+--- find
+numbers.share <= least;
+--- replace
+numbers.share <= least.min(0.5);
+--- end

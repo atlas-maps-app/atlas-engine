@@ -365,6 +365,8 @@ mod tests {
     fn a_release_for_phones_asks_for_the_key_that_lasts() {
         assert!(!apk::has_a_key(), "this is no place for tests: here is the key that every release is signed with");
         let (root, out) = (folder("no repository"), folder("no packages"));
+        // (Whoever does not ask begins to build. Cargo has to end at once then, and not to look for a repository around this folder.)
+        write(&root.join("Cargo.toml"), b"there is none").unwrap();
         let why = command(&root, &["--phone", "--out", out.to_str().unwrap()]).unwrap_err();
         assert!(why.contains("the key that every release is signed with is not here"), "{why}");
         assert_eq!(fs::read_dir(&out).unwrap().count(), 0);

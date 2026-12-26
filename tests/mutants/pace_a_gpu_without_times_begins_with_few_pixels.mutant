@@ -1,0 +1,8 @@
+# A GPU that says no times goes to the fewest pixels after half a second, though nothing is late: its tier is taken for the step.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_gpu_without_times_that_is_in_time_keeps_what_it_has
+--- find
+        !self.timed && (begins || not_for_pixels)
+--- replace
+        !self.timed && not_for_pixels
+--- end

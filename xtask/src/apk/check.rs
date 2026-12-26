@@ -26,9 +26,10 @@ use std::{env, fmt};
 /// everywhere. That takes 1,040, which was 104 more than there was room for in the library, and in the package it was one step more.
 /// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,752. All of it was 10,274,000 until
 /// there was an icon. That takes 6,060, but all of it lies where the gap before the library was: a package with it is 355 larger, and
-/// there was room for 284. It was 10,275,000 until releases were signed with a key that lasts, which has twice as many bits: that takes 4,096.)
-pub const LARGEST_LIBRARY: usize = 667_000;
-pub const LARGEST_PACKAGE: usize = 10_279_000;
+/// there was room for 284. And 667,000 and 10,275,000 until the program chose by itself how much smaller the world is, which takes 8,848. All of it was
+/// 10,283,000 until releases were signed with a key that lasts, which has twice as many bits: that takes 4,096.)
+pub const LARGEST_LIBRARY: usize = 676_000;
+pub const LARGEST_PACKAGE: usize = 10_287_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 131,336, and the names of its functions, which take 263,128. The rest is for what is still to come.

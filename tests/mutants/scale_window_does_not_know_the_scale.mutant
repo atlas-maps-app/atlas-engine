@@ -2,6 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test window e2e_window_enlarges_a_smaller_world
 --- find
-    app.frame.scale = args.scale;
+        fixed_scale: scale,
 --- replace
+        fixed_scale: None,
 --- end

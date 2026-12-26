@@ -2,7 +2,7 @@
 file: tests/pace/src/today.rs
 killed-by: -p pace --test today overload_costs_a_tier
 --- find
-quality.update_drawn_at(timed.tier, 
+self.quality.update_drawn_at(picture.tier, 
 --- replace
-quality.update_drawn_at(quality.tier(), 
+self.quality.update_drawn_at(self.quality.tier(), 
 --- end

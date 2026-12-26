@@ -1,0 +1,8 @@
+# A window on a desk that is dragged to another display goes on by the rate of the one before.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p pace --test scale the_program_drives_as_the_model_does
+--- find
+        if app.window.is_handheld() || asked_for_it.elapsed() >= Duration::from_secs(1) {
+--- replace
+        if app.window.is_handheld() {
+--- end

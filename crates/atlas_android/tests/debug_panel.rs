@@ -9,7 +9,9 @@ mod person;
 use atlas_engine::vulkan_trace::answers::{Report, change_reports, change_surface_capabilities, misread};
 use atlas_engine::vulkan_trace::{counts, journal, since};
 use atlas_frame::panel::Panel;
-use atlas_vk::VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+use atlas_vk::{
+    VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+};
 use atlas_window::android::stand_in::{Do, Fingers, Model, Packed, Phone, Reader, Shape};
 use atlas_window::{Key, ndk};
 use e2e::panel::read;
@@ -64,9 +66,9 @@ impl Person<'_> {
 /// In the order in which they are on the page, for it is moved down from one to the next.
 const PARTS: [&str; 25] = [
     "land", "lakes", "ice", "relief", "rivers", "borders", "roads", "houses", "names", "grid", "surface", "aurora", "air", "fast air",
-    "fast sky", "sun", "Moon", "planets", "stars", "exposure", "auto", " 1 ", " 2 ", " 3 ", " 4 ",
+    "fast sky", "sun", "Moon", "planets", "stars", "full res", "auto", " 1 ", " 2 ", " 3 ", " 4 ",
 ];
-const TO_DO: [&str; 11] = [
+const TO_DO: [&str; 12] = [
     "MARK THIS",
     "save the log",
     "share the log",
@@ -77,6 +79,8 @@ const TO_DO: [&str; 11] = [
     "aurora",
     "Everest",
     "home",
+    // (With "auto" behind it, but for where there is no room for that.)
+    "exposure",
     "crash on purpose",
 ];
 
@@ -169,11 +173,12 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
         ("Moon", Key::M, false),
         ("planets", Key::O, false),
         ("stars", Key::H, false),
-        ("exposure", Key::X, false),
+        // At rest there are all pixels in any case.
+        ("full res", Key::Digit5, false),
     ] {
         let (first, before) = (sign(&person, name), map(&person));
         // (All is on at first, but for what the options leave out, or fix.)
-        assert_eq!(first, if ["relief", "exposure"].contains(&name) { '○' } else { '●' }, "{name}");
+        assert_eq!(first, if ["relief", "full res"].contains(&name) { '○' } else { '●' }, "{name}");
         person.key(key);
         person.waits(&format!("the key for {name}"), |person| sign(person, name) != first);
         let (second, by_key) = (sign(&person, name), map(&person));
@@ -211,6 +216,25 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
         person.waits_for("by itself");
         person.page("PARTS");
     }
+    // What is switched is in the log, whichever way. And the light is on the other page: the options have fixed it here.
+    person.taps("○full res ");
+    person.waits_for("●full res ");
+    assert_eq!(person.said("switched: "), Some("switched: full res on".into()));
+    person.taps("●full res ");
+    person.waits_for("○full res ");
+    assert_eq!(person.said("switched: "), Some("switched: full res off".into()));
+    person.page("DO");
+    person.taps("○exposure auto ");
+    person.waits_for("●exposure auto ");
+    assert_eq!(person.said("switched: "), Some("switched: exposure by itself".into()));
+    person.key(Key::X);
+    person.waits_for("○exposure auto ");
+    person.key(Key::X);
+    person.waits_for("●exposure auto ");
+    person.taps("●exposure auto ");
+    person.waits_for("○exposure auto ");
+    assert_eq!(person.said("switched: "), Some("switched: exposure fixed".into()));
+    person.page("PARTS");
     // The surface of the ground takes the place of the land, and gives it back.
     let before = map(&person);
     person.taps("○surface ");
@@ -259,7 +283,7 @@ fn e2e_on_android_every_switch_works_over_the_surface() {
         rows.iter().skip(5).flat_map(|row| row.chars()).filter(|c| "●○–".contains(*c)).collect()
     };
     let place = |name: &str| PARTS.iter().position(|part| *part == name).expect("a switch");
-    let (land, surface, count) = (place("land"), place("surface"), place("exposure") + 1);
+    let (land, surface, count) = (place("land"), place("surface"), place("full res") + 1);
     person.waits("all switches", |person| signs(person).len() == count);
     let first = signs(&person);
     let mut with_it = first.clone();
@@ -282,6 +306,31 @@ fn e2e_on_android_every_switch_works_over_the_surface() {
     assert_eq!(phone.errors(), errors);
     person.taps("●surface ");
     person.waits("all as it was", |person| signs(person) == first);
+    person.ends();
+}
+
+/// Whoever draws a marked picture again has to know with how many pixels the world was drawn in it: only the options say so.
+#[test]
+fn e2e_on_android_a_mark_knows_how_large_the_world_was() {
+    let _gpu = on_android();
+    let phone = phone(DISPLAYS[0], "--time 1.75e9 --exposure 1 --tier 0 --no-dither --no-atmosphere --scale 0.7");
+    let mut person = Person::new(&phone, DISPLAYS[0]);
+    person.opens();
+    let mut mark = |nth: usize| {
+        person.page("DO");
+        person.taps("MARK THIS");
+        person.waits("a mark", |person| person.said(&format!("mark {nth} again: ")).is_some());
+        let lines = ["mark {nth}: ", "mark {nth} again: "].map(|line| person.said(&line.replace("{nth}", &nth.to_string())).unwrap());
+        // It has all pixels, by itself, after this.
+        person.page("PARTS");
+        person.taps("○full res ");
+        person.rests();
+        lines
+    };
+    let [line, again] = mark(1);
+    assert!(line.contains(", world at 0.7") && line.contains(" fixed, no northern") && again.contains(" --scale 0.7 "), "{line}\n{again}");
+    let [line, again] = mark(2);
+    assert!(line.contains(", world at 1.00 by itself, ") && !again.contains("--scale"), "{line}\n{again}");
     person.ends();
 }
 
@@ -708,6 +757,8 @@ fn e2e_on_android_the_log_is_not_full_of_where_it_was() {
     person.waits("where it has come to rest", |_| places().last().is_some_and(rests));
     let places = places();
     assert!(places.len() > 4 && !places.iter().all(rests), "{places:#?}");
+    // How many pictures came late for no reason that the program knows is said where something moves, and nowhere else.
+    assert!(places.iter().all(|line| line.contains(" late for no reason") != rests(line)), "{places:#?}");
     // In milliseconds of the day, which may be the next one by then.
     let time = |line: &String| {
         let numbers: Vec<i64> = line[..12].split([':', '.']).map(|number| number.parse().expect("a number")).collect();
@@ -881,7 +932,9 @@ fn e2e_on_android_a_finger_that_rolls_off_takes_nothing_away() {
 fn e2e_on_android_a_display_that_slows_down_is_no_news() {
     let _gpu = on_android();
     let display = DISPLAYS[0];
-    let phone = Phone::new(&Model { options: PLAIN.into(), dots: 160, refresh_rate: 120.0, ..Model::default() });
+    // (With all pixels: beside a smaller world the page has other words for how many the display shows.)
+    let options = "--time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither --no-atmosphere --scale 1".into();
+    let phone = Phone::new(&Model { options, dots: 160, refresh_rate: 120.0, ..Model::default() });
     let mut person = Person::new(&phone, display);
     person.opens();
     let (x, y) = person.on_the_map();
@@ -1277,8 +1330,8 @@ fn e2e_on_android_a_second_tap_does_not_close_the_page() {
     }
 }
 
-/// A display with more than 1080 pixels across enlarges its pictures. The page is as large as anywhere, and a finger finds its buttons:
-/// also once the window has become so small that a pixel of the picture is one of the display.
+/// A display with many pixels has all of them drawn. The page is as large as anywhere, and a finger finds its buttons: also once the
+/// window has become smaller. (Until 2026-12-25 a picture had no more than 1080 pixels across, and the display enlarged it.)
 #[test]
 fn e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels() {
     let _gpu = on_android();
@@ -1307,9 +1360,8 @@ fn e2e_on_android_a_page_is_as_large_on_a_display_with_more_pixels() {
             let along = |at: u32, dots: f32| at as f32 + dots * scale as f32;
             (along(at[0], 4.0 * columns as f32), along(at[1], 16.0 * (row().unwrap() as f32 + 0.5)))
         };
-        // A picture of 1080 x 2340 with 2.625 pixels to a point, and the display has 1440 for 1080 of them.
-        let (x, y) = finds(&person, (1080, 2340), ([72, 402], 39, 32, 3));
-        let mut at = (x * 1440.0 / 1080.0, y * 1440.0 / 1080.0);
+        // A picture of 1440 x 3120 with 3.5 pixels to a point.
+        let mut at = finds(&person, (1440, 3120), ([96, 536], 39, 32, 4));
         if becomes_smaller {
             // (The system asks for a picture then, too. It may have done so before the program has looked, and then this is all.)
             let smaller = Shape::new(900, 2000, 0);
@@ -1420,7 +1472,9 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     let mut person = Person::new(&phone, display);
     person.opens();
     person.page("PARTS");
-    for (switch, after) in [("●sun ", "○sun "), ("●grid ", "○grid "), ("●exposure ", "○exposure ")] {
+    for (page, switch, after) in [("PARTS", "●sun ", "○sun "), ("DO", "●exposure auto ", "○exposure auto "), ("PARTS", "●grid ", "○grid ")]
+    {
+        person.page(page);
         person.taps(switch);
         person.waits_for(after);
     }
@@ -1430,11 +1484,18 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     let is = |person: &mut Person<'_>, nth: usize| {
         let camera = person.camera(nth);
         let again = person.said(&format!("mark {nth} again: ")).expect("options");
+        // (The switch for the light is on the other page. No option says whether it goes by itself.)
+        person.page("DO");
+        let (_, row) = person.waits_for("exposure auto ");
+        let light = person.reads()[row as usize].clone();
         person.page("PARTS");
-        (camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec())
+        person.rests();
+        let map = person.picture().expect("a picture").1[..360 * 384].to_vec();
+        ((camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec(), light), map)
     };
-    let before = is(&mut person, 1);
+    let (before, map) = is(&mut person, 1);
     assert!([" --no-sun", " --no-graticule", " --tier 2"].iter().all(|option| before.1.contains(option)), "{}", before.1);
+    assert!(before.3.contains("○exposure auto "), "{}", before.3);
     hears();
     let begins = modes.borrow().last().expect("a swapchain").clone();
     person.page("DO");
@@ -1451,11 +1512,14 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     assert!(is_other(1), "it has read no picture: {modes:?}");
     assert_eq!(modes.borrow().last(), Some(&begins), "it goes on without the display, or with images to be copied: {modes:?}");
     drop(told);
-    assert_eq!(is(&mut person, 2), before);
+    let after = is(&mut person, 2);
+    assert_eq!(after.0, before);
+    // (With as many pixels, too: the last picture of a measurement is of a smaller world.)
+    assert!(after.1 == map, "the map is another one");
     person.ends();
 }
 
-/// What measuring draws twice, in its order, with all files that ship and without the ground's surface.
+/// What measuring draws twice, in its order, with all files that ship and without the ground's surface. The last one is Europe in a smaller world.
 fn drawn_twice() -> Vec<String> {
     const WITHOUT: [(&str, &[&str]); 5] = [
         ("globe", &[]),
@@ -1472,7 +1536,30 @@ fn drawn_twice() -> Vec<String> {
                 .map(move |what| format!("{place}{what}"))
                 .chain(parts.iter().map(move |what| format!("{place} {what}")))
         })
+        .chain(["Europe world at 0.7".into()])
         .collect()
+}
+
+/// Whether a smaller world was drawn in each of the pictures that were copied out of the window, in their order: at 0.7 of what an upright
+/// display has. `told` is what the driver heard, and `all` every size of a viewport in the picture that it is at.
+fn are_smaller(told: Vec<String>, all: &mut Vec<[u32; 2]>) -> Vec<bool> {
+    let small = atlas_frame::scale::world([360, 800], 0.7).expect("it is smaller");
+    let side = |line: &str, name: &str| {
+        let number = line.split_once(name).expect("a viewport").1.split([',', ' ', '}']).next().expect("a number");
+        number.parse::<f32>().expect("a number") as u32
+    };
+    let mut found = vec![];
+    for line in told {
+        if line.starts_with("vkBeginCommandBuffer(") {
+            all.clear();
+        } else if line.starts_with("vkCmdSetViewport(") {
+            all.push(["width: ", "height: "].map(|name| side(&line, name)));
+        } else if line.starts_with("vkCmdCopyImageToBuffer(") {
+            assert!(all.contains(&[360, 800]), "{all:?}");
+            found.push(all.contains(&small));
+        }
+    }
+    found
 }
 
 /// The last thing that measuring does is to draw pictures twice and to compare them, all places with everything and without this and that. A GPU
@@ -1489,7 +1576,7 @@ fn e2e_on_android_the_same_picture_is_the_same_twice() {
         person.waits("the last line", |person| person.said(last).is_some());
         let log = phone.log();
         person.ends();
-        let begins = log.iter().position(|line| line.contains("draws each of 22 pictures twice")).expect("a first line");
+        let begins = log.iter().position(|line| line.contains("draws each of 23 pictures twice")).expect("a first line");
         let tells = [" in tier ", "without their image", last];
         log[begins + 1..].iter().filter(|line| tells.iter().any(|part| line.contains(part))).cloned().collect::<Vec<_>>()
     };
@@ -1516,7 +1603,7 @@ fn e2e_on_android_the_same_picture_is_the_same_twice() {
     let right = "without their image the lights come out wrong on this GPU: from far away Atlas draws them like that";
     assert_eq!(lights, right);
     let right =
-        "2 of 21 pictures did not come out the same twice, first Europe no air in tier 3: this GPU or its driver draws them wrongly";
+        "2 of 22 pictures did not come out the same twice, first Europe no air in tier 3: this GPU or its driver draws them wrongly";
     assert!(last.ends_with(right), "{last}");
 
     // Who measures from the panel sees it there, and has not to look for it in the log. (On its side a phone has one row for that.) If
@@ -1537,6 +1624,47 @@ fn e2e_on_android_the_same_picture_is_the_same_twice() {
         let compared = [1, 2, 3, 4].map(|tier| person.said(&format!(" in tier {tier}: ")).is_some());
         assert_eq!(compared, [is_readable, false, false, is_readable]);
         person.ends();
+    }
+}
+
+/// One of the pictures has a smaller world that is enlarged, the last one. All others have as many pixels as the display, whatever `--scale` says.
+/// A GPU that cannot enlarge it draws one as large as the picture instead: then the log does not say that a smaller one came out right.
+#[test]
+fn e2e_on_android_one_of_them_has_a_smaller_world() {
+    let _gpu = on_android();
+    for is_possible in [true, false] {
+        let _reads = change_reports(move |report| {
+            // (What a window has, in either order.)
+            if let Report::Format(VK_FORMAT_R8G8B8A8_UNORM | VK_FORMAT_B8G8R8A8_UNORM, can) = report {
+                can.optimalTilingFeatures &= if is_possible { !0 } else { !VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT };
+            }
+        });
+        let told = journal::record();
+        let (viewports, smaller) = (std::cell::RefCell::new(vec![]), std::cell::RefCell::new(vec![]));
+        let phone = phone(DISPLAYS[0], "--measure --frames 2 --tier 0 --scale 0.7");
+        let person = Person::new(&phone, DISPLAYS[0]);
+        person.waits("the last line", |person| {
+            // (It hears much in this time, so this looks again and again.)
+            smaller.borrow_mut().extend(are_smaller(told.take(), &mut viewports.borrow_mut()));
+            person.said("every picture came out the same twice").is_some()
+        });
+        drop(told);
+        let log = phone.log();
+        person.ends();
+        assert_eq!(log.iter().any(|line| line.contains("the world is not enlarged: ")), !is_possible, "{log:#?}");
+        let (begins, count) = (0..)
+            .zip(&log)
+            .find_map(|(nth, line)| {
+                Some((nth, line.split_once("draws each of ")?.1.split_once(" pictures twice")?.0.parse::<usize>().ok()?))
+            })
+            .expect("a first line");
+        let lines: Vec<_> = log[begins + 1..].iter().filter(|line| line.contains(" in tier 1: the same twice")).collect();
+        let is_last = lines.last().is_some_and(|line| line.contains("Europe world at 0.7 in"));
+        assert_eq!((lines.len(), is_last), (count - usize::from(!is_possible), is_possible), "{lines:#?}");
+        // (Of the one that cannot be the first picture shows it, and there is no second one.)
+        let right = |nth: usize| is_possible && nth / 2 + 1 == count;
+        let all = 2 * count - usize::from(!is_possible);
+        assert_eq!(smaller.take(), (0..all).map(right).collect::<Vec<_>>(), "which have a smaller world");
     }
 }
 
@@ -1564,7 +1692,7 @@ fn e2e_on_android_lights_without_their_image_are_told_apart() {
     person.taps("measure it");
     person.waits_for("Measured, in ");
     let log = phone.log();
-    let begins = log.iter().position(|line| line.contains("draws each of 22 pictures twice")).expect("a first line");
+    let begins = log.iter().position(|line| line.contains("draws each of 23 pictures twice")).expect("a first line");
     let tells = [" differ, ", "without their image", "the same twice"];
     let told = log[begins + 1..].iter().filter(|line| tells.iter().any(|part| line.contains(part)) && !line.ends_with(": the same twice"));
     let lines: Vec<&str> = told.map(String::as_str).collect();
