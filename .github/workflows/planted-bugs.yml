@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: air_table_of_the_moon_by_day,air_table_of_the_moon_found_too_late,air_table_of_the_moon_half_made,air_table_of_the_moon_without_the_suns,air_table_without_air,app_a_picture_does_not_ask_for_its_driver,app_a_window_does_not_ask_for_its_driver,app_air_table_left_out,app_aurora_image_left_out,app_no_aurora_image_is_no_air_table,aurora_image_alone_and_never_told,aurora_image_always_says_nothing,aurora_image_and_another_aurora,aurora_image_and_no_place_for_the_ground,aurora_image_brings_a_table_of_the_air,aurora_image_brings_the_pass_of_a_table,aurora_image_from_afar_with_steps_as_long,aurora_image_never_over_mountains,aurora_image_of_no_number,aurora_image_only_with_a_table,aurora_image_out_of_the_set_for_none,aurora_image_shines_through_mountains,aurora_image_that_nobody_reads,engine_asks_again_for_an_image_that_cannot_be_made,engine_nobody_has_lights_without_an_image,engine_powervr_works_lights_out_from_afar,engine_powervr_works_lights_out_without_an_image,globe_a_function_left_before_its_end,globe_a_value_that_nobody_has_set,harness_a_test_left_out_of_what_ships,houses_and_no_table_of_the_air,panel_letters_lie_the_other_way,turned_names_fragment_other_quarter,turned_names_half_a_turn_of_the_pieces_only,xtask_image_of_the_aurora_never_checked,xtask_image_without_air_never_checked
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/9
