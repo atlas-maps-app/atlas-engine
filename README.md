@@ -107,8 +107,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**2255 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4414 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2259 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4421 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -180,6 +180,7 @@ All of it was made with Rust 1.100. `Cargo.toml` asks for 1.85 or later, which n
   what of it fits into 100 GB.
 - [docs/DRIVERS.md](docs/DRIVERS.md): drivers, bundling, HDR displays, the choice of language.
 - [docs/RELEASES.md](docs/RELEASES.md): how programs are made for others, and what that may do.
+- [SECURITY.md](SECURITY.md): how to tell us in private that something can do harm.
 - [docs/PHONES.md](docs/PHONES.md): what the GPUs of phones will do with this engine: reckoned, and what the
   first one said.
 - [docs/parts/](docs/parts): one document per part.

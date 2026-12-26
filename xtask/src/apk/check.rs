@@ -76,10 +76,14 @@ const ONLY_FOR_DEBUG: [&str; 6] = [
 const ONLY_WITH_INTERNET: [&str; 5] =
     ["atlas-live", "atlas-asks", "javax/net/ssl/SSLParameters", "setEndpointIdentificationAlgorithm", " may be asked, at most "];
 
-/// The system's own functions with which a connection begins, or a question about where somebody is. No library of ours has one of them,
-/// also not one that it could do without: a connection is Java's business, which asks whether the program may.
-pub const CONNECTS: [&str; 7] =
-    ["socket", "connect", "getaddrinfo", "gethostbyname", "android_getaddrinfofornetwork", "android_res_nquery", "android_res_nsend"];
+/// What is in the names of the system's own functions with which a connection begins, or a question about where somebody is. No library of ours
+/// has one of them, also not one that it could do without: a connection is Java's business, which asks whether the program may.
+const CONNECTS: [&str; 6] = ["socket", "connect", "addrinfo", "nameinfo", "gethostby", "res_"];
+
+/// Another program would carry away what it is handed, as a browser does with an address that somebody has written something into, and no
+/// permission is needed for that. The debug package hands its log on in this way, and only that one can: in the library with internet there is
+/// nothing of the kind, and the one for everybody asks Java for nothing at all.
+const PAST_ANY_PERMISSION: [&str; 2] = ["java/", "android/content"];
 
 /// The largest pages of memory that there are on phones. A library is mapped part by part, and
 /// each has to begin where such a page can.
@@ -193,6 +197,11 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
         } else {
             format!("somebody is in its library who asks others: \"{word}\"")
         }));
+    }
+    let [anything, others] = PAST_ANY_PERMISSION;
+    let word = if kind.internet { others } else { anything };
+    if kind.debug.is_none() && says(word) {
+        return Err(wrong(format!("in its library is \"{word}\": it can ask Java for more than it should")));
     }
     // A path says who made it.
     for path in [Some(root.into()), env::var_os("HOME")].into_iter().flatten() {
@@ -361,7 +370,7 @@ pub fn loads(tools: &Tools, library: &Path) -> Result<(usize, u32), String> {
         return Err(format!("its library shows {shown:?}, and not the one function that Android looks for"));
     }
     let used = names("--undefined-only", &library)?;
-    if let Some(function) = CONNECTS.iter().find(|function| used.contains(**function)) {
+    if let Some(function) = used.iter().find(|function| CONNECTS.iter().any(|part| function.contains(part))) {
         return Err(format!("its library can begin a connection by itself, with {function}"));
     }
     let missing = |level: u32| -> Result<BTreeSet<String>, String> {

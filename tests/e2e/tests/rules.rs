@@ -1092,8 +1092,8 @@ fn e2e_what_ships_can_be_tested() {
     let (mut starts, mut starting, mut answered) = (0, BTreeSet::new(), BTreeSet::new());
     for file in files(&root, &|f| f.ends_with(".rs")) {
         let text = read(&root, &file);
-        // (`phones` and `asks` are tools of the tests' and never ship.)
-        let of_tests = ["\"CARGO_BIN_EXE_phones\"", "\"CARGO_BIN_EXE_asks\""];
+        // (These are tools of the tests' and never ship.)
+        let of_tests = ["\"CARGO_BIN_EXE_phones\"", "\"CARGO_BIN_EXE_asks\"", "\"CARGO_BIN_EXE_asks_by_java\""];
         let ships = |name: &str| name.starts_with("\"CARGO_BIN_EXE_") && !of_tests.contains(&name);
         let by_name = lex(&text).unwrap().iter().filter(|t| ships(t.text)).count();
         // (A test of the other program has no engine at hand, nor what comes with it. So it has that function itself.)
@@ -1785,6 +1785,49 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         assert_eq!(features, needed[feature], "what the tests of `{feature}` need, and what xtask builds them with");
         assert!(!tested.is_empty() && tested.is_subset(offer), "{tested:?} have tests of `{feature}`, and {offer:?} have it");
     }
+}
+
+/// Cargo puts the programs of every build into one folder, and `xtask ci` builds all tests, those with a feature and those without, before it
+/// runs any of them. So what a test with a feature starts may be there with that feature only. Else it starts what the last build has left
+/// there, which may be the one without.
+#[test]
+fn e2e_a_test_with_a_feature_starts_no_program_that_every_build_makes() {
+    /// The programs that this file with tests may not start: they are there without something that the file needs.
+    fn wrong(manifest: &Table, test: &str, text: &str) -> Vec<String> {
+        let needs = |kind: &str, name: &str| -> BTreeSet<String> {
+            let Some(Toml::Array(all)) = manifest.get(kind) else { return BTreeSet::new() };
+            let tables = all.iter().filter_map(|one| if let Toml::Table(one) = one { Some(one) } else { None });
+            let this = tables.filter(|one| matches!(one.get("name"), Some(Toml::String(is)) if is == name));
+            let lists = this.filter_map(|one| if let Some(Toml::Array(list)) = one.get("required-features") { Some(list) } else { None });
+            lists.flatten().filter_map(|name| if let Toml::String(name) = name { Some(name.clone()) } else { None }).collect()
+        };
+        let tokens = lex(text).unwrap();
+        let started = tokens.iter().filter_map(|t| t.text.strip_prefix("\"CARGO_BIN_EXE_")?.strip_suffix('"'));
+        started.filter(|name| !needs("test", test).is_subset(&needs("bin", name))).map(str::to_string).collect()
+    }
+    // The check itself first.
+    let of = |kind: &str, name: &str, needs: &str| format!("[[{kind}]]\nname = \"{name}\"\nrequired-features = [{needs}]\n");
+    let manifest = [of("bin", "b", "\"c\""), of("test", "t", "\"c\""), of("test", "u", "\"c\", \"d\"")].concat();
+    let manifest = parse_toml(&manifest).unwrap();
+    let text = "const A: &str = env!(\"CARGO_BIN_EXE_a\"); const B: &str = env!(\"CARGO_BIN_EXE_b\");";
+    assert_eq!(wrong(&manifest, "t", text), ["a"]);
+    assert_eq!(wrong(&manifest, "u", text), ["a", "b"]);
+    assert_eq!(wrong(&manifest, "v", text), [""; 0]);
+
+    let root = root();
+    let all = files(&root, &|_| true);
+    let mut start = 0;
+    for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
+        let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let folder = format!("{}/tests/", parent(file));
+        for path in &all {
+            let Some(name) = path.strip_prefix(&folder).and_then(|rest| rest.strip_suffix(".rs")) else { continue };
+            let text = read(&root, path);
+            assert_eq!(wrong(&manifest, name, &text), [""; 0], "{path} needs a feature, and starts programs that are there without it");
+            start += usize::from(text.contains("env!(\"CARGO_BIN_EXE_"));
+        }
+    }
+    assert!(start >= 10, "only {start} files with tests start a program");
 }
 
 #[test]

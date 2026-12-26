@@ -1,0 +1,15 @@
+# A dependency that has a version in a table of its own. (This one is also in this repository. One without a path would come from elsewhere.)
+file: crates/atlas_store/Cargo.toml
+killed-by: -p e2e --test ledger e2e_no_external_dependencies
+--- find
+atlas_geo = { workspace = true }
+
+[dev-dependencies]
+--- replace
+
+[dependencies.atlas_geo]
+path = "../atlas_geo"
+version = ">=0.1.0"
+
+[dev-dependencies]
+--- end

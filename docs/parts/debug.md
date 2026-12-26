@@ -66,15 +66,15 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 666,216 | 1,065,640 |
-| of that: the log, the panel, and the page after a start that has failed | | 131,643 |
-| of that: the names of its functions | | 267,781 |
+| the library | 666,216 | 1,066,080 |
+| of that: the log, the panel, and the page after a start that has failed | | 132,432 |
+| of that: the names of its functions | | 267,432 |
 | all of it | 10,274,071 | 10,675,479 |
 | budget for the library and for all of it | 667,000 and 10,275,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
 library there have to be some words that only the log has, and in the one for everybody there may be none of them.
-`xtask ci` makes and checks both, and `xtask release` cannot make this one.
+`xtask ci` makes and checks both and the one [with internet](android.md#the-one-that-can-use-the-internet), and so does `xtask release --phone` for a release.
 
 ## Off means absent
 
@@ -368,7 +368,8 @@ once by giving nothing: every time there is either a whole file, or none and a s
 
 - **What the stand-in cannot say:** that Android calls the handler as its sources say, that `/proc/self/maps` can be
   read then, how long a phone takes for a line, whether its Java does what its documentation says, and how a window
-  looks that was painted by hand. No phone has run this.
+  looks that was painted by hand. One phone has run this package, and there it has written its log and handed it on. Nothing has
+  crashed and no start has failed there, so nobody knows the rest of this from a phone.
 - **Whoever is given the file may read what is in it**: the kind of phone, when the program was used, in which time
   zone, and which places of the map it has shown. Its first lines say so.
 - **An export takes as long as it takes**, and the picture stands still meanwhile: up to two seconds for the system's

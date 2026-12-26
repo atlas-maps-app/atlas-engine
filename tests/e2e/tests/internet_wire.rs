@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::Duration;
 
-const ASKS: &str = env!("CARGO_BIN_EXE_asks");
+const ASKS: &str = env!("CARGO_BIN_EXE_asks_by_java");
 /// As much as the program has room for.
 const ROOM: usize = 12_289;
 /// The versions that a server here speaks, each of them one only.

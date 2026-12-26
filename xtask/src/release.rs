@@ -74,8 +74,8 @@ And say, in this folder here, that you want it:
 (Or, after it was refused: System Settings, Privacy & Security, \"Open Anyway\".) It is made for macOS 11 or later. As
 far as we know nobody has tried it on one before 26.",
     "It sends nothing and asks for nothing, unless you say --live kp. Then it asks GFZ Potsdam (kp.gfz.de) how strong the
-northern lights are now, at most 24 times in 24 hours and without a name: ./atlas --requests prints every request that
-it can send.",
+northern lights are now, at most 24 times in 24 hours. What it sends is two dates and no name, and like every server GFZ
+sees your internet address: ./atlas --requests prints every request that it can send.",
 ];
 const LINUX: [&str; 3] = [
     "\nThere is no window on Linux yet.@NEEDS@\n",
@@ -118,7 +118,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     if phone {
         // (All or none: no release has two of them.)
         for (name, made, found) in apk::for_a_release(root)? {
-            let package = out.join(format!("atlas-{VERSION}-android-arm64{name}.apk"));
+            let package = out.join(called(name));
             write(&package, &read(&made)?)?;
             println!("release: {}: {found}", package.display());
         }
@@ -140,6 +140,11 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     write(&place, &read(&archive)?)?;
     println!("release: {}: {} bytes, and its program draws Europe as in the repository", place.display(), read(&place)?.len());
     Ok(())
+}
+
+/// What a package for phones is called in a release.
+fn called(name: &str) -> String {
+    format!("atlas-{VERSION}-android-arm64{name}.apk")
 }
 
 /// Makes the archive in the folder `work`, with files as old as `time`, and tries it.
@@ -478,7 +483,13 @@ mod tests {
     #[test]
     fn an_archive_says_whether_anybody_is_asked() {
         let [mac, linux] = [MAC, LINUX].map(|system| readme(b"", system));
-        for says in ["asks for nothing, unless you say --live kp.", "GFZ Potsdam", "24 times in 24 hours", "--requests"] {
+        for says in [
+            "asks for nothing, unless you say --live kp.",
+            "GFZ Potsdam",
+            "24 times in 24 hours",
+            "sees your internet address",
+            "--requests",
+        ] {
             assert!(mac.contains(says) && !linux.contains(says), "{says}: {mac}");
         }
         assert!(linux.contains("It sends nothing and asks for nothing. Without"), "{linux}");
@@ -495,8 +506,19 @@ mod tests {
         }
     }
 
-    /// Which packages a release has nobody chooses by what they type: `apk::for_a_release` has the list. So none of them can take the place of
-    /// another one. (The last word of each has no meaning at all, so nothing is made here in any case.)
+    /// Each package gets the name under which the last job of `release.yml` looks for it, and that takes no other one.
+    #[test]
+    fn a_release_is_called_what_is_published() {
+        let workflow = fs::read_to_string(crate::root().join(".github/workflows/release.yml")).unwrap();
+        for name in apk::NAMES {
+            let file = called(name).replace(VERSION, "$version");
+            assert_eq!(workflow.matches(&format!("\"{file}\"")).count(), 1, "{file}");
+        }
+        assert_eq!(workflow.matches("-android-arm64").count(), apk::NAMES.len());
+    }
+
+    /// Which packages a release has nobody chooses by what they type: `apk::for_a_release` has the list, and that has the debug package under a name of
+    /// its own. So none of them can take the place of another one. (The last word of each has no meaning at all, so nothing is made here in any case.)
     #[test]
     fn a_release_is_never_the_debug_package() {
         for options in [&["--phone", "--debug", "yes", "-"][..], &["--debug", "--phone", "-"], &["--debug", "yes", "-"]] {

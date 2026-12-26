@@ -193,10 +193,14 @@ fn finer(file: &Path) -> Result<Vec<File>, String> {
     Ok(vec![(FINER_NOTICE.to_string(), format!("{notice}\n").into_bytes()), (FINER.to_string(), bytes)])
 }
 
+/// What stands behind the name of each package that a release has for phones.
+pub const NAMES: [&str; 3] = ["", "-internet", "-debug"];
+
 /// What a release has for phones, and what stands behind the name of each there.
 fn released(root: &Path) -> [(&'static str, Kind); 3] {
-    let internet = Kind { internet: true, debug: None };
-    [("", Kind::FOR_EVERYBODY), ("-internet", internet), ("-debug", Kind { internet: false, debug: Some(debug::commit(root)) })]
+    let [everybody, internet, debug] = NAMES;
+    let commit = Some(debug::commit(root));
+    [(everybody, Kind::FOR_EVERYBODY), (internet, Kind { internet: true, debug: None }), (debug, Kind { internet: false, debug: commit })]
 }
 
 /// For `release`: all of these, made and looked at. What stands behind the name of each, where it is, and what there is to say about it.
@@ -306,6 +310,12 @@ fn make_folder(folder: &Path) -> Result<(), String> {
 
 /// Links the library, with the names of all that is in it.
 fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
+    crate::run(&mut linking(root, tools, kind));
+    Ok(root.join("target/aarch64-linux-android/release").join(LIBRARY))
+}
+
+/// The command for that. It says all that counts, for the NDK on the machine that makes a release is another one than the one here.
+fn linking(root: &Path, tools: &Tools, kind: &Kind) -> Command {
     let mut linking = cargo(root);
     linking.env("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", tools.ndk.join(format!("aarch64-linux-android{OLDEST}-clang")));
     linking.args(["rustc", "--release", "-p", "atlas_android", "--lib", "--crate-type", "cdylib"]);
@@ -325,11 +335,14 @@ fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
         "-z,common-page-size=16384",
         // The report of a crash says with this which library it was.
         "--build-id=sha1",
+        // What depends on the library's own address takes next to nothing if it is packed like this. (The compiler of NDK r30 does it by itself. With
+        // an older one the library had 14,840 bytes more, and that was more than it may have.) Android 10 knows it by a number of its own only.
+        "--pack-dyn-relocs=relr",
+        "--use-android-relr-tags",
     ] {
         linking.args(["-C", &format!("link-arg=-Wl,{option}")]);
     }
-    crate::run(&mut linking);
-    Ok(root.join("target/aarch64-linux-android/release").join(LIBRARY))
+    linking
 }
 
 /// Makes the package for everybody in the folder `work`, around a library. The library with its names stays there
@@ -487,7 +500,7 @@ fn signed(tools: &Tools, package: &Path, key: &Key) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::check::{CONNECTS, LARGEST_LIBRARY, LARGEST_PACKAGE, loads, package};
+    use super::check::{LARGEST_DEBUG_LIBRARY, LARGEST_DEBUG_PACKAGE, LARGEST_LIBRARY, LARGEST_PACKAGE, loads, package};
     use super::*;
     use std::collections::BTreeSet;
 
@@ -737,6 +750,9 @@ __attribute__((used)) static const char *volatile asks[] = {
         let Some(tools) = tools() else { return };
         let (root, work, other) = (crate::root(), folder("wrong internet"), folder("wrong internet, the other library"));
         let (asks, silent) = (linked(&tools, &work, OLDEST, WITH_A_CONNECTION, &[]), linked(&tools, &other, OLDEST, "", &[]));
+        let another_program = "__attribute__((used)) static const char *volatile hands_on = \"android/content/Intent\";";
+        let hands_on =
+            linked(&tools, &folder("wrong internet, a third one"), OLDEST, &format!("{WITH_A_CONNECTION}{another_program}\n"), &[]);
         let (without, with) = (Kind::FOR_EVERYBODY, Kind { internet: true, debug: None });
         let own = key(&with, &root, &work).unwrap();
         let made = |kind: &Kind, manifest: &str, library: &Path| {
@@ -758,6 +774,7 @@ __attribute__((used)) static const char *volatile asks[] = {
             (&without, MANIFEST.replace("  <!-- Vulkan 1.1 -->", permission), &silent, "says E: uses-permission, and not E: uses-feature"),
             (&with, with.manifest(), &silent, "in its library is no \"atlas-live\""),
             (&with, without.manifest(), &asks, "-internet\""),
+            (&with, with.manifest(), &hands_on, "in its library is \"android/content\": it can ask Java for more than it should"),
             (&with, instead(permission, ""), &asks, "says E: uses-feature, and not E: uses-permission"),
             (
                 &with,
@@ -915,6 +932,51 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
         }
     }
 
+    /// Each of the three has a budget of its own, for its library and for all of it. What may be more in the one with internet stands here a second time:
+    /// 100,000 bytes of the library, and a page of 16 KB besides, because the library begins at one.
+    #[test]
+    fn every_package_has_a_budget() {
+        let Some(tools) = tools() else { return };
+        let (root, work) = (crate::root(), folder("budgets"));
+        let internet = Kind { internet: true, debug: None };
+        for (kind, library, all) in [
+            (Kind::FOR_EVERYBODY, LARGEST_LIBRARY, LARGEST_PACKAGE),
+            (internet, LARGEST_LIBRARY + 100_000, LARGEST_PACKAGE + 116_384),
+            (debug_from("0123abcd"), LARGEST_DEBUG_LIBRARY, LARGEST_DEBUG_PACKAGE),
+        ] {
+            let compiled = compiled(&tools, &kind.manifest(), &kind.icon(), &work).unwrap();
+            let refused = |size: usize| {
+                let files = contents(&root, compiled.clone(), vec![0; size]).unwrap();
+                check::package_of(&kind, &root, &tools, &aligned(&tools, &archive(&files), &work).unwrap(), &work, &[]).unwrap_err()
+            };
+            let [too_large, right, all_of_it] = [library + 1, library, all].map(refused);
+            assert!(
+                too_large.contains(&format!("the {} bytes of its library are more than their budget of {library}", library + 1)),
+                "{too_large}"
+            );
+            assert!(!right.contains("more than"), "{right}");
+            assert!(all_of_it.contains(&format!("bytes are more than its budget of {all}")), "{all_of_it}");
+        }
+    }
+
+    /// GitHub's machines have another NDK than the one here, and its compiler does not pack by itself what depends on the library's own address. A release
+    /// was over its budget there, and nobody would have known before the day it was wanted. So the command says it, and what is said last holds.
+    #[test]
+    fn a_library_is_as_small_with_an_older_compiler() {
+        let Some(tools) = tools() else { return };
+        let work = folder("older");
+        let said = linking(&crate::root(), &tools, &Kind::FOR_EVERYBODY);
+        let ours: Vec<&str> = said.get_args().filter_map(|word| word.to_str()?.strip_prefix("link-arg=")).collect();
+        assert!(ours.len() > 5, "{ours:?}");
+        let older = ["-Wl,--pack-dyn-relocs=none", "-Wl,--no-use-android-relr-tags"];
+        let packs = |options: &[&str]| {
+            let library = linked(&tools, &work, OLDEST, "", options);
+            loads(&tools, &library).unwrap();
+            run(tools.ndk("llvm-readelf").arg("-d").arg(&library)).unwrap().contains("(ANDROID_RELR)")
+        };
+        assert_eq!([packs(&older), packs(&[&older[..], &ours].concat())], [false, true]);
+    }
+
     /// Whoever has changed something does not have what the commit has. And where nobody knows, that is said.
     #[test]
     fn a_package_says_from_which_commit_it_is() {
@@ -966,6 +1028,7 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
         with("more than their budget", &|files| files[last].1.resize(LARGEST_LIBRARY + 1, 0));
         with("a path of this machine", &|files| files[last].1.extend(root.as_os_str().as_encoded_bytes()));
         with("somebody is in its library who asks others", &|files| files[last].1.extend(b"atlas-live"));
+        with("in its library is \"java/\": it can ask Java", &|files| files[last].1.extend(b"java/lang/String"));
         with("cannot be mapped in pages of 16 KB", &|files| files[last].1.clone_from(&other));
 
         for (why, from, to) in [
@@ -1101,7 +1164,20 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
 
         // Whoever has one of these can begin a connection, or a question to somebody, past Java. That a library could do without it
         // is no excuse: where it is there, it has it.
-        for function in CONNECTS {
+        for function in [
+            "socket",
+            "connect",
+            "getaddrinfo",
+            "getnameinfo",
+            "gethostbyname",
+            "gethostbyname2_r",
+            "gethostbyaddr",
+            "res_query",
+            "__res_nsend",
+            "android_getaddrinfofornetwork",
+            "android_res_nquery",
+            "android_res_nsend",
+        ] {
             for how in ["", MAYBE] {
                 let library = linked(&tools, &work, OLDEST, &format!("extern {how}int {function}(void);\n{}", uses(function)), &[]);
                 refused(&library, &format!("can begin a connection by itself, with {function}"));

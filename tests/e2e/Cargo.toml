@@ -16,6 +16,11 @@ internet = ["panel", "atlas_live/internet", "atlas_sys/abi-table"]
 # What lies over a picture in both.
 panel = ["atlas_engine/panel"]
 
+# (A program that a test with a feature starts has a name of its own: the programs of every build are in one folder.)
+[[bin]]
+name = "asks_by_java"
+required-features = ["internet"]
+
 [[test]]
 name = "debug_panel"
 required-features = ["debug"]

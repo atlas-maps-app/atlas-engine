@@ -2,7 +2,7 @@
 file: xtask/src/apk/check.rs
 killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
 --- find
-CONNECTS.iter().find(
+CONNECTS.iter().any(
 --- replace
-CONNECTS[..2].iter().find(
+CONNECTS[..2].iter().any(
 --- end

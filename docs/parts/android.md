@@ -530,7 +530,7 @@ installed](https://developer.android.com/guide/topics/permissions/overview#norma
 | what it asks Android for | nothing | `android.permission.INTERNET`, and nothing else |
 | connections that are not secret | nobody has any | forbidden (`android:usesCleartextTraffic="false"`) |
 | its library | 666,216 bytes | 762,864 |
-| all of it | 10,273,716 bytes | 10,372,020 |
+| all of it | 10,274,071 bytes | 10,372,375 |
 
 - **Each goes over the other** if somebody changes their mind, for both have the same number and the same key. What the program
   has kept stays then. So whoever has turned the switch on, goes to the package for everybody and comes back finds it turned on.
@@ -540,6 +540,9 @@ installed](https://developer.android.com/guide/topics/permissions/overview#norma
   if it does not forbid connections that are not secret. Neither of them may have one of the system's own functions with which a
   connection begins (`socket`, `connect` and what looks for addresses): that is Java's business, which asks Android whether the
   program may.
+- **Neither can hand anything to another program**, which could carry it away without any permission, as a browser does. The one for
+  everybody has no word in it with which Java could be asked for something (`java/`), and the one with internet none of what it takes
+  to start others (`android/content`). Only the debug package has that: it hands on its log.
 - **What it takes more**: [96,648 bytes of the library](internet.md#what-it-costs). Its library may have 100,000 more than the one for everybody. All
   of it may have 16,384 more than that: the manifest is longer, and the library behind it begins at a multiple of 16 KB.
 - The debug package can have all of it, too (`apk --debug --internet`). No release has such a one.

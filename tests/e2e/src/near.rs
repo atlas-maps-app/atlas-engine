@@ -19,14 +19,16 @@
 //! has, and the library in between leads it to the right port.
 
 use crate::source::artefacts;
+use atlas_gate::ask::Ask;
+use atlas_live::{Https, Nothing, Wire};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdin, Command, Output, Stdio};
+use std::process::{ChildStdin, Command, ExitCode, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{JoinHandle, sleep, spawn};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Who is asked.
 pub const HOST: &str = "kp.gfz.de";
@@ -1112,8 +1114,41 @@ pub enum Came {
     Unanswered(String),
 }
 
+/// What `asks` and `asks_by_java` do (`src/bin`), by this connection: they ask so many times in a row (TIMES), take so many SECONDS for each, and
+/// say what came. WANTED is for how many milliseconds somebody wants to know, and ROOM how many bytes there is room for. Without the fence
+/// nobody is asked.
+pub fn asks(mut wire: Https) -> ExitCode {
+    if !is_fenced() {
+        eprintln!("asks: this is not behind the fence, so nobody is asked");
+        return ExitCode::FAILURE;
+    }
+    let mut numbers = std::env::args().skip(1).map(|a| a.parse::<u64>().expect("a number"));
+    let mut next = || numbers.next().expect("TIMES SECONDS WANTED ROOM");
+    let (times, seconds, wanted, room) = (next(), next(), next(), next());
+    for n in 0..times {
+        // (So that what is left of the one before could be gone.)
+        sleep(Duration::from_millis(if n == 0 { 0 } else { 300 }));
+        // (Tests that look at how long it took run alone: `xtask/src/beside.rs`.)
+        let (begin, mut room) = (Instant::now(), vec![0xAA; room as usize]);
+        let since = || Instant::now().duration_since(begin).as_millis();
+        let ask = Ask::kp(MOMENT).expect("a day of the list");
+        let came = wire.carry(ask, &mut room, seconds as u32, &|| since() < u128::from(wanted));
+        let took = since();
+        match came {
+            Ok(length) => {
+                assert!(room[length..].iter().all(|byte| *byte == 0xAA), "it wrote behind the end of what came");
+                let bytes: String = room[..length].iter().map(|byte| format!("{byte:02x}")).collect();
+                println!("{took} came {bytes}");
+            }
+            Err(Nothing::Unsent(why)) => println!("{took} unsent {why}"),
+            Err(Nothing::Unanswered(why)) => println!("{took} unanswered {why}"),
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 impl Fenced<'_> {
-    /// Asks so many times in a row, with `asks` (`src/bin/asks.rs`), whose place cargo tells tests only. Says what came of it, and after
+    /// Asks so many times in a row, with `asks` or `asks_by_java` ([`asks`]), whose place cargo tells tests only. Says what came of it, and after
     /// how many milliseconds. A Java that is strict goes on after most of what it complains about, so here it may say nothing at all.
     pub fn ask(&self, asks: &str, times: u32, seconds: u32, wanted: u32, room: usize) -> Vec<(u64, Came)> {
         let mut run = self.command(asks);
