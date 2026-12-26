@@ -1,8 +1,0 @@
-# What was switched between two marks is what they are compared for. So it stands with them, and not in the middle that is left out.
-file: crates/atlas_window/src/android/debug/marked.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_whatever_was_marked
---- find
-words.starts_with(b"mark ") || words.starts_with(b"switched: ")
---- replace
-words.starts_with(b"mark ")
---- end

@@ -4,7 +4,7 @@
 
 use atlas_measure::{AllocScope, CountingAlloc, heap_tracking_active};
 use atlas_window::android::stand_in::{Activity, Crash, Do, Model, Phone, Shape};
-use atlas_window::debug::{COMMIT, crash};
+use atlas_window::debug::COMMIT;
 use atlas_window::{Window, WindowConfig, log, log_error};
 use std::fs;
 use std::io::Write;
@@ -230,7 +230,7 @@ fn e2e_debug_another_activity_goes_on_with_the_file() {
 #[test]
 fn e2e_debug_a_file_says_when_it_is_full() {
     const NEARLY: &str = "-- This file is nearly full. What is said again and again while something moves is left out from here on.";
-    const FULL: &str = "-- This file is full. Nothing more is in here but marks, unless the program crashes.";
+    const FULL: &str = "-- This file is full. Nothing more is in here, unless the program crashes.";
     let folder = Folder::new("full");
     let phone = Phone::new(&folder.model());
     run(&phone, |window| {
@@ -263,32 +263,6 @@ fn e2e_debug_a_file_says_when_it_is_full() {
     let (before, after) = (bytes(&lines[..nearly]), bytes(&lines[nearly + 1..full]));
     assert!((750 << 10..768 << 10).contains(&before) && (250 << 10..=256 << 10).contains(&after), "{before} and {after} bytes");
     assert!((1000 << 10..(1 << 20) - (7 << 10)).contains(&text.len()), "{} bytes", text.len());
-}
-
-/// What somebody marks is in a file that is full as well: 16 KB more are there for nothing else. And then there is still room for a crash.
-#[test]
-fn e2e_debug_a_full_file_has_room_for_marks() {
-    let folder = Folder::new("marks");
-    let phone = Phone::new(&folder.model());
-    let long = "m".repeat(470);
-    run(&phone, move |_| {
-        for n in 0..3000 {
-            log(format_args!("news {n} {}", "n".repeat(400)));
-        }
-        for n in 1..100 {
-            log(format_args!("mark {n}: {long}"));
-            log(format_args!("news after mark {n}"));
-        }
-        crash();
-    });
-    let text = folder.start(0);
-    let after: Vec<&str> = text.lines().map(|line| &line[13..]).skip_while(|line| !line.starts_with("-- This file is full.")).collect();
-    let marks: Vec<&&str> = after.iter().filter(|line| line.starts_with("mark ")).collect();
-    assert!((32..=34).contains(&marks.len()), "{} marks of 500 bytes", marks.len());
-    assert!(marks.iter().enumerate().all(|(n, line)| line.starts_with(&format!("mark {}: mmm", n + 1))), "{marks:#?}");
-    assert_eq!(after[marks.len() + 1], "-- There is no room for another mark in this file.");
-    assert!(after[marks.len() + 2].starts_with("== The program has crashed: signal 11"), "{:#?}", &after[marks.len()..]);
-    assert!(text.len() <= (1 << 20) + (16 << 10), "{} bytes", text.len());
 }
 
 /// All together have 4 MB, and with one more start the oldest go that are too much. The new one may get as large as any.

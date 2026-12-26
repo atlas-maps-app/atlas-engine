@@ -1,0 +1,8 @@
+# A program that reads the surface of the ground beside an image of the aurora is made for a layout without a place for it.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test ground e2e_northern_lights_over_mountains_come_out_of_an_image
+--- find
+            let first = first.filter(|_| atlas_globe::reads_land(key) || atlas_globe::reads_ground(key));
+--- replace
+            let first = first.filter(|_| atlas_globe::reads_land(key));
+--- end

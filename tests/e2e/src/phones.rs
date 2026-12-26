@@ -109,7 +109,7 @@ fn pictures() -> Vec<Picture> {
     for (what, parts) in [("the Moon", Features::MOON), ("planets and stars", POINTS), ("Moon, planets and stars", SKY)] {
         all.push(picture(format!("at night, tier 0, without {what}"), BY_DAY.with(Features::AURORA).without(parts), 0, SDR));
     }
-    let table = BY_DAY.with(Features::AIR_TABLE);
+    let table = BY_DAY.with(Features::AIR_TABLE).with(Features::AURORA_IMAGE);
     all.push(picture("by day, air from a table".into(), table, 0, SDR));
     all.push(picture("by day, air from a table, without the Moon".into(), table.without(Features::MOON), 0, SDR));
     all.push(picture("at night, air from a table, northern lights from an image".into(), table.with(Features::AURORA), 0, SDR));

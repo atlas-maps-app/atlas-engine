@@ -1,8 +1,0 @@
-# The camera is where it was before the panel covered more than half of the picture.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_what_can_be_done
---- find
-let past = if is_mountains {
---- replace
-let past = if false && is_mountains {
---- end

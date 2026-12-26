@@ -1,8 +1,0 @@
-# A window has become too small for the panel. It is drawn on, over the edges of the picture.
-file: crates/atlas_app/src/fly/sheet.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel it_is_gone_where_there_is_no_room
---- find
-        if place.is_none() && self.place.take().is_some() {
---- replace
-        if false && self.place.take().is_some() {
---- end

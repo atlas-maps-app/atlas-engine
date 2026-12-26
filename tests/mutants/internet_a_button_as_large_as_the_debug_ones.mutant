@@ -1,8 +1,0 @@
-# The button in the corner is as large as that of the debug panel, over a map that is for everybody.
-file: crates/atlas_app/src/fly/internet/page.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page the_button_in_the_corner_is_small
---- find
-page.and(Place::small(size, density))
---- replace
-page.and(Place::closed(size, density))
---- end

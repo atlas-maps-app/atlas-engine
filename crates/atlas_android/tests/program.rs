@@ -332,9 +332,10 @@ impl Beside {
     }
 }
 
-/// These, and all of the sky that needs no file. (The air is out of a table, as the program has it if nobody says otherwise.)
+/// These, and all of the sky that needs no file. (The air is out of a table, and northern lights out of an image, as the program has
+/// them if nobody says otherwise.)
 fn with_a_sky(parts: Features) -> Features {
-    [Features::AIR_TABLE, Features::SUN, Features::MOON, Features::PLANETS].into_iter().fold(parts, Features::with)
+    [Features::AIR_TABLE, Features::AURORA_IMAGE, Features::SUN, Features::MOON, Features::PLANETS].into_iter().fold(parts, Features::with)
 }
 
 /// The same with the air worked out anew for every pixel, which the program does if it is asked for (`--no-air-table`). That takes more
@@ -1128,6 +1129,56 @@ fn e2e_on_android_light_and_shadow_show_how_quick_the_gpu_is() {
     assert_ne!(lowest.differs_from(&activity), "", "one cannot be told from the other");
     activity.input(alone.after(1.0).up(0, 6.0, 8.0));
     stage.end(&activity);
+}
+
+/// PowerVR's GPUs draw northern lights wrongly that every pixel works out (docs/DRIVERS.md). So there they come out of an image from
+/// all of the Earth's width away, too, where they are sharper without one, and other makers' GPUs do without. If nothing of that kind
+/// can be made there are none, and the others go on.
+#[test]
+fn e2e_on_android_powervr_has_northern_lights_out_of_an_image_or_none() {
+    const NIGHT: f64 = 1.7e9;
+    let _gpu = on_android();
+    let mut beside = Beside::new();
+    let shape = UPRIGHT;
+    let dark = with_a_sky(Features::ALL);
+    let lit = dark.with(Features::AURORA);
+    let none = |parts: Features| parts.without(Features::AIR_TABLE).without(Features::AURORA_IMAGE);
+    let mut picture = |parts| {
+        let view = View { exposure: NIGHT_EXPOSURE, ..seen_from(start(69.6, 19.0, 1.2e7, shape), shape, NIGHT) };
+        beside.draw(&view, NIGHT, Sky { kp: 6.0, seconds: NIGHT }, parts, 1)
+    };
+    let cases = [
+        (0x13b5, false, picture(lit)),
+        (0x1010, false, picture(lit.with(Features::AURORA_IMAGE_ALWAYS))),
+        (0x13b5, true, picture(none(lit))),
+        (0x1010, true, picture(none(dark))),
+    ];
+    for (n, (_, _, one)) in cases.iter().enumerate() {
+        assert!(cases[..n].iter().all(|(_, _, other)| other.pixels != one.pixels), "case {n} proves nothing");
+    }
+    for (vendor, is_refused, expected) in cases {
+        // (With a driver that is not one of the old ones, which get narrower pictures.)
+        let _maker = change_reports(move |report| {
+            if let Report::Device(device) = report {
+                (device.vendorID, device.driverVersion) = (vendor, 23 << 22);
+            }
+        });
+        // (The first pass is that of the picture.)
+        let refused = Answer { command: "vkCreateRenderPass", after: 1, times: 1, result: -13, done: false };
+        let _refused = is_refused.then(|| answer(&[refused]));
+        let stage = Stage::new("--time 1.7e9 --exposure 1e6 --tier 1 --aurora 6 --no-dither --lat 69.6 --lon 19 --alt 1.2e7");
+        let activity = stage.launch();
+        activity.open(shape);
+        stage.shows(&activity, &expected);
+        let what = format!("maker {vendor:#x}, refused: {is_refused}");
+        assert_eq!(
+            stage.said("no table of the air: vkCreateRenderPass failed"),
+            usize::from(is_refused),
+            "{what}: {:#?}",
+            stage.phone.log()
+        );
+        stage.end(&activity);
+    }
 }
 
 /// And so do the stars. (What else shines at night needs no file.) If theirs cannot be read there are none,

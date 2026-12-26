@@ -1,0 +1,8 @@
+# A frame may have a table for the light of the Moon and none for that of the sun.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
+--- find
+        if frame.moon_air.is_some() && frame.air.is_none() {
+--- replace
+        if false {
+--- end

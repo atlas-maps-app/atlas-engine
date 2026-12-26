@@ -26,6 +26,7 @@ const KP: f32 = 4.0;
 /// What the program has switched on by itself, but for the aurora.
 const PARTS: Features = Features::ALL
     .with(Features::AIR_TABLE)
+    .with(Features::AURORA_IMAGE)
     .with(Features::SUN)
     .with(Features::MOON)
     .with(Features::PLANETS)

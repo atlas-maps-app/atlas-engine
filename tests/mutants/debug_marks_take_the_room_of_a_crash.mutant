@@ -1,8 +1,0 @@
-# Marks have an end as well: what is behind that is for a crash alone.
-file: crates/atlas_window/src/android/debug/kept.rs
-killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_full_file_has_room_for_marks
---- find
-        (2, 0, NO_MORE_MARKS)
---- replace
-        (2, 0usize.wrapping_sub(FOR_A_CRASH), NO_MORE_MARKS)
---- end

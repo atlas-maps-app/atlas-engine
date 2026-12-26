@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fifteen programs have 169,008 bytes. In the application they take 56,020 (`pack.rs`). A word
+The fifteen programs have 168,840 bytes. In the application they take 55,958 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -141,17 +141,17 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 15,060 | |
-| all | 11,503 | 1,390 |
-| all but the roads | 11,461 | 1,384 |
-| nor relief | 10,739 | 1,275 |
-| nor the planets | 10,456 | 1,238 |
-| nor the Moon | 9,295 | 1,068 |
-| nor rivers and borders | 9,193 | 1,058 |
-| nor ice | 9,125 | 1,048 |
-| nor any land | 8,974 | 1,034 |
-| nor the sun | 8,667 | 991 |
-| aurora | 6,263 | 638 |
+| the whole shader | 15,046 | |
+| all | 11,477 | 1,390 |
+| all but the roads | 11,435 | 1,384 |
+| nor relief | 10,713 | 1,275 |
+| nor the planets | 10,430 | 1,238 |
+| nor the Moon | 9,269 | 1,068 |
+| nor rivers and borders | 9,167 | 1,058 |
+| nor ice | 9,099 | 1,048 |
+| nor any land | 8,948 | 1,034 |
+| nor the sun | 8,641 | 991 |
+| aurora | 6,237 | 638 |
 | atmosphere and graticule | 4,968 | 431 |
 | atmosphere | 4,381 | 337 |
 | atmosphere out of a table | 3,977 | 265 |
@@ -239,6 +239,12 @@ one into a `switch` with nothing but a default case, and if a loop comes after t
 compiler for Mali goes down with it ([how that was found](../PHONES.md#what-compilers-say)). The
 program for lines had four of them. They are ifs around the rest now, and a test looks at all five
 programs for corners (`e2e_no_program_for_corners_is_left_before_its_end`).
+
+Since 2026-12-25 that holds for all programs, and for every function in them. A phone's GPU drew blocks of one colour where
+every pixel works out northern lights ([which one](../DRIVERS.md#known-of-phones-drivers)), and that loop had a `switch` of
+this kind in it. It also began with a value that nobody had set, which is no fault as long as nobody reads it, but a compiler has to
+understand that. No program does either now (`e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set`). That took 14 words
+off the globe's program, and changed no picture.
 
 ## Known flaws
 

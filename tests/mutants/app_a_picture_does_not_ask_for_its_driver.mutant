@@ -1,0 +1,8 @@
+# What this GPU needs is not asked for a picture that goes into a file.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test options e2e_powervr_has_northern_lights_out_of_an_image_or_none
+--- find
+features: engine.parts(features, true), tier: a.tier
+--- replace
+features, tier: a.tier
+--- end

@@ -17,17 +17,9 @@
 //! gives the same pictures. The input still goes through the window system.
 
 mod again;
-#[cfg(feature = "internet")]
-pub mod internet;
 mod measure;
 #[cfg(feature = "debug")]
 pub mod panel;
-#[cfg(feature = "panel")]
-pub mod sheet;
-
-// What lies over the picture. (The debug package's panel has a switch for what the other one is for.)
-#[cfg(all(feature = "internet", not(feature = "debug")))]
-use internet::page as panel;
 
 use crate::ground::{self, Given, Over};
 use crate::land::{self, Asked, Earth};
@@ -129,7 +121,7 @@ struct Scene {
     /// It is drawn as one of many, each of another place. That is all but the same picture.
     in_motion: bool,
     /// Which one of all that the panel has looked like is over it.
-    #[cfg(feature = "panel")]
+    #[cfg(feature = "debug")]
     panel: u64,
 }
 
@@ -203,7 +195,7 @@ struct App<'a> {
     began: Instant,
     /// Frames shown so far.
     drawn: u64,
-    #[cfg(feature = "panel")]
+    #[cfg(feature = "debug")]
     panel: panel::Panel,
 }
 
@@ -273,8 +265,8 @@ impl App<'_> {
                 self.controls.release_all();
                 self.hands = Default::default();
                 self.time_keys = [false; 2];
-                #[cfg(feature = "panel")]
-                self.panel.sheet.let_go();
+                #[cfg(feature = "debug")]
+                self.panel.let_go();
             }
             Event::Resized { .. } => {} // `follow_window` looks at the size itself
             Event::CloseRequested => self.quit = true,
@@ -284,8 +276,8 @@ impl App<'_> {
     fn touch(&mut self, Touch { finger: id, phase, x, y, time }: Touch) {
         let picture = self.size_in_points();
         let (x, y) = self.in_the_picture((x, y));
-        #[cfg(feature = "panel")]
-        if self.is_on_the_sheet(id, phase, (x, y)) {
+        #[cfg(feature = "debug")]
+        if panel::takes(self, id, phase, (x, y)) {
             return;
         }
         let finger = Finger { id, x, y, time };
@@ -301,22 +293,6 @@ impl App<'_> {
             }
             *went |= self.camera != before;
         }
-    }
-
-    /// A finger did something at this place of the picture, in points. Whether that is one of the sheet that lies over it. If it has
-    /// pressed something there, that is done.
-    #[cfg(feature = "panel")]
-    fn is_on_the_sheet(&mut self, id: u32, phase: Phase, (x, y): (f64, f64)) -> bool {
-        let (size, points) = (self.engine.size(), self.size_in_points());
-        if points.0 <= 0.0 || points.1 <= 0.0 {
-            return false;
-        }
-        let at = (x * f64::from(size.0) / points.0, y * f64::from(size.1) / points.1);
-        let Some(pressed) = self.panel.sheet.takes(id, phase, at, f64::from(size.0) / points.0) else { return false };
-        if let Some(what) = pressed {
-            panel::act(self, what);
-        }
-        true
     }
 
     fn command(&mut self, key: Key) {
@@ -607,10 +583,10 @@ impl App<'_> {
         Seen { adapting, aurora }
     }
 
-    /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and a table that cannot be made.
+    /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and what this GPU makes of the rest.
     fn scene(&self, tier: u8, seen: Seen, in_motion: bool) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
-        let features = if self.has_table { features } else { features.without(Features::AIR_TABLE) };
+        let features = self.engine.parts(features, self.has_table);
         Scene {
             camera: self.camera,
             size: self.engine.size(),
@@ -623,8 +599,8 @@ impl App<'_> {
             news: self.news,
             slopes: self.relief.as_ref().map_or(0, Relief::given),
             in_motion,
-            #[cfg(feature = "panel")]
-            panel: self.panel.sheet.changes(),
+            #[cfg(feature = "debug")]
+            panel: self.panel.changes(),
         }
     }
 
@@ -660,8 +636,8 @@ impl App<'_> {
         let begin = Instant::now();
         let ready = self.build(scene, Some(is_all))?;
         let built = begin.elapsed().as_nanos() as u64;
-        #[cfg(feature = "panel")]
-        self.panel.sheet.put(&mut self.frame);
+        #[cfg(feature = "debug")]
+        self.panel.put(&mut self.frame);
         // (What a phone's GPU is late for may be corners that have just come.)
         let mut stats = match ready.and_then(|()| self.engine.render(&self.frame)) {
             Err(why @ GpuError::SurfaceLost) if self.window.is_handheld() => {
@@ -690,9 +666,9 @@ impl App<'_> {
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
             }
             Err(why) if self.has_table && self.engine.lacks_table() => {
-                crate::without_a_table(scene.features, &why);
+                crate::without_a_table(&why);
                 self.has_table = false;
-                return self.draw(&Scene { features: scene.features.without(Features::AIR_TABLE), ..*scene }, is_all);
+                return self.draw(&Scene { features: self.engine.parts(scene.features, false), ..*scene }, is_all);
             }
             result => result.map_err(|e| e.to_string())?,
         };
@@ -769,7 +745,7 @@ pub fn run(args: &Args) -> Result<(), String> {
     let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
     let earth = land::give(args, wanted, &mut engine)?;
-    #[cfg(feature = "panel")]
+    #[cfg(feature = "debug")]
     if window.is_handheld() {
         engine.set_panel(true).map_err(|e| e.to_string())?;
     }
@@ -829,7 +805,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         has_table: true,
         began,
         drawn: 0,
-        #[cfg(feature = "panel")]
+        #[cfg(feature = "debug")]
         panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
@@ -978,7 +954,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         app.sky += passed;
         let step = passed.min(LONGEST_STEP);
         let flying = app.advance(step);
-        #[cfg(feature = "panel")]
+        #[cfg(feature = "debug")]
         let by_hand = flying;
         // What tells how much time has passed stands still while a machine sleeps, and the Earth does not.
         // So the clock is asked each time anew.
@@ -1018,7 +994,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         let left = MOMENT - moved.elapsed().as_secs_f64();
         let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
         let better_follows = left > 0.0 && !moving && app.fixed_tier.is_none();
-        #[cfg(feature = "panel")]
+        #[cfg(feature = "debug")]
         if app.window.is_handheld() {
             panel::look(app, by_hand);
         }
@@ -1046,7 +1022,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
                 _ if better_follows => left,
                 _ => 1.0,
             };
-            #[cfg(feature = "panel")]
+            #[cfg(feature = "debug")]
             let nap = nap.min(app.panel.nap());
             let nap = nap_until(visible, nap, app.nap());
             woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
@@ -1133,12 +1109,6 @@ impl Title {
 
     fn show(&mut self, app: &mut App, tier: u8, gpu_ns: Option<u64>, moving: bool, aurora: bool) {
         let seconds = self.since.elapsed().as_secs_f64();
-        // (On a phone it is a line of the log, and the debug package keeps that and hands it on. There it was seven lines of ten, and
-        // what mattered was left out for it. At rest the program looks often enough to say where it has come to.)
-        #[cfg(feature = "debug")]
-        if app.window.is_handheld() && seconds < 2.0 {
-            return;
-        }
         if seconds < 0.5 && moving == self.was_moving {
             return;
         }
@@ -1407,7 +1377,7 @@ mod tests {
             news: 0,
             slopes: 0,
             in_motion: false,
-            #[cfg(feature = "panel")]
+            #[cfg(feature = "debug")]
             panel: 0,
         }
     }

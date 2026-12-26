@@ -1,8 +1,0 @@
-# The button looks as if somebody were asked, though the lights are switched off.
-file: crates/atlas_app/src/fly/internet/page.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page the_button_in_the_corner_is_small
---- find
-let ground = if state.on && state.lights {
---- replace
-let ground = if state.on {
---- end

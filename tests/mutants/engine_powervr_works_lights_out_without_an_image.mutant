@@ -1,0 +1,8 @@
+# On PowerVR every pixel works out its own northern lights where no image of them can be made.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p atlas_app --test options e2e_powervr_has_northern_lights_out_of_an_image_or_none
+--- find
+if is_wrong { features.without(Features::AURORA) } else { features }
+--- replace
+if is_wrong { features.with(Features::NONE) } else { features }
+--- end

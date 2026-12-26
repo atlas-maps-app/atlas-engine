@@ -1,9 +1,0 @@
-# After MEASURE pictures do not wait for the display any more: they tear, and the phone gets warm.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_measuring_leaves_all_as_it_was
---- find
-    app.engine.set_vsync(true).map_err(|e| e.to_string())?;
-    app.window.let_screen_go_dark();
---- replace
-    app.window.let_screen_go_dark();
---- end

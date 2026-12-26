@@ -150,12 +150,7 @@ fn ci(root: &Path) -> Result<(), String> {
         run(cargo(root).args(["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]));
         // Code that exists in debug builds only leaves other warnings behind.
         run(cargo(root).args(["clippy", "-q", "--release", "-p", "atlas_app", "--", "-D", "warnings"]));
-        for apart in [&DEBUG[..], &INTERNET[..]] {
-            run(cargo(root).args(["clippy", "-q"]).args(apart).args(["--all-targets", "--", "-D", "warnings"]));
-        }
-        // (With both there is no page about the internet, and so none of its tests.)
-        let both = ["--lib", "--test", "both*", "--", "-D", "warnings"];
-        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(INTERNET).args(both));
+        run(cargo(root).args(["clippy", "-q"]).args(DEBUG).args(["--all-targets", "--", "-D", "warnings"]));
         Ok("clean".into())
     })?;
     step("release build", &|| {
@@ -174,7 +169,7 @@ fn ci(root: &Path) -> Result<(), String> {
     })?;
     step("all that the program needs is there on Android", &|| system::links(root))?;
     step("Android package", &|| apk::ci(root))?;
-    let more = || Ok::<_, String>([ships(root)?, apart(root)?].into_iter().flatten().collect());
+    let more = || Ok::<_, String>([ships(root)?, debug(root)?].into_iter().flatten().collect());
     step("tests", &|| ledger::run_tests(root, more()?, beside::at_once()?, &mut std::io::stdout()))?;
     println!("\n{}\nci: all green in {:.0} s", report.join("\n"), start.elapsed().as_secs_f64());
     Ok(())
@@ -369,9 +364,9 @@ fn combinations(lists: &[&[u32]]) -> Vec<Vec<u32>> {
 /// Every way in which the engine cuts a program. It never says that there are roads and no land for
 /// them, nor that the air comes out of a table and there is none (`atlas_globe::pipeline_key`), and
 /// there would be nearly twice as many ways to try if it did. A program that reads an aurora out of
-/// an image works out none, and has its air out of a table. And what fills that image does nothing
-/// else (`atlas_globe::aurora`).
-/// And a ground with a surface has no land, nothing that lies on that, and no such table.
+/// an image works out none, and what fills that image does nothing else (`atlas_globe::aurora`).
+/// And a ground with a surface has no land, nothing that lies on that, and no such table. (Its aurora comes out of an image all
+/// the same.)
 fn ways(file: &str, settings: &[&[u32]]) -> Vec<Vec<u32>> {
     const AIR: usize = 0;
     const AURORA: usize = 5;
@@ -386,13 +381,13 @@ fn ways(file: &str, settings: &[&[u32]]) -> Vec<Vec<u32>> {
         return ways;
     }
     let nothing_else = |way: &[u32]| (0..AURORA_IMAGE).all(|n| settings[n].len() == 1 || way[n] == u32::from(n == AURORA));
-    let is_bare = |way: &[u32]| [LAND, AIR_TABLE, AURORA_IMAGE].iter().chain(&ON_LAND).all(|part| way[*part] == 0);
+    let is_bare = |way: &[u32]| [LAND, AIR_TABLE].iter().chain(&ON_LAND).all(|part| way[*part] == 0);
     ways.retain(|way| match way[AURORA_IMAGE] {
         _ if way[ROADS] > way[LAND] || way[AIR_TABLE] > way[AIR] => false,
         _ if way[GROUND] == 1 && !is_bare(way) => false,
         0 => true,
-        1 => way[AURORA] == 0 && way[AIR_TABLE] == 1,
-        _ => nothing_else(way),
+        1 => way[AURORA] == 0,
+        _ => way[GROUND] == 0 && nothing_else(way),
     });
     ways
 }
@@ -874,8 +869,7 @@ fn android(root: &Path) {
             // that do something on some of them.)
             let lints = ["--", "-D", "warnings", "-A", "clippy::unnecessary_cast"];
             let what = ["--target", target, "-p", "atlas_android", "-p", "atlas_app"];
-            let [debug, internet] = ["atlas_android/debug", "atlas_android/internet"];
-            for package in [&[][..], &["--features", debug], &["--features", internet], &["--features", debug, "--features", internet]] {
+            for package in [&[][..], &["--features", "atlas_android/debug"]] {
                 run(cargo(root).args(["clippy", "-q"]).args(build).args(what).args(package).args(lints));
             }
         }
@@ -887,7 +881,7 @@ fn android(root: &Path) {
 /// the rest is tried all the same: whoever reads the log of another machine wants to know all of it.
 fn tests(root: &Path) -> Result<(), String> {
     let (mut more, mut wrong) = (Vec::new(), String::new());
-    for some in [ships(root), apart(root)] {
+    for some in [ships(root), debug(root)] {
         match some {
             Ok(runs) => more.extend(runs),
             Err(why) => wrong += &format!("\n{why}"),
@@ -942,28 +936,15 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// The same for what only the packages with internet have (docs/parts/internet.md), and its feature `internet`.
-#[rustfmt::skip]
-const INTERNET: [&str; 8] = [
-    "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
-    "--features", "atlas_app/internet,atlas_android/internet,e2e/internet",
-];
-
-/// What cargo is asked for to build all tests that `cargo test --workspace` leaves out, one call after the other: those of either, and what is
-/// only there with both.
-fn apart_tests() -> [Vec<&'static str>; 3] {
-    let debug = [&DEBUG[..], &["--test", "debug*"]].concat();
-    let internet = [&INTERNET[..], &["--test", "internet*"]].concat();
-    let both = [&DEBUG[..], &INTERNET[..], &["--test", "both*"]].concat();
-    [debug, internet, both]
+/// What cargo is asked for to build these tests, which `cargo test --workspace` leaves out.
+fn debug_tests() -> Vec<&'static str> {
+    [&DEBUG[..], &["--test", "debug*"]].concat()
 }
 
-fn apart(root: &Path) -> Result<Vec<beside::Run>, String> {
+fn debug(root: &Path) -> Result<Vec<beside::Run>, String> {
     let mut runs = Vec::new();
-    for asked in apart_tests() {
-        for file in ledger::built(root, &asked)? {
-            runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
-        }
+    for file in ledger::built(root, &debug_tests())? {
+        runs.extend(beside::runs(&file, &source(root, &file.crate_root)?));
     }
     Ok(runs)
 }
@@ -994,7 +975,7 @@ const STARTING: [&str; 15] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 16] = [
+const ANSWERED: [&str; 17] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_a_table_of_the_air_that_cannot_be_made_is_said",
     "e2e_no_memory_for_the_buildings_is_said",
@@ -1003,6 +984,7 @@ const ANSWERED: [&str; 16] = [
     "e2e_no_memory_for_the_relief_is_said",
     "e2e_no_memory_for_the_stars_is_said",
     "e2e_one_file_shows_its_land_without_a_table_of_the_air",
+    "e2e_powervr_has_northern_lights_out_of_an_image_or_none",
     "e2e_window_at_rest_shows_names_that_come_late",
     "e2e_window_at_rest_shows_relief_that_comes_late",
     "e2e_window_goes_on_when_the_names_cannot_come",
@@ -2361,15 +2343,16 @@ mod tests {
         // or to fill.)
         assert_eq!(combinations(globe.3).len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3);
         // There are roads where there is land, and a table where there is air: three ways each for
-        // two parts. With a table and no aurora there is one more each, which reads that out of an
-        // image. And one fills the image. With a surface of the ground eight parts are free: air,
-        // grid, aurora, dithering, sun, Moon, points and relief.
+        // two parts. For each of them without an aurora there is one more, which reads that out of an
+        // image. (Until 2026-12-25 only for those with a table.) And one fills the image. With a surface of the ground eight
+        // parts are free: air, grid, aurora, dithering, sun, Moon, points and relief. And there is one more for each without an
+        // aurora there, too.
         let ways = ways(globe.0, globe.3);
-        let out_of_an_image = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3;
-        let on_a_surface = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3;
+        let out_of_an_image = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3 * 3;
+        let on_a_surface = 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * (2 + 1);
         assert_eq!(ways.len(), 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3 * 3 + out_of_an_image + 1 + on_a_surface);
         assert!(ways.iter().all(|way| way[20] <= way[10] && way[21] <= way[0]));
-        assert!(ways.iter().all(|way| way[22] != 1 || way[5] == 0 && way[21] == 1));
+        assert!(ways.iter().all(|way| way[22] != 1 || way[5] == 0));
         assert!(ways.iter().all(|way| way[23] <= 1 - way[10].max(way[21])));
         let fills: Vec<_> = ways.iter().filter(|way| way[22] == 2).collect();
         assert_eq!(fills, [&[0, 0, 16, 1, 0, 1, 24, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 512f32.to_bits(), 0, 0, 2, 0]]);
@@ -2383,14 +2366,14 @@ mod tests {
         // Of the globe there are four times as many as before there were rivers and borders, with
         // the Moon twice as many again, once more with planets, and once more with relief. With
         // roads, which are only asked for on land, there are half as many again, and half as many
-        // again with a table of the air, which is only asked for where there is air. Half of those
-        // with a table work out no aurora, and may read one out of an image. And one fills that.
-        // A ground with a surface has no land and no table yet: 768 more.
-        let everything = [(1, 0, 0), (1, 1, 0), (0, 1, 1)].map(|(aurora, table, image)| {
+        // again with a table of the air, which is only asked for where there is air. Half of all
+        // work out no aurora, and may read one out of an image. (Until 2026-12-25 only with a table.) And one fills that.
+        // A ground with a surface has no land and no table yet: 768 more, and 384 that read such an image.
+        let everything = [(1, 0, 0), (1, 1, 0), (0, 1, 1), (0, 0, 1)].map(|(aurora, table, image)| {
             vec![1, 1, 16, 1, 0, aurora, 24, 1, 1, 255, 1, 1, 1, 1, 1, 1, 0, 0, 1, 512f32.to_bits(), 1, table, image, 0]
         });
         for (name, program, count, some) in [
-            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 33025, &everything[..]),
+            ("globe.frag", &atlas_globe::shaders_gen::GLOBE_FRAG[..], 33025 + 9216 + 384, &everything[..]),
             ("cover.frag", &atlas_land::shaders_gen::COVER_FRAG[..], 3, &paints[..]),
         ] {
             let (_, _, _, settings) = SHADERS.iter().find(|(file, ..)| *file == name).unwrap();

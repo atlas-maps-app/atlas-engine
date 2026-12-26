@@ -1,5 +1,5 @@
 # On a small window the page after a failed start leaves out the end of what the last one has said.
-file: crates/atlas_app/src/fly/sheet/paper.rs
+file: crates/atlas_app/src/fly/panel/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_page_after_a_failed_start_fits
 --- find
 const ALONE: u32 = 1100;

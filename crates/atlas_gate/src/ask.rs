@@ -45,10 +45,6 @@ pub struct About {
     pub credit: &'static str,
 }
 
-/// Where the licence of [`Source::Kp`]'s answers stands, for whoever sees a number of theirs on a phone. It is shown to people, and nobody is
-/// asked there. (It is here because no other file may have the name of a server in it.)
-pub const LICENCE: &str = "creativecommons.org/licenses/by/4.0";
-
 impl Source {
     pub const ALL: [Self; 1] = [Self::Kp];
 

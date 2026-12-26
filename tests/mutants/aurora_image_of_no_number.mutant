@@ -1,0 +1,8 @@
+# For a pixel that is as wide as nothing is there is an image.
+file: crates/atlas_globe/src/aurora.rs
+killed-by: -p atlas_globe --lib aurora::tests::a_grid_may_go_on_for_ever
+--- find
+pixel.is_finite().then_some(grid)
+--- replace
+(pixel == pixel).then_some(grid)
+--- end

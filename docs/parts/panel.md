@@ -3,14 +3,10 @@
 A phone in the hand has no terminal and no keyboard. The panel is what stands in for both in [the debug package](debug.md):
 characters over the picture, and buttons for fingers.
 
-**The package without internet has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
-`atlas_frame`, which `atlas_app/panel` enables. Two things enable that, and nothing else does: `atlas_app/debug`, for the panel that this
-page is about, and `atlas_app/internet`, for [the page on which somebody turns the internet on](internet.md). What the two share is there once.
+**The program for everybody has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
+`atlas_frame`, which `atlas_app/debug` enables and nothing else does.
 
 ## What people see (`atlas_app/src/fly/panel.rs`)
-
-(What is not about its four pages has a file of its own, `atlas_app/src/fly/sheet.rs`: where it lies, what is written on it, its
-buttons, the fingers on it, and when there is a picture for it. The page about the internet is made of that as well.)
 
 It is there on phones alone. **Closed** it is a button in the upper left corner, 24 points off it, with the pictures a second and the GPU's time of the
 last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies, and a little more. The other
@@ -32,27 +28,20 @@ as long as those of today all of it fits but the log; on one of 16 to 9 pages ha
 | page | what is on it |
 |---|---|
 | NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
-| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. In a package that has the internet as well, a switch for that. Over them what a picture takes now, so that everybody sees what a part costs |
+| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. Quality by itself or fixed. Over them what a picture takes now, so that everybody sees what a part costs |
 | LOG | The last 200 lines, moved with a finger. What comes meanwhile does not move what somebody reads |
 | DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was), five places to go to, home, and a crash on purpose, which takes two taps in a row |
 
 **A mark** is two lines in the log, for the moment in which something looks wrong. The first has all of the page with the
-numbers, the camera to all digits, and whether the northern lights in the picture come out of an image of so many texels or every
-pixel works out its own. The second one has the options with which `atlas` draws the picture that was on show on a desk. Whoever hands
-on [the log](debug.md#what-was-marked) finds both before all else in it, however long it is:
+numbers and the camera to all digits. The second one has the options with which `atlas` draws the picture that was on show on a desk:
 
 ```
 mark 1 again: --size 1080x2340 --density 2.6 --lat 47.1 --lon 8.2 --alt 6500 --heading 34 --pitch 2 ...
 ```
 
-If the surface is on, and the package has finer ground in it for a part of the Earth, there is `--finer finer`: that is what the package
-calls it. On a desk it is the file that the package was made with.
-
 **A place** is one of those that `--measure` looks at, in its own light: the time goes there, too. That is lent. Whoever goes
 on, or home, leaves it there, and a program that is started again goes on in the place that it was in and in the present. The
-mountains have the ground's surface lent as well, if it is off, and the camera looks so far past them that they are in the middle of
-what the open panel leaves free. So one tap is enough to see them, if the package has finer ground for them
-([how](debug.md#how-to-get-one)). With cells of 12.5 km, as in everybody's, Everest is a slope without a peak, and the panel says so.
+mountains have the ground's surface lent as well, if it is off: so one tap is enough to see them.
 
 **The surface** has no key. Its switch reads the file as `--ground` does. An engine has a land or a surface, so the land goes for
 it and is – then, and comes back behind it. A program that is started again begins with the land. Names go up onto the surface and
@@ -169,7 +158,7 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - Each call that it consists of fails once, and nothing is left behind.
 - On a phone that is played (`crates/atlas_android/tests/debug_panel.rs`) somebody reads the panel out of the picture and taps
   where the words are: every button in all four turns with one to four pixels to a point, every switch against its key, fingers
-  that begin on one side and go to the other or that Android takes away, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
+  that begin on one side and go to the other, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
   is drawn at rest.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.
@@ -187,16 +176,5 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - What a finger does on it is seen with a picture of the best quality if the map is at rest: on a phone that takes 0.4 seconds for
   one that is how much later a button looks pressed, and the log moves twice a second.
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
-- One phone has shown it so far (2026-12-25), and nobody here has seen how it looks there.
-- **Back leaves the program**, as it does without a panel, and does not close the panel first. The cross does.
-- A start that hung, and that somebody has left with Home, has "cannot be seen" as its last words on the page after it: that is what the
-  window says of itself then. The line before that, which says where it hung, is in the log.
-- After a failed start the page is there also for a start with `--measure`, which waits until a finger closes it.
-- MEASURE says "It flies by itself now" while it still waits for light and shadow. A tap on "save the log" takes its place until then,
-  without a word.
-- "GPU memory" is without the pictures of the window: at 1080 × 2340 that is 10 MB more for each, and there are three or four.
-- A mark does not say that the GPU could not make the table of the air ("fast air" is – then). On a desk the picture has it.
-- Where light is stored without a curve (`--output linear`, which no phone does by itself) the ground hides less of a bright day: what is read first stands out by 3.7 to 1 over ice, and
-  what is dim by 1.8.
-- On a desk the feature `debug` has no use, and wakes the program every 0.3 seconds once something has moved. Nobody is given such a program.
+- No phone has drawn it yet.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

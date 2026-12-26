@@ -1,8 +1,0 @@
-# The switch for the exposure is on while it is fixed.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_switch_does_what_its_key_does
---- find
-exposure_by_itself: app.fixed_exposure.is_none(),
---- replace
-exposure_by_itself: app.fixed_exposure.is_some(),
---- end

@@ -92,12 +92,19 @@ impl Features {
     /// Roads. No effect without the data, or without the land.
     pub const ROADS: Self = Self(1 << 15);
     /// The air of a picture comes out of a small table, which is filled when the viewer or the sun has moved,
-    /// and not from a way of its own for every pixel. No effect without the atmosphere.
+    /// and not from a way of its own for every pixel. No effect without the atmosphere, nor where the ground has a surface.
     pub const AIR_TABLE: Self = Self(1 << 16);
     /// Buildings. No effect without the data (`atlas_houses`).
     pub const BUILDINGS: Self = Self(1 << 17);
     /// The ground as a surface with real heights. No effect without the data (`atlas_ground`).
     pub const GROUND: Self = Self(1 << 18);
+    /// Northern lights come out of an image with fewer texels than the picture has pixels, which is filled before that, and
+    /// not from a way of its own for every pixel. (Not from so far away that a pixel is too wide for that.) No effect without
+    /// them.
+    pub const AURORA_IMAGE: Self = Self(1 << 19);
+    /// They do from however far away. For GPUs that draw them wrongly where every pixel works out its own
+    /// (`docs/DRIVERS.md`). No effect without that image.
+    pub const AURORA_IMAGE_ALWAYS: Self = Self(1 << 20);
     /// The parts of the globe's foundation. Newer parts are named one by one
     /// (`Features::ALL.with(Features::AURORA)`), so that what was built and
     /// tested with this set stays what it was.

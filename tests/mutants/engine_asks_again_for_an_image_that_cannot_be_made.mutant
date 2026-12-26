@@ -1,0 +1,8 @@
+# A picture without a table still wants an image of northern lights, which could not be made either.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p atlas_app --test options e2e_powervr_has_northern_lights_out_of_an_image_or_none
+--- find
+features.without(Features::AIR_TABLE).without(Features::AURORA_IMAGE);
+--- replace
+features.without(Features::AIR_TABLE);
+--- end

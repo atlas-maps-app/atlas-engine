@@ -1,0 +1,8 @@
+# Nobody writes down where the image is for a picture that has nothing but that.
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test aurora_life e2e_without_air_an_image_of_the_aurora_costs_no_table
+--- find
+            self.lead(&l, tables, ALONE);
+--- replace
+            let _ = (&l, ALONE);
+--- end

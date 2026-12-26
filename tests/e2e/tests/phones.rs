@@ -80,7 +80,7 @@ const GLOBE: [(&str, Features, u8, OutputMode); 31] = [
     ("globe.frag, at night, tier 0, without Moon, planets and stars", NIGHT.without(SKY), 0, SDR),
     ("globe.frag, by day, air from a table", DAY.with(TABLE), 0, SDR),
     ("globe.frag, by day, air from a table, without the Moon", DAY.with(TABLE).without(Features::MOON), 0, SDR),
-    ("globe.frag, at night, air from a table, northern lights from an image", NIGHT.with(TABLE), 0, SDR),
+    ("globe.frag, at night, air from a table, northern lights from an image", NIGHT.with(TABLE).with(Features::AURORA_IMAGE), 0, SDR),
     ("globe.frag, nothing on it", Features::NONE, 0, SDR),
     ("globe.frag, by day, tier 0, HDR10", DAY, 0, HDR),
     ("globe.frag, by day, tier 0, with roads", DAY.with(Features::ROADS), 0, SDR),
@@ -191,7 +191,7 @@ fn undrawn() -> Answering {
 }
 
 fn fills_lights(features: Features) -> bool {
-    features.contains(TABLE.with(Features::AURORA))
+    features.contains(Features::AURORA.with(Features::AURORA_IMAGE))
 }
 
 /// The programs of the table, as an engine hands them to the driver when it is to draw frames.

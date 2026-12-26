@@ -21,7 +21,7 @@ use atlas_math::{DQuat, DVec3};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_TURNED_FRAG, NAME_TURNED_VERT, NAME_VERT};
 use e2e::land::World;
 use e2e::life::{few_hills, few_names, norway};
-use e2e::northern_lights::{NIGHT, PHONE, Place};
+use e2e::northern_lights::{AIRLESS, NIGHT, PHONE, Place};
 use e2e::panel_gen::{PANEL_FRAG, PANEL_VERT};
 use e2e::sky::stars_of;
 use e2e::spirv::{Module, op};
@@ -200,7 +200,8 @@ fn e2e_the_driver_gets_the_parts_that_are_on_and_nothing_else() {
             };
             let stars = u32::from(features.contains(Features::STARS));
             // Once with the air along each ray, and once, if there is any, with that out of a table.
-            for features in [features, features.with(Features::AIR_TABLE)] {
+            // (Through so wide a lens no image of an aurora is of use, however much one is wanted.)
+            for features in [features, features.with(Features::AIR_TABLE).with(Features::AURORA_IMAGE)] {
                 let what = format!("{features:?}, {output:?}");
                 let frame = frame(true, features, n as u8 % (MAX_TIER + 1), output);
                 let table = frame.air.is_some();
@@ -308,10 +309,10 @@ fn e2e_the_driver_gets_roads_only_where_there_are_some() {
     }
 }
 
-/// The same with an aurora out of an image, through a phone's narrow pixels. The first such picture
+/// The same with an aurora out of an image, through a phone's narrow pixels, with air out of a table, without, and in steps. The first such picture
 /// brings the program that fills the image, which has the code for an aurora and not that of any
 /// other part, and its own, which has none of the code for an aurora but for what adds its light.
-/// Both draw what the whole program draws with their settings.
+/// Both draw what the whole program draws with their settings. (Without a table there are no others.)
 #[test]
 fn e2e_the_driver_gets_an_aurora_out_of_an_image_and_nothing_else() {
     let _gpu = gpu_lock();
@@ -320,9 +321,14 @@ fn e2e_the_driver_gets_an_aurora_out_of_an_image_and_nothing_else() {
     let world = World::with_lines();
     let on_land = Features::LAND.with(LINES);
     let filler = atlas_globe::aurora::FILLER;
-    const DARK: Features = NIGHT.without(Features::AURORA);
-    for (output, features) in OUTPUTS.into_iter().zip([Features::NONE, Features::GRATICULE, on_land, on_land.with(Features::RELIEF)]) {
-        let what = format!("{features:?}, {output:?}");
+    let kinds = OUTPUTS.into_iter().zip([Features::NONE, Features::GRATICULE, on_land, on_land.with(Features::RELIEF)]);
+    let in_steps = kinds.clone().last().map(|kind| (NIGHT.without(Features::AIR_TABLE), kind));
+    for (lights, (output, features)) in
+        [NIGHT, AIRLESS].into_iter().flat_map(|lights| kinds.clone().map(move |kind| (lights, kind))).chain(in_steps)
+    {
+        let what = format!("{:?}, {output:?}", features.with(lights));
+        // What fills the table comes first, if there is one.
+        let tables = 2 * usize::from(lights == NIGHT);
         let mut frame = Frame::new();
         let scene = Scene {
             sky: Sky { kp: 5.0, seconds: 40.0 },
@@ -330,17 +336,20 @@ fn e2e_the_driver_gets_an_aurora_out_of_an_image_and_nothing_else() {
             relief: atlas_relief::side(few_hills().levels()),
             ..Scene::default()
         };
-        build_frame_with(&mut frame, &view, &scene, &Settings { features: features.with(NIGHT), tier: 0, output }).unwrap();
-        assert!(frame.aurora.is_some(), "{what}");
+        build_frame_with(&mut frame, &view, &scene, &Settings { features: features.with(lights), tier: 0, output }).unwrap();
+        assert_eq!((frame.aurora.is_some(), frame.air.is_some()), (true, tables > 0), "{what}");
         let reader = frame.packets()[0].key;
         let mut eng = engine(output);
         let programs = handed_over(|| {
             eng.render(&frame).unwrap();
             eng.render(&frame).unwrap();
         });
-        assert_eq!(programs.len(), 6, "{what}: what fills the table, what fills the image, and what draws the picture");
-        assert!(programs[0][..] == AIR_TABLE_VERT[..] && programs[1][..] == AIR_TABLE_FRAG[..], "{what}: what fills the table");
-        for (pair, key) in programs[2..].chunks(2).zip([filler, reader]) {
+        assert_eq!(programs.len(), tables + 4, "{what}: what fills the table, what fills the image, and what draws the picture");
+        assert!(
+            tables == 0 || programs[0][..] == AIR_TABLE_VERT[..] && programs[1][..] == AIR_TABLE_FRAG[..],
+            "{what}: what fills the table"
+        );
+        for (pair, key) in programs[tables..].chunks(2).zip([filler, reader]) {
             for (program, whole) in pair.iter().zip(&whole) {
                 let given = Module::parse(program).unwrap_or_else(|e| panic!("{what}: {e}"));
                 assert_eq!(given.settings(), [].into(), "{what}: settings that are left to the driver");
@@ -352,9 +361,12 @@ fn e2e_the_driver_gets_an_aurora_out_of_an_image_and_nothing_else() {
                 assert_eq!((runs.instructions(), runs.loops()), (expected.instructions(), expected.loops()), "{what}");
             }
         }
-        let images = [&programs[3], &programs[5]].map(|program| of_images(program)).map(|(_, images, looks)| (images, looks));
+        let images = [1, 3].map(|nth| of_images(&programs[tables + nth])).map(|(_, images, looks)| (images, looks));
         // (There are lines where some are in sight.)
-        let in_sight = PARTS.iter().filter(|part| reader.spec[part.1 as usize] == 1).fold(DARK, |all, part| all.with(part.0));
+        let in_sight = PARTS
+            .iter()
+            .filter(|part| reader.spec[part.1 as usize] == 1)
+            .fold(lights.without(Features::AURORA), |all, part| all.with(part.0));
         let (others, looks) = images_of(in_sight);
         assert_eq!(images, [(0, 0), (others + 1, looks + 1)], "{what}: images that nobody has given it");
 
@@ -372,12 +384,12 @@ fn e2e_the_driver_gets_an_aurora_out_of_an_image_and_nothing_else() {
             let _watching = change_programs(move |_| {
                 let mut count = count.lock().unwrap();
                 *count += 1;
-                // (The first two fill the table.)
-                usize::checked_sub(*count, 3).map(|nth: usize| instead[nth].clone())
+                // (The first two fill the table, if there is one.)
+                usize::checked_sub(*count, tables + 1).map(|nth: usize| instead[nth].clone())
             });
             other.render(&frame).unwrap();
         }
-        assert_eq!(*given.lock().unwrap(), 6, "{what}");
+        assert_eq!(*given.lock().unwrap(), tables + 4, "{what}");
         let (cut, whole) = (numbers(&eng), numbers(&other));
         let apart: Vec<u32> = cut.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 0).collect();
         let most = if output == OutputMode::LinearHdr { 8 } else { 1 };
@@ -442,6 +454,16 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
         }
     }
     assert_eq!(tables, 2304 / 2 * OUTPUTS.len());
+    // The image needs none: without air, or with air in steps, it is the only thing of that kind.
+    let mut alone = 0;
+    for features in sets().filter(|features| features.contains(Features::AURORA)) {
+        let key = atlas_globe::aurora::out_of_an_image(pipeline_key(features, 0, OutputMode::SdrSrgb));
+        let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+        let ((_, images, looks), (others, other_looks)) = (of_images(program), images_of(features));
+        assert_eq!((images, looks), (others + 1, other_looks + 1), "{features:?}, with an image of the aurora and no table");
+        alone += 1;
+    }
+    assert_eq!(alone, 2304 / 2);
     // And on a surface of the ground, which has no land and no table.
     let mut surfaces = 0;
     for features in sets().filter(|features| !features.contains(Features::LAND)).map(|set| set.with(Features::GROUND)) {
@@ -451,6 +473,12 @@ fn e2e_no_program_asks_for_an_image_that_it_does_not_look_at() {
             let (_, images, looks) = of_images(program);
             assert_eq!((images, looks), images_of(features), "{features:?}, {output:?}");
             surfaces += 1;
+            if features.contains(Features::AURORA) {
+                let key = atlas_globe::aurora::out_of_an_image(key);
+                let program = atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap();
+                let ((_, images, looks), (others, other_looks)) = (of_images(program), images_of(features));
+                assert_eq!((images, looks), (others + 1, other_looks + 1), "{features:?}, {output:?}, with an image of the aurora");
+            }
         }
     }
     assert_eq!(surfaces, 256 * OUTPUTS.len());
@@ -599,26 +627,9 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
     out
 }
 
-/// A pixel under the debug package's panel reads three words out of the one buffer: what its character is, some of the dots of that, and a colour.
-/// It looks at no image, and there is no loop (docs/parts/panel.md).
-#[test]
-fn e2e_a_pixel_of_a_panel_reads_three_words() {
-    assert_eq!((of_images(&PANEL_FRAG), buffers_of(&PANEL_FRAG)), ((0, 0, 0), 1));
-    let all = instructions(&PANEL_FRAG);
-    let of = |what: u16| all.iter().filter(move |i| i[0] as u16 == what);
-    let buffer = of(op::VARIABLE).find(|i| i[3] == STORAGE_BUFFER).expect("a buffer")[2];
-    let places: Vec<u32> = of(op::ACCESS_CHAIN).filter(|i| i[3] == buffer).map(|i| i[2]).collect();
-    let reads = of(op::LOAD).filter(|i| places.contains(&i[3])).count();
-    assert_eq!((places.len(), reads, of(op::LOOP_MERGE).count()), (3, 3, 0));
-}
-
-/// No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25 get
-/// that wrong now and then, says [the list of what Dawn goes round in
-/// drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
-/// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
-#[test]
-fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
-    let programs: [(&str, &[u32]); 19] = [
+/// Every program that the engine has, by what it is made of.
+fn shipped() -> [(&'static str, &'static [u32]); 19] {
+    [
         ("globe.vert", &GLOBE_VERT),
         ("globe.frag", &GLOBE_FRAG),
         ("air_table.vert", &AIR_TABLE_VERT),
@@ -638,9 +649,17 @@ fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
         ("ground.vert", &GROUND_VERT),
         ("ground.frag", &GROUND_FRAG),
         ("house.frag", &HOUSE_FRAG),
-    ];
+    ]
+}
+
+/// No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25 get
+/// that wrong now and then, says [the list of what Dawn goes round in
+/// drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)
+/// (`vulkan_rewrite_unsigned_compare_zero`). Whether it is less than 1 is the same question.
+#[test]
+fn e2e_no_program_asks_whether_an_unsigned_number_is_nothing() {
     let mut questions = 0;
-    for (name, program) in programs {
+    for (name, program) in shipped() {
         // What is one of these unsigned zeros, or a vector of them. (A type says its own number, how many
         // bits it has and if it has a sign; a constant its type, its own number and what it consists of.)
         let (mut unsigned, mut nothing) = (Vec::new(), Vec::new());
@@ -683,6 +702,29 @@ fn e2e_no_program_for_corners_is_left_before_its_end() {
         loops += count(op::LOOP_MERGE);
     }
     assert!(loops > 0, "none of them has a loop, and so none could go wrong");
+}
+
+/// No program of all has a `switch`, and none goes on with a value that nobody has set on one of the ways to there. glslc makes
+/// both without being asked: a `switch` with nothing but a default case out of a function, or a program, that is left before its
+/// end, and the other out of what has no value at first. Neither is wrong. But the list of what Dawn goes round in drivers (see
+/// above) says that PowerVR's get a `switch` wrong (`vulkan_polyfill_switch_with_if`). The northern lights had one of each in
+/// their loop, and a phone with such a GPU drew blocks of 16 x 8 pixels in one colour in their place (docs/DRIVERS.md).
+#[test]
+fn e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set() {
+    let mut ways = 0;
+    for (name, program) in shipped() {
+        let instructions = instructions(program);
+        let all = |what: u16| instructions.iter().filter(move |i| i[0] as u16 == what);
+        assert_eq!(all(op::SWITCH).count(), 0, "{name} is left before its end, or a function in it");
+        // (A vector of which nobody needs all numbers begins as one of these, too, and gets those that somebody does need. That
+        // is no way that comes from somewhere.)
+        let unset: Vec<u32> = all(op::UNDEF).map(|i| i[2]).collect();
+        for i in all(op::PHI) {
+            assert!(!i[3..].chunks_exact(2).any(|way| unset.contains(&way[0])), "{name}: number {} has no value on one of its ways", i[2]);
+            ways += 1;
+        }
+    }
+    assert!(ways > 200, "{ways} values that come from more than one way");
 }
 
 /// Rule 6 for what a program is connected with: without land no driver hears that
@@ -1024,7 +1066,7 @@ fn e2e_a_cut_program_draws_what_the_whole_one_draws() {
     let steep = steep.iter().step_by(11).map(|(n, features)| (*n, *features, n / 11 % 3));
     // And every eleventh of those with air once more, with that out of a table.
     let airy = sets().enumerate().filter(|(_, features)| features.contains(Features::ATMOSPHERE)).step_by(11);
-    let tables = airy.map(|(n, features)| (n, features.with(Features::AIR_TABLE), n / 11 % 3));
+    let tables = airy.map(|(n, features)| (n, features.with(Features::AIR_TABLE).with(Features::AURORA_IMAGE), n / 11 % 3));
     let (mut worst, mut starry, mut with_a_table) = (0.0f64, 0, 0);
     for (n, features, output) in
         usual.chain(finer.map(|(n, features)| (*n, *features, 3))).chain(with).chain(moonlit).chain(steep).chain(tables)

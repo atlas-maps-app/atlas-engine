@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test air_life e2e_a_table_that_is_off_is_not_there
 --- find
-let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
+let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE)) &&
 --- replace
-let table = features.contains(Features::AIR_TABLE);
+let table = features.contains(Features::AIR_TABLE) &&
 --- end

@@ -1,0 +1,8 @@
+# The first sample of the northern lights looks back to one that there has never been.
+file: shaders/globe.frag
+killed-by: -p e2e --test programs e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set
+--- find
+vec4 last = vec4(-1.0, 0.0, 0.0, 0.0);
+--- replace
+vec4 last;
+--- end

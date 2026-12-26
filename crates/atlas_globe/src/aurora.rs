@@ -80,10 +80,23 @@ impl Grid {
     /// pixel that is so wide, as an angle. Nothing, if every pixel has to work out its own aurora,
     /// as from very far away.
     pub fn of(over: f32, pixel: f32) -> Option<Self> {
+        let (grid, pixel) = Self::and_pixel(over, pixel);
+        (pixel <= WIDEST).then_some(grid)
+    }
+
+    /// The same from however far away, for a GPU that draws them wrongly where every pixel works out its own
+    /// (`docs/DRIVERS.md`). From where [`of`](Self::of) says nothing a texel is wider than it should be.
+    pub fn always(over: f32, pixel: f32) -> Option<Self> {
+        let (grid, pixel) = Self::and_pixel(over, pixel);
+        pixel.is_finite().then_some(grid)
+    }
+
+    /// And how wide a pixel is where the farthest curtains are, in metres.
+    fn and_pixel(over: f32, pixel: f32) -> (Self, f64) {
         let farthest = f64::from(over).max(0.0).sqrt() * WGS84_A + BEHIND;
         let pixel = farthest * f64::from(pixel);
-        let grid = Self { pixels: (TEXEL / pixel).clamp(LEAST, MOST), step: STEP * farthest };
-        (pixel <= WIDEST).then_some(grid)
+        // (On a way as long as the Earth's radius there has to be one sample. A ray takes six at least.)
+        (Self { pixels: (TEXEL / pixel).clamp(LEAST, MOST), step: (STEP * farthest).min(WGS84_A) }, pixel)
     }
 
     /// What fills it, for a picture of this size. `globe` are the push constants of one in which
@@ -153,6 +166,31 @@ mod tests {
         assert!((f64::from(pixel) * farthest / WIDEST - 1.0).abs() < 0.0101, "{pixel}");
     }
 
+    /// Where none may, the image is the same as anywhere else as long as there would be one, and goes on from there without a
+    /// leap, with two pixels to a texel, to a hundred times as far as the Moon. The engine takes it from there, too.
+    #[test]
+    fn a_grid_may_go_on_for_ever() {
+        let close = |a: f64, b: f64| (a / b).ln().abs() < 0.0105;
+        let (mut height, mut last, mut beyond) = (1.0, None::<Grid>, 0);
+        while height < 4.0e10 {
+            let (grid, usual) = (Grid::always(over(height), PHONE).expect("an image"), Grid::of(over(height), PHONE));
+            assert_eq!(usual.unwrap_or(grid), grid, "{height} m");
+            if usual.is_none() {
+                assert_eq!(grid.pixels, LEAST, "{height} m");
+                beyond += 1;
+            }
+            if let Some(last) = last {
+                assert!(close(grid.pixels, last.pixels) && close(grid.step, last.step), "{height} m: {grid:?} after {last:?}");
+            }
+            assert_eq!(check(&grid.draw([1080, 2404], &[PHONE; PUSH_BYTES / 4]), [1080, 2404]), Ok(()), "{height} m: {grid:?}");
+            (last, height) = (Some(grid), height * 1.01);
+        }
+        assert!(beyond > 100, "{beyond} pictures that have none elsewhere");
+        for (over, pixel) in [(f32::INFINITY, PHONE), (0.0, f32::INFINITY), (0.0, f32::NAN)] {
+            assert_eq!(Grid::always(over, pixel), None, "{over}, {pixel}");
+        }
+    }
+
     /// For what nobody can see there is no image, nor for a pixel that is no number.
     #[test]
     fn a_grid_is_not_made_of_nonsense() {
@@ -188,8 +226,8 @@ mod tests {
         assert!(check(&draw, [638, 480]).is_err() && check(&draw, [640, 478]).is_err());
     }
 
-    /// No picture may have the program that fills the image, and only one with a table of the air
-    /// and no other aurora may read it.
+    /// No picture may have the program that fills the image, and only one that works out no aurora
+    /// itself may read it.
     #[test]
     fn a_packet_reads_an_image_or_works_out_an_aurora() {
         let lights = Features::ATMOSPHERE.with(Features::AIR_TABLE).with(Features::AURORA);
@@ -212,9 +250,17 @@ mod tests {
         for switch in [0, 1, 4, 5, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 20, 21] {
             assert_eq!(FILLER.spec[switch], alone.spec[switch], "setting {switch}");
         }
+        // (Until 2026-12-25 one without a table of the air was refused, for the image came only with that. It never read anything of
+        // it. Since then an image is there without air as well, and where the ground has a surface.)
         let (mut both, mut no_table) = (every_pixel, reads);
         both.spec[IMAGE_WORD] = READS;
         no_table.spec[21] = 0;
-        assert!([both, no_table].iter().all(|key| check_packet(&size(*key)).is_err()));
+        assert!(check_packet(&size(both)).is_err());
+        assert_eq!(check_packet(&size(no_table)), Ok(()));
+        assert!(crate::reads_tables(&no_table) && !crate::reads_air_table(&no_table));
+        // The switches of the image are none of the key's: a frame says whether there is one.
+        for images in [Features::AURORA_IMAGE, Features::AURORA_IMAGE_ALWAYS] {
+            assert_eq!(crate::pipeline_key(lights.with(images), 2, OutputMode::SdrSrgb), every_pixel, "{images:?}");
+        }
     }
 }

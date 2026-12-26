@@ -14,14 +14,14 @@ use atlas_vk::*;
 use e2e::failing::{command, fail_each_call};
 use e2e::land::World;
 use e2e::life::{SDR, few_hills, few_stars, live, shown_as, told, viewport};
-use e2e::northern_lights::{NIGHT, PHONE, Place};
+use e2e::northern_lights::{AIRLESS, NIGHT, PHONE, Place};
 use e2e::{Rng, decode_rgb8, engine, gpu_lock, surface_engine};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 /// The same without an aurora, and with one that every pixel works out.
 const DARK: Features = NIGHT.without(Features::AURORA);
-const EVERY_PIXEL: Features = NIGHT.without(Features::AIR_TABLE);
+const EVERY_PIXEL: Features = NIGHT.without(Features::AIR_TABLE).without(Features::AURORA_IMAGE);
 const SKY: Sky = Sky { kp: 5.0, seconds: 40.0 };
 
 /// Northern lights at the edge of the Earth, from low orbit. Every `step` from another place.
@@ -89,10 +89,80 @@ fn e2e_an_image_of_the_aurora_costs_what_it_says() {
     assert_eq!(drawn, [size.0, size.1].map(|side| (f64::from(side) / 8.9) as u32 + 2));
 }
 
-/// Rule 6 for the image: where there is no aurora, or it is off, or none in sight, or no table of
-/// the air, or where a pixel is so wide that every one works out its own, it is as if there had
+/// Without air there is no table of it either: nothing is made and nothing is drawn but the image and what
+/// belongs to that. A table comes with the first picture that has air, and the image stays as it is.
+#[test]
+fn e2e_without_air_an_image_of_the_aurora_costs_no_table() {
+    let _gpu = gpu_lock();
+    let size = (640, 360);
+    let mut eng = engine(size.0, size.1, SDR);
+    let view = lights(0, size);
+    let of = |features| frame_of(&view, None, features);
+    eng.render(&of(Features::NONE)).unwrap();
+    let (plain, without) = (eng.render(&of(Features::NONE)).unwrap(), live(&eng));
+    let journal = journal::record();
+    // What fills the image, and the globe's that reads it.
+    assert_eq!(eng.render(&of(AIRLESS)).unwrap().pipelines_created, 2);
+    let calls = journal.take();
+    let made = |name: &str| calls.iter().filter(|line| command(line) == name).count();
+    assert_eq!(["vkCreateImage", "vkCreateRenderPass", "vkCreateFramebuffer", "vkUpdateDescriptorSets"].map(made), [1; 4]);
+    let with = live(&eng);
+    assert_eq!(with.live_allocations - without.live_allocations, 1);
+    // The image, how it is looked at, what is drawn to, and the pass that does. How it is read between its texels, of which kind the
+    // sets are that lead to it, and of which those that a program does not have, and a pool of them. Where the globe's program finds
+    // it, and both programs.
+    assert_eq!(with.live_objects - without.live_objects, 4 + 1 + 2 + 1 + 1 + 2);
+    let stats = eng.render(&of(AIRLESS)).unwrap();
+    assert_eq!((stats.passes, stats.draw_calls, stats.pipelines_created), (plain.passes + 1, plain.draw_calls + 1, 0));
+    assert_eq!(live(&eng), with);
+
+    // Then there is air: three images more, what fills them, and another program of the globe's.
+    assert_eq!(eng.render(&of(NIGHT)).unwrap().pipelines_created, 2);
+    assert_eq!(live(&eng).live_allocations - with.live_allocations, 3);
+}
+
+/// Of the sets that lead to the image one is for a picture that reads nothing but that. It is written when the first such picture comes, and
+/// again when the picture has got another size, for then there is another image. Nothing is written that a frame in flight may still
+/// read.
+#[test]
+fn e2e_a_picture_finds_the_image_of_the_aurora_beside_a_table_or_alone() {
+    let _gpu = gpu_lock();
+    let (size, smaller) = ((640, 360), (320, 180));
+    // Which set each of these pictures finds, and which ones are written. (They are numbered as they are met.)
+    let sets_of = |pictures: &[(Features, (u32, u32))]| {
+        let mut eng = engine(size.0, size.1, SDR);
+        let journal = journal::record();
+        for (features, size) in pictures {
+            // (Every new size begins with a new image, and so does the same one once more.)
+            if eng.size() != *size {
+                eng.resize(size.0, size.1).unwrap();
+            }
+            eng.render(&frame_of(&lights(0, *size), None, *features)).unwrap();
+        }
+        let calls = journal.take();
+        ["vkCmdBindDescriptorSets", "vkUpdateDescriptorSets"].map(|name| -> String {
+            let set = |line: &String| line.split_once("VkDescriptorSet#").expect("a set").1.split([',', ']']).next().unwrap().to_string();
+            calls.iter().filter(|line| command(line) == name).map(set).collect::<Vec<_>>().join(" ")
+        })
+    };
+    let moonlit = NIGHT.with(Features::MOON);
+    let all = [AIRLESS, NIGHT, moonlit, AIRLESS, DARK, AIRLESS].map(|features| (features, size));
+    assert_eq!(sets_of(&all), ["1 3 5 1 2 1", "1 2 3 4 5"]);
+    let another_size = [(NIGHT, size), (AIRLESS, size), (AIRLESS, smaller), (AIRLESS, smaller), (NIGHT, smaller)];
+    assert_eq!(sets_of(&another_size), ["2 3 3 3 2", "1 2 3 2 3"]);
+    // Whoever never has a picture without air has no use for it.
+    let with_air = [NIGHT, moonlit, NIGHT].map(|features| (features, size));
+    assert_eq!(sets_of(&with_air), ["2 4 2", "1 2 3 4"]);
+}
+
+/// Rule 6 for the image: where there is no aurora, or it is off, or none in sight, or what comes out of
+/// tables and images is off, or where a pixel is so wide that every one works out its own, it is as if there had
 /// never been an image: in what a frame consists of, in every word that the driver is told, and in
 /// the picture.
+///
+/// (Here stood "without air" with a table asked for: an image needed one until 2026-12-25. Since then lights come out of the image
+/// without air, too, because a phone's GPU was seen to draw those wrongly that every pixel works out (docs/DRIVERS.md). What there is
+/// then is what `e2e_without_air_an_image_of_the_aurora_costs_no_table` says.)
 #[test]
 fn e2e_without_northern_lights_there_is_no_image_of_them() {
     let _gpu = gpu_lock();
@@ -111,7 +181,7 @@ fn e2e_without_northern_lights_there_is_no_image_of_them() {
     for (what, view, features, is_there) in [
         ("off", at_night, DARK, false),
         ("without a table", at_night, EVERY_PIXEL, true),
-        ("without air", at_night, Features::AURORA.with(Features::AIR_TABLE), true),
+        ("without air or an image", at_night, Features::AURORA, true),
         ("by day", by_day, NIGHT, false),
         ("in the tropics", in_the_tropics, NIGHT, false),
         ("through a wide lens", wide, NIGHT, true),
@@ -258,15 +328,17 @@ fn e2e_an_image_of_the_aurora_is_made_of_these_objects() {
 }
 
 /// Every call that it consists of fails once, in the first picture with an aurora: with a table
-/// there already, and without. Nothing of it is left behind, and the engine says that it was the
+/// there already, and without, and without any air. Nothing of it is left behind, and the engine says that it was the
 /// table, or what belongs to it: a picture without one comes all the same, with an aurora that
 /// every pixel works out, and when nothing fails any more the one with an image.
 #[test]
 fn e2e_an_image_of_the_aurora_that_fails_anywhere_leaves_nothing_behind() {
     let _gpu = gpu_lock();
     let size = (160, 120);
-    for (before, programs) in [(DARK, 2), (EVERY_PIXEL, 3)] {
-        let [first, plain, frame] = [before, EVERY_PIXEL, NIGHT].map(|features| frame_of(&lights(0, size), None, features));
+    for (before, plain, after, programs) in
+        [(DARK, EVERY_PIXEL, NIGHT, 2), (EVERY_PIXEL, EVERY_PIXEL, NIGHT, 3), (Features::NONE, Features::AURORA, AIRLESS, 2)]
+    {
+        let [first, plain, frame] = [before, plain, after].map(|features| frame_of(&lights(0, size), None, features));
         assert!(frame.aurora.is_some());
         let (right, went_on) = (RefCell::new(Vec::new()), Cell::new(0));
         let failed = fail_each_call("the first picture with an image of the aurora", |journal, failing| {
@@ -377,7 +449,7 @@ fn e2e_pictures_on_their_way_share_an_image_of_the_aurora() {
 }
 
 /// Land, stars, relief and the Moon come and go, the picture gets another size, and there are
-/// northern lights or not, out of an image or not, in any order: every picture is the one that an
+/// northern lights or not, out of an image or not, with air or without, in any order: every picture is the one that an
 /// engine draws that has never had anything else.
 #[test]
 fn e2e_an_image_of_the_aurora_comes_and_goes_with_all_else_in_any_order() {
@@ -394,7 +466,8 @@ fn e2e_an_image_of_the_aurora_comes_and_goes_with_all_else_in_any_order() {
     };
     let picture = |eng: &mut Engine, [land, star, hills, size, air, moon]: [usize; 6]| {
         let on = |part: Features, is_on: usize| if is_on > 0 { part } else { Features::NONE };
-        let features = [DARK, EVERY_PIXEL, NIGHT][air].with(on(Features::MOON, moon)).with(on(Features::LAND.with(Features::RIVERS), land));
+        let features =
+            [DARK, EVERY_PIXEL, NIGHT, AIRLESS][air].with(on(Features::MOON, moon)).with(on(Features::LAND.with(Features::RIVERS), land));
         let features = features.with(on(Features::STARS, star)).with(on(Features::RELIEF, hills));
         eng.render(&frame_of(&lights(0, sizes[size]), (land > 0).then_some(world), features)).unwrap();
         eng.pixels().to_vec()
@@ -404,7 +477,7 @@ fn e2e_an_image_of_the_aurora_comes_and_goes_with_all_else_in_any_order() {
     let (mut now, mut rng) = ([0; 6], Rng(0x6175_726f));
     for step in 0..400 {
         let part = (rng.next_u64() % 6) as usize;
-        now[part] = (rng.next_u64() % [2, 2, 2, 2, 3, 2][part]) as usize;
+        now[part] = (rng.next_u64() % [2, 2, 2, 2, 4, 2][part]) as usize;
         give(&mut eng, part, now[part]);
         let expected = right.entry(now).or_insert_with(|| {
             let mut eng = engine(sizes[0].0, sizes[0].1, SDR);

@@ -1,8 +1,0 @@
-# Twice a second there is a picture as long as a finger lies on the map, though nothing moves.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_finger_that_lies_still_draws_nothing
---- find
-panel.sheet.show(place, is_other);
---- replace
-panel.sheet.show(place, is_other || app.hands.iter().any(|hand| hand.holds()));
---- end

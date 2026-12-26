@@ -1,0 +1,10 @@
+# A frame may have an image of the aurora filled and draw nothing.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
+--- find
+            if frame.packets().is_empty() {
+                return Err(GpuError::InvalidArgument("an image of the aurora
+--- replace
+            if false {
+                return Err(GpuError::InvalidArgument("an image of the aurora
+--- end

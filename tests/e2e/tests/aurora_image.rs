@@ -5,10 +5,11 @@
 #![forbid(unsafe_code)]
 
 use atlas_engine::Engine;
+use atlas_engine::vulkan_trace::answers::{Report, change_reports};
 use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::ray_ellipsoid;
 use e2e::aurora_reference::Aurora;
-use e2e::northern_lights::{NIGHT, PHONE, Place, as_it_is, blocks, in_every_pixel, in_steps, light, off};
+use e2e::northern_lights::{AIRLESS, NIGHT, PHONE, Place, as_it_is, blocks, in_every_pixel, in_steps, light, off, worked_out};
 use e2e::reference::screen_ray;
 use e2e::{Rng, engine, gpu_lock};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -38,47 +39,87 @@ fn shows_ground(view: &View, x: u32, y: u32) -> bool {
 /// The limits are 10% above what was measured.
 #[test]
 fn e2e_an_aurora_out_of_an_image_is_what_many_rays_see() {
-    const SIZE: (u32, u32) = (480, 304);
-    const BLOCKS: usize = 60;
-    /// Height, metres; distance from the magnetic pole, degrees; how far above the edge of the
-    /// Earth the middle of the picture is, radians.
-    type Kind = (&'static str, f64, (f64, f64), (f64, f64), [f64; 4]);
-    const KINDS: [Kind; 4] = [
+    let kinds = [
         ("2 km, the edge", 2.0e3, (32.0, 40.0), (0.01, 0.04), [0.64, 0.62, 0.53, 2.95]),
         ("2 km, the sky", 2.0e3, (26.0, 34.0), (0.1, 0.8), [0.53, 0.52, 0.52, 3.7]),
         ("300 km", 300.0e3, (34.0, 52.0), (-0.03, 0.04), [3.8, 3.7, 3.4, 21.5]),
         ("2,000 km", 2_000.0e3, (46.0, 66.0), (-0.08, 0.01), [5.7, 4.3, 3.5, 27.8]),
     ];
+    held_against_rays(NIGHT, 60, &kinds);
+}
+
+/// The same without any air, which hides little by little what is near the horizon. (Until 2026-12-25 every pixel worked out its own
+/// then.)
+#[test]
+fn e2e_an_aurora_without_air_is_what_many_rays_see() {
+    let kinds = [
+        ("2 km, the edge", 2.0e3, (32.0, 40.0), (0.01, 0.04), [4.7, 4.0, 3.05, 13.7]),
+        ("2 km, the sky", 2.0e3, (26.0, 34.0), (0.1, 0.8), [0.81, 0.8, 0.78, 3.95]),
+        ("300 km", 300.0e3, (34.0, 52.0), (-0.03, 0.04), [5.8, 5.5, 4.65, 20.3]),
+        ("2,000 km", 2_000.0e3, (46.0, 66.0), (-0.08, 0.01), [4.6, 3.95, 3.4, 14.6]),
+    ];
+    held_against_rays(AIRLESS, 24, &kinds);
+}
+
+/// Where no pixel may work out its own there is this image from however far away (`Engine::parts`). With two pixels to a texel it
+/// is not twice as good there as 4 samples in every pixel, nor as good as 18 are: whoever may has these. (docs/parts/aurora.md)
+/// It is without air, for from so far away that has daylight in it at the edge of the Earth.
+#[test]
+fn e2e_an_aurora_out_of_an_image_from_afar_is_nearly_what_many_rays_see() {
+    let kinds = [
+        ("17,000 km", 17.0e6, (50.0, 90.0), (-0.12, 0.0), [9.8, 5.7, 3.3, 14.0]),
+        ("40,000 km", 40.0e6, (40.0, 95.0), (-0.12, 0.0), [18.2, 8.2, 5.8, 25.5]),
+    ];
+    held_against_rays(AIRLESS.with(Features::AURORA_IMAGE_ALWAYS), 24, &kinds);
+}
+
+/// Height, metres; distance from the magnetic pole, degrees; how far above the edge of the
+/// Earth the middle of the picture is, radians. And how far off it may be.
+type Kind = (&'static str, f64, (f64, f64), (f64, f64), [f64; 4]);
+
+/// So many blocks of 8 x 8 pixels in each of six pictures of each kind.
+fn held_against_rays(features: Features, blocks_each: usize, kinds: &[Kind]) {
+    const SIZE: (u32, u32) = (480, 304);
     let _gpu = gpu_lock();
     let mut eng = engine(SIZE.0, SIZE.1, LINEAR);
     let mut rng = Rng(71);
-    for (name, height, colats, above, allowed) in KINDS {
+    for (name, height, colats, above, allowed) in kinds.iter().copied() {
+        // From afar they are a small part of any picture.
+        let afar = height > 9.2e6;
         // The image, and 4 and 18 samples in every pixel: the worst tier and the best.
         let mut sums = [[0.0f64; 4]; 3];
         let (mut given, mut seen) = (0.0, 0.0);
         for n in 0..6 {
             let sky = Sky { kp: 2.0 + (n % 4) as f32, seconds: rng.range(0.0, 1024.0) };
-            // One with light in a third of it.
+            // One with light in a third of it. (Or, from afar, in a twentieth.)
             let found = (0..100).find_map(|_| {
-                let place =
-                    Place { height, colat: rng.range(colats.0, colats.1), aside: rng.range(-0.8, 0.8), above: rng.range(above.0, above.1) };
+                let (colat, aside) = (rng.range(colats.0, colats.1), rng.range(-0.8, 0.8) * if afar { 0.25 } else { 1.0 });
+                let place = Place { height, colat, aside, above: rng.range(above.0, above.1) };
                 let view = place.view(SIZE, PHONE);
-                let frame = as_it_is(&view, sky, NIGHT, 0, LINEAR);
+                let frame = as_it_is(&view, sky, features, 0, LINEAR);
                 frame.aurora?;
                 let picture = drawn(&mut eng, &frame);
                 let lit = picture.iter().filter(|p| in_steps(p)[1] > 2.0).count();
-                (3 * lit > picture.len()).then_some((view, picture))
+                (if afar { 20 } else { 3 } * lit > picture.len()).then_some((view, picture))
             });
             let (view, picture) = found.unwrap_or_else(|| panic!("no aurora from {name}"));
-            let others = [4, 18].map(|samples| drawn(&mut eng, &in_every_pixel(&view, sky, samples, LINEAR)));
+            let others = [4, 18].map(|samples| drawn(&mut eng, &worked_out(as_it_is(&view, sky, features, 3, LINEAR), sky, samples)));
             let corner = |rng: &mut Rng, side: u32| rng.next_u64() as u32 % (side / 8) * 8;
-            let at: Vec<(u32, u32)> = (0..BLOCKS)
-                .flat_map(|_| {
-                    let (x, y) = (corner(&mut rng, SIZE.0), corner(&mut rng, SIZE.1));
-                    (0..64).map(move |k| (x + k % 8, y + k / 8))
-                })
+            // (From afar, blocks in which there is any light, and none but this: some of the day may be in sight there, of which those
+            // rays know nothing.)
+            let dark = drawn(&mut eng, &as_it_is(&view, sky, features.without(Features::AURORA), 0, LINEAR));
+            let is_lit = |x: u32, y: u32| {
+                let any = |shot: &[[f64; 3]], over| (0..64).any(|k| in_steps(&shot[((y + k / 8) * SIZE.0 + x + k % 8) as usize])[1] > over);
+                any(&picture, 1.0) && !any(&dark, 0.0)
+            };
+            let at: Vec<(u32, u32)> = std::iter::repeat_with(|| (corner(&mut rng, SIZE.0), corner(&mut rng, SIZE.1)))
+                .filter(|(x, y)| !afar || is_lit(*x, *y))
+                .take(blocks_each)
+                .flat_map(|(x, y)| (0..64).map(move |k| (x + k % 8, y + k / 8)))
                 .collect();
-            let exact = Aurora::new(sky, view.sun_dir).pixels_through_air(&view, &at, 2, 2000.0);
+            let rays = Aurora::new(sky, view.sun_dir);
+            let has_air = features.contains(Features::ATMOSPHERE);
+            let exact = if has_air { rays.pixels_through_air(&view, &at, 2, 2000.0) } else { rays.pixels(&view, &at, 2, 2000.0) };
             let exact: Vec<_> = exact.iter().map(in_steps).collect();
             for (kind, (picture, sums)) in [&picture, &others[0], &others[1]].into_iter().zip(&mut sums).enumerate() {
                 let shown: Vec<_> = at.iter().map(|(x, y)| in_steps(&picture[(y * SIZE.0 + x) as usize])).collect();
@@ -98,16 +139,101 @@ fn e2e_an_aurora_out_of_an_image_is_what_many_rays_see() {
                 }
             }
         }
-        let judged = (6 * BLOCKS) as f64;
+        let judged = (6 * blocks_each) as f64;
         let [image, worst, best] =
             sums.map(|[pixels, small, large, largest]| [pixels / judged, small / judged, large / judged, largest].map(f64::sqrt));
         let share = seen / given;
         println!("{name}: out of the image {image:.2?}, 4 samples in every pixel {worst:.2?}, 18 {best:.2?}; {share:.4} of the light");
         for ((off, allowed), worst) in image.iter().zip(allowed).zip(worst) {
             assert!(*off < allowed, "{name}: off by {image:.2?}, {allowed:?} allowed");
-            assert!(*off < 0.5 * worst, "{name}: off by {image:.2?}, and with 4 samples in every pixel by {worst:?}");
+            assert!(afar || *off < 0.5 * worst, "{name}: off by {image:.2?}, and with 4 samples in every pixel by {worst:?}");
         }
-        assert!((0.97..1.03).contains(&share), "{name}: {share:.4} of the light");
+        // (From afar only blocks are looked at that show light, and so none that has lost all of it to its neighbours. There it was
+        // 1.05 and 1.09.)
+        assert!((0.97..if afar { 1.12 } else { 1.03 }).contains(&share), "{name}: {share:.4} of the light");
+    }
+}
+
+/// Without air it is the same image, drawn from the same numbers to the last bit, and no table of the air is there. And the ground is as
+/// dark as without lights where nobody can see any before it, bit for bit. (How well it shows them is what the test above asks.)
+///
+/// (Until 2026-12-25 there was no image without a table of the air. Then a phone's GPU was seen to draw lights wrongly that every
+/// pixel works out: docs/DRIVERS.md.)
+#[test]
+fn e2e_without_air_northern_lights_come_out_of_the_same_image() {
+    const SIZE: (u32, u32) = (320, 200);
+    let _gpu = gpu_lock();
+    let mut eng = engine(SIZE.0, SIZE.1, LINEAR);
+    for (height, colat, aside, above) in [(2.0e3, 34.0, 0.0, 0.0), (400.0e3, 45.0, 0.0, 0.02), (1_000.0e3, 50.0, -0.4, 0.0)] {
+        let view = Place { height, colat, aside, above }.view(SIZE, PHONE);
+        let sky = Sky { kp: 4.0, seconds: 300.0 };
+        let [with, without] = [NIGHT, AIRLESS].map(|features| as_it_is(&view, sky, features, 0, LINEAR));
+        assert!(with.air.is_some() && with.aurora.is_some(), "from {height} m");
+        assert_eq!((without.air, without.moon_air, without.aurora), (None, None, with.aurora), "from {height} m");
+        let key = &without.packets()[0].key;
+        assert!(atlas_globe::reads_aurora(key) && !atlas_globe::reads_air_table(key), "from {height} m: {key:?}");
+        // At every tier it is the same picture, to the last bit.
+        let picture = drawn(&mut eng, &without);
+        assert!(picture == drawn(&mut eng, &as_it_is(&view, sky, AIRLESS, 3, LINEAR)), "from {height} m: another tier is another picture");
+        let lit = picture.iter().filter(|p| in_steps(p)[1] > 20.0).count();
+        assert!(4 * lit > picture.len(), "from {height} m: only {lit} pixels show any");
+        let dark = drawn(&mut eng, &as_it_is(&view, sky, AIRLESS.without(Features::AURORA), 0, LINEAR));
+        let mut on_ground = 0;
+        for (x, y) in
+            (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))).filter(|(x, y)| height < 80.0e3 && shows_ground(&view, *x, *y))
+        {
+            let at = (y * SIZE.0 + x) as usize;
+            assert_eq!(picture[at], dark[at], "from {height} m: an aurora on the ground, {x}, {y}");
+            on_ground += 1;
+        }
+        assert_eq!(on_ground > 10_000, height < 80.0e3, "from {height} m: {on_ground} pixels of the ground");
+    }
+}
+
+/// PowerVR's GPUs draw lights wrongly that every pixel works out (docs/DRIVERS.md). So there no pixel does so in any picture: the
+/// lights come out of their image also from so far away that other makers' GPUs work them out, and where that image cannot be made
+/// there are none.
+#[test]
+fn e2e_powervr_has_every_aurora_out_of_an_image() {
+    const SIZE: (u32, u32) = (320, 200);
+    /// Where a program says that every pixel works out an aurora.
+    const WORKS_OUT: usize = 5;
+    let _gpu = gpu_lock();
+    let sky = Sky { kp: 6.0, seconds: 300.0 };
+    // (From the last one a pixel sees 15 km.)
+    let views = [2.0e3, 400.0e3, 40.0e6].map(|height| {
+        let (colat, above) = if height < 1.0e6 { (40.0, 0.02) } else { (60.0, -0.05) };
+        Place { height, colat, aside: 0.0, above }.view(SIZE, PHONE)
+    });
+    for (vendor, is_wrong) in [(0x1010, true), (0x13b5, false)] {
+        let _driver = change_reports(move |report| {
+            if let Report::Device(device) = report {
+                device.vendorID = vendor;
+            }
+        });
+        let mut eng = engine(SIZE.0, SIZE.1, LINEAR);
+        assert_eq!(eng.device().vendor, vendor);
+        for (n, view) in views.iter().enumerate() {
+            for lights in [NIGHT, AIRLESS] {
+                let what = format!("view {n}, {lights:?}, maker {vendor:#x}");
+                let dark = drawn(&mut eng, &as_it_is(view, sky, lights.without(Features::AURORA), 0, LINEAR));
+                let frame = as_it_is(view, sky, eng.parts(lights, true), 0, LINEAR);
+                assert_eq!(frame.aurora.is_some(), is_wrong || n < 2, "{what}");
+                let key = frame.packets()[0].key;
+                assert_eq!(
+                    [key.spec[WORKS_OUT] == 1, atlas_globe::reads_aurora(&key)],
+                    [n == 2 && !is_wrong, frame.aurora.is_some()],
+                    "{what}"
+                );
+                let lit = drawn(&mut eng, &frame);
+                let changed = lit.iter().zip(&dark).filter(|(a, b)| off(a, b) > 0.0).count();
+                assert!(20 * changed > lit.len(), "{what}: lights in {changed} pixels");
+                // Without one, and without a table.
+                let frame = as_it_is(view, sky, eng.parts(lights, false), 0, LINEAR);
+                assert_eq!((frame.aurora, frame.air), (None, None), "{what}");
+                assert_eq!(frame.packets()[0].key.spec[WORKS_OUT], u32::from(!is_wrong), "{what}");
+            }
+        }
     }
 }
 

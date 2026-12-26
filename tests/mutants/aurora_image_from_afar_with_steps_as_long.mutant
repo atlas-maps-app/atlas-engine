@@ -1,0 +1,8 @@
+# From very far away one sample is farther from the next than the Earth is wide.
+file: crates/atlas_globe/src/aurora.rs
+killed-by: -p atlas_globe --lib aurora::tests::a_grid_may_go_on_for_ever
+--- find
+step: (STEP * farthest).min(WGS84_A) }
+--- replace
+step: STEP * farthest }
+--- end

@@ -204,7 +204,7 @@ Four more tools in the same builds:
   the times that the GPU has written down (`change_reports`). A made-up number never makes the driver write more than
   there is room for. A test that starts a whole program cannot call any of that in it:
   it says so in the environment, `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` (the command,
-  how many calls to let through, how many to answer, and what). The shipping program does
+  how many calls to let through, how many to answer, and what), and `ATLAS_VENDOR=4112` for who has made the GPU. The shipping program does
   not look there. And a command can be told to take longer (`hold`): what the engine says of a wait
   is judged without a guess how fast the machine is.
 - **Programs** (`answers::change_programs`) are shown to a test on their way into

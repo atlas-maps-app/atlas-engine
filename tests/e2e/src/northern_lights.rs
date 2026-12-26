@@ -14,7 +14,9 @@ use atlas_math::DVec3;
 use std::f64::consts::FRAC_PI_2;
 
 /// Air out of a table, and an aurora out of an image where that is fine enough.
-pub const NIGHT: Features = Features::ATMOSPHERE.with(Features::AIR_TABLE).with(Features::AURORA);
+pub const NIGHT: Features = Features::ATMOSPHERE.with(Features::AIR_TABLE).with(Features::AURORA).with(Features::AURORA_IMAGE);
+/// The same without any air: then there is no table, and the image all the same.
+pub const AIRLESS: Features = NIGHT.without(Features::ATMOSPHERE);
 /// The angle that a pixel is wide, of a display 3,120 pixels high with a lens of a radian.
 pub const PHONE: f64 = 3.2e-4;
 
@@ -65,13 +67,21 @@ pub fn as_it_is(view: &View, sky: Sky, features: Features, tier: u8, output: Out
 
 /// The same picture with so many samples in every pixel, and no image of the aurora.
 pub fn in_every_pixel(view: &View, sky: Sky, samples: u32, output: OutputMode) -> Frame {
-    let mut frame = as_it_is(view, sky, NIGHT, 3, output);
+    worked_out(as_it_is(view, sky, NIGHT, 3, output), sky, samples)
+}
+
+/// A picture of nothing but the globe, or of that and the ground's surface, with so many samples in every pixel, and no image of the
+/// aurora.
+pub fn worked_out(mut frame: Frame, sky: Sky, samples: u32) -> Frame {
     let mut packet = frame.packets()[0];
     (packet.key.spec[5], packet.key.spec[6], packet.key.spec[22]) = (1, samples, 0);
     packet.push[60..64].copy_from_slice(&atlas_globe::pack_sky(&sky).to_ne_bytes());
-    let (air, target) = (frame.air, frame.target);
+    let (air, target, ground, pieces) = (frame.air, frame.target, frame.ground, frame.pieces().to_vec());
     frame.reset();
-    (frame.air, frame.target) = (air, target);
+    (frame.air, frame.target, frame.ground) = (air, target, ground);
+    for piece in pieces {
+        frame.push_piece(piece).expect("room");
+    }
     frame.push(packet).expect("room");
     frame
 }

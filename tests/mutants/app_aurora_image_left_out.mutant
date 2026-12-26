@@ -1,0 +1,9 @@
+# The program has every pixel work out its own northern lights by itself.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --test options e2e_every_part_has_its_switch_on_the_command_line
+--- find
+            Features::AURORA_IMAGE,
+            Features::SUN,
+--- replace
+            Features::SUN,
+--- end

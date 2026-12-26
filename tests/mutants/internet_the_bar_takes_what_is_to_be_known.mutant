@@ -1,9 +1,0 @@
-# A page that is as high as its words has the rows under the bar of the system besides. Without them some of what is to be known before
-# anything is turned on has no room, and the button is there all the same.
-file: crates/atlas_app/src/fly/sheet/paper.rs
-killed-by: -p atlas_app --features internet,e2e/internet --test internet_page nobody_can_turn_it_on_while_something_is_out_of_sight
---- find
-.min(room(&it)) + it.free[2];
---- replace
-.min(room(&it));
---- end

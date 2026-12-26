@@ -1,8 +1,0 @@
-# Whoever taps on Everest sees the sky above the panel: the mountains are behind it.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel mountains_are_in_the_middle_of_what_is_free
---- find
-    if panel.at[1] > 0 { [0.0, off] } else { [off, 0.0] }
---- replace
-    if panel.at[1] > 0 { [0.0, 0.5 * off] } else { [off, 0.0] }
---- end

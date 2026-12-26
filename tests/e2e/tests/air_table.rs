@@ -78,7 +78,8 @@ fn evening(height: f64, lat: f64, [sun, away, over, lens]: [f64; 4]) -> View {
 fn drawn(eng: &mut Engine, view: &View, features: Features, steps: Option<u32>) -> Vec<Light> {
     let mut frame = Frame::new();
     let scene = Scene { sky: Sky { kp: 5.0, seconds: 40.0 }, ..Scene::default() };
-    let features = if steps.is_none() { features.with(Features::AIR_TABLE) } else { features };
+    // (And northern lights, if there are any, out of their image, as the program draws them.)
+    let features = if steps.is_none() { features.with(Features::AIR_TABLE).with(Features::AURORA_IMAGE) } else { features };
     build_frame_with(&mut frame, view, &scene, &Settings { features, tier: 1, output: OutputMode::LinearHdr }).unwrap();
     assert_eq!(frame.air.is_some(), steps.is_none());
     if let Some(steps) = steps {

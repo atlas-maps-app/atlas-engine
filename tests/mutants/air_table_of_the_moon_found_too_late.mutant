@@ -2,7 +2,7 @@
 file: crates/atlas_engine/src/air.rs
 killed-by: -p e2e --test air_table e2e_the_moon_has_a_table_of_its_own
 --- find
-self.tables.sets[usize::from(numbers[1].is_some()) + 2 * usize::from(with_aurora)]
+if sun { usize::from(moon) + 2
 --- replace
-self.tables.sets[usize::from(self.filled[1].is_some()) + 2 * usize::from(with_aurora)]
+if sun { usize::from(self.filled[1].is_some()) + 2
 --- end

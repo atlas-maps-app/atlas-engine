@@ -8,13 +8,9 @@ extern crate alloc;
 
 mod buildings;
 mod fly;
-/// What only some packages have, for its tests.
-#[cfg(feature = "internet")]
-pub use fly::internet;
+/// What only the debug package has, for its tests.
 #[cfg(feature = "debug")]
 pub use fly::panel;
-#[cfg(feature = "panel")]
-pub use fly::sheet;
 mod ground;
 mod kp;
 mod land;
@@ -104,6 +100,7 @@ atlas - globe renderer
   --no-roads             turn the roads part off
   --no-atmosphere        turn the atmosphere part off
   --no-air-table         work the air out anew for every pixel
+  --no-aurora-image      work northern lights out anew for every pixel
   --no-graticule         turn the graticule part off
   --no-sun               turn the disc of the sun off
   --no-moon              turn the Moon off
@@ -262,6 +259,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         tier_given: false,
         features: [
             Features::AIR_TABLE,
+            Features::AURORA_IMAGE,
             Features::SUN,
             Features::DITHER,
             Features::LAND,
@@ -392,6 +390,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--no-roads" => a.features = a.features.without(Features::ROADS),
             "--no-atmosphere" => a.features = a.features.without(Features::ATMOSPHERE),
             "--no-air-table" => a.features = a.features.without(Features::AIR_TABLE),
+            "--no-aurora-image" => a.features = a.features.without(Features::AURORA_IMAGE),
             "--no-graticule" => a.features = a.features.without(Features::GRATICULE),
             "--no-sun" => a.features = a.features.without(Features::SUN),
             "--no-moon" => a.features = a.features.without(Features::MOON),
@@ -561,7 +560,7 @@ fn run(a: &Args) -> Result<(), String> {
         relief,
         in_motion: false,
     };
-    let mut settings = Settings { features, tier: a.tier, output };
+    let mut settings = Settings { features: engine.parts(features, true), tier: a.tier, output };
     // The GPU's own clock is read only if somebody wants to know. Not every device has one.
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
 
@@ -587,7 +586,8 @@ fn run(a: &Args) -> Result<(), String> {
         let built = t.elapsed().as_nanos() as u64;
         let mut drawn = engine.render(&frame);
         if let Some(why) = drawn.as_ref().err().filter(|_| engine.lacks_table()) {
-            settings.features = without_a_table(settings.features, why);
+            without_a_table(why);
+            settings.features = engine.parts(settings.features, false);
             land::build(earth.as_mut(), &mut engine, &mut frame, &view, scene, &settings, true)?.map_err(|e| e.to_string())?;
             drawn = engine.render(&frame);
         }
@@ -637,7 +637,7 @@ fn run(a: &Args) -> Result<(), String> {
         let features = if pieces > 0 { settings.features.without(Features::AIR_TABLE) } else { settings.features };
         let on = |part| if features.contains(part) { "on" } else { "off" };
         println!(
-            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, roads {}",
+            "frame            {}x{} {mode}, tier {}, atmosphere {}, graticule {}, aurora {}, sun {}, dithering {}, land {}, lakes {}, ice {}, rivers {}, borders {}, names {}, moon {}, planets {}, stars {}, relief {}, ground {}, buildings {}, air table {}, aurora image {}, roads {}",
             width,
             height,
             settings.tier,
@@ -660,6 +660,7 @@ fn run(a: &Args) -> Result<(), String> {
             if pieces > 0 { "on" } else { "off" },
             on(Features::BUILDINGS),
             on(Features::ATMOSPHERE.with(Features::AIR_TABLE)),
+            on(Features::AURORA.with(Features::AURORA_IMAGE)),
             on(Features::LAND.with(Features::ROADS)),
         );
         if let Some(kp) = a.kp_from.filter(|_| !a.live && features.contains(Features::AURORA)) {
@@ -743,11 +744,10 @@ fn complain(what: &str, why: &str) {
     }
 }
 
-/// What is on when the GPU could not make the table that the air comes out of: every pixel goes through the air itself then.
-/// That takes it longer, and is no reason not to show the globe.
-fn without_a_table(features: Features, why: &GpuError) -> Features {
+/// The GPU could not make the table that the air comes out of, or the image that northern lights do. What is on then
+/// says [`Engine::parts`].
+fn without_a_table(why: &GpuError) {
     complain("no table of the air", &why.to_string());
-    features.without(Features::AIR_TABLE)
 }
 
 /// Says which program the GPU's driver makes now, and once it is there how long that took. If a driver

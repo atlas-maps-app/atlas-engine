@@ -83,7 +83,8 @@ pub const AURORA_LAYER: [f64; 2] = [80_000.0, 330_000.0];
 /// program are normalised away so they never cause a second pipeline.
 pub fn pipeline_key(features: Features, tier: u8, output: OutputMode) -> PipelineKey {
     let atmosphere = features.contains(Features::ATMOSPHERE);
-    let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
+    // (Where the ground has a surface there is none yet: a table knows of the ellipsoid only.)
+    let table = features.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE)) && !features.contains(Features::GROUND);
     let t = ATMOSPHERE_TIERS[tier.min(MAX_TIER) as usize];
     let (view_steps, sun_steps) = if atmosphere && !table { (t.view_steps as u32, t.sun_steps as u32) } else { (1, 1) };
     let mut spec = [0u32; MAX_SPEC_WORDS];
@@ -159,8 +160,8 @@ pub fn check_packet(packet: &DrawPacket) -> Result<(), &'static str> {
     if aurora == 1 && !(1..=MAX_AURORA_STEPS).contains(&aurora_steps) {
         return Err("globe aurora sample count out of range");
     }
-    if !(image == 0 || image == aurora::READS && aurora == 0 && table == 1) {
-        return Err("an aurora out of an image and another one, or without a table of the air");
+    if !(image == 0 || image == aurora::READS && aurora == 0) {
+        return Err("an aurora out of an image and another one");
     }
     if encoding > OutputMode::Hdr10Pq.encoding() {
         return Err("unknown output mode");
@@ -272,6 +273,11 @@ pub fn reads_stars(key: &PipelineKey) -> bool {
 /// Whether it reads the table of the air, which only a frame with [`Frame::air`] has filled.
 pub fn reads_air_table(key: &PipelineKey) -> bool {
     key.shader == SHADER_ID && key.spec[AIR_TABLE_WORD] == 1
+}
+
+/// Whether it reads either of these: a table of the air, or an aurora out of an image.
+pub fn reads_tables(key: &PipelineKey) -> bool {
+    reads_air_table(key) || reads_aurora(key)
 }
 
 /// Whether the ground has a surface, and it reads how far away that is. Only a frame with pieces of it says so.
@@ -415,12 +421,16 @@ pub fn emit_with(
     [packet.key.spec[RELIEF_WORD], packet.key.spec[RELIEF_HALF_WORD]] = relief;
     packet.vertex_count = 3;
     let table = reads_air_table(&packet.key);
-    frame.air = table.then(|| air::pack(view.camera.pos, view.sun_dir));
+    let numbers = air::pack(view.camera.pos, view.sun_dir);
+    frame.air = table.then_some(numbers);
     let mut push = pack_push(view);
     frame.aurora = None;
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
-        if let Some(grid) = frame.air.and_then(|air| aurora::Grid::of(air[3], push[11])) {
+        // (They need no air for that, nor a table of it: how fine the image is goes by how far away the farthest are.)
+        let always = features.contains(Features::AURORA_IMAGE_ALWAYS);
+        let grid = if always { aurora::Grid::always(numbers[3], push[11]) } else { aurora::Grid::of(numbers[3], push[11]) };
+        if let Some(grid) = grid.filter(|_| features.contains(Features::AURORA_IMAGE)) {
             frame.aurora = Some(grid.draw([view.width, view.height], &push));
             packet.key = aurora::out_of_an_image(packet.key);
             push[SKY_WORD] = (1.0 / grid.pixels) as f32;

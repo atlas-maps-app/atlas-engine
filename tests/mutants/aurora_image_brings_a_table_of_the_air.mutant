@@ -1,0 +1,8 @@
+# A picture with northern lights and without air has a table of the air made, which nobody reads.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p e2e --test aurora_life e2e_without_air_an_image_of_the_aurora_costs_no_table
+--- find
+        if frame.air.is_some() {
+--- replace
+        if frame.air.is_some() || frame.aurora.is_some() {
+--- end

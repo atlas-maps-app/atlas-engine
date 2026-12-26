@@ -1,0 +1,8 @@
+# Without air every pixel works out its own northern lights, as if their image needed the table of the air.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test aurora_image e2e_without_air_northern_lights_come_out_of_the_same_image
+--- find
+grid.filter(|_| features.contains(Features::AURORA_IMAGE))
+--- replace
+grid.filter(|_| features.contains(Features::AURORA_IMAGE.with(Features::ATMOSPHERE.with(Features::AIR_TABLE))))
+--- end

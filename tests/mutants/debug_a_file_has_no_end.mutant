@@ -2,7 +2,7 @@
 file: crates/atlas_window/src/android/debug/kept.rs
 killed-by: -p atlas_window --features debug --test debug_files e2e_debug_a_file_says_when_it_is_full
 --- find
-if state.long + text.long > ONE - FOR_A_CRASH - free {
+if state.long + text.long > ONE - FOR_A_CRASH - if in_passing { FOR_NEWS } else { 0 } {
 --- replace
-if state.long + text.long > usize::MAX - free {
+if state.long + text.long > usize::MAX - if in_passing { FOR_NEWS } else { 0 } {
 --- end

@@ -5,12 +5,14 @@
 //!
 //! And from the first frame on that has an aurora to read there is an image for that
 //! (`atlas_globe::aurora`), with its own program. Every such frame fills it. It is half as wide and
-//! high as the target, and goes when that gets another size.
+//! high as the target, and goes when that gets another size. It needs no table: without air, and where the
+//! ground has a surface, there is none.
 //!
 //! The functions here are for the engine, which owns the one `Gpu` that made all of these objects.
 //! What it has to see to is said at each of them.
 
 use super::*;
+use crate::surface::IMAGINATION;
 use atlas_frame::{AIR_WORDS, AuroraDraw};
 use atlas_gpu::{Bindings, Cube, Tables};
 use relief::takes;
@@ -39,20 +41,31 @@ pub(crate) fn numbers(frame: &Frame) -> Numbers {
     [frame.air, frame.moon_air]
 }
 
+/// See [`Engine::parts`].
+pub(crate) const fn parts_for_driver(features: Features, vendor: u32, has_tables: bool) -> Features {
+    let is_wrong = vendor == IMAGINATION;
+    if has_tables {
+        return if is_wrong { features.with(Features::AURORA_IMAGE_ALWAYS) } else { features };
+    }
+    let features = features.without(Features::AIR_TABLE).without(Features::AURORA_IMAGE);
+    if is_wrong { features.without(Features::AURORA) } else { features }
+}
+
 impl AirLayer {
-    /// `layout` is live, and has room for the numbers in push constants.
-    pub fn new(gpu: &mut Gpu, layout: VkPipelineLayout) -> Result<Self, GpuError> {
+    /// For a frame that reads any of it, and with all that it reads. Returns how many programs were made as well.
+    /// `layout` is live, and has room for the numbers in push constants. `target` is the size of the picture.
+    pub fn new(gpu: &mut Gpu, layout: VkPipelineLayout, frame: &Frame, target: (u32, u32)) -> Result<(Self, u32), GpuError> {
         let [width, height] = atlas_globe::air::SIZE;
         let mut layer = Self {
             tables: gpu.create_tables(width, height)?,
-            l: *gpu.loaded_layer_fns().expect("the table was made with them"),
+            l: *gpu.loaded_layer_fns().expect("the room for tables was made with them"),
             pipeline: VkPipeline::NULL,
             aurora: VkPipeline::NULL,
             filled: [None; 2],
             layouts: [VkPipelineLayout::NULL; 8],
         };
-        match layer.make(gpu, layout) {
-            Ok(()) => Ok(layer),
+        match layer.add(gpu, layout, frame, target) {
+            Ok(made) => Ok((layer, made)),
             Err(e) => {
                 layer.destroy(gpu);
                 Err(e)
@@ -60,7 +73,31 @@ impl AirLayer {
         }
     }
 
-    fn make(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout) -> Result<(), GpuError> {
+    /// Makes sure that there is all that a frame reads, and returns how many programs were made for that.
+    /// `layout` and `target` are as for [`new`](Self::new).
+    pub fn add(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout, frame: &Frame, target: (u32, u32)) -> Result<u32, GpuError> {
+        let mut made = 0;
+        if frame.air.is_some() {
+            made += u32::from(self.add_sun(gpu, layout)?);
+        }
+        if frame.moon_air.is_some() {
+            // SAFETY: the layer's own live tables, of this `Gpu`. There is moonlight only where there is air.
+            unsafe { gpu.add_table(&mut self.tables, 1)? };
+        }
+        if frame.aurora.is_some() {
+            made += u32::from(self.add_aurora(gpu, layout, target, frame.air.is_none())?);
+        }
+        Ok(made)
+    }
+
+    /// Makes sure that there is a table for the light of the sun, and what fills that and the other one. Returns whether
+    /// the program that does is a new one.
+    fn add_sun(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout) -> Result<bool, GpuError> {
+        // SAFETY: the layer's own live tables, of this `Gpu`.
+        unsafe { gpu.add_table(&mut self.tables, 0)? };
+        if !self.pipeline.is_null() {
+            return Ok(false);
+        }
         let (vert, frag) = (packed::whole(&packed::AIR_TABLE_VERT)?, packed::whole(&packed::AIR_TABLE_FRAG)?);
         let what = &"what fills the table of the air";
         let desc = ScreenPipelineDesc { what, vert: &vert, frag: &frag, layout, render_pass: self.tables.pass, subpass: 0, deep: false };
@@ -68,22 +105,16 @@ impl AirLayer {
         // this repository's shaders for Vulkan 1.1. They use only the push constants, and write to each of the
         // table's images.
         self.pipeline = unsafe { gpu.create_table_pipeline(&desc)? };
-        Ok(())
-    }
-
-    /// Makes sure that there is a table for the light of the Moon.
-    pub fn add_moon(&mut self, gpu: &mut Gpu) -> Result<(), GpuError> {
-        // SAFETY: the layer's own live tables, of this `Gpu`.
-        unsafe { gpu.add_table(&mut self.tables) }
+        Ok(true)
     }
 
     /// Makes sure that there is an image for an aurora in a target of this size, and what fills it.
-    /// Returns whether the program that does is a new one. `layout` is as for [`new`](Self::new).
-    pub fn add_aurora(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout, target: (u32, u32)) -> Result<bool, GpuError> {
+    /// Returns whether the program that does is a new one. `alone`: whether the frame reads it and no table.
+    fn add_aurora(&mut self, gpu: &mut Gpu, layout: VkPipelineLayout, target: (u32, u32), alone: bool) -> Result<bool, GpuError> {
         let [width, height] = atlas_globe::aurora::image_for(target.0, target.1);
         // SAFETY: the layer's own live tables, of this `Gpu`. Without an image there is no frame in
         // flight that reads one: `release` was called for the one before.
-        unsafe { gpu.add_beside(&mut self.tables, width, height)? };
+        unsafe { gpu.add_beside(&mut self.tables, width, height, alone)? };
         if !self.aurora.is_null() {
             return Ok(false);
         }
@@ -134,8 +165,8 @@ impl AirLayer {
     /// Records a pass for each table that is not full of just these numbers, and fills it from them.
     ///
     /// # Safety
-    /// `cmd` is recording outside of a pass, and `layout` is what [`new`](Self::new) was given. If there are numbers for the
-    /// second table, there is one ([`add_moon`](Self::add_moon)).
+    /// `cmd` is recording outside of a pass, and `layout` is what [`new`](Self::new) was given. For whatever there are numbers,
+    /// there is a table ([`add`](Self::add)).
     pub unsafe fn record(&self, d: &DeviceFns, cmd: VkCommandBuffer, layout: VkPipelineLayout, numbers: &Numbers, stats: &mut FrameStats) {
         for ((table, filled), numbers) in self.tables.framebuffers.iter().zip(&self.filled).zip(numbers) {
             if let Some(numbers) = numbers.as_ref().filter(|numbers| *filled != Some(numbers.map(f32::to_bits))) {
@@ -150,8 +181,7 @@ impl AirLayer {
     /// Records the pass that fills the image of the aurora.
     ///
     /// # Safety
-    /// As for [`record`](Self::record), and [`add_aurora`](Self::add_aurora) was called
-    /// for this frame.
+    /// As for [`record`](Self::record), and [`add`](Self::add) was called for this frame.
     pub unsafe fn record_aurora(
         &self,
         d: &DeviceFns,
@@ -174,13 +204,14 @@ impl AirLayer {
 
     /// Lets the programs that are drawn from now on find the tables of a frame with these numbers,
     /// and the image of the aurora if it has filled that. Without moonlight they find that of the
-    /// sun in the place of the Moon's, and do not look at it.
+    /// sun in the place of the Moon's, and do not look at it. Without any numbers they find the image, and no table.
     ///
     /// # Safety
     /// `cmd` is recording, and [`record`](Self::record) was called for it with these numbers. `layout` is the one that the
     /// programs were made for.
     pub unsafe fn bind(&self, cmd: VkCommandBuffer, layout: VkPipelineLayout, numbers: &Numbers, with_aurora: bool) {
-        let set = self.tables.sets[usize::from(numbers[1].is_some()) + 2 * usize::from(with_aurora)];
+        let [sun, moon] = numbers.map(|numbers| numbers.is_some());
+        let set = self.tables.sets[if sun { usize::from(moon) + 2 * usize::from(with_aurora) } else { 4 }];
         // SAFETY: per the contract above; the pointer references a live set, which `layout` has room for in
         // this place.
         unsafe { (self.l.vkCmdBindDescriptorSets)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 3, 1, &set, 0, null()) };
@@ -242,4 +273,24 @@ unsafe fn fill(
 /// Where in the list of layouts that one is whose programs read what is in these of the descriptor sets 0 to 2.
 fn place(others: [bool; 3]) -> usize {
     others.iter().enumerate().map(|(set, is_read)| usize::from(*is_read) << set).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every other maker's GPU draws what somebody wants. PowerVR's have the image from everywhere, whatever the driver. And
+    /// where nothing can be made that the lights could come out of, every pixel works them out, but for those that do so wrongly.
+    #[test]
+    fn powervr_never_has_northern_lights_that_every_pixel_works_out() {
+        let (tables, lights) = (Features::AIR_TABLE.with(Features::AURORA_IMAGE), Features::ALL.with(Features::AURORA));
+        let all = tables.with(lights);
+        for vendor in [0x13b5, 0x5143, 0x106b, 0x10005, 0x1ae0, 0] {
+            assert_eq!([true, false].map(|has| parts_for_driver(all, vendor, has)), [all, lights], "{vendor:#x}");
+        }
+        assert_eq!(parts_for_driver(all, 0x1010, true), all.with(Features::AURORA_IMAGE_ALWAYS));
+        assert_eq!(parts_for_driver(all, 0x1010, false), Features::ALL);
+        // (Nobody gets an image who does not want one.)
+        assert!(!parts_for_driver(lights, 0x1010, true).contains(Features::AURORA_IMAGE));
+    }
 }

@@ -3,7 +3,7 @@
 file: crates/atlas_engine/src/lib.rs
 killed-by: -p e2e --test houses_life e2e_buildings_stand_before_air_out_of_a_table
 --- find
-        if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some()) {
+        if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some() || frame.aurora.is_some()) {
 --- replace
-        if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some() && !frame.deep) {
+        if let Some(air) = self.air.as_ref().filter(|_| !frame.deep && (frame.air.is_some() || frame.aurora.is_some())) {
 --- end

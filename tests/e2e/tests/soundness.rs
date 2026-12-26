@@ -519,7 +519,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     const END: u32 = 3.0e-4f32.to_bits();
     // Everything here is a value safe code can write into a packet and that
     // Vulkan would misbehave on (or, for the sample counts, never finish).
-    let broken: [(&str, DrawPacket); 47] = [
+    let broken: [(&str, DrawPacket); 48] = [
         ("a boolean constant that is 2", with(|p| p.key.spec[0] = 2)),
         ("a boolean constant that is all ones", with(|p| p.key.spec[1] = u32::MAX)),
         ("no view samples", with(|p| p.key.spec[2] = 0)),
@@ -545,8 +545,10 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         ("a table of the air that is 2", with(|p| p.key.spec[21] = 2)),
         ("a table of the air without any air", with(|p| (p.key.spec[0], p.key.spec[21]) = (0, 1))),
         ("a program that reads a table, in a frame without one", with(|p| p.key.spec[21] = 1)),
-        ("an aurora out of an image, without a table of the air", with(|p| p.key.spec[22] = 1)),
-        ("one out of an image and another one", with(|p| (p.key.spec[5], p.key.spec[6], p.key.spec[21], p.key.spec[22]) = (1, 4, 1, 1))),
+        // (This was "without a table of the air" until 2026-12-25. Since then an image needs none.)
+        ("an aurora out of an image, in a frame without one", with(|p| (p.key.spec[5], p.key.spec[22]) = (0, 1))),
+        ("one out of an image and another one", with(|p| (p.key.spec[5], p.key.spec[6], p.key.spec[22]) = (1, 4, 1))),
+        ("both with a table", with(|p| (p.key.spec[5], p.key.spec[6], p.key.spec[21], p.key.spec[22]) = (1, 4, 1, 1))),
         ("the program that fills that image", with(|p| p.key = atlas_globe::aurora::FILLER)),
         ("something else to do with that image", with(|p| p.key.spec[22] = 3)),
         ("a surface of the ground that is 2", with(|p| p.key.spec[23] = 2)),
@@ -607,6 +609,11 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     frame.air = Some(atlas_globe::air::pack(v.camera.pos, v.sun_dir));
     let (result, issued) = traced(|| eng.render(&frame));
     assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
+    // Nor one for the light of the Moon and none for that of the sun.
+    let mut frame = stepped_frame(&v, Features::ALL, 5, SDR);
+    frame.moon_air = Some(atlas_globe::air::pack(v.camera.pos, v.sun_dir));
+    let (result, issued) = traced(|| eng.render(&frame));
+    assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
     // And where there is one, no packet may want it and have no air to show.
     let mut frame = globe_frame(&v, Features::ALL.with(Features::AIR_TABLE), 1, SDR);
     let mut packet = frame.packets()[0];
@@ -616,7 +623,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
     assert!(matches!(result, Err(GpuError::InvalidArgument(_))) && issued.is_empty(), "{result:?}, {issued:?}");
 
     // Nor an image of an aurora that is not as large as it says, that takes no samples or more than
-    // there may be, that nobody reads, or for which there is no table.
+    // there may be, or that nobody reads.
     let lens = Place { height: 400.0e3, colat: 45.0, aside: 0.0, above: 0.0 }.view((v.width, v.height), 1.0e-3);
     let frame = globe_frame(&lens, NIGHT, 1, SDR);
     let aurora = frame.aurora.expect("a picture through such a lens has an image for its aurora");
@@ -662,7 +669,7 @@ fn e2e_packets_are_checked_before_anything_reaches_the_driver() {
         (packet.key.spec[5], packet.key.spec[6]) = (1, 4);
         frame.push(packet).unwrap();
     });
-    refused_with("an image and no table", &|frame| {
+    refused_with("an image and nothing else", &|frame| {
         let target = frame.target;
         frame.reset();
         (frame.aurora, frame.target) = (Some(aurora), target);

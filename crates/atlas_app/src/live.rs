@@ -214,48 +214,6 @@ impl Lights {
     }
 }
 
-/// For the page about it (`crate::internet`).
-#[cfg(feature = "internet")]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct State<'a> {
-    /// Somebody has turned it on.
-    pub on: bool,
-    /// The lights are on. If not nobody is asked, whatever `on` says.
-    pub lights: bool,
-    /// A question is on its way.
-    pub waits: bool,
-    /// What was measured for the moment on show.
-    pub kp: Option<Kp>,
-    /// Questions in the last 24 hours, never more than 24.
-    pub asked: u32,
-    /// When the last one was, in seconds since 1970 in UTC.
-    pub last: Option<i64>,
-    /// What went wrong, in a few words.
-    pub wrong: Option<&'a str>,
-}
-
-#[cfg(feature = "internet")]
-impl Lights {
-    /// Somebody has tapped the switch. It is kept from then on, until somebody taps again.
-    pub fn turn(&mut self, on: bool) {
-        // (Made up, until what is behind it is there: nobody is asked for this, on no system.)
-        self.on = on;
-    }
-
-    /// For the page. It reads no file, waits for nobody and asks for no memory, so it may be called for each picture.
-    pub fn state(&self) -> State<'_> {
-        State {
-            on: self.on,
-            lights: self.wanted,
-            waits: self.told.is_asking() && self.live.is_some(),
-            kp: self.kp,
-            asked: 0,
-            last: None,
-            wrong: self.told.wrong.as_deref(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,6 +237,10 @@ mod tests {
     #[test]
     fn switched_off_there_is_nobody() {
         let args = args(&["--measure", "--aurora", "4"]);
+        // (In the tests of the whole workspace `now` also asks the phone that is played whether it has slept. The lock of that phone, one
+        // of std's, takes memory on a Mac when it is used for the first time, whoever that is. On 2026-12-25 it was this test, which then
+        // counted what is no part of the program.)
+        now();
         let scope = AllocScope::begin();
         let mut lights = Lights::new(&args);
         for wanted in [true, false, true] {

@@ -11,10 +11,10 @@ It is a picture with physical places, heights, colours and brightness. The
 shape of the curtains and how they move are invented. It is neither a
 simulation nor a forecast.
 
-Where the air comes out of [a table](atmosphere.md#the-table), which is the default, the aurora comes
-[out of an image](#out-of-an-image) that every picture fills first. Without a table, and from so far away
-that a pixel sees 9 km of it, every pixel works out its own, and how well is said by the
-[tier](#quality-tiers).
+The aurora comes [out of an image](#out-of-an-image) that every picture fills first, with air and without. Where
+that is turned off, and from so far away that a pixel sees 9 km of it, every pixel works out its own, and how
+well is said by the [tier](#quality-tiers). (Not on PowerVR's GPUs, which do that wrongly. There it comes out of the image
+from everywhere, or not at all.)
 
 ## Model
 
@@ -117,9 +117,14 @@ GPU has few registers ([measured](#measured)).
 
 What few samples get wrong they get wrong along the ray. There is nothing to gain from more pixels: no
 part of the model is finer than some 5 km, and from low orbit a phone's pixel sees 1 km of the farthest
-curtains. So a picture with the air out of a table first fills an image with fewer texels than it has pixels
+curtains. So a picture first fills an image with fewer texels than it has pixels
 (`atlas_globe::aurora`), and each of them gets as many samples as its ray needs. The globe's own program
 does that, with everything off but the aurora. Then the program of the picture looks into it once.
+
+It has a switch of its own (`Features::AURORA_IMAGE`, `--no-aurora-image`), and needs neither [the table of the air](atmosphere.md#the-table)
+nor any air. Until 2026-12-25 it came only with the table, and so there was none in a picture without air, or where
+[the ground has a surface](ground.md). Then a phone was seen that draws lights wrongly which every pixel works out
+([drivers](../DRIVERS.md#known-of-phones-drivers)), and measured what that costs.
 
 - **A texel is 10 km wide** where the farthest curtains are that can be seen: √(|o|² − 1) radii of the
   Earth and 1,211 km away. But it is never more than 10 pixels wide, and never less than 2.
@@ -136,6 +141,9 @@ does that, with everything off but the aurora. Then the program of the picture l
   high and has 2,340 rows, as on a phone, has the image up to 14,500 km, one with 1,080 rows up to 4,300
   km, and one with 385 up to 390 km. Without an aurora in the picture, or with
   the part off, there is no image either, no pass and no command, and the program does not know of it.
+- **On PowerVR's GPUs it is there from everywhere** (`Features::AURORA_IMAGE_ALWAYS`, which `Engine::parts` puts on), with texels
+  of two pixels from where there is none on others. From 40,000 km that shows: all of the lights are some hundred
+  pixels wide there. If such a GPU cannot make the image there are no lights.
 - **In it is light in kilorayleighs**, as four half floats: of the curtains and of the red glow, in front
   of the air and behind it. The most there can be is 21,000 ([below](#when-it-is-drawn)), and a half
   float holds 65,504.
@@ -158,7 +166,19 @@ does that, with everything off but the aurora. Then the program of the picture l
 | the limb from 300 km | 3.5 / 3.3 / 19 | 22.7 / 16.7 / 66 | 7.2 / 5.9 / 28 |
 | the limb from 2,000 km | 5.1 / 3.9 / 25 | 17.0 / 12.7 / 77 | 5.1 / 3.5 / 24 |
 
-It has 1.001 to 1.017 of the light. Where the image ends the picture changes at once, from the image to tier
+It has 1.001 to 1.017 of the light. Air hides much of what is near the horizon. Without any, and from farther away
+(`e2e_an_aurora_without_air_is_what_many_rays_see`, `e2e_an_aurora_out_of_an_image_from_afar_is_nearly_what_many_rays_see`):
+
+| without air | out of the image | tier 0 | tier 3 |
+|---|---:|---:|---:|
+| from 2 km, near the horizon | 4.3 / 3.6 / 12 | 13.6 / 9.8 / 33 | 4.6 / 2.6 / 10 |
+| from 2 km, higher in the sky | 0.7 / 0.7 / 3.6 | 14.1 / 10.7 / 41 | 4.9 / 3.5 / 14 |
+| the limb from 300 km | 5.3 / 4.9 / 18 | 28.5 / 20.9 / 100 | 7.7 / 6.0 / 27 |
+| the limb from 2,000 km | 4.2 / 3.6 / 13 | 20.1 / 14.8 / 80 | 6.2 / 4.4 / 26 |
+| from 17,000 km | 8.8 / 5.1 / 13 | 11.9 / 7.0 / 41 | 2.7 / 1.1 / 3.9 |
+| from 40,000 km, where only PowerVR's GPUs have an image | 16.5 / 7.4 / 23 | 12.7 / 4.6 / 11 | 3.8 / 1.0 / 2.9 |
+
+Where the image ends the picture changes at once, from the image to tier
 0 by 1.2 times as much as from there to tier 3
 (`e2e_the_end_of_the_image_is_no_more_than_a_change_of_tier`).
 
@@ -190,13 +210,17 @@ number of pixels. Reading the image takes 44 more, and one look.
 
 On the [first phone](../PHONES.md#what-the-first-phone-said) that this engine ran on a millisecond was enough for some 820
 million of such numbers. By that northern lights take it 8 ms at tier 0 in a picture from 400 km that is level with the
-horizon, and out of the image one. (That is reckoned: this version has not been on a phone yet.) By what
+horizon, and out of the image one. (That is reckoned.) By what
 [Mesa's compilers](../PHONES.md#what-compilers-say) make of the programs a pixel takes 43.9 cycles of a Mali-G52 and 13.4
 of a G610 where it looks into the image, and 70.6 and 22.0 where it works out its own, with each loop counted once.
 
+**Measured on a phone** with a PowerVR DXT-48-1536, a picture of 1080 x 2404 from 400 km that is level with the horizon
+([all its times](../PHONES.md#what-the-second-phone-said-the-next-day)): northern lights take 2.3 to 2.7 ms of the GPU's time out of the image. Where every pixel
+works them out they take 7.8, 10.3, 13.9 and 24.6 ms at the four tiers. (That is with the air off, less what the same picture takes without lights.)
+
 ## Quality tiers
 
-They hold where every pixel works out its own aurora.
+They hold where every pixel works out its own aurora: from very far away, and where the image is turned off.
 
 Samples on each side of the ray's lowest point, and the error against 512 samples:
 root mean square over everything that is not black, in steps of an 8-bit display, 5
@@ -467,6 +491,10 @@ waves around the pole: without them it would be 13% to 72% smaller.
   is that of a camera.
 - **Out of the image folds melt a little** at the limb, where many stand behind each other: seen from low orbit
   it is off by some 3.5 steps there, and texels half as wide would take four times the work.
+- **From far away the image is less sharp than what every pixel could work out at the best tier.** Its texels are two pixels wide
+  there, and from 5,000 km up it is off by 7 to 9 steps, single pixels (tier 0 by 10 to 12, tier 3 by 2.5). It is there all the same for as
+  long as a pixel sees less than 9 km, in motion and at rest. PowerVR's GPUs have it from beyond that, too, and from
+  40,000 km it is off by 16 steps (tier 0 by 13).
 - **Where the image ends** ([above](#out-of-an-image)) the picture changes at once, as with a change of tier, and
   from there on it goes by the tier again.
 - **Grain at the lowest tiers**, where every pixel works out its own, most of all at the limb seen from low orbit,

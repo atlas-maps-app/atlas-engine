@@ -1,5 +1,5 @@
 # A tablet that lies has the bar of the system below, and the panel only expects it at the side.
-file: crates/atlas_app/src/fly/sheet/paper.rs
+file: crates/atlas_app/src/fly/panel/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel nothing_is_under_the_bar
 --- find
 let below = if is_large {

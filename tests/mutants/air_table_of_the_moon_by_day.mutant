@@ -1,5 +1,5 @@
 # The table for the light of the Moon is made with that of the sun, whether or not anybody sees that light.
-file: crates/atlas_engine/src/lib.rs
+file: crates/atlas_engine/src/air.rs
 killed-by: -p e2e --test air_life e2e_a_table_costs_what_it_says
 --- find
 if frame.moon_air.is_some() {

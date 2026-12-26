@@ -1,5 +1,5 @@
 # Where letters are large the last button of the page after a failed start is under the bar that Android lays over a picture.
-file: crates/atlas_app/src/fly/sheet/paper.rs
+file: crates/atlas_app/src/fly/panel/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel nothing_is_under_the_bar
 --- find
 if has_bar { BAR } else

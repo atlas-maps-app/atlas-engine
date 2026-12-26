@@ -1,8 +1,0 @@
-# A mark has the time of day, and the first line of its start has the day, and which program it was.
-file: crates/atlas_window/src/android/debug/marked.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_whatever_was_marked
---- find
-text.split(|byte| *byte == b'\n').next().unwrap_or_default()
---- replace
-text.split(|byte| *byte == b'\n').next_back().unwrap_or_default()
---- end

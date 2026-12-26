@@ -1,8 +1,0 @@
-# Where there are more marks than there is room for, the last ones are those that somebody hands on the log for.
-file: crates/atlas_window/src/android/debug/marked.rs
-killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_the_newest_marks
---- find
-in text.split(|byte| *byte == b'\n').rev() {
---- replace
-in text.split(|byte| *byte == b'\n') {
---- end

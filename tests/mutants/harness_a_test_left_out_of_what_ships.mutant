@@ -2,8 +2,8 @@
 file: xtask/src/main.rs
 killed-by: -p e2e --test rules e2e_what_ships_can_be_tested
 --- find
-const ANSWERED: [&str; 16] = [
---- replace
 const ANSWERED: [&str; 17] = [
+--- replace
+const ANSWERED: [&str; 18] = [
     "e2e_names_have_their_switch_and_their_files",
 --- end

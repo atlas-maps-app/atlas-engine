@@ -173,14 +173,8 @@ fn e2e_debug_a_tap_shows_the_finer_ground_of_the_package() {
         assert_eq!((person.said("no land: "), person.said(&notice)), (0, 0), "nobody has asked for a surface yet");
         person.taps("Everest");
         person.waits_for("surface is on for it");
-        assert_eq!(person.reads(&OPEN).concat().contains("too coarse for a peak"), finer.is_none(), "{:#?}", person.reads(&OPEN));
         assert_eq!(person.said(&notice), usize::from(finer.is_some()), "{:#?}", phone.log());
-        // A mark leads to the same surface on a desk, and so has to name both files. (This is what the package calls it.)
-        person.taps("MARK THIS");
-        person.waits("a mark", |person| person.said("mark 1 again: ") == 1);
-        let again = phone.log().into_iter().find(|line| line.starts_with("mark 1 again: ")).expect("a mark");
-        assert_eq!([" --ground", " --finer finer"].map(|with| again.contains(with)), [true, finer.is_some()], "{again}");
-        // (What is close is where the panel was.)
+        // The horizon is where the panel begins: so whoever wants to see all of them has to close it.
         person.closes();
         let (_, mountains) = person.halves();
         person.opens();
