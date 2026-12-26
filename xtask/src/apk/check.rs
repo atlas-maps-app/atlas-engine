@@ -26,9 +26,9 @@ use std::{env, fmt};
 /// everywhere. That takes 1,040, which was 104 more than there was room for in the library, and in the package it was one step more.
 /// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,752. All of it was 10,274,000 until
 /// there was an icon. That takes 6,060, but all of it lies where the gap before the library was: a package with it is 355 larger, and
-/// there was room for 284.)
+/// there was room for 284. It was 10,275,000 until releases were signed with a key that lasts, which has twice as many bits: that takes 4,096.)
 pub const LARGEST_LIBRARY: usize = 667_000;
-pub const LARGEST_PACKAGE: usize = 10_275_000;
+pub const LARGEST_PACKAGE: usize = 10_279_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 131,336, and the names of its functions, which take 263,128. The rest is for what is still to come.
@@ -223,6 +223,17 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
         return Err(wrong("the key that everybody has is for debug packages, for all of them and for nothing else".into()));
     }
     Ok(Found { size: bytes.len(), library: library.len(), functions, since })
+}
+
+/// Whether a package is signed with the key that has this certificate, and with no other one.
+pub fn is_signed_by(tools: &Tools, package: &Path, certificate: &str) -> Result<(), String> {
+    let said = run(tools.build("apksigner").args(["verify", "--print-certs", "--min-sdk-version", &OLDEST.to_string()]).arg(package))?;
+    let signers: Vec<&str> =
+        said.lines().filter_map(|line| line.split_once("certificate SHA-256 digest: ")).map(|(_, sum)| sum.trim()).collect();
+    if signers.is_empty() || signers.iter().any(|signer| *signer != certificate) {
+        return Err(format!("apk: {}: it is signed with the key {}, and not with {certificate}", package.display(), signers.join(" and ")));
+    }
+    Ok(())
 }
 
 /// The number in these bytes, the least first; 0 if they are not there.

@@ -1,0 +1,8 @@
+# A release is signed with whatever key there is, and nobody compares it.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_release_has_the_key_that_lasts_or_there_is_none
+--- find
+whose: Some(OURS.into())
+--- replace
+whose: None
+--- end

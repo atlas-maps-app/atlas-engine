@@ -2148,7 +2148,7 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs programs steps run", "sudo apt-get update -qq"),
         ("jobs programs steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
         ("jobs programs steps run", "dpkg-query --show mesa-vulkan-drivers"),
-        ("jobs programs steps run", "cargo run -q -p xtask -- release --out files"),
+        ("jobs programs steps run", "cargo run --locked -q -p xtask -- release --out files"),
         ("jobs programs steps uses", KEEP),
         ("jobs programs steps with name", "${{ matrix.machine }}"),
         ("jobs programs steps with path", "files"),
@@ -2156,12 +2156,23 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs phone needs", "ready"),
         ("jobs phone runs-on", "ubuntu-24.04"),
         ("jobs phone timeout-minutes", "30"),
+        // The key that Android's packages are signed with is in there, for `main` alone.
+        ("jobs phone environment name", "release"),
+        ("jobs phone environment deployment", "false"),
         ("jobs phone steps run", "git init -q ."),
         ("jobs phone steps run", FETCH),
         ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
         ("jobs phone steps run", "rustc --version"),
         ("jobs phone steps run", "rustup target add aarch64-linux-android"),
-        ("jobs phone steps run", "cargo run -q -p xtask -- release --phone --out files"),
+        ("jobs phone steps run", "cargo build --locked -q -p xtask"),
+        ("jobs phone steps env ANDROID_KEY", "${{ secrets.ANDROID_KEY }}"),
+        ("jobs phone steps env ATLAS_KEY", "${{ runner.temp }}/key.p12"),
+        ("jobs phone steps env ATLAS_KEY_PASSWORD", "${{ secrets.ANDROID_KEY_PASSWORD }}"),
+        ("jobs phone steps run", "(umask 077; printf %s \"$ANDROID_KEY\" | base64 -d > \"$ATLAS_KEY\")"),
+        ("jobs phone steps run", "unset ANDROID_KEY"),
+        // (With `--any-key` it would make some that no phone takes for a newer Atlas.)
+        ("jobs phone steps run", "cargo run --locked -q -p xtask -- release --phone --out files"),
+        ("jobs phone steps run", "rm \"$ATLAS_KEY\""),
         ("jobs phone steps uses", KEEP),
         ("jobs phone steps with path", "files"),
         ("jobs phone steps with if-no-files-found", "error"),
@@ -2224,6 +2235,13 @@ fn e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place() {
     let words: Vec<_> = text[last..].split_whitespace().collect();
     let starts = |word: &&&str| "cargo rustc sh bash python3".split(' ').any(|name| name == **word) || word.starts_with("./");
     assert_eq!(words.iter().find(starts), None, "{file}: where something may be written, it is started");
+    // Two secrets, both in the job that signs the packages for phones, and none in what anybody else has here.
+    let job = text.find("\n  phone:\n").expect("the job for phones")..last;
+    let secrets = |part: &str| part.matches("secrets.").count();
+    assert_eq!((secrets(&text), secrets(&text[job])), (2, 2), "{file}: a secret goes somewhere else");
+    for other in files(&root().join(".github"), &|_| true).iter().filter(|other| *other != file) {
+        assert_eq!(secrets(&read(&root().join(".github"), other)), 0, "{other} is told a secret");
+    }
     let foreign: Vec<_> = text.lines().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
     assert_eq!(foreign.len(), 3);
     for step in foreign {
