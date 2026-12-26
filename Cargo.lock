@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "atlas_android"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_android",
  "atlas_app",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_assembler",
  "atlas_camera",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_assembler"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_buildings",
  "atlas_gate",
@@ -62,14 +62,14 @@ dependencies = [
 
 [[package]]
 name = "atlas_buildings"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_measure",
 ]
 
 [[package]]
 name = "atlas_camera"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_geo",
  "atlas_math",
@@ -77,7 +77,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_frame",
  "atlas_geo",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_frame"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_camera",
  "atlas_math",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_gate"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_buildings",
  "atlas_camera",
@@ -117,14 +117,14 @@ dependencies = [
 
 [[package]]
 name = "atlas_geo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_math",
 ]
 
 [[package]]
 name = "atlas_globe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_camera",
  "atlas_frame",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_gpu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_frame",
  "atlas_math",
@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_ground"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_camera",
  "atlas_frame",
@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_houses"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_buildings",
  "atlas_camera",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_land"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_assembler",
  "atlas_camera",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_live"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_gate",
  "atlas_measure",
@@ -189,21 +189,21 @@ dependencies = [
 
 [[package]]
 name = "atlas_math"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_sys",
 ]
 
 [[package]]
 name = "atlas_measure"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_sys",
 ]
 
 [[package]]
 name = "atlas_names"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_frame",
  "atlas_geo",
@@ -214,11 +214,11 @@ dependencies = [
 
 [[package]]
 name = "atlas_png"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "atlas_relief"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_gate",
  "atlas_geo",
@@ -228,11 +228,11 @@ dependencies = [
 
 [[package]]
 name = "atlas_spirv"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "atlas_store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_assembler",
  "atlas_gate",
@@ -244,22 +244,22 @@ dependencies = [
 
 [[package]]
 name = "atlas_sys"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "atlas_text"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "atlas_vk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_vk",
 ]
 
 [[package]]
 name = "atlas_window"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_gate",
  "atlas_gpu",
@@ -270,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "e2e"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_assembler",
  "atlas_buildings",
@@ -298,14 +298,14 @@ dependencies = [
 
 [[package]]
 name = "ends"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_sys",
 ]
 
 [[package]]
 name = "pace"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_camera",
  "atlas_frame",
@@ -316,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atlas_assembler",
  "atlas_buildings",

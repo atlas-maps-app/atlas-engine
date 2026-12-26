@@ -39,7 +39,7 @@ of the same files. So what it measures is what the other one would. What is not 
 | what Android calls it | `io.github.atlas_maps_app.atlas` | `io.github.atlas_maps_app.atlas.debug` |
 | [its icon](icon.md) | the bar of the A is green | the bar of the A is orange |
 | what is under its icon | Atlas | Atlas Debug |
-| its version | `0.1.0` | `0.1.0-debug-0123abcd`: from which commit it is |
+| its version | `0.2.0` | `0.2.0-debug-0123abcd`: from which commit it is |
 | its number for Android | a larger one for each version | always 1 |
 | the names of its functions | in a file beside it | in its library |
 | its key | in a release [one that lasts](../RELEASES.md#the-key-of-androids-packages), else of the machine that has made it | [in this repository](../../xtask/src/apk/public-key-proves-nothing.txt) |
