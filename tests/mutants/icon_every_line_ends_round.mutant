@@ -1,8 +1,0 @@
-# A line that should end where it ends goes on by half its width.
-file: xtask/src/icon/fill.rs
-killed-by: -p xtask pixels_are_counted_and_mixed_as_light
---- find
-if line.is_round && i + 1 == pieces.len() {
---- replace
-if i + 1 == pieces.len() {
---- end

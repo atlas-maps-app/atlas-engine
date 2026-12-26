@@ -1,8 +1,0 @@
-# Light is written as its square root, which is nearly what sRGB says, and every edge is a little too dark.
-file: xtask/src/icon/fill.rs
-killed-by: -p xtask pixels_are_counted_and_mixed_as_light
---- find
-(written(sum / count.max(1e-9)) * 255.0)
---- replace
-((sum / count.max(1e-9)).sqrt() * 255.0)
---- end

@@ -1,8 +1,0 @@
-# The text of a release does not show its icon.
-file: xtask/src/icon/releases.rs
-killed-by: -p xtask a_release_with_an_old_icon_is_refused
---- find
-if !fs::read_to_string(text).map_err(|e| wrong(text, e))?.starts_with(&head(&version)) {
---- replace
-if fs::read_to_string(text).map_err(|e| wrong(text, e))?.is_empty() {
---- end

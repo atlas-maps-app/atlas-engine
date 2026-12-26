@@ -1,8 +1,0 @@
-# A release goes out with the icon of the one before it.
-file: xtask/src/icon/releases.rs
-killed-by: -p xtask a_release_with_an_old_icon_is_refused
---- find
-if has_its_own(version)? && version != RELEASE {
---- replace
-if has_its_own(version)? && version < RELEASE {
---- end

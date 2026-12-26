@@ -13,8 +13,6 @@
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
 //!   cargo run -p xtask -- apk --debug       the same with a log that can be handed on (docs/parts/debug.md)
 //!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
-//!   cargo run -p xtask -- icon --out FOLDER [--size N]   the icon as pictures, and that of the debug package
-//!   cargo run -p xtask -- icon --release         the same, for the page of the release that it is drawn for
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that
 //!   cargo run -p xtask -- lakes ...              the same for assets/lakes.mosaic
@@ -46,7 +44,6 @@ mod claims;
 mod cover;
 mod heights;
 mod history;
-mod icon;
 mod java;
 mod lines;
 mod names;
@@ -91,7 +88,6 @@ fn main() {
         ["bundle", ref options @ ..] => bundle::command(&root, options),
         ["apk", ref options @ ..] => apk::command(&root, options),
         ["release", ref options @ ..] => release::command(&root, options),
-        ["icon", ref options @ ..] => icon::command(options),
         [name @ ("land" | "lakes" | "ice"), ref options @ ..] => areas::command(&root, name, options),
         [name @ ("rivers" | "borders"), ref options @ ..] => lines::command(&root, name, options),
         ["roads", ref options @ ..] => roads::command(&root, options),
@@ -103,7 +99,7 @@ fn main() {
         ["buildings", ref options @ ..] => buildings::command(options),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|icon <--release|--out FOLDER [--size N]>|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
+                "usage: cargo run -p xtask -- <shaders [--check]|abi|android|mutants [NAME,...] [K/N]|ci|tests|validate SDK DRIVER [NAME,...] [K/N]|phones [NAME,...]|bundle --driver FILE|apk [--debug [--finer FILE]] [--out FOLDER]|release [--phone]|<land|lakes|ice|rivers|borders|heights|names|stars> [--check] FILE...|roads [--check] FILE FILE|world [--check] FILE|buildings FILE [TO NOTICE]|cover <--to|--of> FILE FILE...>"
             );
             std::process::exit(2);
         }
@@ -835,6 +831,7 @@ fn c_type(t: &str) -> String {
         "c_int" => "int",
         "c_long" => "long",
         "c_ulong" => "unsigned long",
+        "i8" => "int8_t",
         "u8" => "uint8_t",
         "u16" => "uint16_t",
         "i64" => "int64_t",
@@ -948,11 +945,11 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// The same for what only the packages with internet have (docs/parts/internet.md), and its feature `internet`.
+/// The same for what only the packages with internet have (docs/parts/internet.md and docs/parts/ask.md), and its feature `internet`.
 #[rustfmt::skip]
-const INTERNET: [&str; 8] = [
-    "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
-    "--features", "atlas_app/internet,atlas_android/internet,e2e/internet",
+const INTERNET: [&str; 14] = [
+    "-p", "atlas_sys", "-p", "atlas_live", "-p", "atlas_window", "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
+    "--features", "atlas_sys/internet,atlas_live/internet,atlas_window/internet,atlas_app/internet,atlas_android/internet,e2e/internet",
 ];
 
 /// What cargo is asked for to build all tests that `cargo test --workspace` leaves out, one call after the other: those of either, and what is
@@ -1531,11 +1528,12 @@ mod mutants {
     /// windows, and of a program in a bundle. (And all whose names begin with `e2e_window_`.) And one of sines
     /// and cosines, which other systems calculate alike whether one asks for both at once or not. And the one
     /// that looks in the folder where a program starts, which is where a Mac looks for libraries, and no other. And
-    /// the connection by which somebody is asked, which only a Mac has so far (`wire`), with what the program makes of the
-    /// answers (`live`).
-    const OF_A_MAC: [&str; 8] = [
+    /// the connection by which somebody is asked, which is a Mac's (`wire`), with what the program makes of the answers (`live`). And
+    /// that of a phone by a real Java, since it is a Mac that has the fence around it (`internet_wire`).
+    const OF_A_MAC: [&str; 9] = [
         "window",
         "wire",
+        "internet_wire",
         "live",
         "night",
         "bundle",
@@ -2011,6 +2009,8 @@ mod tests {
             one("folder", "crates/atlas_vk/src/loader.rs", "-p e2e --test entry"),
             one("sine", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers a_sine_and_its_cosine_are_stds_pair"),
             one("wire", "crates/atlas_sys/src/connection.rs", "-p e2e --test wire"),
+            one("java", "crates/atlas_sys/src/java/connection.rs", "-p e2e --features internet --test internet_wire"),
+            one("played", "crates/atlas_sys/src/java/connection.rs", "-p atlas_window --features internet --test internet"),
             one("live", "crates/atlas_app/src/live.rs", "-p atlas_app --test live"),
             one("root", "crates/atlas_sys/src/number.rs", "-p atlas_sys --test numbers"),
             one("shader", "shaders/globe.frag", "-p e2e --test aurora"),
@@ -2021,8 +2021,8 @@ mod tests {
             elsewhere.into_iter().map(|(m, _)| m.name).collect::<Vec<_>>()
         };
         assert_eq!(split(true, true), [""; 0]);
-        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live"]);
-        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "live", "shader"]);
+        assert_eq!(split(false, true), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "java", "live"]);
+        assert_eq!(split(false, false), ["view", "window", "night", "names", "bundle", "driver", "sine", "wire", "java", "live", "shader"]);
         assert_eq!(split(true, false), ["shader"]);
     }
 

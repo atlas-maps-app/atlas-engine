@@ -1,8 +1,0 @@
-# Both programs have the same icon, and nobody knows which of the two it is.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask the_bar_says_which_program_it_is
---- find
-bar: [0xffffab26, 0xffffc04f]
---- replace
-bar: [0xff4fa3e8, 0xff63b6f4]
---- end

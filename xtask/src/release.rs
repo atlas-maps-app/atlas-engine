@@ -18,7 +18,7 @@
 //! `.github/workflows/release.yml` runs this on GitHub's machines (`docs/RELEASES.md`).
 
 use crate::bundle::maps;
-use crate::{apk, cargo, icon};
+use crate::{apk, cargo};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -107,8 +107,6 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
             other => return Err(format!("unknown option {other}")),
         }
     }
-    // Before anything is made: no release goes out with the icon of another one.
-    icon::releases::ready(&root.join("docs/releases"), VERSION)?;
     make_folder(&out)?;
     if phone {
         let folder = root.join("target/release-phone");
@@ -465,18 +463,6 @@ mod tests {
             let page = readme(b"", system);
             assert!(page.contains(&format!("\n  {}\n", command.replace('@', VERSION))), "{page}");
         }
-    }
-
-    #[test]
-    fn a_release_asks_for_its_icon_before_it_makes_anything() {
-        let folder = folder("no icon");
-        let out = folder.join("files");
-        let out_is = ["--out", out.to_str().unwrap()];
-        for options in [[&["--program", "no program"][..], &out_is].concat(), [&["--phone"][..], &out_is].concat()] {
-            let said = command(&folder, &options).unwrap_err();
-            assert!(said.starts_with("icon: ") && said.contains("docs/releases"), "{said}");
-        }
-        assert!(!out.exists());
     }
 
     #[test]

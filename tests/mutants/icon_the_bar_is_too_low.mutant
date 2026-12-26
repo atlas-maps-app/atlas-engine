@@ -1,8 +1,0 @@
-# The bar of the A is half a pixel lower at 24 pixels, so that it is pale in three rows and whole in none.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask the_a_can_be_read_at_24_pixels
---- find
-"M40.41,56.15A26.847,10.92 0 0 0 67.59,56.15"
---- replace
-"M40.41,57.65A26.847,10.92 0 0 0 67.59,57.65"
---- end

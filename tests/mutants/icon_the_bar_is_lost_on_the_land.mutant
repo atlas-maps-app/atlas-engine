@@ -1,8 +1,0 @@
-# The land is so light that the bar of the A is lost on it in a small picture.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask the_a_can_be_read_at_24_pixels
---- find
-let land = Flat(0xff3f84e2);
---- replace
-let land = Flat(0xff56a0ea);
---- end

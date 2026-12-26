@@ -1,8 +1,0 @@
-# Nobody asks whether the layers in the package are those of this program.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_package_that_is_not_right_is_refused
---- find
-if android::layer(file, LIST, &tree)? != shapes {
---- replace
-if android::layer(file, LIST, &tree)?.is_empty() {
---- end

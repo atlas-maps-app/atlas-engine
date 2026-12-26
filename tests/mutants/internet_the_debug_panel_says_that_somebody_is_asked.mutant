@@ -1,0 +1,8 @@
+# The debug panel says that somebody is asked now, though it may be too early for that, or the lights are off.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel e2e_on_android_the_debug_panel_has_a_switch_for_the_internet
+--- find
+{} may be asked from now on.
+--- replace
+{} is asked now.
+--- end

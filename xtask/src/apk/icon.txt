@@ -1,8 +1,0 @@
-N: android=http://schemas.android.com/apk/res/android
-  E: adaptive-icon
-      E: background
-        A: android:drawable(0x01010199)=@0x7f010005
-      E: foreground
-        A: android:drawable(0x01010199)=@0x7f010006
-      E: monochrome
-        A: android:drawable(0x01010199)=@0x7f010007

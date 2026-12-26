@@ -1,0 +1,8 @@
+# TURN ON takes a finger after a hundredth of a second. The second of two taps in a row comes later than that.
+file: crates/atlas_app/src/fly/sheet.rs
+killed-by: -p atlas_app --features internet,e2e/internet --test internet_page turn_on_takes_no_second_tap
+--- find
+pub const READS: Duration = Duration::from_secs(1);
+--- replace
+pub const READS: Duration = Duration::from_millis(10);
+--- end

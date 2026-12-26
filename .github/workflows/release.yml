@@ -28,7 +28,6 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main || { echo "a release is made of main only"; exit 1; }
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
           test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }
-          case "$version" in 0.*) test -f "docs/releases/$version.png" || { echo "docs/releases/$version.png is missing: each release until 1.0 has another icon"; exit 1; };; esac
           there="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "v$version")"
           test -z "$there" || { echo "v$version is there already: $there"; exit 1; }
           passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"

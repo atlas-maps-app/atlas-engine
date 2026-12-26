@@ -1,0 +1,11 @@
+# It is off, and the lights stay as strong as somebody has measured.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_until_somebody_turns_it_on
+--- find
+            (self.kp, self.measured, self.glide) = (None, false, Glide::at(self.given));
+        }
+        if let Err(why) = keep(on) {
+--- replace
+        }
+        if let Err(why) = keep(on) {
+--- end

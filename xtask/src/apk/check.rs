@@ -2,7 +2,6 @@
 //! a phone would install it and load what is in it.
 
 use super::{File, Kind, LIBRARY, PLACE, Tools, debug, read, run, shipped, write};
-use crate::icon::{Drawing, android};
 use atlas_gate::unzip;
 use atlas_window::ndk::OLDEST;
 use std::collections::BTreeSet;
@@ -24,10 +23,9 @@ use std::{env, fmt};
 /// These were 640,000 and 10,250,000 until fingers held the ground and the camera stayed above it, which takes 11,592. And they were
 /// 656,000 and 10,262,000 until northern lights came out of their image without a table of the air as well, and on some GPUs from
 /// everywhere. That takes 1,040, which was 104 more than there was room for in the library, and in the package it was one step more.
-/// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,752. All of it was 10,274,000 until
-/// there was an icon. That takes 12,836, but most of it lies where the gap before the library was: a package with it is 740 larger.)
+/// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,752.)
 pub const LARGEST_LIBRARY: usize = 667_000;
-pub const LARGEST_PACKAGE: usize = 10_275_000;
+pub const LARGEST_PACKAGE: usize = 10_274_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 131,336, and the names of its functions, which take 263,128. The rest is for what is still to come.
@@ -39,11 +37,6 @@ pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 const MANIFEST: &str = include_str!("manifest.txt");
 /// And what the debug package's says, with a version of its own for each commit.
 const DEBUG_MANIFEST: &str = include_str!("manifest_debug.txt");
-
-/// All that has a number in the package, as `aapt2 dump resources` prints it: the icon, its three layers, and the paints of these.
-/// And which layer is which, as `aapt2 dump xmltree` prints that.
-const LIST: &str = include_str!("resources.txt");
-const ICON: &str = include_str!("icon.txt");
 
 /// Some words that the library of the debug package has in it: functions that it calls, programs that it starts, and what it says. In
 /// the one for everybody there is none of them, for all of that is absent there. And a debug package without them has no log, or no
@@ -103,10 +96,9 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
     }
     let there = files(&bytes).map_err(wrong)?;
     let plain = without_signature(&bytes, there.last().map_or(0, |(_, place)| place.end));
-    let (shipped, icon) = (shipped(root), kind.icon());
+    let shipped = shipped(root);
     let is_known = |name: &str| {
         ["AndroidManifest.xml", PLACE].contains(&name)
-            || android::files(&icon).iter().any(|known| known == name)
             || shipped.iter().any(|(known, _)| known == name)
             || more.iter().any(|(known, _)| known == name)
     };
@@ -125,17 +117,11 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
             return Err(wrong(format!("{name} is not what it should be")));
         }
     }
-    let (mut manifest, library) = (inside("AndroidManifest.xml")?, inside(PLACE)?);
-    // (And what else `aapt2` has made.)
-    for name in android::files(&icon) {
-        manifest.extend(inside(&name)?);
-    }
+    let (manifest, library) = (inside("AndroidManifest.xml")?, inside(PLACE)?);
     // A library has to begin at a multiple of 16 KB, everything else at one of 4 bytes.
     let aligned = run(tools.build("zipalign").args(["-c", "-P", "16", "4"]).arg(package));
     aligned.map_err(|_| wrong("Android cannot map what is in it from where it is".into()))?;
-    let manifest_says = dump(tools, package, &["xmltree", "--file", "AndroidManifest.xml"])?;
-    fits("manifest", &manifest_says, &expected).map_err(wrong)?;
-    icon_fits(tools, package, &icon).map_err(wrong)?;
+    manifest_fits(tools, package, &expected).map_err(wrong)?;
 
     if library.len() > largest_library {
         return Err(wrong(format!("the {} bytes of its library are more than their budget of {largest_library}", library.len())));
@@ -227,41 +213,21 @@ fn facts(tree: &str) -> impl Iterator<Item = String> + '_ {
     tree.lines().filter_map(fact)
 }
 
-/// What the SDK's own reader has to say of a package.
-fn dump(tools: &Tools, package: &Path, what: &[&str]) -> Result<String, String> {
-    run(tools.build("aapt2").arg("dump").args(what).arg(package))
-}
-
-/// Whether something says what it should, from the first line to the last, and nothing else. A phone goes by what the manifest
-/// says, and in most cases has no word for what is wrong with it.
-fn fits(what: &str, tree: &str, expected: &str) -> Result<(), String> {
-    let (mut said, mut known) = (facts(tree), facts(expected));
+/// Whether the manifest says what it should, from the first line to the last, and nothing else. A phone goes
+/// by what it says, and in most cases has no word for what is wrong with it.
+fn manifest_fits(tools: &Tools, package: &Path, expected: &str) -> Result<(), String> {
+    let tree = run(tools.build("aapt2").args(["dump", "xmltree", "--file", "AndroidManifest.xml"]).arg(package))?;
+    let (mut said, mut known) = (facts(&tree), facts(expected));
     loop {
         match (said.next(), known.next()) {
             (None, None) => return Ok(()),
             (is, should) if is == should => {}
             (is, should) => {
                 let [is, should] = [is, should].map(|line| line.map_or("nothing more".into(), |line| line.trim().to_string()));
-                return Err(format!("its {what} says {is}, and not {should}"));
+                return Err(format!("its manifest says {is}, and not {should}"));
             }
         }
     }
-}
-
-/// Whether the icon is the one of this program, and nothing but the icon has a number.
-fn icon_fits(tools: &Tools, package: &Path, drawing: &Drawing) -> Result<(), String> {
-    let list = dump(tools, package, &["resources"])?;
-    // (One line has the name of the package. The manifest has it, too.)
-    let list: Vec<&str> = list.lines().filter(|line| !line.starts_with("Package name=")).collect();
-    fits("list of resources", &list.join("\n"), LIST)?;
-    let tree = |file: &str| dump(tools, package, &["xmltree", "--file", file]);
-    fits("icon", &tree(android::ICON)?, ICON)?;
-    for (file, shapes) in android::LAYERS.into_iter().zip(drawing.layers()) {
-        if android::layer(file, LIST, &tree)? != shapes {
-            return Err(format!("{file} is not what is drawn for it"));
-        }
-    }
-    Ok(())
 }
 
 /// Whether each phone that the package is for loads this library. How many functions of the system

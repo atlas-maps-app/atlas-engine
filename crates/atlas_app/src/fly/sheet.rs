@@ -17,6 +17,9 @@ use paper::{Buttons, Paper, Place};
 pub const EVERY: Duration = Duration::from_millis(500);
 /// A finger that moves so far on a page, in points, moves the page, and presses nothing any more.
 const MOVES: f64 = 10.0;
+/// So long whatever a button does now was on show before a finger went down that means it. Two taps in a row are quicker, and so is somebody who
+/// has not read yet what it does.
+pub const READS: Duration = Duration::from_secs(1);
 /// More fingers than people have.
 const FINGERS: usize = 12;
 
@@ -46,6 +49,8 @@ pub struct Sheet<What> {
     /// Fingers that went down on it, wherever they are now, and the first of them.
     fingers: [Option<u32>; FINGERS],
     held: Option<Held<What>>,
+    /// What takes no finger yet, and since when it is on show. Nothing: no picture has it yet.
+    early: Option<(What, Option<Instant>)>,
     /// By how many rows its page is moved up, or down if it is one that is moved from its end, and how far it can be moved.
     pub moved: u32,
     pub farthest: u32,
@@ -71,6 +76,7 @@ impl<What: Copy + PartialEq> Sheet<What> {
             written: None,
             fingers: [None; FINGERS],
             held: None,
+            early: None,
             moved: 0,
             farthest: 0,
             is_from_the_end: false,
@@ -85,6 +91,22 @@ impl<What: Copy + PartialEq> Sheet<What> {
     /// There is to be a picture for it, though nothing on it is another character.
     pub fn wants_a_picture(&mut self) {
         self.changes += 1;
+    }
+
+    /// What was done just now has made a button do this, or has told what it does. So it takes no finger that went down before that was on show for
+    /// a while ([`READS`]).
+    pub fn has_to_be_read(&mut self, does: What) {
+        self.early = Some((does, None));
+        // (That there is a picture of it must not hang on whether any character is another one.)
+        self.wants_a_picture();
+        self.is_old = true;
+    }
+
+    /// There is a picture on show with all that was done by now.
+    pub fn is_on_show(&mut self) {
+        if let Some((_, since @ None)) = &mut self.early {
+            *since = Some(Instant::now());
+        }
     }
 
     /// Puts it into a frame.
@@ -149,9 +171,9 @@ impl<What: Copy + PartialEq> Sheet<What> {
         }
     }
 
-    /// A finger did something at this place of the picture, in pixels, with so many of them to a point. Nothing if that is none of its
-    /// own fingers. And else what it has pressed, if it has.
-    pub fn takes(&mut self, id: u32, phase: Phase, at: (f64, f64), density: f64) -> Option<Option<What>> {
+    /// A finger did something at this place of the picture, in pixels, with so many of them to a point. `when`: the finger did it then, and the
+    /// program may hear of it much later. Nothing if that is none of its own fingers. And else what it has pressed, if it has.
+    pub fn takes(&mut self, id: u32, phase: Phase, at: (f64, f64), density: f64, when: Instant) -> Option<Option<What>> {
         let known = self.fingers.iter().position(|finger| *finger == Some(id));
         let known = match phase {
             // (Its number may be that of one whose end nobody has heard of.)
@@ -172,15 +194,22 @@ impl<What: Copy + PartialEq> Sheet<What> {
         if matches!(phase, Phase::Up | Phase::Cancelled) {
             self.fingers[known] = None;
         }
-        Some(self.finger(id, phase, at, density))
+        Some(self.finger(id, phase, at, density, when))
+    }
+
+    /// Whether a finger that went down then cannot have meant this. (If it went down before there was a picture of it, no time has passed since.)
+    fn is_early(&self, does: What, when: Instant) -> bool {
+        let is_new = |since: Instant| when.saturating_duration_since(since) < READS;
+        self.early.is_some_and(|(what, since)| what == does && since.is_none_or(is_new))
     }
 
     /// One of its own fingers does something.
-    fn finger(&mut self, id: u32, phase: Phase, (x, y): (f64, f64), density: f64) -> Option<What> {
+    fn finger(&mut self, id: u32, phase: Phase, (x, y): (f64, f64), density: f64, when: Instant) -> Option<What> {
         let does = self.place.and_then(|place| place.cell((x, y))).and_then(|cell| self.buttons.at(cell));
         if phase == Phase::Down {
             // (Another one beside the first has nothing to do.)
             if self.held.is_none_or(|held| held.id == id) {
+                let does = does.filter(|does| !self.is_early(*does, when));
                 self.held = Some(Held { id, from: y, last: y, moves: false, does });
                 self.is_old = true;
             }

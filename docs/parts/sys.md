@@ -37,7 +37,8 @@ same ([what it consists of](app.md#how-large-it-is)).
 | `PerThread` | numbers that every thread has for itself, for [the counting of allocations](measure.md) |
 | `Thread`, `Shared`, `Guard` | a thread that works for another one, and what they share |
 | `Float` | `sqrt`, `sin`, `floor` and the like of an `f64` |
-| `https` | on a Mac: one question to a server, and its answer ([below](#a-question-by-https)) |
+| `https`, `java::https` | on a Mac, and on a phone with the feature `internet`: one question to a server, and its answer ([below](#a-question-by-https)) |
+| `java` | with the feature of that name, which nothing for everybody has: how a program without any Java asks Java for something, which is the only one on Android that has it ([below](#java)) |
 | `start`, `fail` | how the program begins, and how it ends if something in it is wrong |
 
 `c.rs` declares the functions of the system, and nothing else in the program does. The list of them is in
@@ -62,7 +63,7 @@ same ([what it consists of](app.md#how-large-it-is)).
 | **A folder, a pipe or a device instead of a file.** | It is not opened, but refused as "not a file". (std opens everything: for a pipe that nobody writes to one waits for ever.) So a script of `--script` has to be a file as well. What the system makes up while one reads has no size, such as the files in Linux's `/proc`: that comes out empty, or is refused. (`File::read_at` does not ask for the size, and reads them piece by piece.) |
 | **A file grows or shrinks** while it is read. | One gets what it had when it was opened, or less. |
 | **Whether a file was written** may only be known when it is closed. | That is asked too. (std does not.) |
-| **The program ends while it writes a file**, or the machine does. | `write_file` leaves half of it, as std does. `replace_file` writes beside it, waits until the disk has it (`fsync`), and only then gives it its name. On a Mac the disk may still have it in a memory of its own then. (`F_FULLFSYNC` would wait for that as well. If the power fails in that moment, what is kept so far is an older one, or damaged, which its reader has to notice.) A `Growing` does not wait for the disk: if only the program ends all is there that was added, and if the machine does the last of it may not be. |
+| **The program ends while it writes a file**, or the machine does. | `write_file` leaves half of it, as std does. `replace_file` writes beside it, waits until the disk has it (`fsync`), and only then gives it its name. `keep_file`, for what somebody has chosen [on a phone](ask.md#on-a-phone-a-switch), waits for that name as well, or until the disk knows that a file is gone. On a Mac the disk may still have it in a memory of its own then. (`F_FULLFSYNC` would wait for that as well. If the power fails in that moment, what is kept so far is an older one, or damaged, which its reader has to notice.) A `Growing` does not wait for the disk: if only the program ends all is there that was added, and if the machine does the last of it may not be. |
 | **Something is in the place of a file already**: a pipe, or a link to somewhere else. | `write_file` opens it, as std does. `replace_file` never opens what it finds: it makes a new file, and that takes the place. |
 
 **A failure** says what and where in one line, and ends the program by the signal SIGABRT, which is what the caller saw
@@ -147,7 +148,30 @@ promised of the connection, and how each of it is tested, is in [ask.md](ask.md#
   system's `heap` and `leaks`; no test holds it).
 - **"Waiting" is an end.** The system calls it that when a connection has failed and it would try again as soon as something
   changes, for ever.
+- **On Android it is Java that does it**, and `java::https` asks it to (`java/connection.rs`), behind the feature
+    `internet`. It takes the same, and the same comes of it. If nobody could be asked it says why, in the words of a Mac or in
+  one of five of its own, for Java can refuse more. What waits for the server and for whoever asks is one piece of code
+  for both (`question.rs`). How Java is asked, and what for, is in [ask.md](ask.md#on-a-phone-java).
 - On other systems there is no such function yet.
+
+## Java
+
+Some of what Android has only Java can ask for, and there is none in any of our programs. Java has functions for [those
+that are not written in it](https://developer.android.com/ndk/guides/jni-tips), in a table that it hands out: `java.rs`
+says at which place each one is that is needed. A `Machine` is the Java of the process, with the age of this Android,
+and `Java::new` makes the thread that asks for it one that may ask Java for something, until that goes. Then `ask` calls
+whatever has a name there: a `Member` says of which class it is, what it takes and gives, and since which Android it is
+there. After each call it is asked whether something was thrown, and that is what comes out then. Nothing of Java's is
+kept: what a call gives belongs to a frame, and goes with it (`apart`). (But for one thing, while a question is on its
+way: the socket, which two threads have to do with.)
+
+**It is behind a feature, `java`**, which the [debug package](debug.md#without-any-java-of-our-own) switches on, and
+`internet` as well, and is not in what everybody gets. What is asked for by its name stands with whoever asks, in one
+list for each (`members!`), so that `xtask abi` can look for all of it in Android's own classes.
+(`atlas_window/src/ndk/java.rs` has the one of the debug package, and `java/names.rs` here the one of the connection.)
+The places of the functions and the types that they take are in the table of the window's side of Android, and compared
+with the NDK's `jni.h` with that ([android](android.md#sources)). In tests Java is played (`stand_in/java.rs` in
+`atlas_window`), and the connection also has a real one, which `begin` starts for them.
 
 ## How the declarations are known to be right
 

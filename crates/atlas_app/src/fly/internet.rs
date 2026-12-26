@@ -12,19 +12,40 @@ use crate::kp;
 pub use crate::live::State;
 use atlas_frame::panel::Color;
 pub use atlas_gate::ask::LICENCE;
-use atlas_gate::ask::Source;
+use atlas_gate::ask::{Ask, Source};
 
-/// How it stands, line by line, and in which colour.
+/// Hands over what is to be known before anybody turns it on: about what, and the words. (`atlas_gate::ask` has the question word for word, and
+/// docs/parts/ask.md all that others see of it.)
+pub fn told(each: impl FnMut((&str, &str))) {
+    let about = Source::Kp.about();
+    let who = Line::of(format_args!("GFZ Potsdam, {}, is asked, at most {} times in 24 hours.", about.host, about.a_day));
+    let all = [
+        ("what", "The lights in the picture get as strong as they are now (Kp, 0 to 9)."),
+        ("who", who.text()),
+        ("sent", "Two dates, today's and yesterday's. Nothing about you or this phone."),
+        ("seen", "Your internet address, when it asks, and roughly which system you have. Every server sees that."),
+    ];
+    all.into_iter().for_each(each);
+}
+/// Their words begin so many characters after what they are about.
+pub const ABOUT: u32 = 5;
+
+/// How it stands, line by line, and in which colour. **That it asks, or will, is only said while nothing is wrong**, for it may be
+/// just that why it cannot. While it is off nobody is asked, and only one thing can be wrong: that this could not be kept. Then it may be
+/// on again when the program is started anew.
 pub fn how_it_stands(state: &State<'_>, usual: f32, mut each: impl FnMut(Color, &Line)) {
-    let State { on, lights, waits, kp, asked, last, wrong } = *state;
+    let State { on, lights, waits, kp, last, wrong } = *state;
     let mut says = |ink: Color, what: core::fmt::Arguments<'_>| each(ink, &Line::of(what));
     let kp = kp.filter(|_| on && lights);
     let first = match kp {
+        _ if !on && wrong.is_some() => "It is off. Nobody is asked until a restart.",
         _ if !on => "It is off. Nobody is asked.",
         _ if !lights => "It is on, but the lights are switched off. Until they are back nobody is asked.",
-        Some(_) => "It is on. It asks when a new number is due.",
+        Some(_) if wrong.is_none() => "It is on. It asks when a new number is due.",
+        Some(_) => "It is on.",
         None if waits => "It is on, and asks just now.",
-        None => "It is on, but there is no number yet. It asks again by itself.",
+        None if wrong.is_none() => "It is on, but there is no number yet. It asks again by itself.",
+        None => "It is on, but there is no number yet.",
     };
     says(Color::Title, format_args!("{first}"));
     match kp {
@@ -41,12 +62,14 @@ pub fn how_it_stands(state: &State<'_>, usual: f32, mut each: impl FnMut(Color, 
         None if lights => says(Color::Ink, format_args!("Kp {usual:.2}, as usual. Nobody has measured it.")),
         None => {}
     }
-    if asked > 0 {
-        let times = if asked == 1 { Line::of(format_args!("once")) } else { Line::of(format_args!("{asked} times")) };
-        let minute = last.map_or(0, |last| last.rem_euclid(86_400) / 60);
-        says(Color::Dim, format_args!("Asked {} in 24 hours, last {:02}:{:02} UTC.", times.text(), minute / 60, minute % 60));
+    // (With its day, for it may have been off for long.)
+    if let Some((last, day)) = last.and_then(|last| Some((last, Ask::kp(last)?.date()))) {
+        let minute = last.rem_euclid(86_400) / 60;
+        says(Color::Dim, format_args!("Last asked on {day} at {:02}:{:02} UTC.", minute / 60, minute % 60));
     }
-    if let Some(why) = wrong {
-        says(Color::Late, format_args!("What is wrong: {why}"));
+    match wrong {
+        Some(why) if on => says(Color::Late, format_args!("What is wrong: {why}")),
+        Some(why) => says(Color::Late, format_args!("Not saved: {why}")),
+        None => {}
     }
 }

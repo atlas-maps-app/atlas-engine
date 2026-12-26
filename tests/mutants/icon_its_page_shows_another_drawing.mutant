@@ -1,8 +1,0 @@
-# The pictures on the page of a release are not what the programs have.
-file: xtask/src/icon/releases.rs
-killed-by: -p xtask a_release_with_an_old_icon_is_refused
---- find
-.apart(&read(RELEASE, name)?, 2) > 0.0 {
---- replace
-.apart(&read(RELEASE, name)?, 2) > 1.0 {
---- end

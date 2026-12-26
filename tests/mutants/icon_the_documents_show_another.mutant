@@ -1,8 +1,0 @@
-# The icon has square corners now, and the documents still show round ones.
-file: xtask/src/icon.rs
-killed-by: -p xtask the_command_writes_the_pictures_that_the_documents_show
---- find
-A16,16 0 0 1 90,34L90,74
---- replace
-L90,18L90,34L90,74
---- end

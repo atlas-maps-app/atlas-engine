@@ -1,8 +1,0 @@
-# The page of a release goes to the picture on main, and shows whatever becomes of that one there.
-file: xtask/src/icon/releases.rs
-killed-by: -p xtask a_release_with_an_old_icon_is_refused
---- find
-atlas-engine/v{version}/docs
---- replace
-atlas-engine/main/docs
---- end

@@ -1,9 +1,0 @@
-# What the file for a Mac is made of stays beside the bundle, and the next bundle cannot be made.
-file: xtask/src/icon/mac.rs
-killed-by: -p xtask whoever_has_no_iconutil_is_told_so
---- find
-    fs::remove_dir_all(folder).map_err(wrong)?;
-
---- replace
-
---- end

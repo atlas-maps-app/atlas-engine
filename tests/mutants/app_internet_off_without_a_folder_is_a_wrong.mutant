@@ -1,0 +1,8 @@
+# It is turned off where nothing can be kept, neither yes nor no. So it says that it may be on in the next start, which cannot be.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_will_be_asked_and_it_says_why
+--- find
+return if on { Err(NO_FOLDER.to_string()) } else { Ok(()) }
+--- replace
+return Err(NO_FOLDER.to_string())
+--- end

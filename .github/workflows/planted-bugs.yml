@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: icon_from_edge_to_edge_on_a_mac,icon_its_pictures_stay_behind,icon_of_the_last_release,icon_its_page_shows_another_drawing,icon_two_releases_look_the_same,icon_a_page_without_its_icon,icon_a_page_shows_what_comes_later,icon_another_one_after_1_0,icon_the_first_release_had_one,icon_nobody_asks_before_a_release
+      ONLY: internet_a_finger_counts_when_it_is_heard_of,internet_a_second_is_a_moment,internet_nobody_has_seen_it_and_it_counts,internet_off_for_good,internet_the_cross_turns_it_on,internet_two_taps_on_off_are_on,internet_the_debug_panel_asks_again_at_once,internet_the_debug_panel_can_only_turn_it_on,internet_the_debug_panel_goes_on_asking,internet_the_debug_panel_keeps_a_full_disk_to_itself,internet_the_debug_panel_keeps_something_back,internet_the_debug_panel_says_that_somebody_is_asked,internet_the_debug_panel_takes_a_quick_finger,internet_the_debug_panel_turns_it_on_untold,internet_a_switch_that_does_nothing,panel_finger_moves_the_map_too
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4

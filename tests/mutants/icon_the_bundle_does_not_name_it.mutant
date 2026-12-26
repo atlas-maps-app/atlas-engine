@@ -1,9 +1,0 @@
-# The icon is in the bundle, but the list there does not say so. A Mac shows the one that stands for any program.
-file: xtask/src/bundle.rs
-killed-by: -p xtask a_bundle_has_the_icon_that_its_list_names
---- find
-  <key>CFBundleIconFile</key><string>Atlas</string>
-
---- replace
-
---- end

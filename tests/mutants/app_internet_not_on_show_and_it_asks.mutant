@@ -1,0 +1,8 @@
+# Nobody tells whoever asks that the program is not on show.
+file: crates/atlas_app/src/live.rs
+killed-by: -p atlas_app --features internet,stand-in --test internet_switch e2e_internet_nobody_is_asked_while_it_is_not_on_show
+--- find
+is_open: atlas_window::on_show().map(|it| Box::new(move || it.is()) as _),
+--- replace
+is_open: None,
+--- end

@@ -3,6 +3,9 @@
 //! and what they do is done with fingers where they see the buttons.
 #![allow(dead_code)] // nobody needs all of it
 
+#[cfg(feature = "internet")]
+pub mod server;
+
 use atlas_android::ANativeActivity_onCreate;
 use atlas_engine::vulkan_trace::android as vulkan;
 use atlas_engine::vulkan_trace::{counts, is_at_work, since};
@@ -198,6 +201,12 @@ impl<'a> Person<'a> {
         } else {
             tap.into_iter().for_each(|input| self.activity.input(input));
         }
+    }
+
+    /// Somebody has read what is there now. (Some buttons take a finger only after a second.)
+    pub fn has_read_it(&self) {
+        self.rests();
+        std::thread::sleep(Duration::from_millis(1100));
     }
 
     /// Moves a finger to and fro, that is down here already: for a second, and for as long as it takes until there were some pictures of

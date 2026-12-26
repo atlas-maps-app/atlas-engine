@@ -1,8 +1,0 @@
-# The shadow of the A is so wide that it falls beside the globe, where nothing is for it to fall on.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask light_and_shadow_stay_on_the_globe
---- find
-[(9.8, 0x0d030d26)
---- replace
-[(11.8, 0x0d030d26)
---- end

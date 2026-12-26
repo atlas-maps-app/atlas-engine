@@ -395,11 +395,11 @@ fn it_is_gone_where_there_is_no_room() {
     let at = (40.0, 40.0);
     assert_eq!(sheet.goes_to(place), place);
     sheet.show(place.expect("there is room"), true);
-    assert_eq!((sheet.changes(), sheet.takes(1, Phase::Down, at, 1.0)), (1, Some(None)));
+    assert_eq!((sheet.changes(), sheet.takes(1, Phase::Down, at, 1.0, Instant::now())), (1, Some(None)));
     for _ in 0..2 {
         assert_eq!(sheet.goes_to(Place::closed((90, 160), 2.0)), None);
         assert_eq!((sheet.place, sheet.changes(), sheet.is_time(false)), (None, 2, false));
-        assert_eq!(sheet.takes(2, Phase::Down, at, 1.0), None);
+        assert_eq!(sheet.takes(2, Phase::Down, at, 1.0, Instant::now()), None);
     }
 }
 

@@ -1,8 +1,0 @@
-# Where a line has a corner the slice that closes it is on the wrong side, and outside a piece is missing.
-file: xtask/src/icon/fill.rs
-killed-by: -p xtask pixels_are_counted_and_mixed_as_light
---- find
-angle - turn.signum() * PI / 2.0
---- replace
-angle + turn.signum() * PI / 2.0
---- end

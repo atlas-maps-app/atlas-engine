@@ -1,8 +1,0 @@
-# Two digits of a corner of the coast have changed places.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask the_land_on_it_is_that_of_the_earth
---- find
-L43.5,65.2L39.7,59.4
---- replace
-L53.4,65.2L39.7,59.4
---- end

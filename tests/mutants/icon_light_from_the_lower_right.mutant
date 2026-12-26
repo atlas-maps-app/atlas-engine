@@ -1,8 +1,0 @@
-# The light on the globe comes from below, and the shadow of the A falls towards it.
-file: xtask/src/icon/drawing.rs
-killed-by: -p xtask light_and_shadow_stay_on_the_globe
---- find
-Radial([41.0, 39.0], 51.0, light)
---- replace
-Radial([67.0, 69.0], 51.0, light)
---- end

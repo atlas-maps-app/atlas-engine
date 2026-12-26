@@ -1,0 +1,11 @@
+# On the debug panel the first tap turns it on, and nobody has said what that is.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features internet,debug,e2e/internet,e2e/debug --test both_on_the_panel e2e_on_android_the_debug_panel_has_a_switch_for_the_internet
+--- find
+            (panel.asks, panel.sheet.moved) = (true, 0);
+            panel.sheet.has_to_be_read(What::TurnOn);
+
+--- replace
+            turn(app, true);
+
+--- end
