@@ -186,7 +186,8 @@ cargo run --release -p xtask -- heights --levels 8 --step 2 --to everest.heights
 - **The levels** are those from 4 on, the one after the last that ships, up to `--levels`. Each has the tiles that the picture touches, a
   rectangle of them on one face of the cube. A picture on two faces is refused.
 - **A picture with holes is refused**, with the reason and the place, and nothing is written: where it says by its tag that there are no
-  data, where something is no number, and where a height is one that no ground has (-32,767, without any tag).
+  data, where something is no number, and where a height is one that no land has (-32,767 or -9,999, without any tag): above 9,000 m or below
+  -500 m. The lowest shore, that of the Dead Sea, is at -430 m. So a picture of the floor of the sea is refused, too.
 - **Beside the picture**, in a tile that it only touches, the ground is the one that ships, on every level: at each place what
   `Grid::ground` says there, and no average of it. So whoever draws both sees the same ground there, to half a step, and between it and
   the picture's is a wall, one cell wide. (Averages of the ground that ships were up to 196 m off it, in the mountains around Everest.)
@@ -468,6 +469,17 @@ a tenth ice and the rest like dunes, it is 38 GB with steps of 1 m and 26 GB wit
 the forests of the north are a quarter less rough than this one, and 41 and 29 if steppes are half way
 between dunes and fields and the mountains half way between the Alps and Everest. That mixture is a guess.
 What each kind of ground takes no longer is.
+
+### Water on its coarser levels
+
+**The plan, not tried yet.** Heights of coarser levels are averages, and an average with any land in it is above 0. So narrow water goes
+([how wide it has to be](ground.md#known-flaws)), and a shore moves out into the sea. When the heights of the whole Earth are made, a mask of land and water is
+averaged beside them, with the same weights:
+
+- A place of a coarser level is land where the mask has one half or more, and then its height is the average of the land in it alone.
+- Else it is water.
+
+File and reader stay as they are: what is above 0 is land, as now. What that costs in bits, and whether shores then jump when a level changes, has to be measured.
 
 Level 12 has cells of 17 m on average and 24 m at most, less than the 31 m that the picture has from north
 to south, and four times as many of them. It would take two to three times as much, most of it for detail

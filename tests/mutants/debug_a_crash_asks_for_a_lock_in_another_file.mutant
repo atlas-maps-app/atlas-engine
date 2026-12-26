@@ -1,0 +1,11 @@
+# What runs after a crash calls some functions that stand in other files. A lock that one of those takes is as bad as one
+# that it takes itself.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p e2e --test rules e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken
+--- find
+    unsafe { KEPT.load(Ordering::Acquire).as_ref() }
+
+--- replace
+    unsafe { KEPT.load(Ordering::Acquire).as_ref() }.filter(|_| crate::debug::newest() < u64::MAX)
+
+--- end
