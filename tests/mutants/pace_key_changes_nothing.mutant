@@ -1,8 +1,0 @@
-# The key for all pixels in flight does nothing.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_a_world_that_moves_has_the_pixels_that_the_gpu_does_in_time
---- find
-            Key::Digit5 => self.fixed_scale = if self.fixed_scale.is_none() { Some(1.0) } else { None },
---- replace
-            Key::Digit5 => {}
---- end

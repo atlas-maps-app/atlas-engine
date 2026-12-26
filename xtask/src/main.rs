@@ -997,7 +997,7 @@ const STARTING: [&str; 15] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 22] = [
+const ANSWERED: [&str; 21] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_a_table_of_the_air_that_cannot_be_made_is_said",
     "e2e_a_world_that_cannot_be_enlarged_is_said",
@@ -1016,7 +1016,6 @@ const ANSWERED: [&str; 22] = [
     "e2e_window_goes_on_when_there_is_no_memory_for_the_air",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_land",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_relief",
-    "e2e_window_knows_what_there_is_no_memory_for",
     "e2e_window_keeps_the_land_when_there_is_no_memory_for_the_ice",
     "e2e_window_shows_the_buildings_when_it_cannot_enlarge",
     "e2e_window_with_a_smaller_world_says_that_it_is_the_land",

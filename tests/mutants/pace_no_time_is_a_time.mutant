@@ -1,8 +1,0 @@
-# A driver that says 0 of every picture has a GPU that is endlessly quick.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_time_of_nothing_is_none
---- find
-        let gpu = drawn.gpu_ns.filter(|ns| *ns > 0).map(seconds);
---- replace
-        let gpu = drawn.gpu_ns.map(|ns| seconds(ns.max(1)));
---- end

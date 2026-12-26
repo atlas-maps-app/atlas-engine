@@ -1,0 +1,8 @@
+# Java does not take the other thread, and it goes without a word: the one who asked waits until the time is over, and blames the server.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_java_may_refuse_every_step
+--- find
+        let Ok(java) = Java::new(machine, THREAD) else { return over(Some(DEAF)) };
+--- replace
+        let Ok(java) = Java::new(machine, THREAD) else { return };
+--- end

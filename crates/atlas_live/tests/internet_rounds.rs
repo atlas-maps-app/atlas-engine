@@ -249,7 +249,10 @@ fn e2e_internet_the_thread_goes_on_when_it_is_told_to() {
     world.shut.store(false, Ordering::Relaxed);
     live.go_on();
     within("an answer", || live.told().answers == 1 && live.is_settled());
-    assert_eq!((world.asked().len(), live.rests(), live.told().last), (1, false, Some(world.now())));
+    assert_eq!((world.asked().len(), live.rests()), (1, false));
+    // (The thread goes by the clock that everybody has, and that has gone on meanwhile.)
+    let last = live.told().last.expect("a time");
+    assert!((world.now()..=today().now()).contains(&last), "{last} is not since {}", world.now());
 }
 
 /// It is turned off while a question is on its way, and on again. Whoever asked before may still be busy with that. The next one does not

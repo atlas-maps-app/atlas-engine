@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly/measure.rs
 killed-by: -p atlas_android --test program e2e_on_android_each_line_is_drawn_in_its_own_quality
 --- find
-app.scene(case.tier, seen, true)
+    app.scene(case.tier, seen, true)
 --- replace
-app.scene(MAX_TIER, seen, true)
+    app.scene(MAX_TIER, seen, true)
 --- end

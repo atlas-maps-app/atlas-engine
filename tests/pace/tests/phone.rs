@@ -163,7 +163,7 @@ fn a_picture_takes_the_weak_phone_what_was_reckoned() {
     // tiers went to the sun in steps. From the prices since then follow 50 cycles, and 319 ms.
     let takes = |display: (u32, u32), tier, seen: Moment| {
         let phone = Phone { display, noise: 0.0, hiccups: 0.0, ..PHONES[1] };
-        phone.work(&seen, tier, 1.0, &mut Dice::new(1)) * 1.0e3
+        phone.work(&seen, tier, &mut Dice::new(1)) * 1.0e3
     };
     let (all, full, small) = (Moment { ground: ALL_RAYS, ..Moment::default() }, (1080, 2400), (720, 1600));
     let near = |found: f64, reckoned: f64| assert!((found / reckoned - 1.0).abs() < 0.01, "{found} ms, not {reckoned}");
@@ -184,7 +184,7 @@ fn chance_favours_nobody() {
     // are held up, for 3 to 12 ms.
     let work = |phone: &Phone| -> Vec<f64> {
         let mut dice = Dice::new(5);
-        (0..100_000).map(|_| phone.work(&Moment { ground: ALL_RAYS, ..Moment::default() }, 0, 1.0, &mut dice)).collect()
+        (0..100_000).map(|_| phone.work(&Moment { ground: ALL_RAYS, ..Moment::default() }, 0, &mut dice)).collect()
     };
     let noisy = work(&Phone { noise: 0.1, ..Phone::plain([1.0; 4]) });
     assert!(noisy.iter().all(|work| (0.9..1.1).contains(work)));

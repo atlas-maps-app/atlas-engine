@@ -35,8 +35,9 @@ const NOT_DONE: &str = "Java does not do what it is asked for";
 /// (Nobody hears of this one.)
 const GONE: &str = "nobody waits for it any more";
 
-/// Asks `host` as [`https`](crate::https) does on a Mac: the same comes of it, in the same words, and the same is promised. `name`
-/// is what the thread is called that asks. It gets no more than that from Java.
+/// Asks `host` as [`https`](crate::https) does on a Mac: the same comes of it, and the same is promised. (Why nobody could be asked it says
+/// in the same words, or in one of its own where Java has refused something.) `name` is what the thread is called that asks. It gets no
+/// more than that from Java.
 ///
 /// One place in the program may use this, `crates/atlas_live/src/wire.rs`, for what may be asked is not decided here.
 /// `tests/e2e/tests/rules.rs` holds that place, and what it hands over.

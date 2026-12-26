@@ -8,7 +8,6 @@
 #![forbid(unsafe_code)]
 
 pub mod adaptive;
-pub mod pace;
 #[cfg(feature = "panel")]
 pub mod panel;
 pub mod queue;

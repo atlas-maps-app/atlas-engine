@@ -73,31 +73,6 @@ pub const ATMOSPHERE_TIERS: [AtmosphereTier; 4] = [
 ];
 pub const MAX_TIER: u8 = (ATMOSPHERE_TIERS.len() - 1) as u8;
 
-/// How much more a pixel with ground or air costs at each tier with these parts than at the first one, for whoever chooses a tier. It is
-/// reckoned from instructions, which were counted in the programs, all sides of all branches (docs/parts/pace.md, "The phone"). A real GPU has
-/// prices of its own. Where the air comes out of a table all tiers are one program. So they are where northern lights come out of an image, which
-/// is so if the last picture had one ([`Frame::aurora`]). Where every pixel works out its own, that is from so far away that they take
-/// up a tenth of the globe at the most; or there is no table, and they may be all over the picture.
-pub fn tier_prices(features: Features, has_image: bool) -> [f32; MAX_TIER as usize + 1] {
-    const GROUND: f32 = 371.0;
-    const AIR: [f32; 4] = [1_231.0, 1_927.0, 2_971.0, 7_147.0];
-    const AIR_OUT_OF_A_TABLE: f32 = 226.0;
-    const LIGHTS: [f32; 4] = [5_500.0, 7_470.0, 10_430.0, 19_300.0];
-    const LIGHTS_OUT_OF_AN_IMAGE: f32 = 1_136.0;
-    let has = |part| features.contains(part);
-    let has_table = has(Features::ATMOSPHERE.with(Features::AIR_TABLE));
-    let prices: [f32; 4] = core::array::from_fn(|tier| {
-        let air = if has_table { AIR_OUT_OF_A_TABLE } else { AIR[tier] };
-        let lights = match (has_table, has_image) {
-            (_, true) => LIGHTS_OUT_OF_AN_IMAGE,
-            (true, false) => 0.1 * LIGHTS[tier],
-            (false, false) => LIGHTS[tier],
-        };
-        GROUND + if has(Features::ATMOSPHERE) { air } else { 0.0 } + if has(Features::AURORA) { lights } else { 0.0 }
-    });
-    prices.map(|price| price / prices[0])
-}
-
 /// Samples along each stretch of the view ray inside the aurora's layer, per
 /// quality tier.
 pub const AURORA_TIERS: [u8; 4] = [4, 6, 9, 18];
@@ -565,19 +540,6 @@ mod tests {
         for tier in 0..4 {
             assert_eq!(said(Features::ATMOSPHERE.with(Features::AIR_TABLE), tier), "the globe, air out of a table");
             assert_eq!(said(Features::AIR_TABLE, tier), "the globe, no air");
-        }
-    }
-
-    /// Tiers cost the same wherever they are the same program, and a better one more wherever they are not.
-    #[test]
-    fn a_better_tier_costs_more_where_it_is_another_program() {
-        let table = Features::ATMOSPHERE.with(Features::AIR_TABLE);
-        for (features, has_image) in [(table, false), (table.with(Features::AURORA), true), (Features::NONE, false)] {
-            assert_eq!(tier_prices(features, has_image), [1.0; 4], "{features:?}");
-        }
-        for features in [Features::ATMOSPHERE, Features::ALL, table.with(Features::AURORA)] {
-            let prices = tier_prices(features, false);
-            assert!(prices[0] == 1.0 && prices.windows(2).all(|pair| pair[1] > 1.1 * pair[0]), "{features:?}: {prices:?}");
         }
     }
 

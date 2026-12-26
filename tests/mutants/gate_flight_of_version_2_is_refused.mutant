@@ -1,8 +1,0 @@
-# What the version before this one has left is refused: whoever installs the newer package loses once more what they have switched.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_what_version_2_has_left_goes_on
---- find
-    if ![2, MARK[7]].contains(&version) {
---- replace
-    if version != MARK[7] {
---- end

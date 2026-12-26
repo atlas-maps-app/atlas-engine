@@ -184,8 +184,9 @@ What of it is tried, and where:
 - **By a phone that is played** (`crates/atlas_window/tests/internet.rs`), with a Java that is as strict as Android is
   when it looks for mistakes, and that does what Android does: a good certificate is good for any name there, and the
   versions are those of Android 10. It refuses each of the 95 steps of a question once, by throwing something, by giving
-  nothing, and by throwing something again when it is asked what that was. Every time there is a reason and no answer,
-  "nothing was sent" is said only if that is so, the connection is closed, and everything that was got is given back.
+  nothing, and by throwing something again when it is asked what that was. Every time there is a reason and no answer, at
+  once and not when the time is over, "nothing was sent" is said only if that is so, the connection is closed, and
+  everything that was got is given back. An answer is told before the connection is closed, however long that takes.
   The one who asks goes while Java waits for the address, for the server, for its certificate or for its answer, or just
   when all is ready: he is told at once, and the other thread ends as well. No other thread closes a socket that
   somebody uses.

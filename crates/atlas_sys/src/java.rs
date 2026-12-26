@@ -17,9 +17,11 @@ use core::ptr::null_mut;
 mod begin;
 #[cfg(feature = "internet")]
 mod connection;
-/// What the connection asks for by its name.
-#[cfg(any(feature = "internet", feature = "abi-table"))]
+/// What the connection asks for by its name. (Whoever compares it with what Android has sees it from outside, and nobody else.)
+#[cfg(feature = "abi-table")]
 pub mod names;
+#[cfg(all(feature = "internet", not(feature = "abi-table")))]
+mod names;
 
 #[cfg(feature = "abi-table")]
 pub use begin::{JavaVMInitArgs, JavaVMOption, begin, leave};
@@ -335,7 +337,8 @@ impl Java {
     ///
     /// # Safety
     /// Android has the member as it is written there, and `on` and the arguments are what its class and signature say: things that
-    /// this thread has got from Java and that are still there, or null where null may be.
+    /// this thread may use, since it has got them from Java or somebody keeps them for every thread, and that are still there, or null
+    /// where null may be.
     pub unsafe fn ask(&self, member: &Member, on: jobject, arguments: &[jvalue]) -> Result<Answer, Refused> {
         if self.machine.level < member.from {
             return Err(Refused::TooOld);

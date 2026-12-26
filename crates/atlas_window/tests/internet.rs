@@ -113,8 +113,26 @@ fn e2e_internet_a_question_goes_out_and_nothing_else() {
     assert_eq!(talks(&phone), [expected]);
 }
 
+/// An answer is told as soon as all of it is there. How long it takes to close the connection after that is up to whoever has made it, and
+/// nobody has to wait for it: then the time might be over, and the answer would be lost.
+#[test]
+fn e2e_internet_nobody_waits_for_a_goodbye() {
+    let holds = Arc::new(AtomicBool::new(false));
+    let theirs = holds.clone();
+    let says = move |_: &[u8]| {
+        theirs.store(true, Ordering::SeqCst);
+        (ANSWER.to_vec(), Then::Ends)
+    };
+    let phone = phone(Server { holds: holds.clone(), says: Arc::new(says), ..server() });
+    assert_eq!(ask(&phone, ROOM, Duration::from_secs(10), || true), Ok(ANSWER.to_vec()));
+    assert!(matches!(&phone.talks()[..], [Talk { is_closed: false, .. }]), "{:?}", phone.talks());
+    holds.store(false, Ordering::SeqCst);
+    assert!(matches!(&talks(&phone)[..], [Talk { is_closed: true, .. }]), "{:?}", phone.talks());
+}
+
 /// Whatever Java refuses, by throwing something or by giving nothing, and whether or not it can be asked what that was: there is a
-/// reason and no answer, everything is closed and given back, and "nothing was sent" is said only if that is so.
+/// reason and no answer, everything is closed and given back, and "nothing was sent" is said only if that is so. And it is said at once:
+/// nobody here waits for anybody, so nobody may say that the time was over.
 #[test]
 fn e2e_internet_java_may_refuse_every_step() {
     let hows = [Refusal::GivesNothing, Refusal::Throws].into_iter().chain((0..5).map(Refusal::ThrowsTwice));
@@ -125,7 +143,7 @@ fn e2e_internet_java_may_refuse_every_step() {
             // (In three pieces, so that one can be missing.)
             let phone = phone(Server { piece: 30, ..server() });
             phone.refuse(step, how);
-            let came = ask_in_peace(&phone);
+            let came = ask(&phone, ROOM, Duration::from_secs(20), || true);
             let talks = talks(&phone);
             if phone.asked() < step {
                 assert_eq!(came, Ok(ANSWER.to_vec()), "{how:?}: nothing was refused");
@@ -138,10 +156,10 @@ fn e2e_internet_java_may_refuse_every_step() {
                     whole += usize::from(some == ANSWER);
                 }
                 Err(Unsent(why)) => {
-                    assert!(!heard && !why.is_empty(), "{how:?} {step}: {why}, and the server has heard {talks:?}");
+                    assert!(!heard && !["", TOO_LATE].contains(&why), "{how:?} {step}: {why}, and the server has heard {talks:?}");
                     unsent += 1;
                 }
-                Err(Unanswered(why)) => assert!(!why.is_empty(), "{how:?} {step}"),
+                Err(Unanswered(why)) => assert!(!["", TOO_LATE].contains(&why), "{how:?} {step}: {why}"),
             }
             // (Whoever is refused twice may not even get to close it. Then Java does.)
             if let Refusal::ThrowsTwice(_) = how {

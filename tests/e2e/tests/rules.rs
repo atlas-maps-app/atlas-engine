@@ -1007,9 +1007,9 @@ fn e2e_one_place_sends_and_only_what_may_be_asked() {
         let tokens = lex(text).unwrap();
         assert!(!tokens.iter().any(|t| of_a_connection(&t)), "{file}: makes a connection of its own");
     }
-    // The same by Java: whom it looks for, who the server has to be, and what it gets. Whatever else Java is asked for there does not
-    // take a text, and nobody else has these names (above).
-    let of_java: Vec<(&str, String)> = ["call", "number", "one"].iter().flat_map(|how| calls(how)).collect();
+    // The same by Java: whom it looks for, who the server has to be, and what it gets, whichever of the ways to ask it is taken. Whatever
+    // else Java is asked for there does not take a text, and nobody else has these names (above).
+    let of_java: Vec<(&str, String)> = ["ask", "call", "number", "one"].iter().flat_map(|how| calls(how)).collect();
     let handed = |member: &str| -> Vec<(&str, &str)> {
         let begin = format!("&{member},");
         of_java.iter().filter_map(|(file, what)| Some((*file, what.strip_prefix(&begin)?))).collect()

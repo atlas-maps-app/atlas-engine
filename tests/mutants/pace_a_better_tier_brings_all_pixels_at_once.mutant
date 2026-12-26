@@ -1,8 +1,0 @@
-# When a better tier comes the scale is found anew. So the picture, which was getting sharper bit by bit, is sharp at once.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale all_pixels_come_back_when_the_gpu_does
---- find
-            self.scale = if to > self.tier { self.scale } else { 0.0 };
---- replace
-            self.scale = 0.0;
---- end

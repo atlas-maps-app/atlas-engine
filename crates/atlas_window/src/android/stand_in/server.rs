@@ -18,7 +18,7 @@ pub struct Server {
     /// For as long as this is so nobody says which these are. Java knows no limit for that.
     pub search: Arc<AtomicBool>,
     pub shows: Shows,
-    /// For as long as this is so it does not show that.
+    /// For as long as this is so it does not show that. And once it has, for as long nobody gets to close the connection.
     pub holds: Arc<AtomicBool>,
     /// What it says to what it has heard, and what comes after that.
     pub says: Says,
@@ -284,6 +284,9 @@ impl Servers {
                 if line.waits.is_some_and(|thread| thread != thread::current().id()) {
                     return Some(fault("another thread is in there, and nobody has promised how long this takes"));
                 }
+                if line.talk.is_secret && !self.ends && self.holds() {
+                    return Some(Err(Wrong::NotYet));
+                }
                 line.talk.is_closed = true;
                 Ok(Answer::Nothing)
             }
@@ -304,6 +307,10 @@ impl Servers {
         self.lines.retain(|line| of(line).talk.is_closed || Arc::strong_count(line) > 1);
     }
 
+    fn holds(&self) -> bool {
+        self.one.as_ref().is_some_and(|server| server.holds.load(Ordering::SeqCst))
+    }
+
     /// Whoever is in a connection of this kind waits there for what the server says next.
     fn waits(&self, line: &mut Line, waited: Duration) -> Result<Answer, Wrong> {
         let is_patient = !self.ends && line.silence.is_none_or(|silence| waited < silence);
@@ -322,7 +329,7 @@ impl Servers {
                 return throws(handshake, "Connection closed by peer");
             }
             Shows::Nothing => return self.waits(line, waited),
-            _ if self.one.as_ref().is_some_and(|server| server.holds.load(Ordering::SeqCst)) => return self.waits(line, waited),
+            _ if self.holds() => return self.waits(line, waited),
             Shows::TooOld if !speaks("TLSv1.1") => return throws(handshake, "Failure in SSL library: TLSV1_ALERT_PROTOCOL_VERSION"),
             Shows::Bad => false,
             Shows::OtherName => !line.checks_the_name,

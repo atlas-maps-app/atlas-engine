@@ -62,11 +62,11 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 656,192 | 1,050,656 |
-| of that: the log, the panel, and the page after a start that has failed | | 131,336 |
-| of that: the names of its functions | | 263,128 |
-| all of it | 10,265,524 | 10,658,740 |
-| budget for the library and for all of it | 660,000 and 10,270,000 | 1,100,000 and 10,710,000 |
+| the library | 666,216 | 1,065,640 |
+| of that: the log, the panel, and the page after a start that has failed | | 131,643 |
+| of that: the names of its functions | | 267,781 |
+| all of it | 10,273,716 | 10,675,124 |
+| budget for the library and for all of it | 667,000 and 10,274,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
 library there have to be some words that only the log has, and in the one for everybody there may be none of them.

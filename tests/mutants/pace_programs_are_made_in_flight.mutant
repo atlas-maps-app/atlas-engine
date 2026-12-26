@@ -1,8 +1,0 @@
-# What enlarges the world is made when the first picture is late, which is in the middle of a movement.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_no_program_is_made_for_what_comes_into_sight
---- find
-        if !can_enlarge && app.enlarges && app.fixed_scale.is_none() {
---- replace
-        if false && !can_enlarge && app.enlarges && app.fixed_scale.is_none() {
---- end

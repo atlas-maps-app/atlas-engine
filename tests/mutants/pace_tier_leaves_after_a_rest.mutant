@@ -1,8 +1,0 @@
-# The clock of a GPU that wakes up is taken for a weak GPU.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale no_tier_changes_right_after_a_rest
---- find
-        if now - self.woke < AWAKE {
---- replace
-        if now - self.woke < 0.0 {
---- end

@@ -40,8 +40,7 @@ use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, FlyConfig, FlyControls, Motion};
 use atlas_engine::{Engine, EngineConfig, FRAMES_IN_FLIGHT, GpuError, Settings};
 use atlas_frame::adaptive::{Adaptive, Target};
-use atlas_frame::pace::{Choice, Drawn, Pace};
-use atlas_frame::{Features, Frame, OutputMode, Sky, scale};
+use atlas_frame::{Features, Frame, OutputMode, Sky};
 use atlas_gate::Flight;
 use atlas_geo::stars::Stars;
 use atlas_globe::MAX_TIER;
@@ -64,7 +63,6 @@ pub const KEYS: &str = "\
   , .               turn time back or forward, and with it the sky
   - =               darker, brighter; X lets the exposure follow the light
   1 2 3 4           fix the quality tier, 0 chooses by itself
-  5                 all pixels in flight, too, or as many as the GPU does in time
   M O H             Moon, planets, stars on or off
   G T N U C         graticule, atmosphere, northern lights, sun, land on or off
   K I V B Y         lakes, ice, rivers, borders, roads on or off
@@ -119,8 +117,6 @@ struct Scene {
     density: f32,
     features: Features,
     tier: u8,
-    /// How large the world is drawn against the picture ([`Frame::scale`]).
-    scale: f32,
     /// Unix time, which places the sun and the Moon.
     time: f64,
     /// Seconds, which move the aurora.
@@ -175,13 +171,6 @@ struct App<'a> {
     ground: Option<Given>,
     /// `None`: the controller chooses.
     fixed_tier: Option<u8>,
-    /// How large the world is drawn against the picture, always. `None`: in flight as large as the GPU does it in time, and at
-    /// rest with all pixels.
-    fixed_scale: Option<f32>,
-    /// How large it is in the picture on show, against the picture: in width and height, from a half to 1.
-    scale_on_show: f64,
-    /// False when the GPU could not make what enlarges a world that is drawn smaller.
-    enlarges: bool,
     /// Unix time shown, which places the sun, the Moon and all else in the sky, and how far keys have moved
     /// it from the one that it is.
     time: f64,
@@ -339,7 +328,6 @@ impl App<'_> {
                 let tier = [Key::Digit1, Key::Digit2, Key::Digit3, Key::Digit4].iter().position(|k| *k == key).unwrap_or(0);
                 self.fixed_tier = Some((tier as u8).min(MAX_TIER));
             }
-            Key::Digit5 => self.fixed_scale = if self.fixed_scale.is_none() { Some(1.0) } else { None },
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
             Key::T => (self.features, self.no_table_at) = (toggle(self.features, Features::ATMOSPHERE), None),
             Key::N => self.features = toggle(self.features, Features::AURORA),
@@ -493,8 +481,8 @@ impl App<'_> {
             let scene = Scene { camera, ..self.scene(tier, Seen { adapting: false, aurora: false }, in_motion) };
             self.build(&scene, None)?.map_err(|e| e.to_string())?;
             let mut ready = self.engine.prepare(&self.frame);
-            if ready.as_ref().is_err_and(|why| self.draws_all_pixels(why)) {
-                self.build(&Scene { scale: 1.0, ..scene }, None)?.map_err(|e| e.to_string())?;
+            if ready.as_ref().is_err_and(|why| crate::draws_all_pixels(why, &mut self.frame)) {
+                self.build(&scene, None)?.map_err(|e| e.to_string())?;
                 ready = self.engine.prepare(&self.frame);
             }
             match ready {
@@ -504,30 +492,6 @@ impl App<'_> {
             };
         }
         Ok(())
-    }
-
-    /// Whether the GPU could not make what enlarges a smaller world. Then it is not asked again: from now on every picture has all pixels.
-    fn draws_all_pixels(&mut self, why: &GpuError) -> bool {
-        let is_so = crate::draws_all_pixels(why, &mut self.frame);
-        self.enlarges &= !is_so;
-        is_so
-    }
-
-    /// Has the programs made, and the image, that a picture like this one needs when its world is drawn smaller. Else they would be
-    /// made when the first movement begins to be late, and it would stand still for that. False if not even the picture with
-    /// all pixels can be had: [`draw`](Self::draw) knows what to do then, and what is missing is not what enlarges.
-    fn get_ready_to_enlarge(&mut self, scene: &Scene) -> Result<bool, String> {
-        for scale in [1.0, scale::SMALLEST] {
-            let ready = self.build(&Scene { scale, ..*scene }, None)?;
-            #[cfg(feature = "panel")]
-            self.panel.sheet.put(&mut self.frame);
-            match ready.and_then(|()| self.engine.prepare(&self.frame)) {
-                Err(_) if scale == 1.0 => return Ok(false),
-                Err(why) if self.draws_all_pixels(&why) => {}
-                result => drop(result.map_err(|e| e.to_string())?),
-            }
-        }
-        Ok(true)
     }
 
     fn drop_land(&mut self) -> Result<(), String> {
@@ -669,7 +633,6 @@ impl App<'_> {
             density: self.density(),
             features,
             tier,
-            scale: self.fixed_scale.filter(|_| self.enlarges).unwrap_or(1.0),
             time: self.time,
             sky: self.sky,
             exposure: self.exposure(),
@@ -702,7 +665,6 @@ impl App<'_> {
             in_motion: scene.in_motion || self.window.is_handheld(),
         };
         let (earth, engine, frame) = (self.earth.as_mut(), &mut self.engine, &mut self.frame);
-        frame.scale = scene.scale;
         match is_all {
             Some(is_all) => land::build(earth, engine, frame, &view, shown, &settings, is_all),
             None => land::sketch(earth, engine, frame, &view, shown, &settings).map(Ok),
@@ -738,7 +700,7 @@ impl App<'_> {
                 (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
                 return Ok(FrameStats::default()); // as below
             }
-            Err(why) if self.draws_all_pixels(&why) => return self.draw(&Scene { scale: 1.0, ..*scene }, is_all),
+            Err(why) if crate::draws_all_pixels(&why, &mut self.frame) => return self.draw(scene, is_all),
             Err(GpuError::NoTarget) if self.earth.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
@@ -761,9 +723,6 @@ impl App<'_> {
             ));
         }
         self.drawn += stats.presents as u64;
-        if stats.presents > 0 {
-            self.scale_on_show = self.frame.share();
-        }
         Ok(stats)
     }
 }
@@ -771,15 +730,13 @@ impl App<'_> {
 /// Whether `new` would look like `old`. The sun may move a little: with the
 /// real time running, a still view is redrawn every few seconds. So may an
 /// aurora, for a moment. And another tier is another picture only if something in it goes by
-/// that: out of a table the air is the same in all of them. A world that was drawn smaller while something
-/// moved is drawn with all pixels when it rests, and not before.
+/// that: out of a table the air is the same in all of them.
 fn looks_the_same(old: &Scene, new: &Scene) -> bool {
     let sun = |s: &Scene| atlas_geo::sun::sun_direction_ecef(s.time);
-    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, tier: 0, scale: 1.0, in_motion: false, ..*s };
+    let but_these = |s: &Scene| Scene { time: 0.0, sky: 0.0, tier: 0, in_motion: false, ..*s };
     // (What a display is like has no say in it, so any will do.)
     let program = |s: &Scene| atlas_globe::pipeline_key(s.features, s.tier, OutputMode::SdrSrgb);
     but_these(old) == but_these(new)
-        && (old.scale == new.scale || new.in_motion)
         && program(old) == program(new)
         && (old.time == new.time || sun(old).dot(sun(new)) > SAME_SUN)
         && !(new.features.contains(Features::AURORA) && (new.sky - old.sky).abs() >= SKY_INTERVAL)
@@ -827,7 +784,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         introduce(args, &window, &engine);
         engine.tell_of_programs(crate::tells_of_a_program);
     }
-    let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, scale, .. }, mut camera) = again::start(&window, args);
+    let (Flight { moved, exposure: fixed_exposure, parts, tier: fixed_tier, .. }, mut camera) = again::start(&window, args);
     let wanted = Features(parts);
     let earth = land::give(args, wanted, &mut engine)?;
     #[cfg(feature = "panel")]
@@ -873,9 +830,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         houses,
         ground,
         fixed_tier,
-        fixed_scale: scale,
-        scale_on_show: 1.0,
-        enlarges: true,
         time,
         moved,
         leapt: 0.0,
@@ -897,6 +851,7 @@ pub fn run(args: &Args) -> Result<(), String> {
         panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
+    app.frame.scale = args.scale;
     app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,
@@ -970,8 +925,6 @@ struct Ran {
     woken: u32,
     /// The tiers of the first and of the last picture.
     tiers: (u8, u8),
-    /// The smallest scale of the world that there was, and that of the last picture.
-    scales: (f64, f64),
 }
 
 /// The nanoseconds the GPU may work on a picture.
@@ -1015,14 +968,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     // One controller for flight, and one for an aurora over a camera at rest,
     // which has more time per picture.
     let mut quality = [Adaptive::new(app.first_tier(), MAX_TIER); 2];
-    // And one for flight that says how large the world is drawn as well, unless somebody has said that. What it chose for
-    // the pictures whose time is still to come, and when the last one that moved was handed over.
-    let mut drives = Pace::new(app.first_tier(), MAX_TIER);
-    let mut chosen: [Option<Drawn>; FRAMES_IN_FLIGHT] = [None; FRAMES_IN_FLIGHT];
-    let mut handed_over: Option<Instant> = None;
-    // What enlarges a smaller world is there, or cannot be. (It is made before the first picture is on show, or that of the key
-    // that asks for it: nobody is in the middle of a movement then.)
-    let mut can_enlarge = false;
     let mut refresh_interval = 1.0 / app.window.refresh_rate();
     // The tiers of the frames whose GPU time is still to come: a time is
     // reported with the frame that uses the same slot next.
@@ -1032,7 +977,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
     let (mut moved, mut holds) = (begin, false);
     let mut last = begin.checked_sub(pause).unwrap_or(begin);
     let mut title = Title::new();
-    let mut ran = Ran { scales: (1.0, 1.0), ..Ran::default() };
+    let mut ran = Ran::default();
     let mut woken = false;
     loop {
         app.poll();
@@ -1040,7 +985,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         if panel::works(app)? {
             // It was away for a while, and whatever is on show is another picture.
             (shown, tiers_in_flight, last) = (None, [None; FRAMES_IN_FLIGHT], Instant::now());
-            (chosen, handed_over, can_enlarge) = ([None; FRAMES_IN_FLIGHT], None, false);
         }
         if app.quit || at_most.is_some_and(|t| begin.elapsed() > t) {
             return if matches!(until, Until::AtRestAfter(_)) { Err("the picture does not come to rest".into()) } else { Ok(ran) };
@@ -1069,7 +1013,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             refresh_interval = 1.0 / app.window.refresh_rate(); // it changes there, to save power
         }
         if app.window.wants_picture() {
-            (shown, can_enlarge) = (None, false);
+            shown = None;
         }
         app.feed(SLOPES_TIME)?;
         // Behind other windows, or with the screen locked, nothing is seen.
@@ -1092,10 +1036,7 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         }
         let left = MOMENT - moved.elapsed().as_secs_f64();
         let tier = app.fixed_tier.unwrap_or(if left > 0.0 { quality[pace].tier() } else { MAX_TIER });
-        // (Over a camera at rest there is time enough for all pixels, however an aurora drifts.)
-        let drives_scale = left > 0.0 && pace == 0 && app.enlarges && app.fixed_scale.is_none();
-        let tier = if drives_scale { app.fixed_tier.unwrap_or(drives.tier()) } else { tier };
-        let better_follows = left > 0.0 && !moving && (app.fixed_tier.is_none() || drives_scale);
+        let better_follows = left > 0.0 && !moving && app.fixed_tier.is_none();
         #[cfg(feature = "panel")]
         if app.window.is_handheld() {
             panel::look(app, by_hand);
@@ -1107,7 +1048,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             scene.time = old.time;
         }
         if !worth_drawing(shown.as_ref(), &scene, visible) {
-            handed_over = None; // (No time is lost where nothing is drawn.)
             if let (Until::AtRestAfter(key), false) = (until, better_follows) {
                 if arrived.is_some_and(|input| app.input_seen >= input) && !app.is_waiting() {
                     return Ok(ran);
@@ -1131,17 +1071,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
             woken = app.window.wait(at_most.map_or(nap, |t| nap.min(t)));
             continue;
         }
-        let prices = atlas_globe::tier_prices(scene.features, app.frame.aurora.is_some());
-        if drives_scale {
-            Choice { scale: scene.scale, tier: scene.tier } =
-                drives.next(begin.elapsed().as_secs_f64(), refresh_interval, prices, app.fixed_tier);
-        }
-        if !can_enlarge && app.enlarges && app.fixed_scale.is_none() {
-            can_enlarge = app.get_ready_to_enlarge(&scene)?;
-            // (If it cannot be had this picture has all of its pixels, as all others.)
-            scene.scale = if app.enlarges { scene.scale } else { 1.0 };
-        }
-        let tier = scene.tier;
         let stats = app.draw(&scene, false)?;
         if stats.presents == 0 {
             continue; // the surface changed; the next round adapts
@@ -1152,7 +1081,6 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         #[cfg(feature = "debug")]
         let stats = panel::counts(app, &scene, shown.as_ref(), by_hand, stats);
         ran.tiers = (if shown.is_none() { tier } else { ran.tiers.0 }, tier);
-        ran.scales = (ran.scales.0.min(app.scale_on_show), app.scale_on_show);
         shown = Some(scene);
         if left > 0.0 {
             moved = Instant::now(); // however long this one took
@@ -1160,25 +1088,8 @@ fn interactive(app: &mut App, until: Until, pause: Duration) -> Result<Ran, Stri
         let timed_tier = tiers_in_flight[0];
         tiers_in_flight.rotate_left(1);
         tiers_in_flight[FRAMES_IN_FLIGHT - 1] = Some(tier);
-        let is_judged = timed && moving && app.fixed_tier.is_none() && !drives_scale;
-        if let (true, Some((drawn_at, ns))) = (is_judged, sample_for_quality(&stats, timed_tier)) {
+        if let (true, Some((drawn_at, ns))) = (timed && moving && app.fixed_tier.is_none(), sample_for_quality(&stats, timed_tier)) {
             quality[pace].update_drawn_at(drawn_at, ns, target(flying, refresh_interval));
-        }
-        let before = handed_over.replace(Instant::now()).filter(|_| chosen[FRAMES_IN_FLIGHT - 1].is_some());
-        let interval_ns = before.map(|before| before.elapsed().as_nanos() as u64);
-        let known = chosen[0];
-        chosen.rotate_left(1);
-        chosen[FRAMES_IN_FLIGHT - 1] = drives_scale.then_some(Drawn {
-            // (Not what was asked for: the world has whole steps of pixels.)
-            choice: Choice { scale: app.scale_on_show as f32, tier },
-            prices,
-            gpu_ns: None,
-            cpu_ns: stats.cpu_build_ns + stats.cpu_record_ns,
-            interval_ns,
-            made_a_program: stats.pipelines_created > 0,
-        });
-        if let Some(known) = known {
-            drives.drawn(begin.elapsed().as_secs_f64(), &Drawn { gpu_ns: stats.gpu_ns.filter(|_| timed), ..known });
         }
         title.show(app, tier, stats.gpu_ns, moving, seen.aurora);
         if app.window.is_handheld() {
@@ -1257,9 +1168,6 @@ impl Title {
         let _ = write!(self.text, "Atlas  {:.3}° {:.3}°  ", g.lat.to_degrees(), g.lon.to_degrees());
         let _ = if g.height < 1.0e4 { write!(self.text, "{:.0} m", g.height) } else { write!(self.text, "{:.0} km", g.height / 1000.0) };
         let _ = write!(self.text, "  tier {}", tier + 1);
-        if app.scale_on_show < 1.0 {
-            let _ = write!(self.text, "  world at {:.2}", app.scale_on_show);
-        }
         if moving {
             let _ = write!(self.text, "  {fps:.0} fps");
         }
@@ -1299,7 +1207,7 @@ enum Step {
     Close,
 }
 
-const SCRIPT_KEYS: [(&str, Key); 42] = [
+const SCRIPT_KEYS: [(&str, Key); 41] = [
     ("w", Key::W),
     ("a", Key::A),
     ("s", Key::S),
@@ -1332,7 +1240,6 @@ const SCRIPT_KEYS: [(&str, Key); 42] = [
     ("2", Key::Digit2),
     ("3", Key::Digit3),
     ("4", Key::Digit4),
-    ("5", Key::Digit5),
     ("0", Key::Digit0),
     ("left", Key::Left),
     ("right", Key::Right),
@@ -1461,12 +1368,10 @@ fn play(app: &mut App, steps: &[Step]) -> Result<(), String> {
             }
             Step::Live(until, pause) => {
                 let before = app.drawn;
-                let Ran { rounds, woken, tiers: (first, last), scales: (smallest, scale) } =
-                    interactive(app, *until, Duration::from_secs_f64(*pause))?;
+                let Ran { rounds, woken, tiers: (first, last) } = interactive(app, *until, Duration::from_secs_f64(*pause))?;
                 let (frames, still) = (app.drawn - before, app.controls.is_still());
                 println!(
-                    "live: {frames} frames, last tier {last}, still {still} (rounds {rounds}, woken {woken}, exposure {}, first tier {first}, \
-                     smallest scale {smallest:.2}, last scale {scale:.2})",
+                    "live: {frames} frames, last tier {last}, still {still} (rounds {rounds}, woken {woken}, exposure {}, first tier {first})",
                     app.exposure()
                 );
             }
@@ -1515,7 +1420,6 @@ mod tests {
             density: 1.0,
             features: Features::ALL,
             tier: 3,
-            scale: 1.0,
             time: 1.7e9,
             sky: 0.0,
             exposure: 1.0,
@@ -1589,16 +1493,6 @@ mod tests {
         {
             assert_eq!(worth_drawing(Some(&by(0, features)), &by(3, features), true), is_another, "{features:?}");
         }
-    }
-
-    /// While another movement may follow, a world that was drawn smaller is good enough. At rest it is drawn with all pixels.
-    #[test]
-    fn a_smaller_world_is_drawn_anew_when_it_rests() {
-        let smaller = Scene { scale: 0.7, in_motion: true, ..scene() };
-        assert!(!worth_drawing(Some(&smaller), &Scene { in_motion: true, ..scene() }, true));
-        assert!(worth_drawing(Some(&smaller), &scene(), true));
-        // Unless somebody has said how large it is.
-        assert!(!worth_drawing(Some(&smaller), &Scene { in_motion: false, ..smaller }, true));
     }
 
     #[test]

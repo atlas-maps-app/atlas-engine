@@ -1,0 +1,10 @@
+# Something is written to the server a second time, by the way to ask Java that no rule looks at.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p e2e --test rules e2e_one_place_sends_and_only_what_may_be_asked
+--- find
+        java.call(&WRITE, to, &[thing(text)])?;
+--- replace
+        java.call(&WRITE, to, &[thing(text)])?;
+        // SAFETY: as in `call`.
+        let _ = unsafe { java.ask(&WRITE, to, &[thing(text)]) };
+--- end

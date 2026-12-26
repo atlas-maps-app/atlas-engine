@@ -1,8 +1,0 @@
-# A GPU with time to spare waits for a better tier as long as one for which it just fits.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_quick_gpu_has_a_better_tier_soon
---- find
-        let easy = self.fits(next, GOAL * self.steady / TIER_AT_ONCE) >= 1.0;
---- replace
-        let easy = false;
---- end

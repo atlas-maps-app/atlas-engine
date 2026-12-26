@@ -15,8 +15,6 @@ pub struct Prices {
     /// On top of what is behind it.
     pub aurora: [f64; 4],
     pub triangle: f64,
-    /// For a pixel of the picture, if its world is enlarged.
-    pub enlarge: f64,
 }
 
 impl Prices {
@@ -70,8 +68,6 @@ pub struct Phone {
     pub tells: bool,
     /// The tier that the program begins with if nobody asks for one.
     pub first_tier: u8,
-    /// Its air comes out of a table, and northern lights out of an image: then every tier costs the same.
-    pub table: bool,
 }
 
 impl Phone {
@@ -79,18 +75,16 @@ impl Phone {
     /// is in it. Nothing comes in between.
     pub fn plain(seconds: [f64; 4]) -> Self {
         let pixels = f64::from(WEAK.display.0) * f64::from(WEAK.display.1);
-        let air = seconds.map(|s| s / pixels);
-        let prices = Prices { earth: 0.0, air, space: 0.0, aurora: [0.0; 4], triangle: 0.0, enlarge: 0.0 };
+        let prices = Prices { earth: 0.0, air: seconds.map(|s| s / pixels), space: 0.0, aurora: [0.0; 4], triangle: 0.0 };
         Self { name: "plain", speed: 1.0, prices, clocks: &[1.0], memory: 0.0, noise: 0.0, hiccups: 0.0, program: 0.0, ..WEAK }
     }
 
-    /// Seconds at the highest clock, for a picture whose world is drawn at such a scale.
-    pub fn work(&self, seen: &Moment, tier: u8, scale: f64, dice: &mut Dice) -> f64 {
+    /// Seconds at the highest clock.
+    pub fn work(&self, seen: &Moment, tier: u8, dice: &mut Dice) -> f64 {
         let pixels = f64::from(self.display.0) * f64::from(self.display.1);
-        let enlarging = if scale < 1.0 { pixels * self.prices.enlarge } else { 0.0 };
         let noise = 1.0 + self.noise * (dice.roll() - dice.roll());
         let hiccup = if dice.roll() < self.hiccups { 0.003 + 0.009 * dice.roll() } else { 0.0 };
-        (self.prices.of(seen, pixels * scale * scale, tier) + enlarging) / self.speed * noise + hiccup
+        self.prices.of(seen, pixels, tier) / self.speed * noise + hiccup
     }
 }
 
@@ -108,7 +102,6 @@ const WEAK: Phone = Phone {
         space: 150.0,
         aurora: [5_500.0, 7_470.0, 10_430.0, 19_300.0],
         triangle: 1_280.0,
-        enlarge: 20.0,
     },
     noise: 0.1,
     hiccups: 0.006,
@@ -120,7 +113,6 @@ const WEAK: Phone = Phone {
     says_refresh: 1.0,
     tells: true,
     first_tier: 0,
-    table: false,
 };
 
 /// Four GPUs, the weakest of them with two displays.
@@ -131,32 +123,6 @@ pub const PHONES: [Phone; 5] = [
     Phone { name: "middle", speed: 300.0e9, hertz: 90.0, ..WEAK },
     Phone { name: "strong", speed: 1_200.0e9, hertz: 120.0, ..WEAK },
 ];
-
-/// The same with the program as it is since 2026-12-24: 672 instructions for a pixel by day, and the most that one under northern
-/// lights costs. And two that are real, as far as their logs say anything (docs/PHONES.md): how many pixels their displays have and how many
-/// images they want, and what their GPUs do in a second, by how long pictures took of which it is known what was in them.
-pub const NOW: [Phone; 7] = [
-    now(PHONES[0]),
-    now(PHONES[1]),
-    now(PHONES[2]),
-    now(PHONES[3]),
-    now(PHONES[4]),
-    now(Phone { name: "Mali-G710", display: (1440, 3120), hertz: 120.0, speed: 360.0e9, images: 5, ..WEAK }),
-    now(Phone { name: "PowerVR DXT-48", display: (1344, 2992), hertz: 120.0, speed: 900.0e9, images: 5, ..WEAK }),
-];
-
-const fn now(phone: Phone) -> Phone {
-    Phone { prices: Prices { earth: 446.0, air: [226.0; 4], aurora: [1_136.0; 4], ..phone.prices }, table: true, ..phone }
-}
-
-impl Phone {
-    /// The same with a picture that is no more than so many pixels across, which the display enlarges.
-    pub fn at_most(self, across: u32) -> Self {
-        let (width, height) = self.display;
-        let display = if width > across { (across, (height * across + width / 2) / width) } else { self.display };
-        Self { display, ..self }
-    }
-}
 
 /// Its times are in seconds since the flight began.
 pub struct Gpu {

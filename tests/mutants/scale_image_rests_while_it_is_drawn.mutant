@@ -1,9 +1,0 @@
-# The image of the world goes though every frame draws to it, for nobody writes down that it was wanted.
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test scaled e2e_the_image_of_the_world_goes_when_nobody_enlarges
---- find
-        layer.last_used = self.frame_index;
-
---- replace
-
---- end
