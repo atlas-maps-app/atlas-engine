@@ -10,7 +10,7 @@ use atlas_android::ANativeActivity_onCreate;
 use atlas_camera::Camera;
 use atlas_camera::touch::{Finger, Hand};
 use atlas_engine::vulkan_trace::android as vulkan;
-use atlas_engine::vulkan_trace::answers::{Answer, Answering, Report, answer, change_reports, change_surface_capabilities};
+use atlas_engine::vulkan_trace::answers::{Answer, Answering, Report, ReportsChanged, answer, change_reports, change_surface_capabilities};
 use atlas_engine::vulkan_trace::{counts, journal, since};
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, Layer, Line, OutputMode, Sky, View};
@@ -36,13 +36,17 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Small, because everything is drawn by the processor, and no side is a multiple of the other.
 const UPRIGHT: Shape = Shape { width: 90, height: 160, turns: 0 };
-/// With these the picture depends on nothing but the camera.
-const STILL: &str = "--time 1.75e9 --exposure 1 --tier 1 --no-aurora --no-dither";
+/// With these the picture depends on nothing but the camera. (The world has all pixels also while something moves: how many it would have
+/// by itself goes by how long this machine takes, and tests compare such pictures. Until 2026-12-25 it always had all of them.)
+const STILL: &str = "--scale 1 --time 1.75e9 --exposure 1 --tier 1 --no-aurora --no-dither";
+/// The same where only pictures at rest are compared, which have all pixels anyway. (Android has no room for more options beside a place.)
+const AT_REST: &str = "--time 1.75e9 --exposure 1 --tier 1 --no-aurora --no-dither";
 const TIME: f64 = 1.75e9;
 /// Long enough for whatever has to happen, on a machine that others use too: so many looks, a
 /// millisecond or more apart. (If all of this has to stand still for a while, that does not count.)
 const LOOKS: u32 = 30_000;
-/// The same for 600 pictures. They come as the display takes them, and thirty in a second are 20 s for all.
+/// The same for 600 pictures. They come as the display takes them, and thirty in a second are 20 s for all. (Or for a single one
+/// of two million triangles, if a processor draws it beside other tests: there it took 15 s.)
 const FOR_600_PICTURES: u32 = 4 * LOOKS;
 /// Long enough for something that must not happen to happen.
 const A_MOMENT: Duration = Duration::from_millis(100);
@@ -69,6 +73,13 @@ fn turns_until(activity: &Activity<'_>, what: &str, done: impl Fn() -> bool) {
         assert!(looks < LOOKS, "it does not come to this: {what}");
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// From `onCreate` until people can use it, for a test that says what the second picture is. In `Activity::open` the system asks
+/// for a picture, too. If it does so when the first one has begun already there is another one like it, and whether that
+/// happens is a matter of how fast the machine is.
+fn opens_with_one_picture(activity: &Activity<'_>, shape: Shape) {
+    activity.does_all(&[Do::Start, Do::Resume, Do::GiveQueue, Do::GiveWindow(shape), Do::Layout, Do::Focus(true)]);
 }
 
 /// This process is on Android from now on, as far as Vulkan is concerned. Every test begins with
@@ -209,6 +220,20 @@ impl Stage {
             }
         }
         panic!("it goes on drawing");
+    }
+
+    /// Waits until it has drawn all that it wants to, and ends. A machine with much else to do may take as long as it likes for
+    /// that, if only one picture comes after the other. (The most that a test here asks for are some 180, and a line that begins
+    /// anew has a few more.)
+    fn ends_by_itself(&self, activity: &Activity<'_>) {
+        let before = counts();
+        let (mut pictures, mut looks) = (0, 0);
+        while !activity.life().finishing {
+            let now = calls(&before, "vkQueuePresentKHR");
+            (pictures, looks) = (now, if now > pictures { 0 } else { looks + 1 });
+            assert!(looks < FOR_600_PICTURES && now < 1_000, "it does not end by itself: {}", self.pictures_and_lines(&before));
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// Ends the activity, and looks whether all was well.
@@ -555,6 +580,12 @@ fn left_at(left: &[u8]) -> Geodetic {
     atlas_geo::ecef_to_geodetic(place)
 }
 
+/// And how large the world was drawn, which comes last: 0 if that went by itself.
+fn scale_left_at(left: &[u8]) -> f32 {
+    let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
+    f32::from_le_bytes(left[mark + 88..mark + 92].try_into().unwrap())
+}
+
 /// In the mountains a finger holds the ground that it touches, and two that part go down to that and no farther. Nobody is in a mountain, neither at the
 /// start nor afterwards.
 #[test]
@@ -660,32 +691,34 @@ fn e2e_on_android_fingers_hold_the_ground_of_a_stretched_picture() {
     }
 }
 
-/// A display with more than 1080 pixels across gets pictures that have 1080, and makes them larger itself. What has a size in
-/// points has the same on the glass: lines, and what a finger holds. With `--high-density` every pixel is drawn. (The first
-/// real phone has 1440 x 3120 at 560 to an inch, and needed 20 ms to draw them all.)
+/// A display with many pixels gets as many: 1440 x 3120, as the first real phone has, at 560 to an inch. What has a size in points
+/// has the same on the glass: lines, and what a finger holds. `--high-density` asks for what there is anyway.
+///
+/// (Until 2026-12-25 a picture had no more than 1080 across, and the display enlarged it, unless that option was given. Since the owner's
+/// decision of that day there is no limit. So this holds now that every pixel is drawn, and it is the world alone that is drawn
+/// smaller and enlarged, by the engine, while something moves.)
 #[test]
 fn e2e_on_android_a_dense_display_enlarges_the_picture() {
     let _gpu = on_android();
     let shape = |width, height| Shape { width, height, turns: 0 };
-    let (window, drawn) = (shape(1440, 3120), shape(1080, 2340));
+    let window = shape(1440, 3120);
     let mut beside = Beside::new();
     let mut picture = |alone: &Alone| {
         let view = View { density: alone.density as f32, ..seen_from(alone.camera, alone.shape, TIME) };
         beside.draw(&view, TIME, Sky::default(), with_a_sky(Features::ALL), 0)
     };
-    for (option, window, drawn, density) in
-        [("", window, drawn, 2.625), ("", window.turned(), drawn.turned(), 2.625), (" --high-density", window, window, 3.5)]
-    {
-        let options = format!("--time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither{option}");
+    for (option, window) in [("", window), ("", window.turned()), (" --high-density", window)] {
+        let (drawn, density) = (window, 3.5);
+        // (A finger drags here, and pictures are compared: so the world has all pixels also while something moves.)
+        let options = format!("--scale 1 --time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither{option}");
         let stage = Stage { phone: Phone::new(&Model { options, dots: 560, ..Model::default() }) };
         let activity = stage.launch();
         activity.open(window);
         let mut alone = Alone { window, density, ..Alone::new(drawn) };
-        let stretched = |picture: Picture| if window == drawn { picture } else { picture.stretched() };
-        stage.shows(&activity, &stretched(picture(&alone)));
+        stage.shows(&activity, &picture(&alone));
         if option.is_empty() && window.turns == 0 {
             activity.inputs(vec![alone.down(0, -50.0, -40.0), alone.after(0.1).moved(&[(0, 60.0, 80.0)])]);
-            stage.shows(&activity, &stretched(picture(&alone)));
+            stage.shows(&activity, &picture(&alone));
             activity.input(alone.after(1.0).up(0, 60.0, 80.0));
         }
         let size = format!("{} x {} at {density} pixels to a point", drawn.width, drawn.height);
@@ -700,13 +733,15 @@ fn e2e_on_android_a_dense_display_enlarges_the_picture() {
 fn e2e_on_android_a_dense_display_is_turned_meanwhile() {
     let _gpu = on_android();
     let shape = |width, height| Shape { width, height, turns: 0 };
-    let (window, drawn, density) = (shape(1200, 1300), shape(1080, 1170), 3.15);
+    // (1080 x 1170 of them until 2026-12-25, see above.)
+    let (window, drawn, density) = (shape(1200, 1300), shape(1200, 1300), 3.5);
     let mut beside = Beside::new();
     let mut picture = |alone: &Alone| {
         let view = View { density: alone.density as f32, ..seen_from(alone.camera, alone.shape, TIME) };
-        beside.draw(&view, TIME, Sky::default(), with_a_sky(Features::ALL), 0).stretched()
+        beside.draw(&view, TIME, Sky::default(), with_a_sky(Features::ALL), 0)
     };
-    let options = "--time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither".into();
+    // (With all pixels also while something moves, for pictures are compared.)
+    let options = "--scale 1 --time 1.75e9 --exposure 1 --tier 0 --no-aurora --no-dither".into();
     let stage = Stage { phone: Phone::new(&Model { options, dots: 560, ..Model::default() }) };
     let activity = stage.launch();
     activity.open(window);
@@ -721,6 +756,64 @@ fn e2e_on_android_a_dense_display_is_turned_meanwhile() {
     activity.leave();
     activity.come_back(window);
     stage.shows(&activity, &picture(&alone));
+    stage.end(&activity);
+}
+
+/// A GPU that says of every picture that it took 40 ms, however few pixels it had. So it seems to do less and less.
+fn always_late() -> ReportsChanged {
+    let mut clock = 1u64 << 20;
+    change_reports(move |report| match report {
+        Report::Device(device) => device.limits.timestampPeriod = 1.0,
+        Report::Times(times) => {
+            times.copy_from_slice(&[clock, clock + 40_000_000]);
+            clock += 50_000_000;
+        }
+        _ => {}
+    })
+}
+
+/// While something moves the world is drawn as much smaller as the GPU would be late for all of its pixels, down to a half of the
+/// width, and names with all of them. At rest every pixel is there. And a key has all of them drawn in flight, too.
+#[test]
+fn e2e_on_android_a_world_that_moves_has_the_pixels_that_the_gpu_does_in_time() {
+    let _gpu = on_android();
+    let _times = always_late();
+    let shape = Shape { width: 360, height: 800, turns: 0 };
+    let parts = everything().without(Features::AURORA).without(Features::DITHER);
+    let mut beside = Beside::with(parts);
+    let mut picture =
+        |alone: &Alone, scale: f32| beside.draw_at(scale, &seen_from(alone.camera, shape, TIME), TIME, Sky::default(), parts, 1);
+    let stage = Stage::with(AT_REST, shipped());
+    let activity = stage.launch();
+    activity.open(shape);
+    let mut alone = Alone::new(shape);
+    stage.shows(&activity, &picture(&alone, 1.0));
+    // A finger drags, and stays where it is. As long as it does another movement may follow at any time.
+    let drags = |alone: &mut Alone, y: f32| {
+        for n in 1..=18 {
+            let before = counts();
+            activity.input(alone.after(0.05).moved(&[(0, 2.0 * n as f32, y + n as f32)]));
+            within("a picture for it", || calls(&before, "vkQueuePresentKHR") > 0);
+        }
+    };
+    activity.input(alone.down(0, 0.0, 0.0));
+    drags(&mut alone, 0.0);
+    let (smaller, whole) = (picture(&alone, 0.5), picture(&alone, 1.0));
+    assert!(smaller.others_than(&whole) > 10_000, "pictures in which nobody would see a difference");
+    stage.shows(&activity, &smaller);
+    // It rests before it leaves, so nothing glides.
+    activity.input(alone.after(1.0).up(0, 36.0, 18.0));
+    stage.rests_with(&activity, &whole);
+    assert!(stage.said("world at 0.5") > 0, "{:#?}", stage.phone.log());
+    // And with the key.
+    let code = code_from_key(Key::Digit5);
+    for action in [ndk::AKEY_EVENT_ACTION_DOWN, ndk::AKEY_EVENT_ACTION_UP] {
+        activity.input(Input::Key { code, action, repeats: 0, keyboard_first: false });
+    }
+    activity.input(alone.after(1.0).down(0, 0.0, 0.0));
+    drags(&mut alone, 0.0);
+    stage.shows(&activity, &picture(&alone, 1.0));
+    activity.input(alone.after(1.0).up(0, 36.0, 18.0));
     stage.end(&activity);
 }
 
@@ -925,7 +1018,7 @@ fn e2e_on_android_the_land_comes_out_of_the_package() {
     // All of the globe, and the Alps with the lakes around them.
     let near = start(46.0, 8.0, 8.0e5, UPRIGHT);
     let (far_picture, near_picture) = (whole.picture(usual(UPRIGHT), UPRIGHT), whole.picture(near, UPRIGHT));
-    let options = format!("{STILL} --lat 46 --lon 8 --alt 8e5");
+    let options = format!("{AT_REST} --lat 46 --lon 8 --alt 8e5");
     for (options, picture) in [(STILL, &far_picture), (&options, &near_picture)] {
         let stage = Stage::with(options, shipped());
         let activity = stage.launch();
@@ -1007,6 +1100,8 @@ fn e2e_on_android_the_land_may_be_one_file() {
     let press = |key: Key| {
         activity.input(Input::Key { code: code_from_key(key), action: ndk::AKEY_EVENT_ACTION_DOWN, repeats: 0, keyboard_first: false })
     };
+    // (All pixels also while there is more to come: the first picture with land is compared. A phone takes no longer options than these.)
+    press(Key::Digit5);
     press(Key::G);
     within("a globe without its grid", || !bare.differs_from(&activity).is_empty());
     press(Key::G);
@@ -1036,7 +1131,7 @@ fn e2e_on_android_the_land_may_be_one_file() {
 fn e2e_on_android_names_come_out_of_the_package() {
     let _gpu = on_android();
     let above = |shape| start(46.0, 8.0, 8.0e5, shape);
-    let options = format!("{STILL} --lat 46 --lon 8 --alt 8e5");
+    let options = format!("{AT_REST} --lat 46 --lon 8 --alt 8e5");
     let (mut named, mut nameless) = (Beside::with(Features::ALL.with(Features::NAMES)), Beside::new());
     // Larger than the pictures of the other tests, so that there is room for more than one.
     let upright = Shape { width: 240, height: 420, turns: 0 };
@@ -1074,7 +1169,7 @@ fn e2e_on_android_light_and_shadow_come_out_of_the_package() {
     let _gpu = on_android();
     // The Andes: mountains from one side of the picture to the other.
     let above = |shape| start(-25.0, -68.0, 1.0e6, shape);
-    let options = format!("{STILL} --lat -25 --lon -68 --alt 1e6");
+    let options = format!("{AT_REST} --lat -25 --lon -68 --alt 1e6");
     let (mut shaded, mut flat) = (Beside::with(Features::ALL.with(Features::RELIEF)), Beside::new());
     let mut files = shipped().split_off(5);
     files.truncate(1);
@@ -1348,7 +1443,7 @@ fn e2e_on_android_the_flight_goes_on_where_it_was() {
     let mut useless = left.clone();
     let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
     useless[mark + 8..mark + 16].fill(0xff);
-    let elsewhere = format!("{options} --alt 9e6");
+    let elsewhere = format!("{AT_REST} --no-graticule --alt 9e6"); // (a phone takes 91 characters)
     // (As the gate says it, wherever it finds something. The words that were expected here at first were
     // never anybody's.)
     let begins = "begins at its start: malformed: a place that nobody flies to at byte 8";
@@ -1380,8 +1475,9 @@ fn e2e_on_android_what_keys_have_changed_stays_so() {
     // It begins as the options say, with the second tier: they count from 0, and the log and the keys from 1.
     // (This was held against a picture of the third one at first, which is another.)
     stage.shows(&activity, &picture(Features::ALL, 1.0, 1));
-    // The third tier, half as bright, no graticule: this can be told in advance.
-    for key in [Key::Digit3, Key::Minus, Key::G] {
+    // The third tier, half as bright, no graticule: this can be told in advance. And the world has as many pixels as the GPU does in time,
+    // which nobody sees at rest.
+    for key in [Key::Digit3, Key::Minus, Key::G, Key::Digit5] {
         press(&activity, key, true);
         press(&activity, key, false);
     }
@@ -1394,12 +1490,14 @@ fn e2e_on_android_what_keys_have_changed_stays_so() {
     stage.rests();
     let (last, tiers) = (Picture::of(&activity), ["tier 3", "tier 2"].map(|tier| stage.said(tier)));
     let left = activity.make_way();
+    assert_eq!(scale_left_at(&left), 0.0, "the options had fixed it, and a key has undone that");
     let activity = stage.goes_on_with(&left, UPRIGHT, &last);
     within("how well it is drawn", || stage.said("tier 3") > tiers[0]);
     stage.rests_with(&activity, &last);
     assert_eq!(stage.said("tier 2"), tiers[1], "{:#?}", stage.phone.log());
     assert_eq!(stage.said("no land: land.mosaic"), 2, "each time it is missed");
     let left = activity.make_way();
+    assert_eq!(scale_left_at(&left), 0.0, "it goes by the options again");
     drop(stage);
 
     // With everything in its package.
@@ -1418,6 +1516,9 @@ fn e2e_on_android_what_keys_have_changed_stays_so() {
 /// What the first version has left does not say which parts there were. So nothing of that is taken up, and all begins as at the
 /// start: that happens once. (Until 2026-12-25 it was to happen with each package that has a part more, and this expected that the
 /// second kind begins at its start as well. The owner of this project has decided that day that it is for once only.)
+///
+/// The second version has left all but how large the world was drawn, which nobody could switch: that is taken up, and the world goes
+/// by itself.
 #[test]
 fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     let _gpu = on_android();
@@ -1438,9 +1539,12 @@ fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     let left = activity.make_way();
     drop(stage);
 
-    // What the first version left: the same without its last number, and one byte before it says how long it is.
+    // What the first two versions left: the same without its last numbers, and one byte before it says how long it is.
     let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
-    let first = [&left[..mark - 1], &[left[mark - 1] - 4], b"FLIGHT\0\x01", &left[mark + 8..mark + 84], &left[mark + 88..]].concat();
+    let [first, second] = [(1, 84), (2, 88)].map(|(version, long)| {
+        let (says, rest) = (left[mark - 1] - (92 - long), &left[mark + 8..mark + usize::from(long)]);
+        [&left[..mark - 1], &[says], b"FLIGHT\0", &[version], rest, &left[mark + 92..]].concat()
+    });
     // And what a program leaves that is like this one, but for the newest part: it has none.
     let parts = |left: &[u8]| {
         let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
@@ -1453,15 +1557,19 @@ fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     for (at, word) in [(76, on), (84, there_are)] {
         fewer[mark + at..mark + at + 4].copy_from_slice(&(word ^ newest).to_le_bytes());
     }
-    for (left, want, goes_on) in [(&left, &without, true), (&first, &start, false), (&fewer, &without, true)] {
+    // (The options have fixed how large the world is, and so says what a program of this version leaves.)
+    let all = [(&left, &without, true, 1.0), (&first, &start, false, 1.0), (&second, &without, true, 0.0), (&fewer, &without, true, 1.0)];
+    for (left, want, goes_on, scale) in all {
         let stage = Stage::new(STILL);
         let activity = stage.goes_on_with(left, UPRIGHT, want);
-        let refused = if goes_on { "begins at its start" } else { "begins at its start: not supported: another version than 2 at byte 7" };
+        let refused =
+            if goes_on { "begins at its start" } else { "begins at its start: not supported: another version than 2 or 3 at byte 7" };
         let said = ["goes on where it was", refused].map(|what| stage.said(what));
         assert_eq!(said, [usize::from(goes_on), usize::from(!goes_on)], "{:#?}", stage.phone.log());
         // Whatever it began with, it has all of its parts now, and leaves which ones these are.
         let is_on = if goes_on { on } else { on | grid };
-        assert_eq!(parts(&activity.make_way()), [is_on, there_are], "{:#?}", stage.phone.log());
+        let left = activity.make_way();
+        assert_eq!((parts(&left), scale_left_at(&left)), ([is_on, there_are], scale), "{:#?}", stage.phone.log());
     }
 }
 
@@ -1625,7 +1733,7 @@ fn e2e_on_android_the_log_names_every_program_before_it_is_made() {
     const MADE: &str = "vkCreateGraphicsPipelines";
     let _gpu = on_android();
     // (Somewhere where there are names in the picture.)
-    let stage = Stage::with(&format!("{STILL} --lat 46 --lon 8 --alt 8e5"), shipped());
+    let stage = Stage::with(&format!("{AT_REST} --lat 46 --lon 8 --alt 8e5"), shipped());
     let activity = stage.launch();
     let before = counts();
     activity.open(UPRIGHT);
@@ -1790,9 +1898,10 @@ fn e2e_on_android_the_best_picture_waits_for_a_moment_of_rest() {
     let mut alone = Alone::new(UPRIGHT);
     let [quick, best] = from(alone.camera);
 
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
+    // (The world has all pixels in flight, too, for pictures of that are compared. How many it had otherwise goes by how quick this computer is.)
+    let stage = Stage::new("--scale 1 --time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let (activity, images) = (stage.launch(), vulkan::ration(0));
-    activity.open(UPRIGHT);
+    opens_with_one_picture(&activity, UPRIGHT);
     let first = |quick: &Picture, best: &Picture| {
         let window = activity.life().window.expect("a window");
         within("the first picture", || vulkan::shown(window).is_some());
@@ -1862,9 +1971,10 @@ fn e2e_on_android_a_stroke_that_nobody_saw_was_a_movement() {
     let stroke = vec![alone.down(0, -5.0, -4.0), alone.after(0.1).moved(&[(0, 6.0, 8.0)]), alone.after(1.0).up(0, 6.0, 8.0)];
     let [quick_there, best_there] = from(alone.camera);
 
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
+    // (The world has all pixels in flight, too, for pictures of that are compared. How many it had otherwise goes by how quick this computer is.)
+    let stage = Stage::new("--scale 1 --time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let (activity, images) = (stage.launch(), vulkan::ration(1));
-    activity.open(UPRIGHT);
+    opens_with_one_picture(&activity, UPRIGHT);
     stage.shows(&activity, &quick);
     within("the best one is being drawn", vulkan::somebody_waits);
     activity.inputs(stroke);
@@ -1888,7 +1998,9 @@ fn e2e_on_android_a_picture_out_of_a_table_is_shown_once() {
     const SHOW: &str = "vkQueuePresentKHR";
     let _gpu = on_android();
     for (options, pictures) in [("", 1), (" --no-air-table", 2)] {
-        let stage = Stage::new(&format!("--time 1.75e9 --exposure 1 --no-aurora --no-dither{options}"));
+        // (All pixels in flight, too. After a smaller world there is always another picture, the one with all of them:
+        // `e2e_on_android_a_world_that_moves_has_the_pixels_that_the_gpu_does_in_time`.)
+        let stage = Stage::new(&format!("--scale 1 --time 1.75e9 --exposure 1 --no-aurora --no-dither{options}"));
         let activity = stage.launch();
         activity.open(UPRIGHT);
         within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
@@ -1912,7 +2024,8 @@ fn e2e_on_android_a_finger_that_lies_still_and_goes_on_waits_for_nothing() {
     let _gpu = on_android();
     let mut beside = Beside::new();
     let mut quick = |camera| beside.draw(&seen_from(camera, UPRIGHT, TIME), TIME, Sky::default(), with_a_sky(Features::ALL), 0);
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither");
+    // (The world has all pixels in flight, too, for pictures of that are compared. How many it had otherwise goes by how quick this computer is.)
+    let stage = Stage::new("--scale 1 --time 1.75e9 --exposure 1 --no-aurora --no-dither");
     let activity = stage.launch();
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
@@ -1936,6 +2049,7 @@ fn e2e_on_android_a_finger_that_lies_still_and_goes_on_waits_for_nothing() {
 /// (There is a best one to be had by day only if the air is worked out anew for every pixel: see
 /// `e2e_on_android_a_picture_out_of_a_table_is_shown_once`.)
 /// (Until 2026-12-24 it looked first. On a phone that needs 20 ms for a picture the finger was 50 ms further when that was seen.)
+/// (The world has all pixels here in flight, too: pictures of the flight are compared, and this GPU says that it is late with each.)
 #[test]
 fn e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was() {
     /// So long, says the GPU, every picture takes it, and so long the driver needs to hand one over. In nanoseconds.
@@ -1957,7 +2071,7 @@ fn e2e_on_android_a_picture_shows_where_the_finger_is_and_not_where_it_was() {
         }
         _ => {}
     });
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
+    let stage = Stage::new("--scale 1 --time 1.75e9 --exposure 1 --no-aurora --no-dither --no-air-table");
     let activity = stage.launch();
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
@@ -2195,30 +2309,32 @@ fn e2e_on_android_the_sun_waits_for_a_finger() {
     activity.open(UPRIGHT);
     within("the first picture", || activity.life().window.and_then(vulkan::shown).is_some());
     stage.rests();
-    let another_for_the_sun = || {
-        let before = counts();
-        within("the sun has moved", || calls(&before, "vkQueuePresentKHR") > 0);
+    let there_is_another = |before: &[(&'static str, u64)]| {
+        within("the sun has moved", || calls(before, "vkQueuePresentKHR") > 0);
     };
-    another_for_the_sun();
+    there_is_another(&counts());
     let mut alone = Alone::new(UPRIGHT);
     activity.input(alone.down(0, 5.0, 5.0));
     // After 2.4 s it has moved far enough, and the program looks once in a second.
     let before = counts();
     std::thread::sleep(Duration::from_millis(4500));
     assert_eq!(calls(&before, "vkQueuePresentKHR"), 0, "a picture for the sun, under a finger");
-    // Then the finger leaves, and has moved nothing.
+    // Then the finger leaves, and has moved nothing. (Counted from before that: a quick machine has drawn it by now.)
     activity.input(alone.after(5.0).up(0, 5.0, 5.0));
-    another_for_the_sun();
+    there_is_another(&before);
     stage.end(&activity);
 }
 
 /// In flight one program of the GPU draws the ground, whatever comes into sight: the first picture has the program for all
 /// of it. Here somebody flies west from the sea between Iceland and Greenland, whose ice comes next, then the sea again,
 /// and then land with rivers and borders.
+///
+/// Nor is one made when the world gets smaller, which it does here for certain: this GPU says that every picture took it 40 ms.
 #[test]
 fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
     const MADE: &str = "vkCreateGraphicsPipelines";
     let _gpu = on_android();
+    let _times = always_late();
     let options = "--time 1.75e9 --exposure 1 --tier 1 --no-aurora --lat 62 --lon -30 --pitch -50 --alt 3e5";
     let mut ground = shipped();
     ground.truncate(6);
@@ -2234,6 +2350,9 @@ fn e2e_on_android_no_program_is_made_for_what_comes_into_sight() {
     for pictures in [200, 400, 600] {
         within("a flight", || calls(&first, "vkQueuePresentKHR") > pictures);
     }
+    // (Half of 90 pixels, without the last one, for that has nothing beside it: that is 44. This waited for "0.5" at first, which a quick machine
+    // happened to write on the way down, and GitHub's did not.)
+    within_looks(LOOKS, || format!("a smaller world: {:#?}", stage.phone.log()), || stage.said("world at 0.49") > 0);
     assert_eq!(calls(&first, MADE), 0, "programs were made in flight: {:#?}", stage.phone.log());
     stage.end(&activity);
 }
@@ -2325,6 +2444,11 @@ fn e2e_on_android_a_rest_makes_no_program() {
 /// may take changes with that. Of those that take the GPU 10 milliseconds there may be sixty in a second,
 /// and no better ones. If there are thirty there is time for the best, and if there are 120 not even for the
 /// cheapest.
+///
+/// (The world has all pixels here, so the tiers alone give way. A program that chooses how many there are knows that all tiers
+/// are one program here, and has the best one for nothing. And it sees that pictures come later than a GPU could be the reason for
+/// that takes 10 milliseconds: this one says so, and is a slow computer. `tiers_and_pixels_follow_the_display` in tests/pace has it
+/// without a computer.)
 #[test]
 fn e2e_on_android_quality_follows_the_display() {
     let _gpu = on_android();
@@ -2337,7 +2461,7 @@ fn e2e_on_android_quality_follows_the_display() {
         }
         _ => {}
     });
-    let stage = Stage::new("--time 1.75e9 --exposure 1 --no-aurora");
+    let stage = Stage::new("--scale 1 --time 1.75e9 --exposure 1 --no-aurora");
     let activity = stage.launch();
     activity.open(UPRIGHT);
     stage.lets_time_fly(&activity);
@@ -2391,7 +2515,8 @@ fn e2e_on_android_everything_happens_in_every_order() {
     let mut taken_away = 0;
     for seed in 1..=12u64 {
         let mut rng = Rng(0xa0d_0000 + seed);
-        let stage = Stage::new(STILL);
+        // (How many pixels the world has while a finger moves is for the program to say, as anywhere else. Pictures are compared at rest.)
+        let stage = Stage::new(AT_REST);
         let activity = stage.launch();
         let (mut hand, mut gone) = (Fingers::default(), Vec::new());
         // In every other life nobody touches it, and so the picture is known.
@@ -2834,7 +2959,7 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     let laid_out = activity.begin(Do::Layout);
     drop(images);
     laid_out.wait();
-    within("it ends by itself", || activity.life().finishing);
+    stage.ends_by_itself(&activity);
     assert_eq!(shown(), 2 * 17 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
     let rows = table(&stage.phone.log());
     // (One draws the globe, one fills the table of its air. The first alone was all until 2026-12-24.)
@@ -2872,8 +2997,8 @@ fn e2e_on_android_the_ground_says_what_triangles_cost() {
         let activity = stage.launch();
         let before = counts();
         activity.open(UPRIGHT);
-        // (A processor has 53 million triangles to draw here, and other tests beside it: half a minute was not enough once.)
-        within_looks(FOR_600_PICTURES, || "it ends by itself".into(), || activity.life().finishing);
+        // (A processor has 53 million triangles to draw here, and other tests beside it: two minutes were not enough for all.)
+        stage.ends_by_itself(&activity);
         let log = stage.phone.log();
         let rows: Vec<_> = table(&log).into_iter().map(|row| (row.what, row.tier)).collect();
         let lines = plain.iter().chain(counted.iter().filter(|_| can_count)).chain(SMALLER.iter().map(|(what, _)| what)).chain(&["again"]);
@@ -2910,7 +3035,7 @@ fn e2e_on_android_what_cannot_be_measured_is_left_out() {
     let stage = Stage::new(" --measure --frames 2 --tier 2 --no-aurora");
     let activity = stage.launch();
     activity.open(UPRIGHT);
-    within("it ends by itself", || activity.life().finishing);
+    stage.ends_by_itself(&activity);
     let rows = table(&stage.phone.log());
     let whats = lines_of_one_tier(&["Finland no air"]);
     assert_eq!(
@@ -2922,6 +3047,31 @@ fn e2e_on_android_what_cannot_be_measured_is_left_out() {
         assert!(gpu.is_nan() && most.is_nan() && build + record <= every + 0.015, "{what}");
     }
     assert_eq!(stage.said("pictures always wait for this display"), 1);
+    stage.end(&activity);
+}
+
+/// A GPU that cannot read a picture between its pixels, so that no world is enlarged. The program says so once, and leaves out the lines
+/// with a smaller world: they would have the times of all pixels.
+#[test]
+fn e2e_on_android_a_world_that_cannot_be_smaller_is_not_measured() {
+    let _gpu = on_android();
+    let _only = change_reports(|report| match report {
+        Report::PresentModes(modes) => modes.retain(|mode| *mode == VK_PRESENT_MODE_FIFO_KHR),
+        Report::Format(atlas_vk::VK_FORMAT_R8G8B8A8_UNORM, props) => {
+            props.optimalTilingFeatures &= !atlas_vk::VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        }
+        _ => {}
+    });
+    let stage = Stage::new("--measure --frames 2 --tier 2 --no-aurora --no-relief");
+    let activity = stage.launch();
+    // (Large enough for a world at 0.9.)
+    activity.open(Shape { width: 180, height: 320, turns: 0 });
+    within("it ends by itself", || activity.life().finishing);
+    let whats: Vec<String> = table(&stage.phone.log()).into_iter().map(|row| row.what).collect();
+    let right: Vec<String> = lines_of_one_tier(&["Finland no air"]).into_iter().filter(|what| !what.contains("world at")).collect();
+    assert_eq!(whats, right);
+    assert_eq!(stage.said("the world is not enlarged: "), 1);
+    assert_eq!(stage.said("left out: "), 9);
     stage.end(&activity);
 }
 
@@ -2968,7 +3118,7 @@ fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
     within("the next line", || calls(&before, "vkQueuePresentKHR") == 13 && vulkan::somebody_waits());
     std::thread::sleep(Duration::from_millis(1300));
     drop(images);
-    within("it ends by itself", || activity.life().finishing);
+    stage.ends_by_itself(&activity);
     let rows = table(&stage.phone.log());
     let mut expected: Vec<(String, u8)> = vec![("globe".into(), 0), ("globe".into(), 1)];
     let others = lines_of_one_tier(&["Finland no air"]);

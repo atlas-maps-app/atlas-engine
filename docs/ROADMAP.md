@@ -39,8 +39,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      Two phones have run it, and what their logs said is mended by reckoning
      alone (`docs/PHONES.md`, "What the first phone said"). Next their word on
      the mends, and numbers from Mali and Adreno, for which the program
-     flies and measures by itself, then resolution as a second axis of the
-     controller.
+     flies and measures by itself, and what the controller of the
+     resolution does there (`docs/parts/pace.md`), which has met computed phones only.
 3. **Sky done properly**, in steps.
    - 3a ✅ **Aurora.** Emissive curtains on the auroral oval, driven by a Kp
      index, integrated in closed form between samples; exposure that adapts to

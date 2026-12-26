@@ -4,10 +4,8 @@ file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_android --test program e2e_on_android_the_globe_comes_to_rest
 --- find
         if app.window.wants_picture() {
-            shown = None;
+            (shown, can_enlarge) = (None, false);
         }
-
 --- replace
-        let _ = app.window.wants_picture();
-
+        can_enlarge &= !app.window.wants_picture();
 --- end

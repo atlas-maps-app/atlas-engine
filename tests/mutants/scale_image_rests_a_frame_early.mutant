@@ -1,0 +1,8 @@
+# The image of the world goes a frame too early.
+file: crates/atlas_engine/src/scaled.rs
+killed-by: -p e2e --test scaled e2e_the_image_of_the_world_goes_when_nobody_enlarges
+--- find
+now - world.last_used > REST)
+--- replace
+now - world.last_used >= REST)
+--- end

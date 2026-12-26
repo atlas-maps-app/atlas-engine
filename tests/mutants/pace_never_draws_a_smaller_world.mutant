@@ -1,0 +1,8 @@
+# Every picture has all pixels, however late it is.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_world_that_moves_has_the_pixels_that_the_gpu_does_in_time
+--- find
+        let drives_scale = left > 0.0 && pace == 0 && app.enlarges && app.fixed_scale.is_none();
+--- replace
+        let drives_scale = false && left > 0.0 && pace == 0 && app.enlarges && app.fixed_scale.is_none();
+--- end

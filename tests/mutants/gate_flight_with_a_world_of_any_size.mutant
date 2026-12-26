@@ -1,0 +1,8 @@
+# What was kept may say that the world is drawn with no pixel, or with more than there are, as long as it is a number.
+file: crates/atlas_gate/src/flight.rs
+killed-by: -p atlas_gate --test flight e2e_every_broken_rule
+--- find
+    if scale.is_some_and(|scale| !SCALES.contains(&scale)) {
+--- replace
+    if scale.is_some_and(|scale| !scale.is_finite()) {
+--- end

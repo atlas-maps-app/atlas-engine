@@ -331,8 +331,32 @@ fn e2e_debug_a_program_goes_on_without_a_file() {
     assert_eq!(folder.files(), [("a file".to_string(), 0)]);
 }
 
-/// On a phone that is full no new start is kept. Then the old ones stay as they are, each in its place: one more file that is empty
-/// is not worth any of them. As soon as there is room again they move on.
+/// On a phone that is full the oldest log makes room for the new one, for it goes at every start in any case. If that is not room enough
+/// no other one goes: then this start has none. Nor has the next one if the phone is still full, and it takes no more away either.
+#[test]
+fn e2e_debug_the_oldest_log_makes_room_for_the_next_one() {
+    // (Far more than a start of this test says.)
+    const LONG: usize = 10_000;
+    let old = |start: usize| start.to_string().repeat(LONG);
+    // For how many old ones there is room beside the new one, and how many there are after a start, and after another one.
+    for (room, there) in [(8, [8, 8]), (7, [8, 8]), (6, [7, 7]), (0, [7, 7])] {
+        let folder = Folder::new("makes room");
+        (0..8).for_each(|start| fs::write(folder.0.join(format!("log.{start}")), old(start)).expect("a file"));
+        for (starts, there) in (1..).zip(there) {
+            let phone = Phone::new(&Model { room: Some((room * LONG + LONG / 2) as u64), ..folder.model() });
+            run(&phone, |_| ());
+            let is_kept = !phone.log().contains(&"the log cannot be kept: No space left on device (os error 28)".to_string());
+            assert_eq!((is_kept, folder.files().len()), (room > 6, there), "{room} beside it, start {starts}");
+            // The old ones have moved on by one if there is a new one, and not at all if there is none.
+            let moved = if is_kept { starts } else { 0 };
+            assert!((0..moved).all(|start| folder.start(start).contains(" Atlas ")), "{room} beside it, start {starts}");
+            assert!((moved..there).all(|start| folder.start(start) == old(start - moved)), "{room} beside it, start {starts}");
+        }
+    }
+}
+
+/// If a phone cannot keep a new start for any other reason, all the old ones stay as they are, each in its place: one more file that
+/// is empty is not worth any of them. As soon as it can again they move on.
 #[test]
 fn e2e_debug_a_full_phone_loses_no_log() {
     if let Some(folder) = full_phone() {

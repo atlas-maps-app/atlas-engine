@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/fly.rs
 killed-by: -p atlas_app --test buildings e2e_window_shows_the_buildings_when_it_cannot_enlarge
 --- find
-            if ready.as_ref().is_err_and(|why| crate::draws_all_pixels(why, &mut self.frame)) {
+            if ready.as_ref().is_err_and(|why| self.draws_all_pixels(why)) {
 --- replace
             if ready.as_ref().is_ok_and(|_| false) {
 --- end

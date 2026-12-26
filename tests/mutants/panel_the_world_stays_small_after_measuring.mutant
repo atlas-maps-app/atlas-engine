@@ -1,0 +1,9 @@
+# Who has measured from the panel goes on with a smaller world, as in the last picture of that.
+file: crates/atlas_app/src/fly/measure.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_measuring_leaves_all_as_it_was
+--- find
+    Scene { scale: if app.enlarges { case.scale } else { 1.0 }, ..app.scene(case.tier, seen, true) }
+--- replace
+    app.fixed_scale = Some(case.scale);
+    app.scene(case.tier, seen, true)
+--- end

@@ -149,11 +149,11 @@ fn cases(args: &Args, mut parts: Features, can_count: bool) -> Vec<Case> {
     }
     let best = if args.tier_given { args.tier.min(MAX_TIER) } else { MAX_TIER };
     let tiers = if args.tier_given { best..=best } else { 0..=best };
-    let scale = args.scale;
+    let scale = args.scale.unwrap_or(1.0);
     let as_seen = |place| tiers.clone().map(move |tier| Case { place, what: "", tier, parts, pieces: None, counts: false, scale });
     // (Not if somebody has said how large it is.)
     let smaller = |place| {
-        let these = SMALLER.iter().filter(move |_| scale == 1.0);
+        let these = SMALLER.iter().filter(|_| args.scale.is_none());
         these.map(move |(what, scale)| Case { place, what, tier: best, parts, pieces: None, counts: false, scale: *scale })
     };
     if parts.contains(Features::GROUND) {
@@ -169,7 +169,7 @@ fn cases(args: &Args, mut parts: Features, can_count: bool) -> Vec<Case> {
     // lines together have to be over within a minute.
     let has_table = parts.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
     let everywhere = PLACES[..4].iter().enumerate().flat_map(|(n, place)| {
-        let is_one = n > 0 && has_table && scale == 1.0;
+        let is_one = n > 0 && has_table && args.scale.is_none();
         let (all, one) = (as_seen(place).filter(move |case| !is_one || case.tier == best), smaller(place).filter(move |_| is_one));
         all.chain(one)
     });
@@ -245,8 +245,8 @@ pub fn everything(app: &mut App) -> Result<(), String> {
     let can_count = app.features.contains(Features::GROUND) && can_count(app)?;
     let (begin, cases) = (Instant::now(), cases(app.args, app.features, can_count));
     say(format_args!("measures how many milliseconds a picture takes, in twice {} lines, and ends by itself", cases.len()));
-    if app.frame.scale < 1.0 {
-        let scale = app.frame.scale.min(atlas_frame::scale::LARGEST); // (none between that and the whole is drawn)
+    if let Some(scale) = app.args.scale.filter(|scale| *scale < 1.0) {
+        let scale = scale.min(atlas_frame::scale::LARGEST); // (none between that and the whole is drawn)
         say(format_args!("the world is drawn at {scale} of the picture's width and height, and enlarged"));
     }
     // Of each place, as well as it is measured: as far as pictures do not take too long.
@@ -271,7 +271,15 @@ pub fn everything(app: &mut App) -> Result<(), String> {
             }
             // (What a part costs is measured with the best pictures that are left.)
             let case = &Case { tier: case.tier.min(best[place]), ..*case };
-            let Some(mut costs) = fly_over(app, case)? else { return Ok(()) };
+            // (Where the world cannot be enlarged it would be measured as large as ever, by a name that says something else. The first of these
+            // lines finds that out.)
+            let is_whole = |app: &App| case.scale < 1.0 && !app.enlarges && app.args.scale.is_none();
+            let costs = if is_whole(app) { Some(Costs::default()) } else { fly_over(app, case)? };
+            let Some(mut costs) = costs else { return Ok(()) };
+            if is_whole(app) {
+                say(format_args!("left out: {} {}, for the world is not enlarged here", case.place.name, case.what));
+                continue;
+            }
             if costs.build.is_empty() {
                 return Err(format!("no picture of {} in {} seconds", case.place.name, AT_MOST.as_secs()));
             }
@@ -386,7 +394,6 @@ fn scene(app: &mut App, case: &Case, seconds: f64) -> Scene {
     let (place, size) = (case.place, app.engine.size());
     app.camera = place.camera(seconds, angle_along(app.args, size));
     (app.time, app.sky, app.features) = (place.time, place.time + seconds, case.parts);
-    app.frame.scale = case.scale;
     if let Some(given) = &mut app.ground {
         given.ground.measure(case.pieces);
     }
@@ -394,13 +401,13 @@ fn scene(app: &mut App, case: &Case, seconds: f64) -> Scene {
     let light = light_in_view_with(&view, app.features, moon_at(app.features, app.time));
     app.eyes = Eyes::used_to(exposure_for(light));
     let seen = app.look_around(0.0);
-    app.scene(case.tier, seen, true)
+    Scene { scale: if app.enlarges { case.scale } else { 1.0 }, ..app.scene(case.tier, seen, true) }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Case, Costs, HEAD, PLACES, up_to};
-    use crate::Made;
+    use super::{Case, Costs, HEAD, PLACES, cases, up_to};
+    use crate::{Made, parse_args};
     use atlas_frame::Features;
     use atlas_measure::FrameStats;
     use std::time::Duration;
@@ -435,6 +442,26 @@ mod tests {
             from = to;
         }
         assert_eq!((from, from), (HEAD.len(), line.len()));
+    }
+
+    /// Smaller worlds are in the place of tiers that are one program. If somebody has said how large the world is, all lines have that size,
+    /// and each tier has its line: also if it is said that it is as large as the picture.
+    #[test]
+    fn a_size_that_somebody_gives_is_that_of_all_lines() {
+        let everything =
+            [Features::AIR_TABLE, Features::LAND, Features::RIVERS, Features::BORDERS, Features::NAMES, Features::RELIEF, Features::STARS]
+                .into_iter()
+                .fold(Features::ALL.with(Features::AURORA), Features::with);
+        let lines = |options: &[&str]| {
+            let args = parse_args(options.iter().map(|option| (*option).into()), false).expect("options");
+            let cases = cases(&args, everything, false);
+            (cases.iter().map(|case| case.scale).collect::<Vec<_>>(), cases.iter().filter(|case| case.tier < 3).count(), cases.len())
+        };
+        let (scales, lower, all) = lines(&["--measure"]);
+        assert_eq!((scales.iter().filter(|scale| **scale < 1.0).count(), lower, all), (9, 3, 24));
+        for (option, scale) in [("1", 1.0), ("0.6", 0.6)] {
+            assert_eq!(lines(&["--measure", "--scale", option]), (vec![scale; 24], 12, 24), "--scale {option}");
+        }
     }
 
     /// The value in the middle, and the one that nine of ten are not above.

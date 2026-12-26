@@ -70,14 +70,15 @@ In bytes of the library for a phone, on 2026-12-26:
 
 | | the library |
 |---|---:|
-| the package for everybody | 666,216 |
-| the one with the internet | 762,864 |
-| the debug package | 798,632 |
-| the debug package with the internet | 858,368 |
+| the package for everybody | 675,064 |
+| the one with the internet | 758,064 |
+| the debug package | 811,224 |
+| the debug package with the internet | 858,160 |
 
-All four are without the names of functions, which only the debug package keeps. Of the 96,648 bytes that the second one has more some 54,000 are for
-[whoever asks](ask.md#what-it-costs): the connection, the thread, what is kept, and the switch. Most of the others are the grid of characters and what draws it.
-The debug package has that already, and there the page itself is some 5,400 bytes. The package for everybody is as large as before.
+All four are without the names of functions, which only the debug package keeps. The second one has 83,000 bytes more than the first. It
+had 96,648 more before the program chose by itself how large the world is, with the same parts in it: the compiler decides anew each time what it puts into what.
+Of those, some 54,000 were for [whoever asks](ask.md#what-it-costs): the connection, the thread, what is kept, and the switch. Most of the others were the grid
+of characters and what draws it. The debug package has that already, and there the page itself is some 5,400 bytes. The package for everybody has nothing of it.
 
 ## How it is tested
 

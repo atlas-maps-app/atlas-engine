@@ -1,0 +1,8 @@
+# A GPU that says no times goes to the lowest tier after half a second, though nothing is late.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_gpu_without_times_that_is_in_time_keeps_what_it_has
+--- find
+tier: if scale < 1.0 { 0 } else { self.first }
+--- replace
+tier: 0
+--- end

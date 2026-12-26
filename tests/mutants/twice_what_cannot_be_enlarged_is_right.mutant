@@ -1,0 +1,8 @@
+# A GPU that cannot enlarge a smaller world is said to have drawn one right.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_one_of_them_has_a_smaller_world
+--- find
+if app.frame.scale != case.scale {
+--- replace
+if app.frame.scale < case.scale {
+--- end

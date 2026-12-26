@@ -1,0 +1,11 @@
+# On a phone that stays full each start takes one more log away, until there is none, and has none itself.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_the_oldest_log_makes_room_for_the_next_one
+--- find
+        let _ = remove_file(&file_of(folder, STARTS - 1));
+        made = begun(folder, &new, ahead, first);
+--- replace
+        let oldest = (0..STARTS).rev().map(|start| file_of(folder, start)).find(Path::is_file);
+        let _ = oldest.map(|oldest| remove_file(&oldest));
+        made = begun(folder, &new, ahead, first);
+--- end

@@ -1,0 +1,8 @@
+# A GPU that takes several refreshes for each picture is given the time of as many, though fewer pixels would take it one.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_dear_second_pass_makes_nothing_swing
+--- find
+            if if self.timed { has_pauses(1.0) || (fewest && has_pauses(refreshes)) } else { not_for_pixels } {
+--- replace
+            if if self.timed { has_pauses(1.0) || has_pauses(refreshes) } else { not_for_pixels } {
+--- end

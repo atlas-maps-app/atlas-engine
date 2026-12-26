@@ -1,0 +1,9 @@
+# When a display gets quicker the picture that it showed for longer until then counts as late.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_display_that_gets_quicker_costs_no_pixels
+--- find
+        let said = time.max(core::mem::replace(&mut self.before, time));
+--- replace
+        self.before = time;
+        let said = self.before;
+--- end
