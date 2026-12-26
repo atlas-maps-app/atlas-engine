@@ -1,0 +1,8 @@
+# Whoever takes the package with internet has the icon of the debug package, though it is the same program as the one for everybody.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_phone_finds_the_icon_of_each_program_and_draws_what_it_should
+--- find
+icon::drawing(if self.debug.is_some() { icon::DEBUG } else { icon::FOR_EVERYBODY })
+--- replace
+icon::drawing(if *self == Self::FOR_EVERYBODY { icon::FOR_EVERYBODY } else { icon::DEBUG })
+--- end

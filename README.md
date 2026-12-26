@@ -1,5 +1,7 @@
 # Atlas engine
 
+<img src="docs/images/icon.png" width="128" align="right" alt="The icon: an A out of two meridians and a parallel over the globe">
+
 A map engine built from scratch around an exact globe: pure Rust, native Vulkan, zero dependencies,
 designed for the GPUs of phones first.
 
@@ -77,7 +79,8 @@ before relying on anything.
   sleeps. In motion the quality follows the time that the GPU needs, and the exposure follows the light as eyes do.
 - **[A package for Android phones](docs/parts/android.md)**, without Gradle and without a line of Java. **Two phones have
   run it so far**, and [what their logs said](docs/PHONES.md#what-the-first-phone-said) is being mended. It is tested against
-  a stand-in for Android.
+  a stand-in for Android. One package asks for no permission at all. [Another](docs/parts/android.md#the-one-that-can-use-the-internet)
+  can go online, once somebody has turned that on in it.
 - **[Frames with a budget](docs/parts/frame.md)**: one draw and 80 bytes for the globe. A steady frame allocates
   nothing and creates nothing, which is counted at the driver. The code of a part that is off is cut out of the
   GPU program before the driver sees it, and what is left has [a limit](docs/parts/spirv.md).
@@ -104,8 +107,8 @@ before relying on anything.
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
   ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
 
-**2237 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4379 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2255 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4414 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it
@@ -161,7 +164,7 @@ in the system. On a Mac the intended one is KosmicKrisp, which has drawn nothing
 | see whether a change is ready: `cargo run -p xtask -- ci` | also rustfmt and clippy | half an hour |
 | see whether the tests notice bugs: `cargo run -p xtask -- mutants` | a driver, and those tools | five hours; with names, as in `mutants land_,gpu_mask`, minutes |
 | see it on [a phone](docs/FIRST_START.md) | the tools for Android, and a cable | two phones have shown it yet |
-| find out [what goes wrong on a phone](docs/parts/debug.md) | the phone, and nothing else | a second package, with a panel over the map and a log that it hands on. No phone has run it yet |
+| find out [what goes wrong on a phone](docs/parts/debug.md) | the phone, and nothing else | a second package, with a panel over the map and a log that it hands on. One phone has run it so far |
 
 (The shell of a Mac takes a remark after a `#`, as some documents have behind their commands, for a part of the
 command, until it is told `setopt interactive_comments`.)
@@ -193,8 +196,8 @@ Free Software Foundation. It is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
 or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the details.
 
-Land, lakes, ice, rivers, borders and names in `assets/`, and the land in `assembler/tests/data/`,
-come from Natural Earth, which is in the public domain. The letters in `assets/open_sans.letters`
+Land, lakes, ice, rivers, borders and names in `assets/`, the land in `assembler/tests/data/`, and the land in
+the [icon](docs/parts/icon.md) come from Natural Earth, which is in the public domain. The letters in `assets/open_sans.letters`
 are made from Open Sans (Copyright 2020 The Open Sans Project Authors), and are under the SIL Open
 Font License 1.1, which is beside them in [assets/open_sans.txt](assets/open_sans.txt). The heights
 of the ground in `assets/` were made from ETOPO 2022, which its makers have given to the public (CC0

@@ -1,0 +1,8 @@
+# What is outlined twice the same way is a hole, and not only what is outlined the other way.
+file: xtask/src/icon/fill.rs
+killed-by: -p xtask pixels_are_counted_and_mixed_as_light
+--- find
+if around != 0 {
+--- replace
+if around % 2 != 0 {
+--- end

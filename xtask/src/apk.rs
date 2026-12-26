@@ -11,6 +11,9 @@
 //!   assets/places.names                     the names of countries, seas and towns,
 //!   assets/open_sans.letters, .txt          and the letters, with their licence
 //!   assets/stars.lights, .txt               the stars, and whose list they are from
+//!   res/mipmap-anydpi-v26/icon.xml          the icon: which of these is which
+//!   res/drawable/background.xml, foreground.xml, one_colour.xml
+//!   resources.arsc                          and the list by which the manifest names it
 //!   lib/arm64-v8a/libatlas_android.so       the program
 //! ```
 //!
@@ -29,6 +32,7 @@ mod debug;
 mod internet;
 
 use crate::bundle::maps;
+use crate::icon::{self, Drawing};
 use crate::{cargo, find_in_ndk, sdk_roots};
 use atlas_window::ndk::OLDEST;
 use check::Found;
@@ -45,7 +49,7 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
   <!-- A mouse or a trackpad will do. -->
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <!-- There is no Java in it, and the library is mapped out of the package. -->
-  <application android:label="Atlas" android:appCategory="maps" android:allowBackup="false"
+  <application android:label="Atlas" android:icon="@mipmap/icon" android:appCategory="maps" android:allowBackup="false"
       android:hasCode="false" android:extractNativeLibs="false"
       android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
     <!-- With `adb` one can put a layer in front of the driver that says what is wrong. -->
@@ -111,6 +115,11 @@ impl Kind {
         let internet = if self.internet { "-internet" } else { "" };
         let debug = self.debug.as_ref().map(|commit| format!("-debug-{commit}")).unwrap_or_default();
         format!("{}{internet}{debug}", env!("CARGO_PKG_VERSION"))
+    }
+
+    /// Its icon says at once whether it is the debug package. (With internet it is the same program, and has the same one.)
+    fn icon(&self) -> Drawing {
+        icon::drawing(if self.debug.is_some() { icon::DEBUG } else { icon::FOR_EVERYBODY })
     }
 
     /// Where it is put together. (With internet and without it is one folder, for in there is the key: a phone lets one take the place of the
@@ -345,7 +354,7 @@ fn make_one(kind: &Kind, root: &Path, tools: &Tools, linked: &Path, work: &Path,
     let library = parts.join(LIBRARY);
     let less = if kind.debug.is_some() { "--strip-debug" } else { "--strip-all" };
     run(tools.ndk("llvm-strip").args([less, "-o"]).args([&library, linked]))?;
-    let mut files = contents(root, compiled(tools, &kind.manifest(), &parts)?, read(&library)?)?;
+    let mut files = contents(root, compiled(tools, &kind.manifest(), &kind.icon(), &parts)?, read(&library)?)?;
     // (The library is the last one.)
     files.splice(files.len() - 1..files.len() - 1, more.iter().cloned());
     let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key(kind, root, work)?)?;
@@ -364,30 +373,46 @@ fn shipped(root: &Path) -> Vec<(String, PathBuf)> {
     std::iter::once(("assets/LICENSE".to_string(), root.join("LICENSE"))).chain(maps).collect()
 }
 
-/// All that is in the package.
-fn contents(root: &Path, manifest: Vec<u8>, library: Vec<u8>) -> Result<Vec<File>, String> {
-    let mut files = vec![("AndroidManifest.xml".to_string(), manifest)];
+/// All that is in the package: the manifest, what comes from this repository as it is, the icon, and the library.
+fn contents(root: &Path, mut compiled: Vec<File>, library: Vec<u8>) -> Result<Vec<File>, String> {
+    let icon = compiled.split_off(1);
+    let mut files = compiled;
     for (name, file) in shipped(root) {
         files.push((name, read(&file)?));
     }
+    // (It is small, and there is a gap before the library, which begins at a multiple of 16 KB. So it takes next to nothing.)
+    files.extend(icon);
     files.push((PLACE.to_string(), library));
     Ok(files)
 }
 
-/// The manifest as Android reads it, which is not as text.
-fn compiled(tools: &Tools, manifest: &str, parts: &Path) -> Result<Vec<u8>, String> {
+/// The manifest as Android reads it, which is not as text, and after it the icon, which it names by a number.
+fn compiled(tools: &Tools, manifest: &str, icon: &Drawing, parts: &Path) -> Result<Vec<File>, String> {
     let version = env!("CARGO_PKG_VERSION");
     // Of two versions the newer one has the larger number: 0.1.0 has 100, and 1.0.0 has 10,000. That ends at 99:
     // 0.1.100 would have the number of 0.2.0.
     let code = version.split('.').fold(0, |code, part| code * 100 + part.parse::<u32>().unwrap_or(0));
     let text = manifest.replace("@VERSION@", version).replace("@CODE@", &code.to_string()).replace("@OLDEST@", &OLDEST.to_string());
-    let [source, linked] = ["AndroidManifest.xml", "manifest.apk"].map(|name| parts.join(name));
+    let [source, linked, flat, shapes] = ["AndroidManifest.xml", "manifest.apk", "icon.zip", "icon"].map(|name| parts.join(name));
     write(&source, text.as_bytes())?;
+    // (Whatever is in that folder would be in the package.)
+    let _ = fs::remove_dir_all(&shapes);
+    for (name, text) in icon::android::sources(icon) {
+        let file = shapes.join(name);
+        make_folder(file.parent().unwrap_or(&shapes))?;
+        write(&file, text.as_bytes())?;
+    }
+    run(tools.build("aapt2").args(["compile", "--dir"]).arg(shapes.join("res")).arg("-o").arg(&flat))?;
     let mut linking = tools.build("aapt2");
     // (Else it would write into it what it was compiled with.)
     linking.args(["link", "--no-compile-sdk-metadata", "-I"]).arg(&tools.platform);
-    run(linking.arg("--manifest").arg(&source).arg("-o").arg(&linked))?;
-    atlas_gate::unzip(&read(&linked)?, "AndroidManifest.xml", 1 << 20).map_err(|refused| format!("apk: the manifest: {refused}"))
+    run(linking.arg("--manifest").arg(&source).arg("-o").args([&linked, &flat]))?;
+    let linked = read(&linked)?;
+    let file = |name: &str| {
+        let bytes = atlas_gate::unzip(&linked, name, 1 << 20).map_err(|refused| format!("apk: {name}: {refused}"))?;
+        Ok((name.to_string(), bytes))
+    };
+    std::iter::once("AndroidManifest.xml").chain(icon::android::files()).map(file).collect()
 }
 
 /// A ZIP archive of files as they are: not compressed, and without a time, so that the same files make
@@ -578,6 +603,11 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
             "assets/open_sans.txt",
             "assets/stars.lights",
             "assets/stars.txt",
+            "res/mipmap-anydpi-v26/icon.xml",
+            "res/drawable/background.xml",
+            "res/drawable/foreground.xml",
+            "res/drawable/one_colour.xml",
+            "resources.arsc",
             "lib/arm64-v8a/libatlas_android.so",
         ];
         assert_eq!(run(java("jar").arg("tf").arg(&made)).unwrap().lines().collect::<Vec<_>>(), expected);
@@ -592,7 +622,8 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
 
         // The library is where it can be mapped, wherever the files before it end. (At a multiple of 4 KB it
         // may be at one of 16 KB by chance, but not once more when one of those is longer by 4 KB.)
-        let mut files = contents(&root, compiled(&tools, MANIFEST, &work).unwrap(), read(&library).unwrap()).unwrap();
+        let mut files =
+            contents(&root, compiled(&tools, MANIFEST, &Kind::FOR_EVERYBODY.icon(), &work).unwrap(), read(&library).unwrap()).unwrap();
         for longer in [0, 4096] {
             files[0].1.extend(vec![0; longer]);
             let file = aligned(&tools, &archive(&files), &work).unwrap();
@@ -709,7 +740,7 @@ __attribute__((used)) static const char *volatile asks[] = {
         let (without, with) = (Kind::FOR_EVERYBODY, Kind { internet: true, debug: None });
         let own = key(&with, &root, &work).unwrap();
         let made = |kind: &Kind, manifest: &str, library: &Path| {
-            let files = contents(&root, compiled(&tools, manifest, &work).unwrap(), read(library).unwrap()).unwrap();
+            let files = contents(&root, compiled(&tools, manifest, &kind.icon(), &work).unwrap(), read(library).unwrap()).unwrap();
             let made = signed(&tools, &aligned(&tools, &archive(&files), &work).unwrap(), &own).unwrap();
             check::package_of(kind, &root, &tools, &made, &work, &[])
         };
@@ -823,7 +854,7 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
         let [own, public] = [&all, &debug].map(|kind| key(kind, &root, &work).unwrap());
         let file = work.join("signed.apk");
         let made = |kind: &Kind, library: &Path, key: &Key| {
-            let files = contents(&root, compiled(&tools, &kind.manifest(), &work).unwrap(), read(library).unwrap()).unwrap();
+            let files = contents(&root, compiled(&tools, &kind.manifest(), &kind.icon(), &work).unwrap(), read(library).unwrap()).unwrap();
             let made = signed(&tools, &aligned(&tools, &archive(&files), &work).unwrap(), key).unwrap();
             assert_eq!(made, file);
             check::package_of(kind, &root, &tools, &file, &work, &[])
@@ -844,6 +875,43 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
         {
             let said = check::package_of(kind, &root, &tools, &file, &work, &[]).expect_err(why);
             assert!(said.contains(why), "{why}: {said}");
+        }
+    }
+
+    /// A phone finds the icon, whatever its display is like, by the word of the SDK's reader. What it draws then, out of the shapes in the
+    /// package, is the picture that `icon` writes: in the debug package the one with the orange bar. The one with internet is the same program as
+    /// the one for everybody, and has its icon.
+    #[test]
+    fn a_phone_finds_the_icon_of_each_program_and_draws_what_it_should() {
+        let Some(tools) = tools() else { return };
+        let (root, work) = (crate::root(), folder("icon"));
+        let pictures = work.join("pictures");
+        icon::command(&["--out", pictures.to_str().unwrap(), "--size", "108"]).unwrap();
+        let internet = Kind { internet: true, debug: None };
+        for (kind, more, picture) in [
+            (Kind::FOR_EVERYBODY, "", "icon.png"),
+            (internet, WITH_A_CONNECTION, "icon.png"),
+            (debug_from("0123abcd"), WITH_A_LOG, "icon-debug.png"),
+        ] {
+            let library = linked(&tools, &work, OLDEST, more, &[]);
+            let (made, _) = make_one(&kind, &root, &tools, &library, &work, &[]).unwrap();
+            let dump = |what: &[&str]| run(tools.build("aapt2").arg("dump").args(what).arg(&made)).unwrap();
+            let said = dump(&["badging"]);
+            // For a display of 160 points to an inch, and for one of any number, which is what `anydpi` is called there.
+            let places: Vec<&str> = said.lines().filter(|line| line.starts_with("application-icon-")).collect();
+            let place = "'res/mipmap-anydpi-v26/icon.xml'";
+            assert_eq!(places, [format!("application-icon-160:{place}"), format!("application-icon-65534:{place}")]);
+            assert!(said.contains(&format!(" icon={place}")), "{said}");
+
+            let layer = |file: &str| icon::android::layer(&dump(&["xmltree", "--file", file])).unwrap();
+            let [background, foreground, one_colour] = icon::android::LAYERS.map(layer);
+            let drawn = icon::shown(&[background.clone(), foreground].concat(), 108).unwrap();
+            assert!(drawn == icon::tests::read(&read(&pictures.join(picture)).unwrap()), "{picture} is another picture");
+            // Where every icon has the colour of the wallpaper there is the A in its ring, and nothing behind it.
+            let alone = icon::shown(&one_colour, 108).unwrap().rgba;
+            let there = |[x, y]: [usize; 2]| alone[4 * (y * 108 + x) + 3];
+            let [ring, leg, bar, hole, above] = [[10, 54], [31, 64], [54, 59], [54, 45], [54, 5]].map(there);
+            assert_eq!([ring, leg, bar, hole, above], [255, 255, 255, 0, 0]);
         }
     }
 
@@ -876,7 +944,7 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
         let (root, work) = (crate::root(), folder("wrong"));
         let library = read(&linked(&tools, &work, OLDEST, "", &[])).unwrap();
         let other = read(&linked(&tools, &work, OLDEST, "", &["-Wl,-z,max-page-size=4096"])).unwrap();
-        let right = contents(&root, compiled(&tools, MANIFEST, &work).unwrap(), library).unwrap();
+        let right = contents(&root, compiled(&tools, MANIFEST, &Kind::FOR_EVERYBODY.icon(), &work).unwrap(), library).unwrap();
         let last = right.len() - 1;
         let refused = |file: &Path, why: &str| {
             let said = package(&root, &tools, file, &work).expect_err(why);
@@ -910,6 +978,7 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
             ("version(0x01010519)=0x00403000", "\"0x401000\"", "\"0x403000\""),
             ("required(0x0101028e)=false", "\"0x401000\"", "\"0x401000\" android:required=\"false\""),
             ("theme(0x01010000)=@0x01030008", "Theme.Black.NoTitleBar.Fullscreen", "Theme.Black"),
+            ("and not A: android:icon(0x01010002)=@0x7f020000", " android:icon=\"@mipmap/icon\"", ""),
             // Neither the launcher nor `am start` could start it.
             ("exported(0x01010010)=false", "exported=\"true\"", "exported=\"false\""),
             ("launchMode(0x0101001d)=0", "\"singleTask\"", "\"standard\""),
@@ -931,9 +1000,42 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
             ("says nothing more, and not E: category", "<category android:name=\"android.intent.category.LAUNCHER\"/>", ""),
         ] {
             assert_eq!(MANIFEST.matches(from).count(), 1, "{from}");
-            let manifest = compiled(&tools, &MANIFEST.replace(from, to), &work).unwrap();
-            with(why, &|files| files[0].1.clone_from(&manifest));
+            let made = compiled(&tools, &MANIFEST.replace(from, to), &Kind::FOR_EVERYBODY.icon(), &work).unwrap();
+            with(why, &|files| files[0].1.clone_from(&made[0].1));
         }
+
+        // An icon that is not all there, or another one, or in the wrong places. A phone would show an empty one, or the other program's.
+        let at = |name: &str| right.iter().position(|(file, _)| file == name).unwrap();
+        let [which, back, front, list] =
+            ["res/mipmap-anydpi-v26/icon.xml", "res/drawable/background.xml", "res/drawable/foreground.xml", "resources.arsc"].map(at);
+        let debugs = compiled(&tools, MANIFEST, &debug_from("0123abcd").icon(), &work).unwrap();
+        let debugs = &debugs.iter().find(|(name, _)| name == "res/drawable/foreground.xml").unwrap().1;
+        with("res/drawable/foreground.xml: ", &|files| drop(files.remove(front)));
+        with("resources.arsc: ", &|files| drop(files.remove(list)));
+        with("res/drawable/foreground.xml is not what is drawn for it", &|files| files[front].1.clone_from(debugs));
+        with("res/drawable/background.xml is not what is drawn for it", &|files| files[back].1.clone_from(&right[front].1));
+        with("and not E: adaptive-icon", &|files| files[which].1.clone_from(&right[front].1));
+        // Something else that has a number: Android would find it, and nobody has said what it is for. And an icon without the layer that
+        // takes the colour of the wallpaper.
+        let shapes = work.join("icon/res");
+        let changed = |file: &str, text: &str, what: &str| {
+            make_folder(shapes.join(file).parent().unwrap()).unwrap();
+            write(&shapes.join(file), text.as_bytes()).unwrap();
+            let [flat, linked] = ["icon.zip", "manifest.apk"].map(|name| work.join(name));
+            run(tools.build("aapt2").args(["compile", "--dir"]).arg(&shapes).arg("-o").arg(&flat)).unwrap();
+            let mut linking = tools.build("aapt2");
+            linking.args(["link", "-I"]).arg(&tools.platform).arg("--manifest").arg(work.join("AndroidManifest.xml"));
+            run(linking.arg("-o").args([&linked, &flat])).unwrap();
+            atlas_gate::unzip(&read(&linked).unwrap(), what, 1 << 20).unwrap()
+        };
+        let longer = changed("values/more.xml", "<resources><string name=\"more\">more</string></resources>", "resources.arsc");
+        with("its list of resources says type string", &|files| files[list].1.clone_from(&longer));
+        let icon = fs::read_to_string(shapes.join("mipmap-anydpi-v26/icon.xml")).unwrap();
+        let shorter: String = icon.split_inclusive('\n').filter(|line| !line.contains("monochrome")).collect();
+        let shorter = changed("mipmap-anydpi-v26/icon.xml", &shorter, "res/mipmap-anydpi-v26/icon.xml");
+        with("its icon says nothing more, and not E: monochrome", &|files| files[which].1.clone_from(&shorter));
+        // What an earlier time has left in that folder does not come along.
+        assert!(compiled(&tools, MANIFEST, &Kind::FOR_EVERYBODY.icon(), &work).unwrap()[5].1 == right[list].1);
 
         // Where files are is up to `zipalign`, which has to know how large pages can be.
         let (plain, moved) = (work.join("plain.apk"), work.join("moved.apk"));
