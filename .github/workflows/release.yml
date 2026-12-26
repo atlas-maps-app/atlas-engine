@@ -83,7 +83,7 @@ jobs:
           rustc --version
       - name: Fetch what Rust needs for phones
         run: rustup target add aarch64-linux-android
-      - name: Make the package and read it back
+      - name: Make the three packages and read them back
         run: cargo run -q -p xtask -- release --phone --out files
       - name: Keep it for the last job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -116,8 +116,8 @@ jobs:
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
           there="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "v$version")"
           test -z "$there" || { echo "v$version is there already: $there"; exit 1; }
-          set -- "atlas-$version-android-arm64.apk" "atlas-$version-linux-aarch64.tar.gz" "atlas-$version-linux-x86_64.tar.gz" "atlas-$version-macos-aarch64.tar.gz"
-          test "$(ls -A files)" = "$(printf '%s\n' "$@")" || { echo "not these four files: $*"; exit 1; }
+          set -- "atlas-$version-android-arm64-debug.apk" "atlas-$version-android-arm64-internet.apk" "atlas-$version-android-arm64.apk" "atlas-$version-linux-aarch64.tar.gz" "atlas-$version-linux-x86_64.tar.gz" "atlas-$version-macos-aarch64.tar.gz"
+          test "$(LC_ALL=C ls -A files)" = "$(printf '%s\n' "$@")" || { echo "not these six files: $*"; exit 1; }
           cd files
           sha256sum "$@"
           gh release create "v$version" "$@" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Atlas $version" --notes-file "../docs/releases/$version.md"

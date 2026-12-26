@@ -2,7 +2,7 @@
 file: xtask/src/apk.rs
 killed-by: -p xtask the_debug_package_is_another_program_out_of_the_same_files
 --- find
-        Kind::Debug(_) => ("--strip-debug", root.join(debug::KEY)),
+if kind.debug.is_some() { "--strip-debug" } else { "--strip-all" }
 --- replace
-        Kind::Debug(_) => ("--strip-all", root.join(debug::KEY)),
+"--strip-all"
 --- end

@@ -1,0 +1,8 @@
+# The library opens connections by itself, past Java and past what it is asked for there.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
+--- find
+CONNECTS.iter().find(
+--- replace
+CONNECTS[..2].iter().find(
+--- end

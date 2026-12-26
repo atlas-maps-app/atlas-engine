@@ -3750,3 +3750,12 @@ tests/e2e/src/near.rs::<helpers> @ 13da5c6375c0082a
 tests/e2e/tests/internet_wire.rs::<helpers> @ 41ee0fa39d55c2c7
 tests/e2e/tests/rules.rs::<helpers> @ 74964200f02cdcf7
 tests/e2e/tests/wire.rs::<helpers> @ d2161d748f24de71
+xtask/src/apk.rs::a_debug_package_that_is_not_right_is_refused @ 2ad3c9edf8a5005c
+xtask/src/apk.rs::a_library_that_some_phone_would_not_load_is_refused @ 677e3ca2b9cf16c2
+xtask/src/apk.rs::a_package_that_is_not_right_is_refused @ d1a3146a60e44877
+xtask/src/apk.rs::a_package_that_may_do_more_than_it_says_is_refused @ 342da17af28a7639
+xtask/src/apk.rs::a_package_with_internet_takes_the_place_of_the_other_one @ db1814770ac85c5c
+xtask/src/apk.rs::a_release_has_these_packages_for_phones @ 88e5e433a85abf40
+xtask/src/apk.rs::the_debug_package_is_another_program_out_of_the_same_files @ ee536d100e9b1f12
+xtask/src/release.rs::an_archive_says_whether_anybody_is_asked @ 4db5740e69c1e1a4
+tests/e2e/tests/rules.rs::<helpers> @ a810b4b3cc16de84

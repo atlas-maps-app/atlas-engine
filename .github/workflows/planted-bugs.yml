@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: internet_a_switch_that_does_nothing,internet_the_debug_panel_asks_again_at_once,internet_the_debug_panel_can_only_turn_it_on,internet_the_debug_panel_goes_on_asking,internet_the_debug_panel_says_that_somebody_is_asked,internet_the_debug_panel_takes_a_quick_finger,internet_the_debug_panel_turns_it_on_untold,live_internet_says_for_ever_that_it_asks
+      ONLY: apk_a_connection_of_its_own,apk_a_connection_that_it_can_do_without,apk_a_new_key_each_time,apk_debug_with_a_key_of_each_machine,apk_debug_with_any_key,apk_debug_without_the_names_of_its_functions,apk_internet_a_connection_past_java,apk_internet_and_any_other_permission,apk_internet_goes_unsaid,apk_internet_names_over_those_of_the_other,apk_internet_nobody_who_asks,apk_internet_openly,apk_internet_with_a_key_of_its_own,apk_released_under_another_name,apk_somebody_who_asks_others,apk_with_the_key_that_everybody_has,release_says_nothing_of_who_is_asked,rules_a_release_with_whatever_is_there
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3

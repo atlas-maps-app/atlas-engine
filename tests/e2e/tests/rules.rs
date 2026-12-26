@@ -2138,15 +2138,16 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         // (Somebody may have made one since the first job has asked.)
         ("jobs publish steps run", THERE),
         ("jobs publish steps run", NOT_THERE),
-        // These four, by their names, and nothing else.
+        // These six, by their names, and nothing else. (In the order of their letters' numbers, whatever language the machine speaks.)
         (
             "jobs publish steps run",
-            "set -- \"atlas-$version-android-arm64.apk\" \"atlas-$version-linux-aarch64.tar.gz\" \
+            "set -- \"atlas-$version-android-arm64-debug.apk\" \"atlas-$version-android-arm64-internet.apk\" \
+             \"atlas-$version-android-arm64.apk\" \"atlas-$version-linux-aarch64.tar.gz\" \
              \"atlas-$version-linux-x86_64.tar.gz\" \"atlas-$version-macos-aarch64.tar.gz\"",
         ),
         (
             "jobs publish steps run",
-            "test \"$(ls -A files)\" = \"$(printf '%s\\n' \"$@\")\" || { echo \"not these four files: $*\"; exit 1; }",
+            "test \"$(LC_ALL=C ls -A files)\" = \"$(printf '%s\\n' \"$@\")\" || { echo \"not these six files: $*\"; exit 1; }",
         ),
         ("jobs publish steps run", "cd files"),
         ("jobs publish steps run", "sha256sum \"$@\""),

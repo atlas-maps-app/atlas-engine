@@ -22,7 +22,7 @@ with Android 10 or later and a 64-bit ARM processor, and a cable. What it takes 
 [below](#the-package). Whoever works on the program needs no more than this:
 
 ```sh
-cargo run -p xtask -- apk              # makes target/apk/atlas.apk
+cargo run -p xtask -- apk              # makes target/apk/atlas.apk (and with --internet the other one, see below)
 adb install -r target/apk/atlas.apk
 adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
 adb logcat -s atlas                    # what the program says; control-C ends it
@@ -121,9 +121,10 @@ own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/andr
 With `--ground` and `--measure` all lines are about [the ground with a surface](ground.md#what-a-phone-is-asked), and `xtask apk --finer FILE`
 makes a package that has finer ground in it for one part of the Earth.
 `--requests` draws nothing and writes [every request that the program could ever
-send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no
-connection for this system. The package has no permission for one, nobody who asks is in the
-library, and `xtask apk` looks for both.
+send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no connection in
+this program. The package has no permission for one, nobody who asks is in the library, and
+`xtask apk` looks for both. ([The other one](#the-one-that-can-use-the-internet) takes `--live kp`,
+in every start to which Android hands that.)
 
 ## Two threads
 
@@ -492,8 +493,39 @@ with a package that is there, and `xtask ci` makes and checks the real one.
 **For finding out what is wrong on a phone** `apk --debug` makes [another one](debug.md#the-package) in the
 same way, which can be there beside this one, and has a key that is the same everywhere.
 
-`target/apk/symbols` has the library with the names of its functions. In the report of a crash there
-are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
+### The one that can use the internet
+
+`apk --internet` makes `target/apk/atlas-internet.apk`: the same program, and in it [a page with a switch](internet.md). Whoever turns
+that on has the northern lights as strong as they are now, for which [one server](ask.md) is asked 24 times a day at most. It is a package of
+its own so that nobody has to believe a switch: **the one for everybody has no permission for a connection, and nobody in it who could
+ask for one.** Android asks nobody about this permission. It [gives it when a program is
+installed](https://developer.android.com/guide/topics/permissions/overview#normal), and its page about the program names it.
+
+| | for everybody | with internet |
+|---|---|---|
+| what Android calls it, its number, what is under its icon, its key | the same | the same |
+| its version, which Android's page about the program shows | the number alone | with `-internet` at its end |
+| what it asks Android for | nothing | `android.permission.INTERNET`, and nothing else |
+| connections that are not secret | nobody has any | forbidden (`android:usesCleartextTraffic="false"`) |
+| its library | 666,216 bytes | 762,864 |
+| all of it | 10,273,716 bytes | 10,372,020 |
+
+- **Each goes over the other** if somebody changes their mind, for both have the same number and the same key. What the program
+  has kept stays then. So whoever has turned the switch on, goes to the package for everybody and comes back finds it turned on.
+- **Both are read back.** The one for everybody is refused if it asks for any permission, or if in its library there is one of five
+  words that only the other one has: the names of the two threads that ask, two that Java is asked for, and what somebody agrees to who
+  turns the switch on. The other one is refused if one of these is missing, if it asks for anything but this one permission, or
+  if it does not forbid connections that are not secret. Neither of them may have one of the system's own functions with which a
+  connection begins (`socket`, `connect` and what looks for addresses): that is Java's business, which asks Android whether the
+  program may.
+- **What it takes more**: [96,648 bytes of the library](internet.md#what-it-costs). Its library may have 100,000 more than the one for everybody. All
+  of it may have 16,384 more than that: the manifest is longer, and the library behind it begins at a multiple of 16 KB.
+- The debug package can have all of it, too (`apk --debug --internet`). No release has such a one.
+
+A release has three packages: this one, the one for everybody, and the debug package (`xtask release --phone`).
+
+`target/apk/symbols` has the library with the names of its functions, and `target/apk/symbols-internet` that of the other
+one. In the report of a crash there are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
 
 ## What else is asked of the system
 

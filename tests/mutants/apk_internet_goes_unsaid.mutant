@@ -1,0 +1,8 @@
+# Android's own page about the program does not say which of the two is there.
+file: xtask/src/apk/internet.rs
+killed-by: -p xtask a_package_with_internet_takes_the_place_of_the_other_one
+--- find
+    ("@VERSION@", "@VERSION@-internet"),
+--- replace
+    ("@VERSION@", "@VERSION@"),
+--- end

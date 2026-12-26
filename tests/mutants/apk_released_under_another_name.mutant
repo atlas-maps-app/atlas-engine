@@ -1,0 +1,10 @@
+# What a release calls `-internet` cannot use it.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_release_has_these_packages_for_phones
+--- find
+let internet = Kind { internet: true, debug: None };
+    [
+--- replace
+let internet = Kind::FOR_EVERYBODY;
+    [
+--- end

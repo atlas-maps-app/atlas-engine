@@ -1,0 +1,8 @@
+# The report of a crash gets the names of the functions of another library.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_with_internet_takes_the_place_of_the_other_one
+--- find
+if self.internet { "symbols-internet" } else { "symbols" }
+--- replace
+"symbols"
+--- end

@@ -32,11 +32,24 @@ pub const LARGEST_PACKAGE: usize = 10_274_000;
 pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
 pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 
+/// How much more there may be in one that can use the internet, whoever's it is: its library has the page about that and the letters for
+/// it, which take 42,000, and what is behind the page, down to the connection, which takes 54,000. (The debug package has letters already.)
+pub const LARGEST_CONNECTION: usize = 100_000;
+
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
 /// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.
 const MANIFEST: &str = include_str!("manifest.txt");
 /// And what the debug package's says, with a version of its own for each commit.
 const DEBUG_MANIFEST: &str = include_str!("manifest_debug.txt");
+/// What one that can use the internet says besides, each behind such a line: the one permission that it asks for, and that it wants no
+/// connection that is not secret.
+const WITH_INTERNET: [(&str, &str); 2] = [
+    (
+        "        A: android:targetSdkVersion(0x01010270)=36\n",
+        "      E: uses-permission\n        A: android:name(0x01010003)=\"android.permission.INTERNET\" (Raw: \"android.permission.INTERNET\")\n",
+    ),
+    ("        A: android:extractNativeLibs(0x010104ea)=false\n", "        A: android:usesCleartextTraffic(0x010104ec)=false\n"),
+];
 
 /// Some words that the library of the debug package has in it: functions that it calls, programs that it starts, and what it says. In
 /// the one for everybody there is none of them, for all of that is absent there. And a debug package without them has no log, or no
@@ -49,6 +62,16 @@ const ONLY_FOR_DEBUG: [&str; 6] = [
     "getHistoricalProcessExitReasons",
     "MARK THIS MOMENT IN THE LOG",
 ];
+
+/// The same for one that can use the internet: the threads that ask, what they ask Java for, and what somebody agrees to who turns that
+/// on. In a library without all of this there is nobody who asks (docs/parts/ask.md).
+const ONLY_WITH_INTERNET: [&str; 5] =
+    ["atlas-live", "atlas-asks", "javax/net/ssl/SSLParameters", "setEndpointIdentificationAlgorithm", " may be asked, at most "];
+
+/// The system's own functions with which a connection begins, or a question about where somebody is. No library of ours has one of them,
+/// also not one that it could do without: a connection is Java's business, which asks whether the program may.
+pub const CONNECTS: [&str; 7] =
+    ["socket", "connect", "getaddrinfo", "gethostbyname", "android_getaddrinfofornetwork", "android_res_nquery", "android_res_nsend"];
 
 /// The largest pages of memory that there are on phones. A library is mapped part by part, and
 /// each has to begin where such a page can.
@@ -79,16 +102,26 @@ impl fmt::Display for Found {
 /// Reads a package for everybody back. What had to be unpacked for that is left in the folder `work`.
 #[cfg(test)]
 pub fn package(root: &Path, tools: &Tools, package: &Path, work: &Path) -> Result<Found, String> {
-    package_of(&Kind::ForEverybody, root, tools, package, work, &[])
+    package_of(&Kind::FOR_EVERYBODY, root, tools, package, work, &[])
 }
 
-/// The same for either of the two, with some more files in it: these, which do not count against its budget, and nothing else.
+/// The same for each of them, with some more files in it: these, which do not count against its budget, and nothing else.
 pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work: &Path, more: &[File]) -> Result<Found, String> {
     let wrong = |what: String| format!("apk: {}: {what}", package.display());
-    let (largest, largest_library, expected) = match kind {
-        Kind::ForEverybody => (LARGEST_PACKAGE, LARGEST_LIBRARY, MANIFEST.to_string()),
-        Kind::Debug(commit) => (LARGEST_DEBUG_PACKAGE, LARGEST_DEBUG_LIBRARY, DEBUG_MANIFEST.replace("@VERSION@", &debug::version(commit))),
+    let (mut largest, mut largest_library, manifest) = match kind.debug {
+        None => (LARGEST_PACKAGE, LARGEST_LIBRARY, MANIFEST),
+        Some(_) => (LARGEST_DEBUG_PACKAGE, LARGEST_DEBUG_LIBRARY, DEBUG_MANIFEST),
     };
+    let mut expected = manifest.replace("@VERSION@", &kind.version());
+    if kind.internet {
+        // (Its manifest is longer as well, and the library behind that begins at a multiple of such a page. The gap in front of it may be used up
+        // by that, so all of it may be one page larger at once.)
+        (largest, largest_library) = (largest + LARGEST_CONNECTION + PAGE as usize, largest_library + LARGEST_CONNECTION);
+        let [number, version] = [env!("CARGO_PKG_VERSION"), &kind.version()].map(|version| format!("\"{version}\""));
+        expected = WITH_INTERNET
+            .iter()
+            .fold(expected.replace(&number, &version), |text, (line, more)| text.replace(line, &[*line, *more].concat()));
+    }
     let bytes = read(package)?;
     let largest = largest + more.iter().map(|(name, bytes)| 2 * name.len() + bytes.len() + 128).sum::<usize>();
     if bytes.len() > largest {
@@ -127,17 +160,24 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
         return Err(wrong(format!("the {} bytes of its library are more than their budget of {largest_library}", library.len())));
     }
     let says = |word: &str| library.windows(word.len()).any(|part| part == word.as_bytes());
-    match kind {
-        Kind::ForEverybody => {
+    match &kind.debug {
+        None => {
             if let Some(word) = ONLY_FOR_DEBUG.iter().find(|word| says(word)) {
                 return Err(wrong(format!("in its library is \"{word}\", which only the debug package has")));
             }
         }
-        Kind::Debug(commit) => {
+        Some(commit) => {
             if let Some(word) = ONLY_FOR_DEBUG.iter().copied().chain([commit.as_str()]).find(|word| !says(word)) {
                 return Err(wrong(format!("in its library is no \"{word}\": it is another one than the debug package's, or older")));
             }
         }
+    }
+    if let Some(word) = ONLY_WITH_INTERNET.iter().find(|word| says(word) != kind.internet) {
+        return Err(wrong(if kind.internet {
+            format!("in its library is no \"{word}\": it cannot use the internet, or not as it should")
+        } else {
+            format!("somebody is in its library who asks others: \"{word}\"")
+        }));
     }
     // A path says who made it.
     for path in [Some(root.into()), env::var_os("HOME")].into_iter().flatten() {
@@ -147,10 +187,6 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
             return Err(wrong("there is a path of this machine in it".into()));
         }
     }
-    // There is no connection for Android, and so nobody who asks is in it: neither the thread nor its name (docs/parts/ask.md).
-    if library.windows(10).any(|bytes| bytes == b"atlas-live") {
-        return Err(wrong("somebody is in its library who asks others".into()));
-    }
     let unpacked = work.join("unpacked.so");
     write(&unpacked, &library)?;
     let (functions, since) = loads(tools, &unpacked).map_err(wrong)?;
@@ -159,7 +195,7 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
     let asking = asking.args(["verify", "--verbose", "--print-certs", "--min-sdk-version", &OLDEST.to_string()]);
     let verified = run(asking.arg(package)).ok().filter(|said| said.contains("(APK Signature Scheme v3): true"));
     let said = verified.ok_or_else(|| wrong("its signature is not right".into()))?;
-    if said.contains(debug::PUBLIC) != matches!(kind, Kind::Debug(_)) {
+    if said.contains(debug::PUBLIC) != kind.debug.is_some() {
         return Err(wrong("the key that everybody has is for debug packages, for all of them and for nothing else".into()));
     }
     Ok(Found { size: bytes.len(), library: library.len(), functions, since })
@@ -290,6 +326,9 @@ pub fn loads(tools: &Tools, library: &Path) -> Result<(usize, u32), String> {
         return Err(format!("its library shows {shown:?}, and not the one function that Android looks for"));
     }
     let used = names("--undefined-only", &library)?;
+    if let Some(function) = CONNECTS.iter().find(|function| used.contains(**function)) {
+        return Err(format!("its library can begin a connection by itself, with {function}"));
+    }
     let missing = |level: u32| -> Result<BTreeSet<String>, String> {
         let libraries: Vec<PathBuf> = needed.iter().map(|name| of_the_system.join(level.to_string()).join(name)).collect();
         Ok(&used - &names("--defined-only", &libraries)?)

@@ -4,9 +4,9 @@
 phone](#on-a-phone-a-switch).** Then it asks one server how strong the northern lights are, eight times a day if all
 goes well and never more than 24 times (but for [a clock that somebody keeps setting](#when-it-asks-atlas_live)), and
 that is all. This part says what it sends: every request that there will ever be, word for word. `atlas --requests`
-prints the same. A Mac has the connection that this takes, and so has [a phone](#on-a-phone-java), but only in a program
-that is built with the feature `internet`. No package is yet. Without that the program says that it has none, and on
-Android it does not even ask the system for the permission.
+prints the same. A Mac has the connection that this takes, and so has [a phone](#on-a-phone-java), but only with [the
+package that can use the internet](android.md#the-one-that-can-use-the-internet). The one for everybody has none, says
+so, and does not even ask Android for the permission.
 
 - **A request is a place in a list.** An `Ask` is a number of 16 bits, and its text follows from
   that number alone. Whatever number it is, its text is one of the list's: a test tries all 65,536.
@@ -224,9 +224,9 @@ These are from its sources, for no phone has asked anybody yet.
   address that is in the certificate, and without anything being secret on that way. (Since 14 it is [told not
   to](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android14-release/common/src/main/java/org/conscrypt/TrustManagerImpl.java).)
   But a program that is made for Android 9 or later may not have connections of that kind, unless it says so, and ours
-  are made for 16. So nobody is asked there either. (An authority may name no other kind of address there.) The package
-  with the connection is to say it in so many words (`android:usesCleartextTraffic="false"`), for then it can be looked
-  at. (For programs that are made for the API levels from 38 on [that line will count no
+  are made for 16. So nobody is asked there either. (An authority may name no other kind of address there.) The
+  package with the connection says it all the same (`android:usesCleartextTraffic="false"`), and `xtask apk` looks
+  whether it does. (For programs that are made for the API levels from 38 on [that line will count no
   more](https://developer.android.com/guide/topics/manifest/application-element), and it takes another one.)
 - **Whoever sees the first bytes** can tell that this is an Android, from the way in which its library
   ([Conscrypt](https://github.com/google/conscrypt)) greets. Neither the phone nor the program is named.
@@ -275,9 +275,9 @@ moment that is shown.
 
 ## On a phone: a switch
 
-Whoever has a program with the feature `internet` has turned nothing on by that. **It asks nobody until somebody has
-tapped a switch in it.** What people see there, and what they are told before, is [a page of its own](internet.md). What
-is behind it is `Lights` in `crates/atlas_app/src/live.rs`:
+Whoever has taken [the package that can use the internet](android.md#the-one-that-can-use-the-internet) has turned
+nothing on by that. **It asks nobody until somebody has tapped a switch in it.** What people see there, and what they
+are told before, is [a page of its own](internet.md). What is behind it is `Lights` in `crates/atlas_app/src/live.rs`:
 
 - **On** (`turn(true)`): somebody may be asked from the next picture on, and **not before a second has gone by**.
   Until then nothing is written down either, so a tap by mistake can be taken back, and nobody was asked. (It says all
@@ -514,7 +514,7 @@ wrong with this program, and could write to those who make it instead of shuttin
   file, no memory, and the picture is the one from before.
 - **Switched on: one thread** of ours, which sleeps, and those that the system makes for itself while there is a
   connection. A picture takes nothing more: it looks at one number, and nothing is allocated.
-- **For a phone**: the library is larger by 96,072 bytes with the feature `internet`, [the
+- **For a phone**: the library is larger by 96,648 bytes with the feature `internet`, [the
   page](internet.md#what-it-costs) among them, and without it nothing of this is in there. While a question is on its
   way there is one thread more, with 1 MB for its stack.
 - **`atlas` is larger by 36 KB with `--live`**, whether it is used or not: its file grows in steps of 16 KB. 21,200

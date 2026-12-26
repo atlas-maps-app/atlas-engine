@@ -2,10 +2,12 @@
 
 Until now a log came from a phone only with a cable, `adb` and eight commands ([the first start](../FIRST_START.md)).
 The debug package does it with a finger: another program beside the one for everybody, with [a panel](panel.md) over the
-picture, a log that is kept, and a way to hand it on. **No phone has run any of this yet.**
+picture, a log that is kept, and a way to hand it on. One phone has run it so far, for eight minutes, and [its
+log](../PHONES.md#what-the-second-phone-said-the-next-day) has come out of it.
 
 ## How to get one
 
+- **Every [release](../RELEASES.md) has one**, from 0.2.0 on, for everybody: `atlas-VERSION-android-arm64-debug.apk`.
 - **On GitHub** the workflow "debug package" (`.github/workflows/debug-package.yml`) makes it out of any branch, when
   somebody of the project says so: `gh workflow run debug-package.yml`, or "Run workflow" on [its
   page](https://github.com/atlas-maps-app/atlas-engine/actions/workflows/debug-package.yml). The page of that run then
@@ -16,14 +18,15 @@ picture, a log that is kept, and a way to hand it on. **No phone has run any of 
 cargo run -p xtask -- apk --debug                    # makes target/apk-debug/atlas-debug.apk
 cargo run -p xtask -- apk --debug --out FOLDER       # and puts it there as atlas-debug-COMMIT.apk
 cargo run -p xtask -- apk --debug --finer FILE       # with finer ground for a part of the Earth in it
+cargo run -p xtask -- apk --debug --internet         # one that can use the internet as well, if somebody turns that on (internet.md)
 cargo run -p xtask -- apk --debug --check FILE       # looks at one that is there
 ```
 
-**How it gets onto a phone**, without a cable: open the page of the run in the phone's browser and tap the file, and
-then the file that it has fetched. Android asks once whether the browser may install programs, and each time whether
-this one is to be installed. It asks for no rights. (Android wants to know who has made a program, [from 2027
-on](https://developer.android.com/developer-verification) everywhere. Of this one nobody can say that. It will then take
-[`adb install`, or a switch for people who know what they do, which takes a
+**How it gets onto a phone**, without a cable: open the page of the release or of the run in the phone's browser and
+tap the file, and then the file that it has fetched. Android asks once whether the browser may install programs, and
+each time whether this one is to be installed. It asks for no rights. (Android wants to know who has made a program,
+[from 2027 on](https://developer.android.com/developer-verification) everywhere. Of this one nobody can say that. It
+will then take [`adb install`, or a switch for people who know what they do, which takes a
 day](https://developer.android.com/developer-verification/guides/faq).)
 
 ## The package
