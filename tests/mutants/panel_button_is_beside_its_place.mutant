@@ -1,5 +1,5 @@
 # After a page was moved a finger finds each button where it was before.
-file: crates/atlas_app/src/fly/panel/paper.rs
+file: crates/atlas_app/src/fly/sheet/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel nothing_on_a_page
 --- find
 let rows = [(row + self.rows[0]).saturating_sub(self.up).max(self.rows[0]), last.min(self.rows[1])];

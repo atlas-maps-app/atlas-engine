@@ -4,9 +4,12 @@ A phone in the hand has no terminal and no keyboard. The panel is what stands in
 characters over the picture, and buttons for fingers.
 
 **The program for everybody has none of it.** All of it is behind the cargo feature `panel` of `atlas_engine` and
-`atlas_frame`, which `atlas_app/debug` enables and nothing else does.
+`atlas_frame`, which `atlas_app/debug` enables (through `atlas_app/panel`) and nothing else does.
 
 ## What people see (`atlas_app/src/fly/panel.rs`)
+
+(What is not about its four pages has a file of its own, `atlas_app/src/fly/sheet.rs`: where it lies, what is written on it, its
+buttons, the fingers on it, and when there is a picture for it. That is behind `atlas_app/panel`, which `debug` enables.)
 
 It is there on phones alone. **Closed** it is a button in the upper left corner, 24 points off it, with the pictures a second and the GPU's time of the
 last movement on it. **Open** it covers the lower half of a picture that stands, or the left half of one that lies, and a little more. The other

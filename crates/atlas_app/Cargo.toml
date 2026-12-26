@@ -22,7 +22,9 @@ measure = []
 stand-in = ["atlas_window/stand-in"]
 # The debug package's: a panel over the picture, and what it needs of the window (see docs/parts/debug.md). Nothing
 # for everybody enables it.
-debug = ["atlas_window/debug", "atlas_engine/panel"]
+debug = ["panel", "atlas_window/debug"]
+# What lies over the picture for that, and the fingers on it. No package has it by itself.
+panel = ["atlas_engine/panel"]
 
 [[test]]
 name = "debug_panel"

@@ -9,6 +9,7 @@ use atlas_app::panel::failed::{self, Does};
 use atlas_app::panel::numbers::{A_SECOND, AT_LEAST, Numbers, OVER_AFTER, PICTURES, Sum, why};
 use atlas_app::panel::paper::{self, Buttons, Line, MADE_FOR, MOST, Paper, Place, rows_of};
 use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What};
+use atlas_app::sheet::Sheet;
 use atlas_camera::Camera;
 use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
 use atlas_frame::{Features, Frame};
@@ -54,7 +55,7 @@ fn moved(panel: &mut Panel) {
 /// What it says, row by row, with `#` for what is no letter.
 fn text(panel: &Panel, place: Place) -> Vec<String> {
     let letter = |word: &u32| if (32..127).contains(&(word & 0xff)) { (word & 0xff) as u8 as char } else { '#' };
-    panel.drawn.chunks(place.columns as usize).take(place.rows as usize).map(|row| row.iter().map(letter).collect()).collect()
+    panel.sheet.drawn.chunks(place.columns as usize).take(place.rows as usize).map(|row| row.iter().map(letter).collect()).collect()
 }
 
 fn all_places() -> impl Iterator<Item = Place> {
@@ -92,7 +93,7 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
                 missing.retain(|label| !rows.iter().any(|row| row.contains(label)));
                 assert!(!rows.iter().any(|row| row.contains("to 360")), "north is 0: {rows:#?}");
                 assert!(PAGES.iter().all(|(name, _)| rows[..place.button as usize].iter().any(|row| row.contains(name))), "{rows:#?}");
-                let buttons: Vec<_> = panel.buttons.all[..panel.buttons.count].iter().flatten().collect();
+                let buttons: Vec<_> = panel.sheet.buttons.all[..panel.sheet.buttons.count].iter().flatten().collect();
                 assert!(buttons.len() < paper::MOST_BUTTONS, "there may be more than there is room for");
                 for (nth, button) in buttons.iter().enumerate() {
                     let is_apart = |other: &&&paper::Button<What>| {
@@ -105,18 +106,18 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
                     // Its edges are whole: no text has run over them.
                     for row in button.rows[0]..button.rows[1] {
                         let ends = [button.columns[0], button.columns[1] - 1]
-                            .map(|column| panel.drawn[(row * place.columns + column) as usize] & 0xff);
+                            .map(|column| panel.sheet.drawn[(row * place.columns + column) as usize] & 0xff);
                         let edges = |side: usize| glyph::EDGES.map(|row| row[side]);
                         // (In the last column a sign may say that there is more above or below.)
                         let is_right = edges(2).contains(&ends[1]) || [glyph::ABOVE, glyph::BELOW].contains(&ends[1]);
                         assert!(edges(0).contains(&ends[0]) && is_right, "{:?} on {place:?}: {rows:#?}", button.does);
                     }
                 }
-                let up = panel.moved[page as usize];
-                if up >= panel.farthest {
+                let up = panel.sheet.moved;
+                if up >= panel.sheet.farthest {
                     break;
                 }
-                panel.moved[page as usize] = up + 1;
+                panel.sheet.moved = up + 1;
             }
             assert_eq!(missing, [""; 0], "{page:?} on {place:?}");
         }
@@ -172,7 +173,7 @@ fn pages_fit_on_a_usual_phone() {
             (panel.is_open, panel.page) = (true, page);
             moved(&mut panel);
             panel.write(place, &facts());
-            assert_eq!(panel.farthest, 0, "{page:?} at {size:?}");
+            assert_eq!(panel.sheet.farthest, 0, "{page:?} at {size:?}");
         }
     }
 }
@@ -188,12 +189,12 @@ fn to_write_it_asks_for_no_memory() {
         (panel.is_open, panel.page) = (is_open, page);
         let scope = AllocScope::begin();
         let is_other = panel.write(PLACE, &facts);
-        panel.place = Some(PLACE);
-        panel.put(&mut frame);
+        panel.sheet.place = Some(PLACE);
+        panel.sheet.put(&mut frame);
         assert_eq!(scope.allocs(), 0, "{page:?}");
         assert!(is_other, "{page:?}");
         assert_eq!(frame.panel.check(), Ok(()));
-        assert_eq!(frame.panel.drawn(), &panel.drawn[..45 * 24]);
+        assert_eq!(frame.panel.drawn(), &panel.sheet.drawn[..45 * 24]);
         assert!(!panel.write(PLACE, &facts), "{page:?} is another one though nothing has changed");
     }
 }
@@ -301,6 +302,23 @@ fn it_is_the_lower_or_the_left_half() {
     }
     assert_eq!(Place::open((0, 0), 2.0), None);
     assert_eq!(Place::open((90, 160), 2.0), None, "there is no room for anything");
+}
+
+/// If a window becomes so small that there is no room for it, it is gone, and a finger there is no finger on it. That takes one picture,
+/// and none after it.
+#[test]
+fn it_is_gone_where_there_is_no_room() {
+    let mut sheet = Sheet::<u8>::new();
+    let place = Place::closed((360, 800), 1.0);
+    let at = (40.0, 40.0);
+    assert_eq!(sheet.goes_to(place), place);
+    sheet.show(place.expect("there is room"), true);
+    assert_eq!((sheet.changes(), sheet.takes(1, Phase::Down, at, 1.0)), (1, Some(None)));
+    for _ in 0..2 {
+        assert_eq!(sheet.goes_to(Place::closed((90, 160), 2.0)), None);
+        assert_eq!((sheet.place, sheet.changes(), sheet.is_time(false)), (None, 2, false));
+        assert_eq!(sheet.takes(2, Phase::Down, at, 1.0), None);
+    }
 }
 
 #[test]
@@ -777,7 +795,7 @@ fn a_graph_says_when_it_was_too_much() {
     pictures(&mut panel.numbers, at, &[(20, 1, 1), (20, 16, 2), (20, 17, 2), (40, 99, 2), (20, 5, 2)]);
     panel.write(PLACE, &facts());
     let column = |back: u32| {
-        let word = |row: u32| panel.drawn[((PLACE.button + 3 + row) * PLACE.columns + PLACE.columns - back) as usize];
+        let word = |row: u32| panel.sheet.drawn[((PLACE.button + 3 + row) * PLACE.columns + PLACE.columns - back) as usize];
         [0, 1, 2].map(|row| (word(row) & 0xff, word(row) >> 8 & 15, word(row) >> 12 & 15))
     };
     let nothing = u32::from(b' ');

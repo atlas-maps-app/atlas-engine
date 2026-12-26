@@ -11,6 +11,8 @@ mod fly;
 /// What only the debug package has, for its tests.
 #[cfg(feature = "debug")]
 pub use fly::panel;
+#[cfg(feature = "panel")]
+pub use fly::sheet;
 mod ground;
 mod kp;
 mod land;

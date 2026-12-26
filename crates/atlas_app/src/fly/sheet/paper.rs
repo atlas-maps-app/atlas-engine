@@ -1,4 +1,4 @@
-//! Where the panel is, and what is written and drawn on it: a grid of characters (`atlas_frame::panel`), with buttons that a
+//! Where a sheet is, and what is written and drawn on it: a grid of characters (`atlas_frame::panel`), with buttons that a
 //! finger finds. Nothing here asks for memory.
 
 use atlas_frame::panel::{CELL, Color, Look, MAX_CELLS, glyph};
@@ -24,7 +24,7 @@ const LEAST_ACROSS: u32 = 33;
 /// And never more than this.
 pub const MOST: [u32; 2] = [64, 32];
 
-/// Where a panel is in a picture.
+/// Where a sheet is in a picture.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Place {
     /// Its upper left corner, in pixels.

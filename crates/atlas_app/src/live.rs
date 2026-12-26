@@ -237,10 +237,6 @@ mod tests {
     #[test]
     fn switched_off_there_is_nobody() {
         let args = args(&["--measure", "--aurora", "4"]);
-        // (In the tests of the whole workspace `now` also asks the phone that is played whether it has slept. The lock of that phone, one
-        // of std's, takes memory on a Mac when it is used for the first time, whoever that is. On 2026-12-25 it was this test, which then
-        // counted what is no part of the program.)
-        now();
         let scope = AllocScope::begin();
         let mut lights = Lights::new(&args);
         for wanted in [true, false, true] {
