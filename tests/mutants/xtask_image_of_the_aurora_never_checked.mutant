@@ -2,7 +2,7 @@
 file: xtask/src/main.rs
 killed-by: -p xtask
 --- find
-        _ => nothing_else(way),
+        _ => way[GROUND] == 0 && nothing_else(way),
 --- replace
         _ => false,
 --- end

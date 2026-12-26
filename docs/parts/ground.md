@@ -224,8 +224,10 @@ ground of one degree.
   needs one image of depth at the most, never both. That of the buildings is made when the first of them is in sight and goes
   60 frames after the last, so with `--ground` it is never there. A frame with both is refused.
 - **[The table of the air](atmosphere.md#the-table)** knows rays that end at the ellipsoid or nowhere. A mountain ends a ray before that.
-  So in a picture with pieces every pixel goes through the air by itself, which is slower, and the northern lights come out of
-  no image, as that needs the table.
+  So in a picture with pieces every pixel goes through the air by itself, which is slower.
+- **Northern lights** come [out of an image](aurora.md#out-of-an-image) all the same, though that knows no mountains. They begin 90 km up: what a
+  ray meets of them it meets long before any mountain or long behind it, and the image keeps the two apart. (Until 2026-12-25 every pixel
+  worked them out here.)
 - **[Light and shadow](relief.md)** are on the surface as they were on the ellipsoid: as on a map, from the upper left, and out of
   the same image, where pixels are wide. From close by [slopes](#the-picture) have the light that they get. Mountains throw no
   shadow either way.

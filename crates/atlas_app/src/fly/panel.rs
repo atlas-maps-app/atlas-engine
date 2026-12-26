@@ -538,7 +538,7 @@ fn again(app: &App) -> String {
 }
 
 /// The options that leave a part out.
-const OPTIONS: [(Features, &str); 17] = [
+const OPTIONS: [(Features, &str); 18] = [
     (Features::DITHER, "--no-dither"),
     (Features::LAND, "--no-land"),
     (Features::LAKES, "--no-lakes"),
@@ -550,6 +550,7 @@ const OPTIONS: [(Features, &str); 17] = [
     (Features::RELIEF, "--no-relief"),
     (Features::ATMOSPHERE, "--no-atmosphere"),
     (Features::AIR_TABLE, "--no-air-table"),
+    (Features::AURORA_IMAGE, "--no-aurora-image"),
     (Features::AURORA, "--no-aurora"),
     (Features::GRATICULE, "--no-graticule"),
     (Features::SUN, "--no-sun"),

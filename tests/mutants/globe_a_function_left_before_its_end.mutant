@@ -1,0 +1,8 @@
+# A function of the northern lights is left before its end. glslc makes a switch of that, and a PowerVR draws blocks in one colour.
+file: shaders/globe.frag
+killed-by: -p e2e --test programs e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set
+--- find
+        found = vec4(band * (1.0
+--- replace
+        return vec4(band * (1.0
+--- end

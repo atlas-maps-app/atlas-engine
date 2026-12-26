@@ -358,19 +358,20 @@ vec4 aurora_at(vec3 p, vec2 midnight, Widths w) {
     float edge = aurora_reach(kp) - (8.0 + 0.7 * kp) * noon;
     float inner = mix(17.4, aurora_hole(kp), noon);
     float u = (edge - colat) / (edge - inner);
-    if (u <= 0.0 || u >= 1.0) {
-        return vec4(-1.0, 0.0, 0.0, h);
+    vec4 found = vec4(-1.0, 0.0, 0.0, h);
+    if (u > 0.0 && u < 1.0) {
+        float band = smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.6, 1.0, u)) * (1.0 - 0.75 * noon);
+        float phi = angle(a.y, a.x) / (2.0 * PI);
+        // Folds at four scales. All but the largest are bent by waves of their own.
+        vec4 bend = wave(vec4(5.0, 23.0, 89.0, 3.0) * phi + vec4(1.0, -5.0, 13.0, 0.0) * time);
+        vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
+        // Some stretches are active, others faint.
+        vec4 lively = wave(vec4(4.0 * phi - 2.0 * time + 0.27 * bend.w, 11.0 * phi + 5.0 * time, 0.0, 0.0));
+        // How deep they are, of the distance between two curtains. A pixel leaves less of the finer ones.
+        vec4 deep = vec4(0.60, 0.30, 0.10, 0.03) * exp(w.ray * vec4(-0.5 * 7.0 * 7.0, -0.5 * 19.0 * 19.0, -0.5 * 67.0 * 67.0, -0.5 * 251.0 * 251.0));
+        found = vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, deep), phi, h);
     }
-    float band = smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.6, 1.0, u)) * (1.0 - 0.75 * noon);
-    float phi = angle(a.y, a.x) / (2.0 * PI);
-    // Folds at four scales. All but the largest are bent by waves of their own.
-    vec4 bend = wave(vec4(5.0, 23.0, 89.0, 3.0) * phi + vec4(1.0, -5.0, 13.0, 0.0) * time);
-    vec4 folds = wave(vec4(7.0, 19.0, 67.0, 251.0) * phi + vec4(3.0, -7.0, 19.0, -41.0) * time + 0.32 * vec4(0.0, bend.xyz));
-    // Some stretches are active, others faint.
-    vec4 lively = wave(vec4(4.0 * phi - 2.0 * time + 0.27 * bend.w, 11.0 * phi + 5.0 * time, 0.0, 0.0));
-    // How deep they are, of the distance between two curtains. A pixel leaves less of the finer ones.
-    vec4 deep = vec4(0.60, 0.30, 0.10, 0.03) * exp(w.ray * vec4(-0.5 * 7.0 * 7.0, -0.5 * 19.0 * 19.0, -0.5 * 67.0 * 67.0, -0.5 * 251.0 * 251.0));
-    return vec4(band * (1.0 + 0.6 * lively.x * lively.y), (edge - colat) / 2.2 + dot(folds, deep), phi, h);
+    return found;
 }
 
 // The next three are integrals, so that the mean over any stretch, short or
@@ -491,6 +492,9 @@ vec3 shown(vec3 radiance) {
     }
     return light;
 }
+
+vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, float b, float c, float disc, bool hit, float t_surface,
+             bool is_raised, vec2 front, vec3 ground);
 
 void main() {
     vec3 o = pc.cam_o.xyz;
@@ -614,7 +618,7 @@ void main() {
                     float start = lowest + side * at.x;
                     float stretch = side * rest * k;
                     float bend = 1.0 + k;
-                    vec4 last;
+                    vec4 last = vec4(-1.0, 0.0, 0.0, 0.0); // (nobody reads it before there is one)
                     float from = lowest;
                     for (int i = 0; i <= AURORA_STEPS; ++i) {
                         float s = (float(i) + (i < AURORA_STEPS ? shift : 0.0)) / float(AURORA_STEPS);
@@ -649,9 +653,19 @@ void main() {
         }
         if (AURORA_IMAGE == 2) {
             o_color = vec4(front, light);
-            return;
         }
     }
+    if (AURORA_IMAGE == 2) {
+        // (That is all of it.)
+    } else {
+        o_color = picture(o, d, l, sun_e, dir_len, eye, b, c, disc, hit, t_surface, is_raised, front, ground);
+    }
+}
+
+// What a pixel shows, of which everything about the ray is known, and the northern lights on it. (This is no part of `main`
+// because that would have to be left before its end by who fills an image. A driver finds the same either way.)
+vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, float b, float c, float disc, bool hit, float t_surface,
+             bool is_raised, vec2 front, vec3 ground) {
     // Where on the ray the ground is.
     float t_ground = hit ? c / (-b + sqrt(disc)) : 0.0;
     if (F_GROUND) {
@@ -704,7 +718,7 @@ void main() {
                     // How light turns into the ray follows from the angle between the real (ECEF) directions of
                     // view and of the light.
                     vec2 of_sun = phases(dot(l * vec3(1.0, 1.0, B_OVER_A), d) / k);
-                    vec2 of_moon;
+                    vec2 of_moon = vec2(0.0);
                     if (F_MOON) {
                         of_moon = pc.moonlight.w * phases(dot(d * vec3(1.0, 1.0, B_OVER_A), pc.moonlight.xyz) / k);
                     }
@@ -1076,5 +1090,5 @@ void main() {
         float n = grain(gl_FragCoord.yx) - 0.5;
         color += vec3(n, -n, n) * (OUTPUT_STEPS == 255 ? 0.99 / 255.0 : 0.99 / 1023.0);
     }
-    o_color = vec4(color, 1.0);
+    return vec4(color, 1.0);
 }

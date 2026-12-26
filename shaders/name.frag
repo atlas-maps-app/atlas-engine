@@ -32,9 +32,15 @@ layout(constant_id = 0) const uint QUARTERS = 1u; // as in shaders/name.vert
 // from here on all is as on a display that is not turned, to the last bit.)
 vec2 here() {
     vec2 size = round(2.0 / pc.pixel);
-    if (QUARTERS == 1u) return vec2(gl_FragCoord.y, size.y - gl_FragCoord.x);
-    if (QUARTERS == 2u) return size - gl_FragCoord.xy;
-    return vec2(size.x - gl_FragCoord.y, gl_FragCoord.x);
+    vec2 place;
+    if (QUARTERS == 1u) {
+        place = vec2(gl_FragCoord.y, size.y - gl_FragCoord.x);
+    } else if (QUARTERS == 2u) {
+        place = size - gl_FragCoord.xy;
+    } else {
+        place = vec2(size.x - gl_FragCoord.y, gl_FragCoord.x);
+    }
+    return place;
 }
 #endif
 
@@ -46,13 +52,15 @@ float at(uint i) {
 // image. (It is always a number: the engine refuses names for which it might be none.)
 float deep(vec2 place, uint first, uint samples) {
     uvec2 size = uvec2(samples & 255u, samples >> 8);
-    bool between = all(greaterThanEqual(place, vec2(0.0))) && all(lessThan(place + 1.0, vec2(size)));
-    if (!between) return 0.0;
-    uvec2 whole = uvec2(place);
-    vec2 part = place - vec2(whole);
-    uint i = first + whole.y * size.x + whole.x;
-    vec2 both = mix(vec2(at(i), at(i + size.x)), vec2(at(i + 1u), at(i + size.x + 1u)), part.x);
-    return mix(both.x, both.y, part.y);
+    float inside = 0.0;
+    if (all(greaterThanEqual(place, vec2(0.0))) && all(lessThan(place + 1.0, vec2(size)))) {
+        uvec2 whole = uvec2(place);
+        vec2 part = place - vec2(whole);
+        uint i = first + whole.y * size.x + whole.x;
+        vec2 both = mix(vec2(at(i), at(i + size.x)), vec2(at(i + 1u), at(i + size.x + 1u)), part.x);
+        inside = mix(both.x, both.y, part.y);
+    }
+    return inside;
 }
 
 void main() {

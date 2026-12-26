@@ -25,10 +25,17 @@ layout(location = 0) out vec4 o_color;
 // Where in the picture this pixel is, as in shaders/name.frag.
 vec2 here() {
     vec2 size = round(2.0 / pc.pixel);
-    if (QUARTERS == 1u) return vec2(gl_FragCoord.y, size.y - gl_FragCoord.x);
-    if (QUARTERS == 2u) return size - gl_FragCoord.xy;
-    if (QUARTERS == 3u) return vec2(size.x - gl_FragCoord.y, gl_FragCoord.x);
-    return gl_FragCoord.xy;
+    vec2 place;
+    if (QUARTERS == 1u) {
+        place = vec2(gl_FragCoord.y, size.y - gl_FragCoord.x);
+    } else if (QUARTERS == 2u) {
+        place = size - gl_FragCoord.xy;
+    } else if (QUARTERS == 3u) {
+        place = vec2(size.x - gl_FragCoord.y, gl_FragCoord.x);
+    } else {
+        place = gl_FragCoord.xy;
+    }
+    return place;
 }
 
 void main() {

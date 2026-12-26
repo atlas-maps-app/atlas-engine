@@ -1,0 +1,8 @@
+# Where no image of them can be made nobody has northern lights.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p atlas_engine --lib air::tests::powervr_never_has_northern_lights_that_every_pixel_works_out
+--- find
+if is_wrong { features.without(Features::AURORA) } else { features }
+--- replace
+if is_wrong || true { features.without(Features::AURORA) } else { features }
+--- end

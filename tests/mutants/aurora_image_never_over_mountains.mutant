@@ -1,0 +1,8 @@
+# Where the ground has a surface every pixel works out its own northern lights.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test ground e2e_northern_lights_over_mountains_come_out_of_an_image
+--- find
+grid.filter(|_| features.contains(Features::AURORA_IMAGE))
+--- replace
+grid.filter(|_| features.contains(Features::AURORA_IMAGE) && !features.contains(Features::GROUND))
+--- end

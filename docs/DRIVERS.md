@@ -16,6 +16,7 @@ first table nothing here was measured on a real GPU.
 | MoltenVK | macOS before 26, Intel Macs, iOS | never run |
 | PanVK (Mali) and Turnip (Adreno), Mesa 25.2.8 | GitHub's machines, Linux on ARM, with GPUs that are only played | they compile the engine's programs and say what these cost ([phones](PHONES.md#what-compilers-say)); nothing can be drawn there |
 | Arm's own for a Mali-G710 (0xd803000, Vulkan 1.4.343) | a phone, once, with an older version | drew for five minutes, with no error in the log ([phones](PHONES.md#what-the-first-phone-said)) |
+| Imagination's own for a PowerVR DXT-48-1536 (0x6a5136, Vulkan 1.4.344) | a phone, on two days | draws all that it was asked for but for [one thing](#known-of-phones-drivers), which it no longer is ([phones](PHONES.md#what-the-second-phone-said-the-next-day)) |
 | All other Android drivers (Mali, Adreno, PowerVR, ...) | devices | **never run**. What Android itself does between a program and its driver is played by the tests ([android](parts/android.md)) |
 
 The development machine is a virtual Mac. Its only Metal device is the
@@ -30,8 +31,8 @@ on a physical Apple silicon Mac.
 
 ## Known of phones' drivers
 
-What others have found, who have met more phones than this engine, which has met two. Only what it does
-something about is listed here.
+What others have found, who have met more phones than this engine, which has met two, and one that it has found
+itself. Only what it does something about is listed here.
 
 - **PowerVR before 1.386.1368**: images of a swapchain are garbage if they are not so many times 32
   pixels wide. PPSSPP found this on an Honor 7S and rounds the width down for those drivers (**read in
@@ -51,6 +52,30 @@ something about is listed here.
   land. Beside the tables of the air it is a kind of its own, with one image in it (`create_table_layout`).
   Nobody has to bind anything for it, for no program reads it. A test looks at all that a whole start says
   to the driver (`e2e_on_android_a_whole_start_has_no_set_with_nothing_in_it`).
+- **PowerVR D-Series, and northern lights that every pixel works out for itself.** The first one that this engine has met
+  itself, on a DXT-48-1536 (driver 0x6a5136, Vulkan 1.4.344) on 2026-12-25. With the air switched off there were blocks of
+  exactly 16 x 8 pixels in the picture, strewn without any order, on the ground each in one of three colours. They lay over the
+  lights, and over ground before which there are none: there a pixel has nothing to add up, and showed a lot. With the air on
+  the picture was right, for then the lights came [out of an image](parts/aurora.md#out-of-an-image). No error was reported, and no
+  driver here draws anything of that kind, neither SwiftShader nor Mesa's for the CPU.
+  - **What the phone said when it was asked.** Later that day it drew the same view twice, again and again. Where every pixel works
+    out the lights the two pictures were never the same: they differed in 1.1 to 2.3 of their 2.6 million pixels, with air and
+    without, at all four tiers, and in each of 14 ways to write that loop, one of them without any branch in it. Out of the image the
+    two were the same to the last bit. So were all pictures without lights, whether the air came out of its table, or every
+    pixel worked it out, or there was none.
+  - **So it is not how the loop is written**, and what goes wrong is not known. The program that fills the image has the same
+    loop and nothing else in it. The most likely reason, and no more than a guess, is that values of a pixel get lost
+    where a program needs as many registers at once as that loop does beside all else that the globe's program has.
+  - **What this engine does.** On GPUs of this maker (`0x1010`), whatever the driver, northern lights come out of the image from
+    however far away, and where that cannot be made there are none (`Engine::parts`,
+    `e2e_powervr_has_every_aurora_out_of_an_image`). On all others every pixel works them out from where one is too wide for the image,
+    as they are [sharper that way](parts/aurora.md#out-of-an-image). And on all of them they come out of it without air, too, and over the
+    surface of the ground. Whoever turns the image off (`--no-aurora-image`) sees what a GPU makes of them.
+  - **No program has a `switch`** any more, or goes on with a value that nobody has set
+    (`e2e_no_program_has_a_switch_or_a_value_that_nobody_has_set`). That loop had both, and Dawn goes round two things for this
+    maker, whatever the driver's version: a `switch`, for which it writes ifs, and the conditions of loops and branches, which
+    it guards (**read in source**, [23]). It was not the reason here. It costs nothing, and stays.
+  - **What nobody has seen yet** is the image from so far away that its texels are only two pixels wide.
 
 ## KosmicKrisp (the intended driver on Apple silicon)
 
@@ -243,3 +268,5 @@ here; later versions may differ.
     docs.vulkan.org/spec/latest/appendices/spirvenv.html
 22. Godot, read on 2026-12-24: github.com/godotengine/godot
     (`drivers/vulkan/rendering_device_driver_vulkan.cpp`, `adreno_5xx_empty_descriptor_set_layout_workaround`)
+23. Dawn, read on 2026-12-25: github.com/google/dawn (`src/dawn/native/vulkan/PhysicalDeviceVk.cpp`,
+    `src/dawn/native/Toggles.cpp`, `vulkan_polyfill_switch_with_if` and `guard_control_flow_conditions`)

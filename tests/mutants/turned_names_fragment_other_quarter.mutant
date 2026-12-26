@@ -2,7 +2,7 @@
 file: shaders/name.frag
 killed-by: -p e2e --test turned e2e_a_turned_display_shows_the_same_names_pixel_for_pixel
 --- find
-    if (QUARTERS == 1u) return
+    if (QUARTERS == 1u) {
 --- replace
-    if (QUARTERS == 3u) return
+    if (QUARTERS == 3u) {
 --- end

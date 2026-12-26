@@ -83,6 +83,30 @@ error, and only a look at the screen could say whether the pictures were right. 
 **It lagged for the same reason.** 79 times in those 15 seconds a finger held still for one picture. Then the best one was drawn, and the next one came 48 ms later:
 21 pictures in a second, where the GPU had time for ninety. So the first row of the table above is the mend for this phone as well.
 
+## What the second phone said the next day
+
+On 2026-12-25 the same phone ran a version that has all of that, for eight minutes, and measured itself three times (`MEASURE IT` in the
+[debug package](parts/debug.md)). These are the first times of a phone for the table of the air and the image of northern lights. A picture had 1080 x 2404 pixels.
+In milliseconds of the GPU, without waiting for the display:
+
+| what was in sight | out of the table and the image | worked out by every pixel, tiers 0 to 3 |
+|---|---:|---:|
+| all of the globe | 1.6 to 2.3 | 1.8, 2.2, 2.8, 5.2 |
+| Europe from 4,000 km | 2.5 | 4.0, 5.5, 7.6, 16.4 |
+| Finland from 20 km, with the horizon | 1.9 | 3.7, 5.2, 7.3, 16.1 |
+| northern lights from 400 km, with the horizon | 3.8 to 4.2 | 9.4, 12.0, 15.9, 28.1 |
+| the same without the lights | 1.5 | 3.6 at tier 3 |
+| the lights without any air | (there was no image without air) | 9.0, 11.5, 15.1, 25.8 |
+| the same without the lights | 1.2 | 1.2 |
+
+- **So the table and the image are worth it on a phone as well.** Where the ground or the sky fills the picture they take half of tier 0's time, and have the
+  picture of tier 3 or a better one. Northern lights cost 2.5 ms, and 6 to 25 where every pixel works them out.
+- **While it waits for the display** (60 pictures a second) the GPU's clock goes down, and the same pictures take 5.0, 7.8, 5.7 and 12.3 ms of 16.7.
+- **The first picture came after 460 ms**, 229 of them for 13 programs. Another program, when a part goes on or off, takes 45 to 200 ms, once.
+- **It showed something wrong**, and that is the first bug of a driver that this engine has met itself: blocks of one colour over northern lights that every pixel
+  works out ([drivers](DRIVERS.md#known-of-phones-drivers)). They were there with the air switched off, for the image came only with the air. It does no longer, and
+  on this maker's GPUs there is one from everywhere.
+
 ## What has come of this page
 
 | when | what | before | now |
@@ -345,6 +369,7 @@ of them are, each from where it is made to where it is needed for the last time 
 | `globe.frag` with northern lights | 56 | 1, 1 | on the way through the northern lights 54, and where in the picture the pixel is |
 | `globe.frag` that fills the image of northern lights | 54 | 1, 1 | the same way, and nothing of a picture |
 | `globe.frag` with northern lights out of an image | 34 | 1, 1 | as with the air out of a table, and where in the picture the pixel is: the image is read last |
+| `globe.frag` with air in steps and northern lights out of an image | 45 | not tried | as with air in steps alone, which keeps 43, and where in the picture the pixel is: where [the ground](parts/ground.md) has a surface, or the table of the air is off |
 | `globe.frag` on a surface of the ground | 58 | not tried | with northern lights 56, how far away [the ground](parts/ground.md) is, and that it is a surface |
 | `globe.vert` that fills the image of northern lights | 6 | 2, 2 | |
 | `globe.frag` with air out of a table | 32 | 1, 1 | with the Moon and light and shadow on the ground, in the Moon's rows; without the two 28, where a ray's place in the table is worked out |
@@ -440,7 +465,7 @@ would break it:
 | Adreno 5xx, or old | a colour mask of 0 is not always obeyed (P) | One, while land is counted. It stays (see below) |
 | Adreno | branches in loops, and large blocks, can crash the compiler (D) | Not known: `main` of `globe.frag`. Compile all tiers there early |
 | Mali | `unpackUnorm4x8()` and its relatives go wrong (D) | None. `globe.vert` does it by hand, and a test looks for others ([drivers](DRIVERS.md#what-the-programs-avoid)) |
-| Mali, PowerVR | wrong conversions and branches; wrong `switch` (D) | Not known: `name.vert`, `land.vert`. No program for corners has a `switch` any more, not even one made of early returns, and a test looks for them ([spirv](parts/spirv.md#tests)) |
+| Mali, PowerVR | wrong conversions and branches; wrong `switch` (D) | **One of this kind has been seen**, on a PowerVR D-Series: blocks of one colour where every pixel works out northern lights ([drivers](DRIVERS.md#known-of-phones-drivers)). They come out of an image now, with air and without, and on this maker's GPUs from everywhere. No program has a `switch` any more, not even one made of an early return, and a test looks for them ([spirv](parts/spirv.md#tests)). Conversions: not known, `name.vert`, `land.vert` |
 
 D is [Dawn's list][dawn], G [Godot's][godot], P that of PPSSPP ([page][ppsspp-bugs], [source][ppsspp]). Dawn and Godot apply most to every version of a
 driver, so newer ones may be free of them. Not hit, and best kept so: two threads that compile at once (PowerVR), `discard` with the stencil on (Mali,

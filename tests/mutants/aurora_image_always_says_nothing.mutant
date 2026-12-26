@@ -1,0 +1,8 @@
+# An image from however far away is there only from where there is one anyway.
+file: crates/atlas_globe/src/lib.rs
+killed-by: -p e2e --test aurora_image e2e_an_aurora_out_of_an_image_from_afar_is_nearly_what_many_rays_see
+--- find
+aurora::Grid::always(numbers[3], push[11])
+--- replace
+aurora::Grid::always(numbers[3], push[11]).and_then(|_| aurora::Grid::of(numbers[3], push[11]))
+--- end

@@ -7,12 +7,13 @@ use atlas_camera::touch::{Finger, Hand};
 use atlas_camera::{Camera, LOWEST};
 use atlas_engine::vulkan_trace::answers::{Report, change_reports};
 use atlas_engine::{Engine, GpuError, Scene, Settings, build_frame_with};
-use atlas_frame::{Features, Frame, OutputMode, View};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_gate::Heights;
 use atlas_geo::cube::{Tile, to_unit};
 use atlas_geo::heights::Grid;
 use atlas_geo::{Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
 use atlas_globe::LAND_ALBEDO;
+use atlas_globe::look::NIGHT_EXPOSURE;
 use atlas_ground::{Ground, Maker, STEP, Surface};
 use atlas_math::DVec3;
 use atlas_measure::{AllocScope, heap_tracking_active};
@@ -20,9 +21,10 @@ use atlas_vk::VK_FORMAT_D32_SFLOAT_S8_UINT;
 use e2e::ground::{Globe, Look, Seen, degree_of_mountains, rough_degree, tile_of, whole_globe};
 use e2e::land::{World, from, lit, turned};
 use e2e::life::told;
+use e2e::northern_lights::{AIRLESS, NIGHT, blocks, in_steps, off, worked_out};
 use e2e::reference::{pixel_ray, srgb_oetf};
 use e2e::street::{build, village};
-use e2e::{Shot, engine, gpu_lock, light_of};
+use e2e::{SUN, Shot, engine, gpu_lock, light_of};
 use std::f64::consts::PI;
 use std::sync::OnceLock;
 
@@ -225,6 +227,84 @@ fn e2e_the_ground_is_where_64_bits_see_it() {
     let shot = shoot(&mut eng, &view, Features::GROUND);
     let [slopes, land] = judge("the borders of a picture of an odd size", &view, &shot, &shipped().globe, 700.0, 2);
     assert!(slopes > 1500 && land > 1500, "{slopes} pixels of slopes, and {land} of land");
+}
+
+/// Northern lights over mountains come out of an image, as those over a sea do, with air and without. Nobody sees any on a mountain
+/// from below them, or through one: there a picture is the one without lights, to the last bit. All else is what 256 samples in every
+/// pixel say, from below the lights and from above them.
+///
+/// (Until 2026-12-25 every pixel worked them out where the ground has a surface, for that has no table of the air. Then a phone's GPU
+/// was seen to do so wrongly: docs/DRIVERS.md.)
+#[test]
+fn e2e_northern_lights_over_mountains_come_out_of_an_image() {
+    const WIDE: (u32, u32) = (320, 200);
+    let _gpu = gpu_lock();
+    let mut eng = engine(WIDE.0, WIDE.1, OutputMode::LinearHdr);
+    eng.set_ground(Some(&shipped().surface)).unwrap();
+    // Alaska's highest mountains, from the valley in their south, and from high over the Pacific. How far a pixel is off, and the mean
+    // of 4 x 4, in steps of a display: 10% more than was measured.
+    for (name, [lat, lon, over], [heading, pitch, lens], kp, allowed) in [
+        ("from the valley", [62.0, -150.5, 500.0], [345.0, 4.0, 12.0], 4.0, [3.6, 3.4]),
+        ("from above them", [45.3, -150.6, 300_000.0], [0.0, -16.8, 3.0], 8.0, [2.9, 2.8]),
+    ] {
+        let view = standing(lat, lon, over, heading, pitch, lens, WIDE);
+        let sky = Sky { kp, seconds: 300.0 };
+        let of = |view: &View, features: Features, ground: Option<&Ground>| {
+            let mut frame = Frame::new();
+            let settings = Settings { features, tier: 1, output: OutputMode::LinearHdr };
+            build_frame_with(&mut frame, view, &Scene { sky, ground, ..Scene::default() }, &settings).expect("a frame");
+            frame
+        };
+        let ground = Some(&shipped().ground);
+        // Where the sun is overhead only the sky has no light at all.
+        let up = view.camera.pos.normalize();
+        let day = picture_of(&mut eng, &view, &of(&View { sun_dir: up, ..view }, Features::GROUND, ground));
+        let is_ground = |x: u32, y: u32| day.luminance(x, y) > 0.0;
+        let view = View { sun_dir: up * -1.0, sun_illuminance: SUN, exposure: NIGHT_EXPOSURE, ..view };
+        let pixels = || (0..WIDE.1).flat_map(|y| (0..WIDE.0).map(move |x| (x, y)));
+        for features in [AIRLESS, NIGHT].map(|lights| lights.with(Features::GROUND)) {
+            let frame = of(&view, features, ground);
+            let key = &frame.packets()[0].key;
+            assert!(
+                atlas_globe::reads_ground(key) && atlas_globe::reads_aurora(key) && !atlas_globe::reads_air_table(key),
+                "{name}: {key:?}"
+            );
+            assert!(frame.aurora.is_some() && frame.air.is_none(), "{name}, {features:?}");
+            let picture = picture_of(&mut eng, &view, &frame);
+            let dark = picture_of(&mut eng, &view, &of(&view, features.without(Features::AURORA), ground));
+            let flat = picture_of(&mut eng, &view, &of(&view, features.without(Features::GROUND), None));
+            let many = picture_of(&mut eng, &view, &worked_out(frame, sky, 256));
+            let steps = |shot: &Shot, x, y| in_steps(&[0, 1, 2].map(|c| f64::from(shot.at(x, y)[c])));
+            if over < 80_000.0 {
+                let mut hidden = 0;
+                for (x, y) in pixels().filter(|(x, y)| is_ground(*x, *y)) {
+                    assert_eq!(
+                        picture.at(x, y).map(f32::to_bits),
+                        dark.at(x, y).map(f32::to_bits),
+                        "{name}, {features:?}: lights on the ground at {x}, {y}"
+                    );
+                    hidden += u32::from(steps(&flat, x, y)[1] > steps(&dark, x, y)[1] + 5.0);
+                }
+                // (Air takes most of what there is so close above the horizon.)
+                let least = if features.contains(Features::ATMOSPHERE) { 100 } else { 500 };
+                assert!(hidden > least, "{name}, {features:?}: mountains hide lights in {hidden} pixels");
+            }
+            let lit = pixels()
+                .filter(|(x, y)| is_ground(*x, *y) == (over > 80_000.0) && steps(&many, *x, *y)[1] > steps(&dark, *x, *y)[1] + 5.0)
+                .count();
+            assert!(lit > 2_000, "{name}, {features:?}: only {lit} pixels show any");
+            let [shown, right] = [&picture, &many].map(|shot| pixels().map(|(x, y)| steps(shot, x, y)).collect::<Vec<_>>());
+            let apart = [1, 4].map(|k| {
+                let [shown, right] = [&shown, &right].map(|picture| blocks(picture, WIDE.0 as usize, k));
+                (shown.iter().zip(&right).map(|(a, b)| off(a, b).powi(2)).sum::<f64>() / shown.len() as f64).sqrt()
+            });
+            println!("{name}, {features:?}: {lit} pixels with lights, off by {apart:.2?}");
+            assert!(
+                apart.iter().zip(allowed).all(|(off, allowed)| *off < allowed),
+                "{name}, {features:?}: off by {apart:.2?}, {allowed:?} allowed"
+            );
+        }
+    }
 }
 
 /// The same with finer ground for a part of the Earth, which is so rough that nothing coarser will do. All around it is the ground that

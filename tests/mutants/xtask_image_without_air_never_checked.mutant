@@ -1,0 +1,8 @@
+# Nobody has the program checked that reads northern lights out of an image and has no table of the air.
+file: xtask/src/main.rs
+killed-by: -p xtask
+--- find
+        1 => way[AURORA] == 0,
+--- replace
+        1 => way[AURORA] == 0 && way[AIR_TABLE] == 1,
+--- end

@@ -19,7 +19,8 @@
 //!
 //! A test cannot call [`answer`] in a program that it starts. It says so in the
 //! environment instead: `ATLAS_ANSWERS="vkAllocateMemory 5 1 -2"` are the command,
-//! `after`, `times` and `result` of one [`Answer`] that is not `done`.
+//! `after`, `times` and `result` of one [`Answer`] that is not `done`. And `ATLAS_VENDOR=4112` is who has made the GPU
+//! ([`Report::Device`]).
 
 use super::super::*;
 use alloc::{boxed::Box, vec, vec::Vec};
@@ -92,6 +93,12 @@ fn answer_from_outside() {
     let (after, times, result) = (number(after) as u64, number(times) as u64, number(result) as VkResult);
     lock(&ANSWERS).push(Answer { command, after, times, result, done: false });
     ANY.store(true, Ordering::Release);
+}
+
+/// Who has made the GPU, if the environment says so.
+fn vendor_from_outside() -> Option<u32> {
+    let number = std::env::var("ATLAS_VENDOR").ok()?;
+    Some(number.parse().unwrap_or_else(|_| panic!("ATLAS_VENDOR: {number} is no number")))
 }
 
 static HELD: Mutex<Option<(&'static str, Duration)>> = Mutex::new(None);
@@ -351,6 +358,9 @@ unsafe extern "system" fn device_properties(device: VkPhysicalDevice, out: *mut 
     // SAFETY: see above.
     unsafe {
         (next().vkGetPhysicalDeviceProperties)(device, out);
+        if let Some(vendor) = vendor_from_outside() {
+            (*out).vendorID = vendor;
+        }
         change(Report::Device(&mut *out));
     }
 }

@@ -27,17 +27,21 @@ struct Place {
     alt: f64,
     pitch: f64,
     exposure: f32,
+    /// How many degrees of the view the picture is high. (45, unless an option says so.)
+    lens: f64,
 }
 
 /// Africa by day, from high above.
-const DAY: Place = Place { time: 1_700_045_000.0, lat: 20.0, lon: 10.0, alt: 12_000_000.0, pitch: -90.0, exposure: 1.0 };
+const DAY: Place = Place { time: 1_700_045_000.0, lat: 20.0, lon: 10.0, alt: 12_000_000.0, pitch: -90.0, exposure: 1.0, lens: 45.0 };
 /// South of Africa on the same day, looking up at the sun.
 const SUNNY: Place = Place { lat: -60.0, lon: 15.0, alt: 1000.0, pitch: 45.0, ..DAY };
 /// Northern Norway at midnight, looking up.
-const NIGHT: Place = Place { time: 1_700_000_000.0, lat: 69.6, lon: 19.0, alt: 400.0, pitch: 25.0, exposure: 1.0e6 };
+const NIGHT: Place = Place { time: 1_700_000_000.0, lat: 69.6, lon: 19.0, alt: 400.0, pitch: 25.0, exposure: 1.0e6, lens: 45.0 };
+/// The same with a longer lens. (Through the other a pixel of so small a picture is too wide for an image of northern lights.)
+const CLOSER: Place = Place { lens: 30.0, ..NIGHT };
 
 /// Baffin Island and Greenland on an afternoon in June: land, lakes and ice.
-const NORTH: Place = Place { time: 1_719_000_000.0, lat: 66.0, lon: -72.0, alt: 3_000_000.0, pitch: -90.0, exposure: 1.0 };
+const NORTH: Place = Place { time: 1_719_000_000.0, lat: 66.0, lon: -72.0, alt: 3_000_000.0, pitch: -90.0, exposure: 1.0, lens: 45.0 };
 
 /// Europe from the north of Africa to Norway: rivers and borders.
 const EUROPE: Place = Place { lat: 48.0, lon: 12.0, alt: 3_000_000.0, ..DAY };
@@ -91,7 +95,7 @@ fn rendered(place: &Place, features: Features, kp: f32, output: OutputMode) -> (
 /// The same on a screen of any density.
 fn drawn(place: &Place, features: Features, kp: f32, output: OutputMode, density: f32) -> (PixelLayout, Vec<u8>) {
     let at = Geodetic::from_degrees(place.lat, place.lon, place.alt);
-    let camera = Camera::from_geodetic(at, 0.0, place.pitch.to_radians(), 0.0, 45.0f64.to_radians());
+    let camera = Camera::from_geodetic(at, 0.0, place.pitch.to_radians(), 0.0, place.lens.to_radians());
     let sun_dir = sun_direction_ecef(place.time);
     let view = View { camera, width: SIZE.0, height: SIZE.1, density, sun_dir, sun_illuminance: SUN, exposure: place.exposure };
     let mut eng = engine(SIZE.0, SIZE.1, output);
@@ -129,13 +133,14 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
     let _gpu = gpu_lock();
     let usual = Features::ALL
         .with(Features::AIR_TABLE)
+        .with(Features::AURORA_IMAGE)
         .with(Features::SUN)
         .with(Features::MOON)
         .with(Features::PLANETS)
         .with(Features::DITHER)
         .with(Features::LAND);
     let lit = usual.with(Features::AURORA);
-    let cases: [(&Place, &[&str], Features, f32); 11] = [
+    let cases: [(&Place, &[&str], Features, f32); 14] = [
         (&DAY, &[], usual, 3.0),
         (&DAY, &["--no-atmosphere"], usual.without(Features::ATMOSPHERE), 3.0),
         (&DAY, &["--no-air-table"], usual.without(Features::AIR_TABLE), 3.0),
@@ -146,6 +151,10 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
         (&SUNNY, &["--no-sun"], usual.without(Features::SUN), 3.0),
         (&NIGHT, &["--aurora", "6"], lit, 6.0),
         (&NIGHT, &["--aurora", "2.5"], lit, 2.5),
+        // Air and northern lights have a switch each for where they come from.
+        (&CLOSER, &["--fov", "30", "--aurora", "6"], lit, 6.0),
+        (&CLOSER, &["--fov", "30", "--aurora", "6", "--no-aurora-image"], lit.without(Features::AURORA_IMAGE), 6.0),
+        (&CLOSER, &["--fov", "30", "--aurora", "6", "--no-air-table"], lit.without(Features::AIR_TABLE), 6.0),
         // The one that switches off wins, wherever it stands.
         (&NIGHT, &["--no-aurora", "--aurora", "6"], usual, 6.0),
     ];
@@ -166,6 +175,9 @@ fn e2e_every_part_has_its_switch_on_the_command_line() {
         // (Without air there is no table of it.)
         let table = state("air table", Features::ATMOSPHERE.with(Features::AIR_TABLE));
         assert!(said.contains(&table), "{options:?}: {table} expected in\n{said}");
+        // (And without northern lights no image of them.)
+        let image = state("aurora image", Features::AURORA.with(Features::AURORA_IMAGE));
+        assert!(said.contains(&image), "{options:?}: {image} expected in\n{said}");
         assert!(!pictures.contains(&written), "{options:?} changes nothing: a case that proves nothing");
         pictures.push(written);
     }
@@ -649,6 +661,49 @@ fn e2e_a_table_of_the_air_that_cannot_be_made_is_said() {
         let words: Vec<&str> = answer.split(' ').collect();
         assert_eq!(complaint, format!("no table of the air: {} failed with VkResult {}\n", words[0], words[3]));
         assert!(std::fs::read(&out).ok().as_ref() == Some(&right), "not the picture without a table");
+    }
+}
+
+/// PowerVR's GPUs draw northern lights wrongly that every pixel works out (docs/DRIVERS.md). So theirs come out of an image
+/// from so far away, too, that they are sharper without one, and other makers' GPUs do without. And where nothing of that
+/// kind can be made there are none, while the others go on without it.
+#[test]
+fn e2e_powervr_has_northern_lights_out_of_an_image_or_none() {
+    /// All of the Earth, at midnight in northern Norway.
+    const AFAR: Place = Place { alt: 1.2e7, pitch: -90.0, ..NIGHT };
+    const KP: f32 = 6.0;
+    let _gpu = gpu_lock();
+    let (program, out) = (e2e::program(env!("CARGO_BIN_EXE_atlas")), e2e::source::artefacts("options_maker").join("picture.png"));
+    let dark = Features::ALL.with(Features::SUN).with(Features::MOON).with(Features::PLANETS).with(Features::DITHER);
+    let lit = dark.with(Features::AURORA);
+    let images = Features::AIR_TABLE.with(Features::AURORA_IMAGE);
+    let cases = [
+        ("5045", false, lit.with(images)),
+        ("4112", false, lit.with(images).with(Features::AURORA_IMAGE_ALWAYS)),
+        ("5045", true, lit),
+        ("4112", true, dark),
+    ];
+    let mut pictures = Vec::new();
+    for (vendor, is_refused, features) in cases {
+        let _ = std::fs::remove_file(&out);
+        let mut atlas = command(&program, &AFAR, &["--no-land", "--aurora", &KP.to_string()], &out);
+        atlas.env("ATLAS_VENDOR", vendor);
+        if is_refused {
+            atlas.env("ATLAS_ANSWERS", "vkCreateRenderPass 1 1 -13");
+        }
+        let run = atlas.output().expect("start");
+        let ((said, complaint), what) = (said(&run), format!("maker {vendor}, refused: {is_refused}"));
+        assert!(run.status.success(), "{what}: {said}{complaint}");
+        let expected = if is_refused { "no table of the air: vkCreateRenderPass failed with VkResult -13\n" } else { "" };
+        assert_eq!(complaint, expected, "{what}");
+        for (name, part) in [("aurora", Features::AURORA), ("air table", Features::AIR_TABLE), ("aurora image", Features::AURORA_IMAGE)] {
+            let state = format!(", {name} {}", if features.contains(part) { "on" } else { "off" });
+            assert!(said.contains(&state), "{what}: {state:?} expected in\n{said}");
+        }
+        let written = std::fs::read(&out).expect("the picture");
+        assert!(written == picture(&AFAR, features, KP), "{what}: not the picture of {features:?}");
+        assert!(!pictures.contains(&written), "{what}: a case that proves nothing");
+        pictures.push(written);
     }
 }
 

@@ -59,7 +59,7 @@ void main() {
     uint left = word[piece - 1];
     uint right = word[piece];
     v_image = uvec4(0u);
-    vec4 a, b;
+    vec4 a = vec4(0.0), b = vec4(0.0); // (There is always one of the two, and the other one follows from it.)
     if (left != NONE) {
         a = ends(left);
         v_image.xy = samples(left);

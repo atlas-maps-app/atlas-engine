@@ -1,0 +1,8 @@
+# On PowerVR every pixel works out its own northern lights from where it does on others.
+file: crates/atlas_engine/src/air.rs
+killed-by: -p e2e --test aurora_image e2e_powervr_has_every_aurora_out_of_an_image
+--- find
+if is_wrong { features.with(Features::AURORA_IMAGE_ALWAYS) } else { features }
+--- replace
+if is_wrong { features.with(Features::AURORA_IMAGE) } else { features }
+--- end

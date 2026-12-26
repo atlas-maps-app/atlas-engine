@@ -14,7 +14,8 @@ from the inside. `atlas --help` lists what can be said to it.
   FILE`), nothing else is shown in its place. The land and what is on it may come out of one file as
   well (`--world FILE`), of which only what is in view is read ([how](store.md#in-the-program)).
 - **Parts.** Each has an option that leaves it out: `--no-land`, `--no-sun` and so on. `--no-air-table` leaves the air in, but every pixel goes
-  through it by itself ([atmosphere](atmosphere.md#the-table)): that is how to find out what the table is worth on a GPU, with `--measure`.
+  through it by itself ([atmosphere](atmosphere.md#the-table)), and `--no-aurora-image` does the same with northern lights
+  ([aurora](aurora.md#out-of-an-image)): that is how to find out what the table and the image are worth on a GPU, with `--measure`.
 - **Numbers**, in options and in scripts (`numbers.rs`). Each has to be one, and within limits that
   make sense. With up to 15 digits it is the nearest one that there is.
 - **How strong the northern lights are now**, from a server, if somebody says `--live kp`, and never without that: the only thing

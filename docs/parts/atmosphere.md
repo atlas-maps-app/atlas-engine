@@ -370,8 +370,10 @@ And in processor time here, as above, in ms:
 
 So the air takes half as long as in the cheapest tier, and a tenth of what it takes in the best one. To fill the table takes 3 ms.
 
-*What is not known:* the price of a pass. Its few pixels are cheap, but a phone's GPU has work with every pass, whatever its size, and no maker says how
-much. It may well cost more than the texels do. Only a phone can tell, with `atlas --measure` once with the table and once with `--no-air-table`.
+*What only a phone could tell:* the price of a pass. Its few pixels are cheap, but a phone's GPU has work with every pass, whatever its size, and no maker
+says how much. One has told since (a PowerVR DXT-48-1536, [phones](../PHONES.md#what-the-second-phone-said-the-next-day)). Where the ground or the sky fills
+the picture, that takes half as long with the table as at tier 0. With all of the globe in sight, most of it space, it takes as long as at tier 0 or 1. Other
+makers' GPUs have not been asked: `atlas --measure`, once with the table and once with `--no-air-table`.
 
 ## Ways not taken
 

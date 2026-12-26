@@ -2,7 +2,7 @@
 file: crates/atlas_globe/src/lib.rs
 killed-by: -p e2e --test soundness e2e_packets_are_checked_before_anything_reaches_the_driver
 --- find
-image == aurora::READS && aurora == 0 && table == 1
+image == aurora::READS && aurora == 0
 --- replace
-image == aurora::READS && table == 1
+image == aurora::READS
 --- end

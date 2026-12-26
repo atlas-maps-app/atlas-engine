@@ -583,10 +583,10 @@ impl App<'_> {
         Seen { adapting, aurora }
     }
 
-    /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and a table that cannot be made.
+    /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and what this GPU makes of the rest.
     fn scene(&self, tier: u8, seen: Seen, in_motion: bool) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
-        let features = if self.has_table { features } else { features.without(Features::AIR_TABLE) };
+        let features = self.engine.parts(features, self.has_table);
         Scene {
             camera: self.camera,
             size: self.engine.size(),
@@ -666,9 +666,9 @@ impl App<'_> {
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
             }
             Err(why) if self.has_table && self.engine.lacks_table() => {
-                crate::without_a_table(scene.features, &why);
+                crate::without_a_table(&why);
                 self.has_table = false;
-                return self.draw(&Scene { features: scene.features.without(Features::AIR_TABLE), ..*scene }, is_all);
+                return self.draw(&Scene { features: self.engine.parts(scene.features, false), ..*scene }, is_all);
             }
             result => result.map_err(|e| e.to_string())?,
         };

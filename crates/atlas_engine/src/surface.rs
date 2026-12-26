@@ -144,6 +144,9 @@ pub fn choose_extent(caps: &VkSurfaceCapabilitiesKHR, requested: (u32, u32)) -> 
     }
 }
 
+/// The maker of PowerVR's GPUs, as Vulkan says it.
+pub(crate) const IMAGINATION: u32 = 0x1010;
+
 /// How wide images have to be for a surface that takes them as wide as this, with the driver of a
 /// phone.
 ///
@@ -154,7 +157,6 @@ pub fn choose_extent(caps: &VkSurfaceCapabilitiesKHR, requested: (u32, u32)) -> 
 ///
 /// [PPSSPP]: https://github.com/hrydgard/ppsspp/blob/master/Common/GPU/Vulkan/VulkanContext.cpp
 pub const fn width_for_driver(width: u32, vendor: u32, driver: u32) -> u32 {
-    const IMAGINATION: u32 = 0x1010;
     const MENDED: u32 = 1 << 22 | 386 << 12 | 1368;
     if vendor == IMAGINATION && driver < MENDED && width >= 32 { width & !31 } else { width }
 }

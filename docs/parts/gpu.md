@@ -246,7 +246,8 @@ filled. The limits are the specification's too: a device may find a place and a 
 The [air](atmosphere.md#the-table) has one, and another one for the light of the Moon: three small images each, which a pass
 of its own draws to, all at once, and which the globe's program then reads between their texels, as the fourth of its
 descriptor sets. [Northern lights](aurora.md#out-of-an-image) have an image beside them, with a pass like theirs, which has room
-for a quarter of the picture's pixels and goes when the picture gets another size. These are the only images that one pass draws and another one reads. Two rules of the pass say who waits:
+for a quarter of the picture's pixels and goes when the picture gets another size. It does not need the tables: without air there is only the image, and
+neither a table nor the pass that fills one (`create_tables` makes what leads to them, `add_table` and `add_beside` what is there). These are the only images that one pass draws and another one reads. Two rules of the pass say who waits:
 whoever fills a table for all who still read it, and whoever reads it for who fills it, fragments for fragments. Their
 format, four half floats, is one that every device can draw to and read in this way.
 
@@ -255,7 +256,9 @@ and no more: land, stars, slopes, and these. So both tables are in one set, and 
 comes while frames are in flight
 that read the first, and a set must not be written then. So there are two: one leads to the first table in both places,
 and one to both of them. Of each there is a second one, for a picture with northern lights: these are written when there is an
-image, and the engine waits for all frames before it gives one up. (In the others the first table is in its place, too.) Where a program has no land, no stars or no slopes, its layout says that there could be one image,
+image, and the engine waits for all frames before it gives one up. (In the others the first table is in its place, too.) And a fifth
+is for a picture with northern lights and without a table of the air: it leads to the image in every place, and is written when the first
+such picture comes. Where a program has no land, no stars or no slopes, its layout says that there could be one image,
 and nobody binds one. (A cube's layout says there that there could be another cube. Four times the six images of these sets
 would be more than the 16 that every device can read in one stage.)
 

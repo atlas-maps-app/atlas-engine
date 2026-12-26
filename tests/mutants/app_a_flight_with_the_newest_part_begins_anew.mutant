@@ -1,0 +1,8 @@
+# The image of the northern lights is newer than what goes on with a flight knows of. It is on at first, so no flight ever goes on.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_app --lib knows_every_part
+--- find
+2 * Features::AURORA_IMAGE.0 - 1
+--- replace
+2 * Features::GROUND.0 - 1
+--- end

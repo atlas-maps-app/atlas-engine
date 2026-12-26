@@ -1,0 +1,11 @@
+# What a table of the air is filled with is made with the room for one, whether there will be one or not.
+file: crates/atlas_gpu/src/table.rs
+killed-by: -p e2e --test aurora_life e2e_without_air_an_image_of_the_aurora_costs_no_table
+--- find
+        let made = (|| {
+            let ci = VkSamplerCreateInfo {
+--- replace
+        let made = (|| {
+            out.pass = self.create_table_pass(PAGES)?;
+            let ci = VkSamplerCreateInfo {
+--- end

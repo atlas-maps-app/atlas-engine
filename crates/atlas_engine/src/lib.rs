@@ -236,9 +236,7 @@ fn build(
     // and goes with the mountains in sight would flicker.
     if let Some(ground) = scene.ground.filter(|_| features.contains(Features::GROUND)) {
         features = features.without(Features::LAND).without(Features::BUILDINGS);
-        if ground.emit(frame, image) {
-            features = features.without(Features::AIR_TABLE);
-        }
+        ground.emit(frame, image);
     }
     if frame.pieces().is_empty() {
         features = features.without(Features::GROUND);
@@ -1482,11 +1480,23 @@ impl Engine {
         self.relief.as_mut().ok_or(GpuError::InvalidArgument("slopes for an engine without relief"))?.take(slopes)
     }
 
-    /// Whether [`render`](Self::render) has just refused a frame because the table that it reads the air from could not be made:
-    /// for want of memory, or because a driver does not do what it should. That does not end the engine, as other errors do: one without
-    /// [`Features::AIR_TABLE`](atlas_frame::Features::AIR_TABLE) can be drawn. The next that has a table asks for it again.
+    /// Whether [`render`](Self::render) has just refused a frame because the table that it reads the air from could not be made, or
+    /// the image that it reads northern lights from: for want of memory, or because a driver does not do what it should. That does not
+    /// end the engine, as other errors do: one without either can be drawn ([`parts`](Self::parts)). The next that has one asks for it
+    /// again.
     pub fn lacks_table(&self) -> bool {
         self.lacks_table
+    }
+
+    /// What a picture has on here, of what somebody wants. `has_tables`: whether what the air and northern lights come out of can
+    /// be made ([`lacks_table`](Self::lacks_table)). If not, every pixel works them out itself. That takes longer, and is no
+    /// reason not to show the globe.
+    ///
+    /// PowerVR's GPUs draw northern lights wrongly that every pixel works out (`docs/DRIVERS.md`). There they come out of their image from
+    /// however far away, and where there can be none, there are no lights. (Whoever switches the image off sees what such a GPU makes of
+    /// them.)
+    pub fn parts(&self, features: Features, has_tables: bool) -> Features {
+        air::parts_for_driver(features, self.device().vendor, has_tables)
     }
 
     /// Makes what the globe's program finds light and shadow with when it reads the land or the stars too, or both, as
@@ -1525,7 +1535,7 @@ impl Engine {
     /// Destroys the table of the air and the programs that read it. No frame in flight uses any of that.
     fn drop_air(&mut self) {
         let Some(mut air) = self.air.take() else { return };
-        self.forget_programs(|c| atlas_globe::reads_air_table(&c.key));
+        self.forget_programs(|c| atlas_globe::reads_tables(&c.key));
         air.destroy(&mut self.gpu);
     }
 
@@ -1578,7 +1588,7 @@ impl Engine {
         let first = self.first_set().filter(|_| atlas_globe::reads_land(key) || atlas_globe::reads_ground(key));
         let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
         let relief = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(key));
-        if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_air_table(key)) {
+        if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_tables(key)) {
             return air.layout([first.is_some(), stars.is_some(), relief.is_some()]);
         }
         match (relief, stars) {
@@ -1668,19 +1678,20 @@ impl Engine {
                 victim
             }
         };
-        if let Some(air) = self.air.as_mut().filter(|_| atlas_globe::reads_air_table(key)) {
-            let land = self.land.as_ref().filter(|_| atlas_globe::reads_land(key));
+        if let Some(air) = self.air.as_mut().filter(|_| atlas_globe::reads_tables(key)) {
+            // (Not `first_set`: that borrows all of the engine.)
+            let first = self.land.as_ref().map(|land| &land.bindings).or(self.ground.as_ref().map(|ground| &ground.bindings));
+            let first = first.filter(|_| atlas_globe::reads_land(key) || atlas_globe::reads_ground(key));
             let stars = self.stars.as_ref().filter(|_| atlas_globe::reads_stars(key));
             let relief = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(key));
-            let others = [land.map(|land| &land.bindings), stars.map(StarLayer::bindings)];
-            air.join(&mut self.gpu, others, relief.map(ReliefLayer::cube))?;
+            air.join(&mut self.gpu, [first, stars.map(StarLayer::bindings)], relief.map(ReliefLayer::cube))?;
         }
         let layout = self.layout_for(key);
         // SAFETY: the layout and the pass are the engine's own live objects.
         // The programs are what `glslc` produced from this repository's shaders
         // for Vulkan 1.1, and the device is no older. They have an entry point
         // `main`, use only the push-constant block of that layout, and the mask,
-        // the lines, the stars, the image of slopes and the table of the air if the key says so
+        // the lines, the stars, the image of slopes, the table of the air and the image of the aurora if the key says so
         // (then there are some, see above), or the meshes of houses, and write one colour. Cut in
         // any way they are valid (`xtask shaders` asks `spirv-val`), and `check_packet`
         // accepted the settings (see above).
@@ -1733,9 +1744,12 @@ impl Engine {
         }
         if let Some(aurora) = &frame.aurora {
             atlas_globe::aurora::check(aurora, [self.width, self.height]).map_err(GpuError::InvalidArgument)?;
-            if frame.air.is_none() {
-                return Err(GpuError::InvalidArgument("an image of the aurora without a table of the air"));
+            if frame.packets().is_empty() {
+                return Err(GpuError::InvalidArgument("an image of the aurora that nobody reads"));
             }
+        }
+        if frame.moon_air.is_some() && frame.air.is_none() {
+            return Err(GpuError::InvalidArgument("a table of the air for the light of the Moon, and none for that of the sun"));
         }
         if frame.relief > 0 && frame.relief != self.relief() {
             return Err(GpuError::FrameMismatch);
@@ -1766,20 +1780,17 @@ impl Engine {
         {
             stats.pipelines_created += self.prepare_panel(frame, to)?;
         }
-        if frame.air.is_some() {
+        if frame.air.is_some() || frame.aurora.is_some() {
             self.lacks_table = true; // until there is all of it
-            if self.air.is_none() {
-                self.air = Some(AirLayer::new(&mut self.gpu, self.layout)?);
-                stats.pipelines_created += 1;
-            }
-            if let Some(air) = &mut self.air {
-                if frame.moon_air.is_some() {
-                    air.add_moon(&mut self.gpu)?;
+            let size = (self.width, self.height);
+            stats.pipelines_created += match &mut self.air {
+                Some(air) => air.add(&mut self.gpu, self.layout, frame, size)?,
+                none => {
+                    let (air, made) = AirLayer::new(&mut self.gpu, self.layout, frame, size)?;
+                    *none = Some(air);
+                    made
                 }
-                if frame.aurora.is_some() {
-                    stats.pipelines_created += air.add_aurora(&mut self.gpu, self.layout, (self.width, self.height))? as u32;
-                }
-            }
+            };
             self.lacks_table = false;
         }
         for (slot, packet) in out.packets.iter_mut().zip(frame.packets()) {
@@ -2615,7 +2626,7 @@ impl Engine {
     /// # Safety
     /// `cmd` is recording outside of a pass, and `resolve_pipelines` accepted `frame`.
     unsafe fn record_air(&self, cmd: VkCommandBuffer, frame: &Frame, stats: &mut FrameStats) {
-        if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some()) {
+        if let Some(air) = self.air.as_ref().filter(|_| frame.air.is_some() || frame.aurora.is_some()) {
             // SAFETY: per the contract above; the layer was made with this layout, and `resolve_pipelines` has added
             // what the frame has numbers for.
             unsafe {
@@ -2723,7 +2734,7 @@ impl Engine {
                     if let Some(relief) = self.relief.as_ref().filter(|_| atlas_globe::reads_relief(&packet.key)) {
                         relief.bind(cmd, layout);
                     }
-                    if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_air_table(&packet.key)) {
+                    if let Some(air) = self.air.as_ref().filter(|_| atlas_globe::reads_tables(&packet.key)) {
                         air.bind(cmd, layout, &air::numbers(frame), frame.aurora.is_some());
                     }
                 }

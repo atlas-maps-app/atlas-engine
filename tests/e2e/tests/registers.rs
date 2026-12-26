@@ -21,6 +21,7 @@ const WITH_AIR: &str = "globe.frag with air";
 const WITH_TABLE: &str = "globe.frag with air out of a table";
 const WITH_LIGHTS: &str = "globe.frag with northern lights";
 const OUT_OF_AN_IMAGE: &str = "globe.frag with northern lights out of an image";
+const STEPS_AND_AN_IMAGE: &str = "globe.frag with air in steps and northern lights out of an image";
 const ON_A_SURFACE: &str = "globe.frag on a surface of the ground";
 const FILLS_IMAGE: &str = "globe.frag that fills the image of northern lights";
 const CORNERS_WITH_TABLE: &str = "globe.vert with air out of a table";
@@ -29,7 +30,7 @@ const CORNERS_OF_IMAGE: &str = "globe.vert that fills the image of northern ligh
 /// The programs that keep so much that there may be no room for two corners or pixels side by side, and how much. None
 /// of them gets worse from here on, and one that gets better is to be written down as that. (What Mesa's compiler for
 /// a Mali-G52 and a G610 makes of them is in docs/PHONES.md.)
-const EXCEPTIONS: [(&str, usize); 14] = [
+const EXCEPTIONS: [(&str, usize); 15] = [
     // Where a point of light is, how large and how bright, and the same of the Moon's glare. (There is room for two on
     // both. Without points it keeps 6. When it had 32 there was room for one in the second half that Mesa makes of it.)
     ("globe.vert", 27),
@@ -56,6 +57,9 @@ const EXCEPTIONS: [(&str, usize); 14] = [
     (FILLS_IMAGE, 54),
     // As with a table of the air alone, and where in the picture the pixel is: the image is read last.
     (OUT_OF_AN_IMAGE, 34),
+    // As with air in steps alone, and where in the picture the pixel is. There are pictures of this kind since 2026-12-25: where the
+    // ground has a surface, or somebody has switched the table off.
+    (STEPS_AND_AN_IMAGE, 45),
     // At every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning,
     // and what came together so far. It runs for no more than the 6,144 texels of a table, and not for every picture.
     ("air_table.frag", 49),
@@ -215,11 +219,11 @@ fn count_globe(sets: &[Features], output: OutputMode) -> Most {
                 _ => "globe.frag",
             };
             count(&mut most, name, atlas_spirv::cut(&GLOBE_FRAG, settings, &mut room).unwrap());
-            // And the same with an image of the aurora, which is there with a table. To corners it
-            // is no other program.
-            if table && features.contains(Features::AURORA) {
+            // And the same with an image of the aurora. To corners it is no other program.
+            if features.contains(Features::AURORA) {
                 let key = aurora::out_of_an_image(key);
-                count(&mut most, OUT_OF_AN_IMAGE, atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap());
+                let name = if features.contains(Features::ATMOSPHERE) && !table { STEPS_AND_AN_IMAGE } else { OUT_OF_AN_IMAGE };
+                count(&mut most, name, atlas_spirv::cut(&GLOBE_FRAG, &key.spec[..key.spec_len as usize], &mut room).unwrap());
             }
         }
     }

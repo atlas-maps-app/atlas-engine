@@ -262,8 +262,9 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     ("crates/atlas_vk/src/loader.rs", &[("cfg_attr(not(target_vendor=\"apple\"),link(name=\"dl\"))", 1), ("dlopen", 2), ("dlsym", 2)]),
     ("crates/atlas_vk/src/trace.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/android.rs", &[("std", 3)]),
-    // What a test has the driver say, how long it has it think, and both in a program that it starts (`ATLAS_ANSWERS`).
-    ("crates/atlas_vk/src/trace/answers.rs", &[("std", 3), ("std::env", 1)]),
+    // What a test has the driver say, how long it has it think, and both in a program that it starts (`ATLAS_ANSWERS`), as well
+    // as who has made the GPU there (`ATLAS_VENDOR`).
+    ("crates/atlas_vk/src/trace/answers.rs", &[("std", 4), ("std::env", 2)]),
     ("crates/atlas_vk/src/trace/costs.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/journal.rs", &[("std", 1)]),
     ("crates/atlas_vk/src/trace/order.rs", &[("std", 1)]),

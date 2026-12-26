@@ -154,7 +154,7 @@ asked for is not in it).
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
   it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
   has to have nothing. They are described in `names.rs` and `letters.rs` there.
-- **Where a flight has come to**: 84 bytes that the program itself has written, and that a phone's
+- **Where a flight has come to**: 88 bytes that the program itself has written, and that a phone's
   system has kept for it ([android.md](android.md#where-it-was)). It has a mark, a version, no more and
   no less than its length, and what comes out is a view that somebody can have come to: between 10,001 m
   below the ground and a million kilometres above it, with a direction of unit length to 1 in 10 to the
