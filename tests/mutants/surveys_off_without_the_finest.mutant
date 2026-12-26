@@ -1,8 +1,0 @@
-# A tile does not say how far the ground is that only the survey has.
-file: assembler/src/part.rs
-killed-by: -p atlas_assembler --test surveys e2e_tiles_of_surveys_fit_and_know_what_is_in_them
---- find
-*own = farthest(&there.window, surveys.finest(), above, grid).max(*own);
---- replace
-*own = farthest(&there.window, surveys.finest(), above, grid).min(*own);
---- end

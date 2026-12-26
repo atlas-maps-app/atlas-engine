@@ -1,8 +1,0 @@
-# The list of texts has room for one more than there are numbers.
-file: crates/atlas_gate/src/lzw.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
---- find
-if next == FULL {
---- replace
-if next > FULL {
---- end

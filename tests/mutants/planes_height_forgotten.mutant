@@ -1,8 +1,0 @@
-# A place comes down on the Swiss plane as if it were at height 0.
-file: assembler/src/planes.rs
-killed-by: -p atlas_assembler --test planes e2e_places_in_switzerland_are_where_swisstopo_says
---- find
-geodetic_to_ecef(place) - SHIFT
---- replace
-geodetic_to_ecef(Geodetic { height: 0.0, ..place }) - SHIFT
---- end

@@ -53,6 +53,8 @@ pub struct Picture {
     pub done: f64,
     /// The number of the refresh at which the display took it. It is seen from the next one on.
     pub taken: u64,
+    /// The clock of the GPU when it was done, as a part of the highest.
+    pub clock: f64,
 }
 
 /// A flight on a phone, picture by picture.
@@ -263,6 +265,7 @@ fn fly_by(flight: &Flight, phone: &Phone, seed: u64, control: &mut dyn Control) 
             gpu: done - began,
             done,
             taken,
+            clock: gpu.clock(),
         });
     }
     Flown { pictures, seconds: flight.seconds(), refresh, busy: gpu.busy, throttled: gpu.throttled }

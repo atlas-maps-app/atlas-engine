@@ -398,11 +398,20 @@ down, and nobody ever sees that there was room for more ([governors](#governors)
 - **Down** quickly, by no more than 6 % of the width from one picture to the next, also when a tier changes. **Up** slowly: from half to all pixels across in
   3 s, and in 1.2 s where the clock has just gone up. What is seen is a scale that glides (`no_scale_leaps`). Three things are no glide. After a rest a movement
   begins with the scale that fits. A GPU that says no times has steps, see below. And between 0.9 and 1 nothing is drawn.
-- **It pushes** where not all pixels fit: for 0.3 s the GPU gets 3 % more of the width to do than it should. For the rule that sets the clock is
+- **It pushes** where not all pixels fit, but more than the fewest do: for 0.3 s the GPU gets 3 % more of the width to do than it should. For the rule that sets the clock is
   content with a GPU that has just enough to do, at whichever clock that is, and nobody would ever see that there is a higher one. If it does no more in a
   second then, this is all there is. The controller forgets that bit by bit, and pushes again after ten seconds. A push does not bring back all pixels: the
   step to those from nine tenths is a quarter more to do. They come back when they fit without one. So nothing goes to and fro there, whatever the second
   pass costs (`a_dear_second_pass_makes_nothing_swing`).
+- **Where even the fewest pixels take a little more than a refresh** every other picture takes two. So the GPU is busy for about 71 % of the time, and the rule
+  leaves its clock where it is, though with a higher one it might do far more. The push above changes nothing there, for the fewest pixels are more to do than that
+  already. So once the world is as small as it gets the GPU gets as many pixels for 0.3 s as fill two refreshes. The world glides there, by 6 % a picture. If the clock comes up,
+  the scale goes on from there. Then this may be done again after 4 s, and if it was of no use after 4, 8, 16 s and so on up to 64. (Until 2026-12-26 it was not
+  done, and models of phones that are a little slower or quicker than *weak* had half the width for two minutes in a row and more, and 40 pictures a second, though they could show 58 at 0.7.
+  Now it is three seconds in a row at the most in those flights: `no_gpu_is_caught_at_a_low_clock`.)
+- **A GPU for which the fewest pixels are too many at its highest clock, too,** keeps the fewest. All pixels would be sharper, and far fewer pictures: half as quick
+  as *weak* it shows 40 a second over Europe, and 15 with all pixels (`a_gpu_that_is_too_slow_for_the_fewest_pixels_has_these`). Where they are just about right at the highest clock,
+  what is tried helps each time and not for long. There the world gets sharper and coarser again every four or five seconds.
 - **After a rest** the clock is low and climbs. The scale of the first pictures is the one that fits what the GPU did in the first picture after the rests before,
   whichever time went by until that was known. A slower one is believed at once, and of a quicker one half. All pixels are drawn
   for up to 0.3 s if three quarters of the width fit, for the picture at rest has them, and a clock that has come up may well do them, too.
@@ -437,18 +446,18 @@ holds the two against each other. **It is a model**, and none of it has been see
 | phone | pixels | pictures a second | late | longest | delay | scale | swings a minute | GPU busy | the tenth minute | with short rests |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | weak, small | all | 56.7 | 6 % | 183 ms | 45 ms | 1 |  | 77 % | 53.0 | 7 % late |
-| weak, small | by itself | 58.6 | 2 % | 200 ms | 44 ms | 0.83 | 9.0 | 75 % | 59.0 at 0.90 | 10 % late at 0.56 |
+| weak, small | by itself | 58.6 | 2 % | 200 ms | 44 ms | 0.83 | 9.2 | 75 % | 59.0 at 0.90 | 10 % late at 0.56 |
 | weak | all | 37.8 | 55 % | 217 ms | 56 ms | 1 |  | 87 % | 27.3 | 81 % late |
-| weak | by itself | 56.0 | 7 % | 183 ms | 45 ms | 0.66 | 10.2 | 79 % | 50.8 at 0.60 | 10 % late at 0.53 |
+| weak | by itself | 57.3 | 5 % | 200 ms | 44 ms | 0.69 | 14.5 | 79 % | 58.4 at 0.60 | 11 % late at 0.54 |
 | example | all | 47.1 | 26 % | 200 ms | 52 ms | 1 |  | 78 % | 40.1 | 52 % late |
-| example | by itself | 58.0 | 3 % | 183 ms | 44 ms | 0.79 | 11.2 | 78 % | 59.5 at 0.80 | 35 % late at 0.51 |
+| example | by itself | 58.4 | 2 % | 183 ms | 43 ms | 0.79 | 11.0 | 78 % | 59.5 at 0.80 | 27 % late at 0.57 |
 | middle | all | 86.4 | 4 % | 167 ms | 32 ms | 1 |  | 72 % | 89.3 | 9 % late |
 | middle | by itself | 87.7 | 2 % | 167 ms | 31 ms | 0.90 | 6.7 | 74 % | 89.2 at 0.90 | 8 % late at 0.74 |
 | strong | all | 117.2 | 1 % | 167 ms | 28 ms | 1 |  | 46 % | 117.8 | 1 % late |
 | strong | by itself | 116.9 | 1 % | 158 ms | 28 ms | 1.00 | 2.0 | 45 % | 117.8 | 1 % late at 1.00 |
 | Mali-G710 | 1080 across | 118.0 | 1 % | 158 ms | 25 ms | 1 |  | 75 % | 119.4 | 10 % late |
 | Mali-G710 | all | 115.2 | 3 % | 167 ms | 25 ms | 1 |  | 86 % | 93.1 | 10 % late |
-| Mali-G710 | by itself | 118.9 | 1 % | 167 ms | 25 ms | 0.81 | 8.8 | 78 % | 119.4 at 0.81 | 1 % late at 0.54 |
+| Mali-G710 | by itself | 118.9 | 1 % | 167 ms | 25 ms | 0.81 | 8.8 | 78 % | 119.4 at 0.81 | 1 % late at 0.55 |
 | PowerVR DXT-48 | 1080 across | 117.9 | 1 % | 167 ms | 25 ms | 1 |  | 60 % | 118.2 | 0 % late |
 | PowerVR DXT-48 | all | 118.7 | 1 % | 158 ms | 25 ms | 1 |  | 71 % | 118.9 | 3 % late |
 | PowerVR DXT-48 | by itself | 117.3 | 1 % | 158 ms | 25 ms | 0.99 | 2.5 | 70 % | 118.9 | 4 % late at 1.00 |
@@ -490,15 +499,23 @@ which holds what is there without an option. None of it has been done.
 
 - **A GPU that says too short times is not found out.** It gets all pixels, or too many of them, and is late. The model of the example that says a third of its times has 46.9
   pictures a second and 25 % of them late, as with all pixels. Before 2026-12-25 the controller took lost time for a proof, and it had 57.5 and 3 %. That was given up,
-  for the same proof was found on phones that say what is so whenever something else was busy, and nobody could tell one from the other. No GPU is known to do
-  it: that some say 0 is, and 0 counts as no time. The log of Atlas Debug says how many pictures of the last minute came late though GPU and program say that they were
+  for the same proof was found on phones that say what is so whenever something else was busy, and nobody could tell one from the other. That some GPUs say 0 is known, and 0 counts as no
+  time. Various Android devices are said to report suspiciously little, too, when they are asked inside of a render pass ([times of 0](../DRIVERS.md#known-of-phones-drivers)). This engine asks
+  outside, and no log of a phone that is known here shows such a GPU. The log of Atlas Debug says how many pictures of the last minute came late though GPU and program say that they were
   quick (`12 late for no reason`). If that is much on a phone in every flight, it is one of these, or its display is slower than the system says.
+- **A GPU that says 10 to 20 % too little can be worse off than with all pixels.** When 26 of 32 pictures take two refreshes that counts as a slower display, and then there is more to
+  do. The model of the example that says 0.85 of its times has 47.1 pictures a second and 27 % late. While lost time was a proof it had 57.1 and 4 %. The one in the middle that says 0.8 has 78.6 and 13 %, and
+  86.4 and 4 % with all pixels. It is the same where the system's own drawing takes 1.5 ms or more of the GPU for each of 120 pictures a second: then there are 60.
+- **A GPU without times that is too slow gets all pixels back now and again.** What is lost with the fewest is held against what was lost at first, and that may have been over an easier view. Where all pixels
+  take 1.8 refreshes and then 4.2, there are 12 pictures a second and not 30 for 11 to 13 s, again and again: for 16 to 20 % of five minutes. In the flights of this page it
+  is 0.5 % of the time, and 9 s at the longest.
+- **Android 10 on a display of 90 Hz** is believed to say 60 (read, not seen). A GPU with times that takes 12 to 20 ms for all pixels has 45 pictures a second there at 0.86 to 1. While lost time was a proof it had 90 at 0.63 to 0.83.
 - **A driver whose times do not get shorter with fewer pixels**, because it counts the wait for the display, has the fewest pixels soon and for good. That there is one is not known.
 - **Pictures that take more than 0.15 s each** all count as the first after a rest. So no tier changes there, and a GPU that would need 0.1 s at the lowest tier stays at
   0.2 s if it began with a better one. Phones begin with the lowest one.
-- **Short rests stay the hardest.** The model of the example has 35 % of its pictures late there at half the width, and 52 % with all pixels. In a rest of 0.2 s its clock falls to
-  the lowest, 0.28 of the highest. A quarter of the pixels then takes nine tenths of the time that all of them take at the highest, which is more than a sixtieth of a second, until
-  the rule that sets the clock has looked again, up to 0.1 s later. No scale that there is helps with that.
+- **Short rests stay the hardest.** The model of the example has 27 % of its pictures late there at 0.57 of the width, and 52 % with all pixels. In a rest of 0.2 s its clock falls to
+  the lowest, 0.28 of the highest. A quarter of the pixels then takes nine tenths of the time that all of them take at the highest, which is more than a sixtieth of a second. So every other
+  picture is late, and that alone does not bring the clock up, however often its rule looks: it takes more to do, as said above, and that is tried no more than once in four seconds.
 - **A slower display costs pixels until it is found out**, and that is up to a second or two in every minute. On the models that are told 120 pictures a second and show 60 the
   scale is up to 0.1 less than on those that are told what is so.
 

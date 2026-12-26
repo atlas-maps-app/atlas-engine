@@ -79,8 +79,7 @@ fn corner_and_way(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], 
     let each = |f: &dyn Fn(usize) -> f32| -> V { [f(0), f(1), f(2)] };
     let word = |i: usize| f32::from_bits(face[i]);
     let row = |i: usize| -> V { [word(4 * i), word(4 * i + 1), word(4 * i + 2)] };
-    let (unit, base, near) = (word(3), word(15), word(19));
-    let metre = 0.25f32 / 6_378_137.0;
+    let (unit, metre, near) = (word(3), word(15), word(19));
     let (offset, squash) = (row(3), row(4));
 
     let first = piece.push[3] as usize;
@@ -95,8 +94,7 @@ fn corner_and_way(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], 
     }
     let number = (at[1] + 1) * WIDE + at[0] + 1;
     let height = |number: usize| told(heights, first, number);
-    let steps = (height(number) - i32::from(ZERO) - deeper) as f32;
-    let (h, higher) = (steps * metre, (steps - base) * metre);
+    let h = (height(number) - i32::from(ZERO) - deeper) as f32 * metre;
     let to_right = (height(number + 1) - height(number - 1)) as f32 * metre;
     let upwards = (height(number + WIDE) - height(number - WIDE)) as f32 * metre;
     let cell = f32::from_bits(piece.push[2]);
@@ -119,7 +117,7 @@ fn corner_and_way(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], 
     let more = dot(each(&|i| 2.0 * up[i] + d[i]), d);
     let longer = (1.0 + more).sqrt();
     let turned = each(&|i| (d[i] - up[i] * (more / (longer + 1.0))) / longer);
-    let p = each(&|i| offset[i] + up[i] * higher + x[i] * squash[i] + turned[i] * h);
+    let p = each(&|i| offset[i] + up[i] * h + x[i] * squash[i] + turned[i] * h);
 
     let up = each(&|i| up[i] + turned[i]);
     let [along, across] = [(0, to_right), (1, upwards)]
@@ -182,59 +180,6 @@ fn a_corner_stays_in_its_place_in_32_bits() {
         assert!(worst < tolerated && corners > 10_000, "{worst} px off, {own} m over the ground of level {level}");
     }
     assert!(faces.iter().all(|pieces| *pieces > 0), "a face that no viewer has seen: {faces:?}");
-}
-
-/// The same for whoever stands on the ground of a survey, whose corners are three metres apart, on a mountain and by the sea: they are close
-/// in front of the viewer, and seen from there a pixel is a millimetre wide.
-#[test]
-fn a_corner_of_a_survey_stays_in_its_place_in_32_bits() {
-    let mut some = always_the_same(15);
-    for (level, height, own) in
-        [(FINEST, 4478.0, 2.0), (FINEST, 4478.0, 30.0), (FINEST, 8800.0, 2.0), (FINEST, 3.0, 2.0), (13, 4478.0, 2.0)]
-    {
-        // (As steep as 60 degrees.)
-        let heights = grid(|x, y| height + 0.6 * (x as f64 - 64.0) * f64::from(height > 100.0) + 2.0 * (y as f64 * 0.9).sin());
-        let (mut worst, mut corners, mut nearest) = (0f64, 0u32, f64::MAX);
-        for _ in 0..60 {
-            let under = anywhere(&mut some);
-            let (tile, [x, y]) = Tile::seen(under, level);
-            let mut maker = Maker::new(level);
-            maker.add(tile, &heights);
-            let (ground, surface) = maker.finish().unwrap();
-            let eye = metres(under.normalize(), heights.ground(x, y) + own);
-            let there = metres(tile.at(some(), some()), height) - eye;
-            let view = looking(eye, there, 0.8);
-            let mut frame = Frame::new();
-            ground.emit(&mut frame, &view);
-            for piece in frame.pieces() {
-                let place = ground.places[piece.push[3] as usize / WORDS];
-                let of = Tile { level: level + 2, face: place.face, x: place.at[0], y: place.at[1] };
-                for number in 0..SIDE * SIDE {
-                    let [column, row] = [number % SIDE, number / SIDE];
-                    let truth = metres(
-                        of.at(column as f64 / CELLS as f64, row as f64 / CELLS as f64),
-                        surface.corner(piece.push[3] as usize / WORDS, column, row) * STEP,
-                    ) - eye;
-                    let camera = &view.camera;
-                    let truth = [camera.right().dot(truth), -camera.up().dot(truth), camera.forward().dot(truth)];
-                    if truth[2] < 0.5 {
-                        continue;
-                    }
-                    let [x, y, _, w] = corner(&frame.ground.push[piece.face as usize], piece, surface.words(), number).map(f64::from);
-                    let tan = [0.4f64.tan() * 1600.0 / 900.0, 0.4f64.tan()];
-                    let off = [x * tan[0] - truth[0] / WGS84_A, y * tan[1] - truth[1] / WGS84_A, w - truth[2] / WGS84_A];
-                    let off = off.iter().map(|off| off * off).sum::<f64>().sqrt() * WGS84_A;
-                    let far = truth.iter().map(|part| part * part).sum::<f64>().sqrt();
-                    (worst, nearest) = (worst.max(off / far / (0.8 / 900.0)), nearest.min(far));
-                    corners += 1;
-                }
-            }
-        }
-        println!(
-            "level {level}, {own} m over a mountain of {height} m: {corners} corners, the nearest {nearest:.1} m away, {worst:.4} px off at most"
-        );
-        assert!(worst < 0.1 && corners > 10_000 && nearest < 2.0 * own, "{worst} px off, {own} m over {height} m on level {level}");
-    }
 }
 
 /// One triangle beside the other covers a piece, each is seen from above, and between its corners the ground is where `Grid::ground`

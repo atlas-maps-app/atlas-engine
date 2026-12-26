@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
 --- find
-4096 if in_degrees => Some(value) == over,
+4096 => value == 3855,
 --- replace
-4096 if in_degrees => value > 0,
+4096 => value > 0,
 --- end

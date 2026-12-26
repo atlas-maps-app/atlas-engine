@@ -1,8 +1,0 @@
-# A height that is nowhere on the Earth is taken.
-file: assembler/src/surveys.rs
-killed-by: -p atlas_assembler --test surveys e2e_surveys_that_do_not_fit_are_refused
---- find
-!metres.is_nan() && !possible.contains(metres)
---- replace
-!metres.is_nan() && !possible.contains(metres) && metres.is_infinite()
---- end

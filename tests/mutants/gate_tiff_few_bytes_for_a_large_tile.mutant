@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
 --- find
-if long.saturating_mul(kind.densest) < unpacked || 
+if u64::from(long) * DENSEST < unpacked || 
 --- replace
 if long == 0 || 
 --- end

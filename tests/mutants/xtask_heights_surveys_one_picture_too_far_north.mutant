@@ -1,8 +1,0 @@
-# A picture that is not the northernmost one stands a cell too far north.
-file: xtask/src/heights/surveys.rs
-killed-by: -p xtask heights::surveys::tests::every_picture_stands_where_it_says
---- find
-let mut window = Window { first: [from[0] - x, from[1] - y], size, out: &mut heights };
---- replace
-let mut window = Window { first: [from[0] - x, from[1] - y + i64::from(y != 0)], size, out: &mut heights };
---- end

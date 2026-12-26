@@ -6,7 +6,7 @@ use atlas_frame::Features;
 use atlas_frame::pace::{Asked, Choice, Drawn, Minute, Pace, TIERS};
 use atlas_frame::scale::LARGEST;
 use atlas_globe::{MAX_TIER, tier_prices};
-use pace::flights::flights;
+use pace::flights::{flights, long};
 use pace::phone::{Dice, NOW, PHONES, Phone, Trouble};
 use pace::score::{Score, usual};
 use pace::today::{Flown, fly, fly_scaled};
@@ -294,7 +294,8 @@ fn times_that_are_too_short_are_found_out() {
 }
 
 /// A GPU that says of a picture that it took a third of what it did is believed, and gets more than it can do. That is a known flaw
-/// (docs/parts/pace.md), and here is what it costs: no more than if all pixels were drawn always.
+/// (docs/parts/pace.md), and here is what it costs on this phone: about what it costs to draw all pixels always. (One that says 0.8 or 0.9 of them may be
+/// worse off than that. That is in the document, too.)
 ///
 /// Time that is lost cannot tell the controller of it, for it is lost for other reasons as well, and a world that had become small for one of these
 /// stayed so: `whoever_is_held_up_gets_all_pixels_back`. No log of a phone shows such a GPU.
@@ -557,8 +558,8 @@ fn since(flown: &Flown, begin: f64) -> f64 {
 }
 
 /// In the first half of a flight something else keeps the program from its work for a refresh, now and then or often, whether it can see that or not.
-/// Twelve seconds later the world is as large as if nothing had been, and stays so. (So long it takes at the most until the controller tries again whether
-/// the clock of the GPU comes up.)
+/// From twelve seconds later on the world is as large as if nothing had been. (That is the mean of what is left of the flight. After ten seconds the controller tries
+/// again whether the clock of the GPU comes up, and now and then it takes a second or a third trial.)
 #[test]
 fn whoever_is_held_up_gets_all_pixels_back() {
     let without_times = [NOW[0], NOW[2], NOW[6]].map(|phone| Phone { says: 0.0, ..phone });
@@ -578,6 +579,105 @@ fn whoever_is_held_up_gets_all_pixels_back() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// In how many seconds of a flight the GPU is at one of its two lowest clocks, a quarter of the pictures late, and the world as small as it gets. And how many of
+/// these came in a row at the most.
+fn caught(flown: &Flown) -> (usize, usize) {
+    let (mut all, mut row, mut longest) = (0, 0, 0);
+    let mut two = flown.pictures.windows(2).peekable();
+    for second in 1..=flown.seconds as usize {
+        let (mut pictures, mut late, mut low, mut scales) = (0, 0, 0, 0.0);
+        while let Some(two) = two.next_if(|two| two[1].input < second as f64) {
+            pictures += 1;
+            late += usize::from(two[1].taken - two[0].taken >= 2);
+            low += usize::from(two[1].clock < 0.5);
+            scales += two[1].scale;
+        }
+        let is_caught = 4 * late > pictures && 2 * low > pictures && scales < 0.53 * f64::from(pictures as u32);
+        row = if is_caught { row + 1 } else { 0 };
+        (all, longest) = (all + usize::from(is_caught), longest.max(row));
+    }
+    (all, longest)
+}
+
+/// If the fewest pixels take a GPU a little more than a refresh at its lowest clock, every other picture takes two. Then it is busy for 71 % of the time, and
+/// the rule that sets the clock leaves that down: half the width, for minutes, on a GPU that could do far more. It gets out of there within seconds, also while something
+/// else is busy. And it glides, as always.
+#[test]
+fn no_gpu_is_caught_at_a_low_clock() {
+    let held_up = Trouble { often: 0.1, refreshes: 1.0, until: 30.0 / 180.0, is_seen: false };
+    // (What each was before, in the worst of four flights: caught for 128, 129, 80, 78 and 168 seconds in a row.)
+    let cases = [
+        ("the globe", Phone { speed: 45.0e9, ..NOW[1] }),
+        ("Europe", Phone { speed: 70.0e9, ..NOW[1] }),
+        ("Finland", Phone { speed: 63.0e9, ..NOW[1] }),
+        ("the globe", Phone { trouble: held_up, ..NOW[1] }),
+        ("Europe", Phone { trouble: held_up, speed: 141.0e9, hertz: 120.0, ..NOW[1] }),
+    ];
+    for (name, phone) in cases {
+        let flight = long(name, 180, 0.0, 1.0);
+        for seed in 1..=4 {
+            let flown = fly_scaled(&flight, &phone, seed);
+            let (all, row) = caught(&flown);
+            let (rate, scale) = (flown.pictures.len() as f64 / flown.seconds, since(&flown, 0.0));
+            println!("{name}, {:.0}e9, seed {seed}: {all} s, {row} in a row, {rate:.1} a second at {scale:.2}", phone.speed / 1.0e9);
+            assert!(row <= 5 && all <= 9, "{name}, {:.0}e9, seed {seed}: {all} s, {row} in a row", phone.speed / 1.0e9);
+            assert!(rate > 0.93 * phone.hertz && scale > 0.6, "{name}, {:.0}e9, seed {seed}: {rate} at {scale}", phone.speed / 1.0e9);
+            // (Up to nine tenths. From there to all pixels is a step.)
+            let leap = flown.pictures.windows(2).find(|two| two[1].scale > 1.0601 * two[0].scale && two[1].scale < 1.0);
+            assert_eq!(leap, None, "{name}, seed {seed}");
+        }
+    }
+}
+
+/// A GPU for which the fewest pixels are too many at its highest clock, too, has them all the same: with all pixels it would show far fewer pictures. It is tried
+/// less and less often whether it can do more, so nobody sees a world that gets sharper and coarser all the time.
+#[test]
+fn a_gpu_that_is_too_slow_for_the_fewest_pixels_has_these() {
+    // (For the last two they are just about right at the highest clock. So it helps each time, and not for long.)
+    let cases = [
+        ("Europe", 60.0, 31.0e9, 8, 39.0),
+        ("Finland", 60.0, 28.0e9, 8, 39.0),
+        ("the globe", 60.0, 21.0e9, 45, 39.0),
+        ("Europe", 120.0, 70.0e9, 45, 90.0),
+    ];
+    for (name, hertz, speed, most, pictures) in cases {
+        let (flight, phone) = (long(name, 180, 0.0, 1.0), Phone { speed, hertz, ..NOW[1] });
+        let all = fly(&flight, &phone, 1);
+        for seed in 1..=4 {
+            let flown = fly_scaled(&flight, &phone, seed);
+            let (mut is_small, mut times) = (false, 0);
+            for picture in &flown.pictures {
+                times += usize::from(is_small && picture.scale > 0.56);
+                is_small = picture.scale < 0.52 || (is_small && picture.scale <= 0.56);
+            }
+            let rate = flown.pictures.len() as f64 / flown.seconds;
+            let of_all = all.pictures.len() as f64 / all.seconds;
+            println!(
+                "{name}, {:.0}e9, seed {seed}: {times} times, {rate:.1} a second at {:.3}, and {of_all:.1} in all pixels",
+                speed / 1.0e9,
+                since(&flown, 0.0)
+            );
+            assert!((1..=most).contains(&times), "{name}, seed {seed}: {times} times");
+            assert!(rate > pictures && rate > 1.5 * of_all, "{name}, seed {seed}: {rate} pictures a second, and {of_all} in all pixels");
+        }
+    }
+}
+
+/// A quick GPU becomes so slow that the fewest pixels take it one and a quarter refreshes. The world gets as small as it can without a stop on the way, and only
+/// then it is tried whether with more to do the GPU gets quicker again.
+#[test]
+fn a_world_gets_small_before_it_is_tried_with_more() {
+    let mut drive = Drive::new(0);
+    drive.pictures(5.0, QUICK);
+    let slow = Meets { gpu: 5.0 / HERTZ, ..QUICK };
+    let scales: Vec<f32> = (0..60).map(|_| drive.picture(slow).0.scale).collect();
+    let small = scales.iter().position(|scale| *scale < 0.52).expect("a small world");
+    println!("{small} pictures: {scales:.2?}");
+    // (It falls by 6 % a picture, and hears of the first slow one two later. The second in a row is believed.)
+    assert!(small <= 15 && scales[..small].windows(2).all(|two| two[1] <= two[0]), "{small} pictures: {scales:?}");
+    assert!(scales[small..].iter().any(|scale| *scale > 0.6), "{scales:?}");
 }
 
 /// The display shows half as many pictures in a second as the system says, and in the first half of ten minutes something else is busy besides. The world

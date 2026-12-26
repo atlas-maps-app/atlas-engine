@@ -1,8 +1,0 @@
-# A survey ends with a step in the ground, and not over 100 m.
-file: assembler/src/surveys.rs
-killed-by: -p atlas_assembler --test surveys e2e_the_first_survey_counts_and_then_the_second
---- find
-- cell) / BORDER).clamp(0.0, 1.0)
---- replace
-- cell) / BORDER).ceil().clamp(0.0, 1.0)
---- end

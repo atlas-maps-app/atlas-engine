@@ -1,8 +1,0 @@
-# Rock is red and not grey: the shader has another colour than the engine says.
-file: shaders/globe.frag
-killed-by: -p e2e --test rules e2e_colours_are_the_same_in_the_shader_and_in_the_engine
---- find
-vec3(0.160, 0.163, 0.135)
---- replace
-vec3(0.160, 0.150, 0.140)
---- end

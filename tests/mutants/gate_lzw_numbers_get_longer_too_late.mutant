@@ -1,8 +1,0 @@
-# A number has one bit more only once the last one of so many bits is taken, as GIF has it.
-file: crates/atlas_gate/src/lzw.rs
-killed-by: -p atlas_gate --test survey e2e_what_another_program_packed_as_lzw_comes_back
---- find
-            ..511 => 9,
---- replace
-            ..512 => 9,
---- end

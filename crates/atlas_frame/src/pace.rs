@@ -89,6 +89,10 @@ const ALMOST_ALL: f64 = 0.99;
 /// It is tried if the GPU has done so much more in a second. That is forgotten bit by bit, so much in a second: after ten seconds it is tried again.
 const MORE: f64 = 1.1;
 const FORGETS: f64 = 0.01;
+/// Where even the fewest pixels are too many that is tried in another way ([`Pace::fills_two`]). It is not done again for so many seconds, and for twice as many
+/// each time that it was of no use, up to the most.
+const TWO_AGAIN: f64 = 4.0;
+const TWO_AGAIN_MOST: f64 = 64.0;
 
 /// Pictures over which lost time is counted, and how much of their time that may be before it means something.
 const WINDOW: u32 = 32;
@@ -138,6 +142,10 @@ pub struct Pace {
     /// How much it is believed to do in a second if it has to, and since when that is tried.
     most: f64,
     tried: Option<f64>,
+    /// Since when it has as much to do as fills two refreshes, from when on that may be tried again, and how many seconds it waits if that is of no use.
+    two: Option<f64>,
+    two_after: f64,
+    two_wait: f64,
     last: f64,
     woke: f64,
     fits_since: f64,
@@ -192,6 +200,9 @@ impl Pace {
             held_down: true,
             most: f64::INFINITY,
             tried: None,
+            two: None,
+            two_after: 0.0,
+            two_wait: TWO_AGAIN,
             last: f64::NEG_INFINITY,
             woke: 0.0,
             fits_since: 0.0,
@@ -227,7 +238,7 @@ impl Pace {
             self.speed = if self.cold > 0.0 { self.cold } else { self.speed };
             (self.steady, self.slower) = (self.steady.max(self.speed), 0);
             (self.scale, self.woke) = (0.0, now);
-            (self.most, self.tried) = (f64::INFINITY, None);
+            (self.most, self.tried, self.two) = (f64::INFINITY, None, None);
         }
         let passed = (now - self.last).clamp(0.0, 0.1);
         self.last = now;
@@ -244,6 +255,15 @@ impl Pace {
             self.choose_tier(now);
         }
         let tier = only.map_or(self.tier, |tier| tier.min(TIERS as u8 - 1));
+        if self.fills_two(now, tier) {
+            // (It glides there as well. What is tried begins when it has that much to do.)
+            let two = self.fits(tier, 2.0 * PUSH * self.steady.min(self.speed)).clamp(f64::from(SMALLEST), ALMOST_ALL);
+            self.scale = if two < 0.98 * self.scale { two.max(FALL * self.scale) } else { ((2.0 - FALL) * self.scale).min(two) };
+            if self.scale < 0.98 * two {
+                self.two = Some(now);
+            }
+            return Choice { scale: self.scale as f32, tier };
+        }
         let pushes = self.pushes(now, tier);
         let (goal, most) = if pushes { (PUSH, PUSH_MOST) } else { (GOAL, MOST) };
         let by_steady = self.fits(tier, goal * self.steady);
@@ -293,6 +313,26 @@ impl Pace {
             (self.most, self.tried) = (self.steady, None);
         }
         self.tried.is_some()
+    }
+
+    /// If even the fewest pixels take a little more than a refresh, every other picture takes two. So the GPU has pauses, and the rule that sets its clock
+    /// leaves that where it is: with a higher one it might do far more, and nobody would ever see it. A push as above is not enough, for
+    /// the fewest pixels are more to do than that already. So for a moment it gets as many as fill two refreshes. If the fewest do not fit after that
+    /// either, it is done again later, and less and less often.
+    fn fills_two(&mut self, now: f64, tier: u8) -> bool {
+        let smallest = f64::from(SMALLEST);
+        let too_slow = |part: f64| self.fits(tier, part * self.steady) < smallest;
+        match self.two {
+            Some(_) if !too_slow(GOAL) => (self.two, self.two_after, self.two_wait) = (None, now + TWO_AGAIN, TWO_AGAIN),
+            Some(began) if now - began > TRIAL => {
+                (self.two, self.two_after) = (None, now + self.two_wait);
+                self.two_wait = (2.0 * self.two_wait).min(TWO_AGAIN_MOST);
+            }
+            // (Only once the world is as small as it gets. Before that it helps to make it smaller.)
+            None if too_slow(PUSH) && self.scale > 0.0 && self.scale < SLACK * smallest && now >= self.two_after => self.two = Some(now),
+            _ => {}
+        }
+        self.two.is_some()
     }
 
     fn choose_tier(&mut self, now: f64) {

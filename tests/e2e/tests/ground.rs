@@ -12,13 +12,13 @@ use atlas_gate::Heights;
 use atlas_geo::cube::{Tile, to_unit};
 use atlas_geo::heights::Grid;
 use atlas_geo::{Geodetic, Place, WGS84_A, WGS84_B, ecef_to_geodetic, enu_basis, geodetic_to_ecef, ray_ellipsoid};
+use atlas_globe::LAND_ALBEDO;
 use atlas_globe::look::NIGHT_EXPOSURE;
-use atlas_globe::{ICE_ALBEDO, LAND_ALBEDO, ROCK_ALBEDO};
 use atlas_ground::{Ground, Maker, STEP, Surface};
 use atlas_math::DVec3;
 use atlas_measure::{AllocScope, heap_tracking_active};
 use atlas_vk::VK_FORMAT_D32_SFLOAT_S8_UINT;
-use e2e::ground::{Globe, Look, Seen, bare_ground, degree_of_mountains, degree_with_a_wall, is_sea, rough_degree, tile_of, whole_globe};
+use e2e::ground::{Globe, Look, Seen, degree_of_mountains, rough_degree, tile_of, whole_globe};
 use e2e::land::{World, from, lit, turned};
 use e2e::life::told;
 use e2e::northern_lights::{AIRLESS, NIGHT, blocks, in_steps, off, worked_out};
@@ -122,9 +122,8 @@ const HALF_A_STEP: f64 = 1.1 / 32.0;
 /// one of these ends and another begins may it be the other one, and where land is so little higher than the ellipsoid that the GPU
 /// cannot tell, or water so little lower. And it has to be as light: within one triangle as light as the eye says, and where triangles, pieces
 /// or a ridge and what is behind it meet as light as something around it. Says how many pixels were judged by their light within a
-/// triangle, how many on land in all, and in how many of these all around is made of the same: there every bound is one for the light alone, as it was before there was rock and
-/// snow. `border`: only so many rows and columns at each side of the picture are asked for.
-fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border: u32) -> [u32; 3] {
+/// triangle, and on land in all. `border`: only so many rows and columns at each side of the picture are asked for.
+fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border: u32) -> [u32; 2] {
     let (width, height) = (view.width, view.height);
     let is_in = |x: u32, y: u32, wide: u32| x.min(width - 1 - x).min(y.min(height - 1 - y)) < wide;
     let all = || (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
@@ -134,7 +133,6 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border:
     let (mut others, mut judged, mut low, mut land, mut worst) = (0, 0, 0, 0, 0f64);
     let (mut slopes, mut worst_slope) = (0, 0f64);
     let (mut between, mut worst_between, mut dots) = (0, 0f64, 0);
-    let mut one_colour = 0;
     for (x, y) in all().filter(|(x, y)| is_in(*x, *y, border)) {
         let own = at(x, y);
         let seen = own.seen;
@@ -148,8 +146,9 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border:
         let shown = shot.at(x, y).map(f64::from);
         let is_same = match seen {
             Seen::Sky => shown[1] == 0.0,
-            Seen::Sea => is_sea(shot.at(x, y)),
-            Seen::Land => shown[1] > 0.0 && !is_sea(shot.at(x, y)),
+            // (The sea is bluer than green, and the land greener than blue.)
+            Seen::Sea => shown[2] > shown[1],
+            Seen::Land => shown[1] > shown[2],
         };
         let pixel = view.camera.fov_y / f64::from(height);
         // (Water beside a coast is as little lower.)
@@ -166,15 +165,12 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border:
             println!("{name}: at {x}, {y} is {own:?}, and shown is {shown:?}");
             continue;
         }
-        let (light, full) = (own.light[1], own.albedo[1] * f64::from(view.sun_illuminance) / PI);
+        let (light, full) = (own.light[1], LAND_ALBEDO[1] * f64::from(view.sun_illuminance) / PI);
         if seen == Seen::Land {
             let lights = around.clone().map(|(x, y)| at(x, y).light[1]);
             let (least, most) = lights.fold((f64::MAX, 0f64), |(least, most), light| (least.min(light), most.max(light)));
-            // (In parts of what the lightest ground around it can give: snow and rock are beside each other.)
-            let lightest = around.clone().map(|(x, y)| at(x, y).albedo[1]).fold(0.0, f64::max) / own.albedo[1];
-            let off = (least - shown[1]).max(shown[1] - most) / (full * lightest);
+            let off = (least - shown[1]).max(shown[1] - most) / full;
             between += 1;
-            one_colour += u32::from(around.clone().all(|(x, y)| at(x, y).albedo == own.albedo));
             worst_between = worst_between.max(off);
             dots += u32::from(off > 0.02);
         }
@@ -185,9 +181,7 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border:
             // less when its corners are put on a GPU's grid.)
             worst_slope = worst_slope.max((shown[1] - light).abs() / full);
         } else if seen == Seen::Land && own.far * pixel > 800.0 {
-            // (What a GPU's grid for corners makes higher or lower is a little more or less snow, too.)
-            let apart = own.far * pixel * HALF_A_STEP;
-            let lights = around.flat_map(|(x, y)| [-apart, 0.0, apart].map(|by| at(x, y).if_higher(by)));
+            let lights = around.map(|(x, y)| at(x, y).light[1]);
             let (least, most) = lights.fold((f64::MAX, 0f64), |(least, most), light| (least.min(light), most.max(light)));
             worst = worst.max(off(least, most));
         }
@@ -195,7 +189,7 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border:
     println!(
         "{name}: {judged} pixels judged, {land} of land, {low} too low to tell, {others} show something else; light is {worst_slope:.5} off \
          at most in {slopes} pixels of a slope, and {worst:.5} from far away; of {between} on land {dots} are lighter or darker than \
-         all around, by {worst_between:.4} at most; {one_colour} have one colour around them"
+         all around, by {worst_between:.4} at most"
     );
     // (From 40 km the plain of the Ganges is 500 km away. There nobody can tell 190 m from none, and much of it is lower than that: 21
     // pixels. It was 9, and fewer than 20 had been asked for, as long as low land was wrongly water in the file. The others have none.)
@@ -205,7 +199,7 @@ fn judge(name: &str, view: &View, shot: &Shot, globe: &Globe, step: f64, border:
     // (Something smaller than a pixel may be in one, and in none of those around it.)
     assert!(dots * 1000 <= between.max(1000) && worst_between < 0.1, "{name}: {dots} dots among {between} pixels, {worst_between}");
     assert!(judged > if border < height { 3000 } else { 10_000 }, "{name}: only {judged} pixels say anything");
-    [slopes, land, one_colour]
+    [slopes, land]
 }
 
 #[test]
@@ -213,7 +207,7 @@ fn e2e_the_ground_is_where_64_bits_see_it() {
     let _gpu = gpu_lock();
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::LinearHdr);
     eng.set_ground(Some(&shipped().surface)).unwrap();
-    let mut sum = [0; 3];
+    let mut sum = [0; 2];
     for (i, (name, view)) in places().into_iter().enumerate() {
         let shot = shoot(&mut eng, &view, Features::GROUND);
         if i == 0 {
@@ -221,9 +215,9 @@ fn e2e_the_ground_is_where_64_bits_see_it() {
         }
         // (Cells are 9 km wide at least.)
         let more = judge(name, &view, &shot, &shipped().globe, 700.0, u32::MAX - 1);
-        sum = [0, 1, 2].map(|i| sum[i] + more[i]);
+        sum = [sum[0] + more[0], sum[1] + more[1]];
     }
-    assert!(sum[0] > 10_000 && sum[1] > 30_000 && sum[2] > 10_000, "{sum:?} pixels of slopes, of land, and of land with one colour");
+    assert!(sum[0] > 10_000 && sum[1] > 30_000, "{sum:?} pixels of slopes, and of land");
     // A GPU draws in blocks of 2 x 2 pixels, and with an odd size some of them end outside of the picture. The last row and the last
     // column are like all others. (They were too dark when slopes came from the pixels beside each other.)
     let odd = (601, 337);
@@ -231,7 +225,7 @@ fn e2e_the_ground_is_where_64_bits_see_it() {
     let mut eng = engine(odd.0, odd.1, OutputMode::LinearHdr);
     eng.set_ground(Some(&shipped().surface)).unwrap();
     let shot = shoot(&mut eng, &view, Features::GROUND);
-    let [slopes, land, _] = judge("the borders of a picture of an odd size", &view, &shot, &shipped().globe, 700.0, 2);
+    let [slopes, land] = judge("the borders of a picture of an odd size", &view, &shot, &shipped().globe, 700.0, 2);
     assert!(slopes > 1500 && land > 1500, "{slopes} pixels of slopes, and {land} of land");
 }
 
@@ -321,7 +315,7 @@ fn e2e_finer_ground_and_its_walls_are_where_64_bits_see_them() {
     let (ground, surface, globe) = with_a_degree(&rough_degree([87.0, 30.0]));
     let mut eng = engine(SIZE.0, SIZE.1, OutputMode::LinearHdr);
     eng.set_ground(Some(&surface)).unwrap();
-    let mut sum = [0; 3];
+    let mut sum = [0; 2];
     for (name, [lat, lon, height], [heading, pitch, roll]) in [
         ("from the south, before the wall", [28.85, 87.5, 7000.0], [0.0, -4.0, 0.0]),
         ("from the middle", [29.5, 87.5, 7500.0], [60.0, -10.0, 0.0]),
@@ -341,7 +335,7 @@ fn e2e_finer_ground_and_its_walls_are_where_64_bits_see_them() {
             shot.save("finer ground from its south");
         }
         let more = judge(name, &view, &shot, &globe, 100.0, u32::MAX - 1);
-        sum = [0, 1, 2].map(|i| sum[i] + more[i]);
+        sum = [sum[0] + more[0], sum[1] + more[1]];
     }
     assert!(sum[0] > 5_000 && sum[1] > 30_000, "{sum:?} pixels of slopes, and of land");
 }
@@ -420,10 +414,10 @@ fn with_a_degree(file: &[u8]) -> (Ground, Surface, Globe) {
 
 /// So many pixels of a picture show the sea.
 fn sea_in(shot: &Shot) -> usize {
-    shot.rgba.iter().filter(|light| is_sea(**light)).count()
+    shot.rgba.iter().filter(|light| light[2] > light[1]).count()
 }
 
-/// Where two pieces meet nobody sees the sea between them. All that is in sight here is land, so whatever is as blue as the sea is a hole.
+/// Where two pieces meet nobody sees the sea between them. All that is in sight here is land, so whatever is bluer than green is a hole.
 /// Walls that went straight down were a line for whoever looked along them, and beside a line there is room for a hole.
 #[test]
 fn e2e_no_hole_is_between_two_pieces() {
@@ -475,7 +469,7 @@ fn e2e_no_hole_is_between_two_pieces() {
         frame.reset();
         build_frame_with(&mut frame, &view, &Scene { ground: Some(&ground), ..Scene::default() }, &settings).expect("a frame");
         let shot = picture_of(&mut eng, &view, &frame);
-        let (holes, land) = (sea_in(&shot), shot.rgba.iter().filter(|light| light[1] > 0.0 && !is_sea(**light)).count());
+        let (holes, land) = (sea_in(&shot), shot.rgba.iter().filter(|light| light[1] > light[2]).count());
         println!("before the corner {x}, {y}: {holes}, and {land} pixels of land");
         assert!(holes == 0 && land > shot.rgba.len() / 2, "{holes} holes before the corner {x}, {y}, and {land} pixels of land");
     }
@@ -769,115 +763,4 @@ fn a_step_of_height_is_a_quarter_of_a_metre() {
     // (A cell is 12.5 km wide, and has the height of all that is in it. So a peak is lower than it is.)
     assert!((5000.0..8849.0).contains(&ground_under(everest)));
     assert_eq!(ground_under(Geodetic::from_degrees(0.0, -30.0, 0.0)), 0.0, "the Atlantic");
-}
-
-/// The ground is made of what height, steepness and latitude say: green low down, rock where it is steep and above the trees, snow higher up, and all that is
-/// between them. Each pixel within a triangle is held against that in all three colours.
-#[test]
-fn e2e_the_ground_is_green_rock_and_snow_where_it_should_be() {
-    let _gpu = gpu_lock();
-    let mut eng = engine(SIZE.0, SIZE.1, OutputMode::LinearHdr);
-    // The upper left corner of a degree, how high its plains are, and what the two are made of.
-    for (first, [low, high], [below, above]) in [
-        ([7.0, 46.0], [500.0, 4000.0], [LAND_ALBEDO, ICE_ALBEDO]),
-        // The same height is green at the equator and white far in the north.
-        ([36.0, 0.5], [1500.0, 5700.0], [LAND_ALBEDO, ICE_ALBEDO]),
-        ([87.0, 75.5], [900.0, 1500.0], [ICE_ALBEDO, ICE_ALBEDO]),
-        // In the south all of it is lower.
-        ([169.0, -43.5], [1000.0, 3000.0], [LAND_ALBEDO, ICE_ALBEDO]),
-        // Close to a pole some snow is as low as the sea.
-        ([-40.0, 82.5], [40.0, 1200.0], [bare_ground(82.0, 40.0, 0.0), ICE_ALBEDO]),
-    ] {
-        let (ground, surface, globe) = with_a_degree(&degree_with_a_wall(first, low, high));
-        eng.set_ground(Some(&surface)).unwrap();
-        // How many pixels are green, rock and snow and nothing else, and how many something between them.
-        let (mut kinds, mut worst) = ([0; 4], 0f64);
-        let settings = |tier| Settings { features: Features::GROUND, tier, output: OutputMode::LinearHdr };
-        let scene = Scene { ground: Some(&ground), ..Scene::default() };
-        // (Over the plain in the west, the wall, the plain on top of it, and three times the slope.)
-        for (n, east) in [0.1, 0.22, 0.4, 0.6, 0.75, 0.9].into_iter().enumerate() {
-            let [lat, lon] = [first[1] - 0.5, first[0] + east];
-            let view = turned(lat, lon, high + 4000.0, [30.0, -90.0, 0.0, 50.0], SIZE);
-            let mut frame = Frame::new();
-            build_frame_with(&mut frame, &view, &scene, &settings(1)).expect("a frame");
-            let shot = picture_of(&mut eng, &view, &frame);
-            if first[0] == 7.0 && n == 1 {
-                shot.save("a wall of rock between green and snow");
-            }
-            for tier in [0, 2, 3] {
-                frame.reset();
-                build_frame_with(&mut frame, &view, &scene, &settings(tier)).expect("a frame");
-                assert!(picture_of(&mut eng, &view, &frame).rgba == shot.rgba, "tier {tier} shows other ground");
-            }
-            let looks: Vec<Look> =
-                (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))).map(|(x, y)| globe.look(&view, x, y, 100.0)).collect();
-            let place = |x: u32, y: u32| (y * SIZE.0 + x) as usize;
-            let full = f64::from(view.sun_illuminance) / PI;
-            for (x, y) in (1..SIZE.1 - 1).flat_map(|y| (1..SIZE.0 - 1).map(move |x| (x, y))) {
-                let look = looks[place(x, y)];
-                let around = [place(x - 1, y), place(x + 1, y), place(x, y - 1), place(x, y + 1)];
-                if look.seen != Seen::Land || around.iter().any(|&i| looks[i].triangle != look.triangle) {
-                    continue;
-                }
-                let kind = [LAND_ALBEDO, ROCK_ALBEDO, ICE_ALBEDO].iter().position(|only| *only == look.albedo).unwrap_or(3);
-                kinds[kind] += 1;
-                // (On a GPU's grid for corners a triangle lies up to half a step beside its place, and with it all that changes along it.)
-                for c in 0..3 {
-                    let [west, east, below, over] = around.map(|i| looks[i].light[c]);
-                    let beside = HALF_A_STEP * ((east - west).abs() + (over - below).abs());
-                    let off = (f64::from(shot.at(x, y)[c]) - look.light[c]).abs();
-                    worst = worst.max((off - beside) / full);
-                }
-            }
-            // What is flat gets all of the light, and gives back what is said above, whatever the rule of the eye says.
-            let flat = match n {
-                0 => below,
-                2 => above,
-                _ => continue,
-            };
-            let light = view.sun_dir.dot(enu_basis(lat.to_radians(), lon.to_radians()).2) * full;
-            let shown = shot.at(SIZE.0 / 2, SIZE.1 / 2);
-            for c in 0..3 {
-                let given = f64::from(shown[c]) / light;
-                assert!((given - flat[c]).abs() < 0.002, "{first:?}, plain {n}: {given} of colour {c}, and it should be {}", flat[c]);
-            }
-        }
-        println!("{first:?}: pixels that are green, rock, snow, and between: {kinds:?}; at most {worst:.5} of the light off");
-        assert!(worst < 0.002, "{first:?}: {worst} of the light off");
-        assert!(kinds[2] > 1000 && kinds[3] > 1000, "{first:?}: {kinds:?} pixels of green, rock, snow and between");
-        // (A lower wall has few pixels that are rock and nothing else.)
-        assert!(kinds[1] > 100 || high - low < 2000.0, "{first:?}: {kinds:?} pixels of green, rock, snow and between");
-        assert!(kinds[0] > 500 || below != LAND_ALBEDO, "{first:?}: {kinds:?} pixels of green, rock, snow and between");
-    }
-}
-
-/// What the eye above goes by, in numbers that a person can look at. And no edge is in it: a metre higher, a tenth of a degree steeper or a kilometre farther
-/// north no colour changes by more than a step of a picture with 8 bits, at a light in which snow is white.
-#[test]
-fn what_the_ground_is_made_of_has_no_edge() {
-    // A meadow in the Alps, a wall there at the height of the sea and one as high as the snow, flat ground up there.
-    assert_eq!([bare_ground(46.0, 500.0, 0.0), bare_ground(46.0, 500.0, 20.0)], [LAND_ALBEDO; 2]);
-    assert_eq!([bare_ground(46.0, 0.0, 51.0), bare_ground(46.0, 4000.0, 51.0), bare_ground(0.0, 10.0, 90.0)], [ROCK_ALBEDO; 3]);
-    assert_eq!([bare_ground(46.0, 4000.0, 0.0), bare_ground(75.0, 1500.0, 5.0), bare_ground(-80.0, 2000.0, 0.0)], [ICE_ALBEDO; 3]);
-    assert_eq!([bare_ground(0.0, 1500.0, 0.0), bare_ground(30.0, 3000.0, 10.0)], [LAND_ALBEDO; 2]);
-    // At 2,000 m Italy is green and New Zealand is not.
-    assert!(bare_ground(44.0, 2000.0, 0.0) == LAND_ALBEDO && bare_ground(-44.0, 2000.0, 0.0) != LAND_ALBEDO);
-    let steps =
-        |one: [f64; 3], other: [f64; 3]| (0..3).map(|c| 255.0 * (srgb_oetf(one[c]) - srgb_oetf(other[c])).abs()).fold(0.0, f64::max);
-    let mut worst = [0f64; 3];
-    for north in (-90..90).step_by(3).map(f64::from) {
-        for steep in (0..70).step_by(5).map(f64::from) {
-            for metres in (0..9000).step_by(7).map(f64::from) {
-                let here = bare_ground(north, metres, steep);
-                let near = [
-                    bare_ground(north, metres + 1.0, steep),
-                    bare_ground(north, metres, steep + 0.1),
-                    bare_ground(north + 0.009, metres, steep),
-                ];
-                worst = [0, 1, 2].map(|i| worst[i].max(steps(here, near[i])));
-            }
-        }
-    }
-    println!("a metre higher, 0.1 degrees steeper, a kilometre farther north: {worst:?} steps at most");
-    assert!(worst.iter().all(|worst| *worst < 1.0), "{worst:?} steps from one place to the next");
 }

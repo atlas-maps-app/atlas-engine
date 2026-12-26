@@ -1,8 +1,0 @@
-# Two sheets that lie on each other are taken, and one of them counts.
-file: assembler/src/surveys.rs
-killed-by: -p atlas_assembler --test surveys e2e_surveys_that_do_not_fit_are_refused
---- find
-*cells > whole)
---- replace
-*cells > 2 * whole)
---- end

@@ -1,8 +1,0 @@
-# Heights are counted from the ellipsoid and not from the viewer: 2 m before whoever stands on a mountain the ground shakes.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground --lib a_corner_of_a_survey_stays_in_its_place_in_32_bits
---- find
-let base = (ecef_to_geodetic(self.eye).height / STEP).round();
---- replace
-let base = 0.0 * (ecef_to_geodetic(self.eye).height / STEP).round();
---- end

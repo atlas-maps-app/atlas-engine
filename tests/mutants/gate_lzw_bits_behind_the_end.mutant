@@ -1,8 +1,0 @@
-# What is left of the last byte may be anything.
-file: crates/atlas_gate/src/lzw.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
---- find
-if held & ((1 << bits) - 1) != 0 || at
---- replace
-if at
---- end

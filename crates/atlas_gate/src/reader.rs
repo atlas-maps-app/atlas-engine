@@ -32,10 +32,6 @@ impl<'a> Reader<'a> {
         self.array().map(u32::from_le_bytes)
     }
 
-    pub fn u64(&mut self) -> Result<u64, Refused> {
-        self.array().map(u64::from_le_bytes)
-    }
-
     /// The highest byte first.
     pub fn u32_big(&mut self) -> Result<u32, Refused> {
         self.array().map(u32::from_be_bytes)
