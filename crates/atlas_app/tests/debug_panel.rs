@@ -8,7 +8,7 @@
 use atlas_app::panel::failed::{self, Does};
 use atlas_app::panel::numbers::{A_SECOND, AT_LEAST, Numbers, OVER_AFTER, PICTURES, Sum, why};
 use atlas_app::panel::paper::{self, Buttons, Line, MADE_FOR, MOST, Paper, Place, rows_of};
-use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What};
+use atlas_app::panel::{Facts, Look, PAGES, PLACES, Page, Panel, SWITCHES, What, beside};
 use atlas_app::sheet::Sheet;
 use atlas_camera::Camera;
 use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
@@ -220,6 +220,35 @@ fn a_mark_leads_back_to_its_place() {
                 let off = [there.forward() - back.forward(), there.up() - back.up()].map(|off| off.length());
                 assert!(off.iter().all(|off| *off < 1.0e-6), "{from:?}: {:?}, {off:?}", Look::of(&there));
             }
+        }
+    }
+}
+
+/// Whoever goes to the mountains sees them beside the panel, and not behind its edge: what the camera is to look at is in the middle of what
+/// the panel leaves free, wherever that is. Without a panel it is in the middle of the picture.
+#[test]
+fn mountains_are_in_the_middle_of_what_is_free() {
+    const FOV: f64 = 0.8;
+    let mountains = PLACES.iter().find(|place| place.name == "Everest").expect("a place");
+    let there = mountains.camera(0.0, FOV).forward();
+    let usual =
+        [((1080, 2340), 2.6), ((2340, 1080), 2.6), ((720, 1600), 2.0), ((1600, 720), 2.0), ((1170, 1080), 2.6), ((2560, 1600), 1.0)];
+    for (size, density) in usual {
+        let open = Place::open(size, density);
+        let (width, height) = (f64::from(size.0), f64::from(size.1));
+        for panel in [None, open] {
+            let camera = mountains.past(beside(panel, size, FOV), FOV);
+            let seen = [camera.right(), camera.up(), camera.forward()].map(|side| side.dot(there));
+            let to_a_pixel = 0.5 * height / (0.5 * FOV).tan() / seen[2];
+            let found = [0.5 * width + seen[0] * to_a_pixel, 0.5 * height - seen[1] * to_a_pixel];
+            let right = match panel {
+                None => [0.5 * width, 0.5 * height],
+                Some(place) if place.at[1] > 0 => [0.5 * width, 0.5 * f64::from(place.at[1])],
+                Some(place) => [0.5 * (width + f64::from(place.columns * CELL[0] * place.scale)), 0.5 * height],
+            };
+            // (Sideways it is a little off, for the camera does not look along the horizon.)
+            let off = found.iter().zip(right).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(off < 0.01 * height, "{size:?}: {found:?}, not {right:?}");
         }
     }
 }

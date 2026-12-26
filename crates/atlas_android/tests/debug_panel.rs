@@ -6,9 +6,9 @@
 
 mod person;
 
-use atlas_engine::vulkan_trace::{counts, since};
+use atlas_engine::vulkan_trace::{counts, journal, since};
 use atlas_frame::panel::Panel;
-use atlas_window::android::stand_in::{Do, Model, Packed, Phone, Reader, Shape};
+use atlas_window::android::stand_in::{Do, Fingers, Model, Packed, Phone, Reader, Shape};
 use atlas_window::{Key, ndk};
 use e2e::panel::read;
 use person::{Display, Person, Where, grid, on, on_android, phone};
@@ -170,7 +170,8 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
         ("exposure", Key::X, false),
     ] {
         let (first, before) = (sign(&person, name), map(&person));
-        assert!("●○".contains(first), "{name}: {first}");
+        // (All is on at first, but for what the options leave out, or fix.)
+        assert_eq!(first, if ["relief", "exposure"].contains(&name) { '○' } else { '●' }, "{name}");
         person.key(key);
         person.waits(&format!("the key for {name}"), |person| sign(person, name) != first);
         let (second, by_key) = (sign(&person, name), map(&person));
@@ -233,6 +234,52 @@ fn e2e_on_android_a_switch_does_what_its_key_does() {
         person.taps(&format!("{name} "));
         person.waits(&format!("why there is no {name}"), |person| sign(person, name) == '–' && person.finds(says).is_some());
     }
+    person.ends();
+}
+
+/// With the surface of the ground on, every other switch does what it always does: on and off, and back. None of them brings the land back, which
+/// nobody can have as well, or takes the surface away. And once that is off every one says what it said before.
+#[test]
+fn e2e_on_android_every_switch_works_over_the_surface() {
+    let _gpu = on_android();
+    let phone = Phone::new(&Model {
+        options: "--time 1.75e9 --exposure 1 --tier 0 --no-dither --no-relief --lat 47 --lon 8 --alt 6000000".into(),
+        dots: 160,
+        files: shipped(),
+        ..Model::default()
+    });
+    let mut person = Person::new(&phone, DISPLAYS[0]);
+    person.opens();
+    person.page("PARTS");
+    // One sign for each switch, in the order of `PARTS`, below the row that says what the signs mean.
+    let signs = |person: &Person<'_>| -> Vec<char> {
+        let rows = person.reads();
+        rows.iter().skip(5).flat_map(|row| row.chars()).filter(|c| "●○–".contains(*c)).collect()
+    };
+    let place = |name: &str| PARTS.iter().position(|part| *part == name).expect("a switch");
+    let (land, surface, count) = (place("land"), place("surface"), place("exposure") + 1);
+    person.waits("all switches", |person| signs(person).len() == count);
+    let first = signs(&person);
+    let mut with_it = first.clone();
+    (with_it[land], with_it[surface]) = ('–', '●');
+    person.taps("○surface ");
+    person.waits("the surface", |person| signs(person) == with_it);
+    let errors = phone.errors();
+    // (There are no files for roads and houses.)
+    for (nth, name) in PARTS[..count].iter().enumerate().filter(|(_, name)| !["land", "surface", "roads", "houses"].contains(name)) {
+        let before = with_it[nth];
+        assert!("●○".contains(before), "{name}: {before}");
+        let after = if before == '●' { '○' } else { '●' };
+        for (from, to) in [(before, after), (after, before)] {
+            person.taps(&format!("{from}{name} "));
+            let mut says = with_it.clone();
+            says[nth] = to;
+            person.waits(&format!("{name}, from {from} to {to}, and nothing else"), |person| signs(person) == says);
+        }
+    }
+    assert_eq!(phone.errors(), errors);
+    person.taps("●surface ");
+    person.waits("all as it was", |person| signs(person) == first);
     person.ends();
 }
 
@@ -331,6 +378,53 @@ fn e2e_on_android_a_finger_belongs_to_where_it_went_down() {
     }
 }
 
+/// Android takes a finger away if it makes a gesture of its own of it, as it does with a stroke that goes home. Such a finger presses nothing, and
+/// the globe is where it was. Nor is anything stuck if the window loses the focus with fingers on it, of whose end nobody hears.
+#[test]
+fn e2e_on_android_a_finger_that_android_takes_does_nothing() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let phone = phone(display, PLAIN);
+    let mut person = Person::new(&phone, display);
+    person.opens();
+    let begins = person.camera(1);
+    let (map, mark) = (person.on_the_map(), person.waits_for("MARK THIS"));
+    let mark = person.middle(mark, "MARK THIS");
+    let stroke = [map, (map.0 + 10.0, map.1 + 20.0), (map.0 + 30.0, map.1 + 40.0)];
+    person.strokes(0, &stroke);
+    let moved = person.camera(2);
+    assert!(!is_like(&moved, &begins, 1.0e-2), "a finger on the map moves nothing: {moved}");
+    person.taps("home");
+    // One alone on a button.
+    person.down(0, mark);
+    person.waits("it looks pressed", |person| person.is_pressed(mark));
+    let taken = person.fingers.after(0.1).cancelled();
+    person.activity.input(taken);
+    person.waits("it is let go", |person| !person.is_pressed(mark));
+    // One on the map, and with it one on a button.
+    person.down(0, map);
+    person.down(1, mark);
+    let taken = person.fingers.after(0.1).cancelled();
+    person.activity.input(taken);
+    person.rests();
+    assert_eq!(person.said("mark 3: "), None, "a finger that was taken away has pressed");
+    assert_eq!(person.camera(3), begins);
+    // Both once more, and then the window is not the one that people touch.
+    person.down(0, map);
+    person.down(1, mark);
+    person.activity.does(Do::Focus(false));
+    person.activity.does(Do::Focus(true));
+    person.fingers = Fingers::default();
+    person.fingers.after(100.0);
+    person.rests();
+    assert_eq!(person.camera(4), begins);
+    // And the next stroke does what it does without all that.
+    person.strokes(0, &stroke);
+    let after = person.camera(5);
+    assert!(is_like(&after, &moved, 1.0e-9), "{after}, and not {moved}");
+    person.ends();
+}
+
 /// The lowest button can be pressed down to its last pixel, for it ends above the bar that Android may lay over the lowest 48 points. And
 /// what is below it is no button.
 #[test]
@@ -414,6 +508,41 @@ fn e2e_on_android_the_panel_rests_with_the_picture() {
     person.is_open = false;
     person.waits_for("/s");
     person.rests();
+    person.ends();
+}
+
+/// A finger that lies still on the map, and one that has left it, bring the best picture, and with it or soon after what the panel says of the movement. Then
+/// nothing is drawn any more, whatever page is open, or none, though the finger is still there.
+#[test]
+fn e2e_on_android_a_finger_that_lies_still_draws_nothing() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let phone = phone(display, "--time 1.75e9 --exposure 1 --no-aurora --no-dither --no-atmosphere --no-stars");
+    let mut person = Person::new(&phone, display);
+    person.waits_for("debug");
+    let shown = |before: &_| since(before).iter().find(|(name, _)| *name == "vkQueuePresentKHR").map_or(0, |(_, count)| *count);
+    for page in ["", "NOW", "PARTS", "LOG", "DO"] {
+        if page == "NOW" {
+            person.opens();
+        }
+        if !page.is_empty() {
+            person.page(page);
+        }
+        let (x, y) = person.on_the_map();
+        person.down(3, (x, y));
+        person.drags(3, (x, y), 1.0);
+        let before = counts();
+        person.rests();
+        // (One was on its way, and one has the last movement. The best one is the third, and the fourth says that it is over.)
+        let after = shown(&before);
+        assert!((1..=4).contains(&after), "{page:?}: {after} pictures after the last movement");
+        let before = counts();
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(shown(&before), 0, "{page:?}: pictures while a finger lies there");
+        person.fingers.after(3.0);
+        person.up(3);
+        person.rests();
+    }
     person.ends();
 }
 
@@ -768,7 +897,10 @@ fn e2e_on_android_what_can_be_done_is_done() {
     let again = person.said("mark 2 again: ").expect("options");
     let number = |option: &str| -> f64 { again.split_once(option).unwrap().1.split_whitespace().next().unwrap().parse().unwrap() };
     let there = ["--lat ", "--lon ", "--alt ", "--heading ", "--pitch ", "--time "].map(number);
-    for (found, right) in there.into_iter().zip([27.85, 86.8, 6500.0, 34.0, 2.0, 1.792_809_3e9]) {
+    // (The panel covers the lower 416 rows, and so what is 2 degrees above the horizon is in the middle of the others: 208 rows higher than
+    // the middle of the picture. From there to the side it is 180 pixels, and 17.5 degrees.)
+    let down = (17.5f64.to_radians().tan() * 208.0 / 180.0).atan().to_degrees();
+    for (found, right) in there.into_iter().zip([27.85, 86.8, 6500.0, 34.0, 2.0 - down, 1.792_809_3e9]) {
         assert!((found - right).abs() < 1.0e-5, "{again}");
     }
     // A key moves the time as well, while it is down. Home is the present, whatever has moved it.
@@ -821,6 +953,7 @@ fn e2e_on_android_a_tap_shows_the_mountains() {
     assert_eq!((has_surface, has_land), (false, true));
     person.taps("Everest");
     person.waits_for("surface is on for it");
+    assert!(person.finds("too coarse for a peak").is_some(), "{:#?}", person.reads());
     let (everest, has_surface, has_land) = marked(&mut person, 2, Some(MORNING));
     assert_eq!((has_surface, has_land), (true, false));
     // Another place, which has a land and its own time.
@@ -1201,6 +1334,58 @@ fn e2e_on_android_the_panel_is_not_measured() {
     person.waits_for("Measured, in ");
     assert_eq!(person.activity.life().flags, 0, "the screen stays on for ever");
     assert_eq!(person.camera(2), begins);
+    person.ends();
+}
+
+/// What somebody has switched and fixed is as it was once the program has measured itself, and so are the camera and all switches. And pictures wait for the display
+/// again: while it measures they do not, for they could not be quicker than the display then.
+#[test]
+fn e2e_on_android_measuring_leaves_all_as_it_was() {
+    let _gpu = on_android();
+    let display = DISPLAYS[0];
+    let told = journal::record();
+    // How pictures are handed over, each time that this was said to the driver. (It hears much in some minutes, so this looks again and again.)
+    let modes = std::cell::RefCell::new(Vec::<String>::new());
+    let hears = || {
+        let lines = told.take();
+        let new = lines.iter().filter(|line| line.starts_with("vkCreateSwapchainKHR("));
+        let mode = |line: &String| line.split_once("presentMode: ").expect("a mode").1.split([',', ' ']).next().unwrap().to_string();
+        modes.borrow_mut().extend(new.map(mode));
+    };
+    let phone = phone(display, "--time 1.75e9 --no-dither --no-atmosphere --frames 2 --tier 1 --lat 45 --lon 9 --no-relief");
+    let mut person = Person::new(&phone, display);
+    person.opens();
+    person.page("PARTS");
+    for (switch, after) in [("●sun ", "○sun "), ("●grid ", "○grid "), ("●exposure ", "○exposure ")] {
+        person.taps(switch);
+        person.waits_for(after);
+    }
+    person.taps(" 3 ");
+    let map = person.on_the_map();
+    person.strokes(0, &[map, (map.0 + 31.0, map.1 - 17.0)]);
+    let is = |person: &mut Person<'_>, nth: usize| {
+        let camera = person.camera(nth);
+        let again = person.said(&format!("mark {nth} again: ")).expect("options");
+        person.page("PARTS");
+        (camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec())
+    };
+    let before = is(&mut person, 1);
+    assert!([" --no-sun", " --no-graticule", " --tier 2"].iter().all(|option| before.1.contains(option)), "{}", before.1);
+    hears();
+    let begins = modes.borrow().last().expect("a swapchain").clone();
+    person.page("DO");
+    person.taps("measure it");
+    person.waits("it has measured", |person| {
+        hears();
+        person.said("measured everything").is_some()
+    });
+    person.waits_for("Measured, in ");
+    person.rests();
+    hears();
+    assert!(modes.borrow().iter().any(|mode| *mode != begins), "it waits for the display while it measures: {modes:?}");
+    assert_eq!(modes.borrow().last(), Some(&begins), "it goes on without the display: {modes:?}");
+    drop(told);
+    assert_eq!(is(&mut person, 2), before);
     person.ends();
 }
 

@@ -29,6 +29,9 @@ pub struct Given {
     /// The heights once more, as the GPU has them: the camera has to stay above them, and fingers take hold of them.
     surface: Surface,
     pub notice: Option<String>,
+    /// The file with finer heights, if there is one, by its name.
+    #[cfg(feature = "debug")]
+    pub finer: Option<String>,
 }
 
 /// Gives the engine the ground, if somebody asked for it. Then it is an error if they cannot have it.
@@ -64,7 +67,13 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     }
     let (ground, surface) = maker.finish().ok_or("--ground: nothing is above the sea in that file")?;
     engine.set_ground(Some(&surface)).map_err(|e| e.to_string())?;
-    Ok(Some(Given { ground, surface, notice }))
+    Ok(Some(Given {
+        ground,
+        surface,
+        notice,
+        #[cfg(feature = "debug")]
+        finer: finer.clone(),
+    }))
 }
 
 impl Given {

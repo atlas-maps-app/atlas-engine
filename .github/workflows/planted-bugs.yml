@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: harness_ci_does_without_what_ships,internet_a_button_as_large_as_the_debug_ones,internet_a_look_turns_it_on,internet_a_number_that_nobody_has_made,internet_a_switch_that_does_nothing,internet_a_taken_finger_turns_it_on,internet_asks_without_lights,internet_blue_without_lights,internet_nobody_can_turn_it_off,internet_tests_of_a_package_are_forgotten,internet_the_address_of_the_licence_is_cut,internet_the_bar_takes_what_is_to_be_known,internet_the_debug_panel_tells_a_usual_number,internet_the_large_button_moves,internet_the_page_is_always_new,internet_the_page_lies_under_the_bar,internet_the_usual_number_is_from_now,internet_what_is_seen_is_below_the_button,rules_a_debug_package_goes_online_by_itself,xtask_validates_nothing_of_the_debug_package
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

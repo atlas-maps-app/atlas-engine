@@ -45,9 +45,14 @@ on [the log](debug.md#what-was-marked) finds both before all else in it, however
 mark 1 again: --size 1080x2340 --density 2.6 --lat 47.1 --lon 8.2 --alt 6500 --heading 34 --pitch 2 ...
 ```
 
+If the surface is on, and the package has finer ground in it for a part of the Earth, there is `--finer finer`: that is what the package
+calls it. On a desk it is the file that the package was made with.
+
 **A place** is one of those that `--measure` looks at, in its own light: the time goes there, too. That is lent. Whoever goes
 on, or home, leaves it there, and a program that is started again goes on in the place that it was in and in the present. The
-mountains have the ground's surface lent as well, if it is off: so one tap is enough to see them.
+mountains have the ground's surface lent as well, if it is off, and the camera looks so far past them that they are in the middle of
+what the open panel leaves free. So one tap is enough to see them, if the package has finer ground for them
+([how](debug.md#how-to-get-one)). With cells of 12.5 km, as in everybody's, Everest is a slope without a peak, and the panel says so.
 
 **The surface** has no key. Its switch reads the file as `--ground` does. An engine has a land or a surface, so the land goes for
 it and is – then, and comes back behind it. A program that is started again begins with the land. Names go up onto the surface and
@@ -164,7 +169,7 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
 - Each call that it consists of fails once, and nothing is left behind.
 - On a phone that is played (`crates/atlas_android/tests/debug_panel.rs`) somebody reads the panel out of the picture and taps
   where the words are: every button in all four turns with one to four pixels to a point, every switch against its key, fingers
-  that begin on one side and go to the other, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
+  that begin on one side and go to the other or that Android takes away, a mark, a place and back, the log in a file, a crash, a measurement, and how nothing
   is drawn at rest.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.
@@ -183,4 +188,15 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   one that is how much later a button looks pressed, and the log moves twice a second.
 - There is ASCII and nothing else: no name of a town with an accent could be written with it.
 - One phone has shown it so far (2026-12-25), and nobody here has seen how it looks there.
+- **Back leaves the program**, as it does without a panel, and does not close the panel first. The cross does.
+- A start that hung, and that somebody has left with Home, has "cannot be seen" as its last words on the page after it: that is what the
+  window says of itself then. The line before that, which says where it hung, is in the log.
+- After a failed start the page is there also for a start with `--measure`, which waits until a finger closes it.
+- MEASURE says "It flies by itself now" while it still waits for light and shadow. A tap on "save the log" takes its place until then,
+  without a word.
+- "GPU memory" is without the pictures of the window: at 1080 × 2340 that is 10 MB more for each, and there are three or four.
+- A mark does not say that the GPU could not make the table of the air ("fast air" is – then). On a desk the picture has it.
+- Where light is stored without a curve (`--output linear`, which no phone does by itself) the ground hides less of a bright day: what is read first stands out by 3.7 to 1 over ice, and
+  what is dim by 1.8.
+- On a desk the feature `debug` has no use, and wakes the program every 0.3 seconds once something has moved. Nobody is given such a program.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

@@ -1,0 +1,8 @@
+# A mark says nothing of the finer ground that is in the package. On a desk its options draw another mountain.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_finer e2e_debug_a_tap_shows_the_finer_ground_of_the_package
+--- find
+            let _ = write!(text, " --finer {finer}");
+--- replace
+            let _ = finer;
+--- end

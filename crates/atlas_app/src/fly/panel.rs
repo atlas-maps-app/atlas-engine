@@ -22,7 +22,7 @@ use alloc::string::{String, ToString};
 use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
 use atlas_frame::Features;
-use atlas_frame::panel::{Color, Look as Letters, glyph};
+use atlas_frame::panel::{CELL, Color, Look as Letters, glyph};
 use atlas_globe::MAX_TIER;
 use atlas_measure::FrameStats;
 use atlas_sys::{Float, Instant};
@@ -243,15 +243,21 @@ fn does(app: &mut App, what: What) {
         What::Go(place) => {
             let Some(place) = PLACES.get(place) else { return };
             leaves(app);
-            app.camera = place.camera(0.0, app.camera.fov_y);
+            let (fov, is_mountains) = (app.camera.fov_y, place.name == MOUNTAINS.name);
+            let past = if is_mountains { beside(app.panel.sheet.place, app.engine.size(), fov) } else { [0.0; 2] };
+            app.camera = place.past(past, fov);
             let moved = place.time - clock(app);
             (app.panel.lent, app.moved) = (moved - app.moved, moved);
             // (Who goes to the mountains wants to see them, and no smooth globe.)
-            if place.name != MOUNTAINS.name || app.features.contains(Features::GROUND) {
+            if !is_mountains || app.features.contains(Features::GROUND) {
                 app.panel.says(format_args!("There: {}, at its time of day.", place.name));
                 return;
             }
             match surface(app, true) {
+                // (Nobody would find them in the ground that ships. Any finer one is taken for one of here.)
+                Ok(()) if app.ground.as_ref().is_some_and(|given| given.notice.is_none()) => {
+                    app.panel.says(format_args!("There: {}, too coarse for a peak (12.5 km). The surface is on for it.", place.name))
+                }
                 Ok(()) => app.panel.says(format_args!("There: {}, at its time of day. The surface is on for it.", place.name)),
                 Err(why) => app.panel.regrets(format_args!("There: {}, but no surface: {why}", place.name)),
             }
@@ -272,6 +278,17 @@ fn does(app: &mut App, what: What) {
             debug::crash();
         }
     }
+}
+
+/// What a camera looks at is in the middle of the picture, which is where an open panel begins: whoever goes to the mountains would see only the sky
+/// above it. How far to the left of them and below them the camera has to look, in radians, to have them in the middle of what the panel leaves free.
+pub fn beside(panel: Option<Place>, (width, height): (u32, u32), fov_y: f64) -> [f64; 2] {
+    let Some(panel) = panel else { return [0.0; 2] };
+    // Half of the height of the picture is as far from its middle as the tangent of half the angle says. That there is a map above the panel
+    // moves its middle up by half of what is covered, or else to the right.
+    let covers = if panel.at[1] > 0 { height.saturating_sub(panel.at[1]) } else { (panel.columns * CELL[0] * panel.scale).min(width) };
+    let off = Float::atan2(Float::tan(0.5 * fov_y) * f64::from(covers), f64::from(height.max(1)));
+    if panel.at[1] > 0 { [0.0, off] } else { [off, 0.0] }
 }
 
 /// The time without what keys and places have moved it by.
@@ -430,6 +447,10 @@ fn again(app: &App) -> String {
     }
     if app.features.contains(Features::GROUND) {
         text += " --ground";
+        // (Without it there is another surface, and so another picture.)
+        if let Some(finer) = app.ground.as_ref().and_then(|given| given.finer.as_ref()) {
+            let _ = write!(text, " --finer {finer}");
+        }
     }
     text
 }

@@ -104,6 +104,13 @@ impl Place {
         let place = Geodetic::from_degrees(self.lat, self.lon + 1.0e-6 * self.height * seconds, self.height);
         Camera::from_geodetic(place, (self.heading + 10.0 * seconds).to_radians(), self.pitch.to_radians(), 0.0, fov_y)
     }
+
+    /// The first of them, but so far past it to the left and down, in radians.
+    #[cfg(feature = "debug")]
+    pub fn past(&self, [left, down]: [f64; 2], fov_y: f64) -> Camera {
+        let place = Geodetic::from_degrees(self.lat, self.lon, self.height);
+        Camera::from_geodetic(place, self.heading.to_radians() - left, self.pitch.to_radians() - down, 0.0, fov_y)
+    }
 }
 
 /// A line of the log.

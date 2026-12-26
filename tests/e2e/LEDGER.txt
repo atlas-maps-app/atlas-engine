@@ -3546,3 +3546,16 @@ crates/atlas_android/tests/person/mod.rs::<helpers> @ c7a84d62b7412272
 crates/atlas_android/tests/both_on_the_panel.rs::e2e_on_android_the_debug_panel_has_a_switch_for_the_internet @ a6a971b4e77a3f15
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_mark_says_where_the_lights_come_from @ 4585250ef5719a4a
 crates/atlas_android/tests/person/mod.rs::<helpers> @ 49fa28fd88a6c78d
+crates/atlas_android/tests/debug_finer.rs::e2e_debug_a_tap_shows_the_finer_ground_of_the_package @ 4b85db37c6931c4b
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_that_android_takes_does_nothing @ f25a106189fe8147
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_that_lies_still_draws_nothing @ 83bd1662ad4c5aa4
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_switch_does_what_its_key_does @ 2b0cc6e6e839a4bd
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_tap_shows_the_mountains @ 9ed45fe02336263d
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_every_switch_works_over_the_surface @ 63b7c855216b5534
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_measuring_leaves_all_as_it_was @ 65d0ea8460122850
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_what_can_be_done_is_done @ dac3a5f5314f4f91
+crates/atlas_app/tests/debug_panel.rs::mountains_are_in_the_middle_of_what_is_free @ 3f9ef8bb94bffd99
+tests/e2e/tests/programs.rs::e2e_a_pixel_of_a_panel_reads_three_words @ 1b40ce55e44fb6a4
+crates/atlas_android/tests/debug_panel.rs::<helpers> @ bac5555a1e6864ef
+crates/atlas_app/tests/debug_panel.rs::<helpers> @ edd6e7e1ef106a9d
+crates/atlas_android/tests/debug_panel.rs::e2e_on_android_what_can_be_done_is_done @ 1beb4769924ba5eb

@@ -599,6 +599,19 @@ fn instructions(program: &[u32]) -> Vec<&[u32]> {
     out
 }
 
+/// A pixel under the debug package's panel reads three words out of the one buffer: what its character is, some of the dots of that, and a colour.
+/// It looks at no image, and there is no loop (docs/parts/panel.md).
+#[test]
+fn e2e_a_pixel_of_a_panel_reads_three_words() {
+    assert_eq!((of_images(&PANEL_FRAG), buffers_of(&PANEL_FRAG)), ((0, 0, 0), 1));
+    let all = instructions(&PANEL_FRAG);
+    let of = |what: u16| all.iter().filter(move |i| i[0] as u16 == what);
+    let buffer = of(op::VARIABLE).find(|i| i[3] == STORAGE_BUFFER).expect("a buffer")[2];
+    let places: Vec<u32> = of(op::ACCESS_CHAIN).filter(|i| i[3] == buffer).map(|i| i[2]).collect();
+    let reads = of(op::LOAD).filter(|i| places.contains(&i[3])).count();
+    assert_eq!((places.len(), reads, of(op::LOOP_MERGE).count()), (3, 3, 0));
+}
+
 /// No program asks whether an unsigned number is 0. Samsung's drivers for Xclipse before version 25 get
 /// that wrong now and then, says [the list of what Dawn goes round in
 /// drivers](https://raw.githubusercontent.com/google/dawn/main/src/dawn/native/Toggles.cpp)

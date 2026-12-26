@@ -61,11 +61,11 @@ In bytes of the library for a phone, on 2026-12-25, without the part that asks, 
 |---|---:|
 | the package for everybody | 655,064 |
 | with the page | 695,504 |
-| the debug package | 776,128 |
-| the debug package with the internet | 779,824 |
+| the debug package | 780,504 |
+| the debug package with the internet | 784,232 |
 
 All four are without the names of functions, which only the debug package keeps. Most of what the page takes is the grid of characters and what draws it:
-the debug package has that already, and there it is 3,696 bytes. The package for everybody is as large as before.
+the debug package has that already, and there it is 3,728 bytes. The package for everybody is as large as before.
 
 ## How it is tested
 
