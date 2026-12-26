@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: apk_a_connection_of_its_own,apk_a_connection_that_it_can_do_without,apk_a_new_key_each_time,apk_debug_with_a_key_of_each_machine,apk_debug_with_any_key,apk_debug_without_the_names_of_its_functions,apk_internet_a_connection_past_java,apk_internet_and_any_other_permission,apk_internet_goes_unsaid,apk_internet_names_over_those_of_the_other,apk_internet_nobody_who_asks,apk_internet_openly,apk_internet_with_a_key_of_its_own,apk_internet_with_the_icon_of_the_debug_package,apk_released_under_another_name,apk_somebody_who_asks_others,apk_with_all_its_names,apk_with_the_key_that_everybody_has,icon_a_layer_may_be_missing,icon_a_leg_leans_the_wrong_way,icon_anything_may_have_a_number,icon_corners_are_closed_on_the_inside,icon_every_line_ends_round,icon_from_edge_to_edge_on_a_mac,icon_islands_in_an_outline_are_holes,icon_it_is_night_on_most_of_the_globe,icon_its_pictures_stay_behind,icon_light_is_written_by_its_square_root,icon_nobody_looks_at_the_layers,icon_nothing_shines_through_on_a_phone,icon_of_the_other_program,icon_the_bar_is_lost_on_the_land,icon_the_bundle_does_not_name_it,icon_the_debug_package_looks_like_the_other,icon_the_documents_show_another,icon_the_longest_run_is_one_shorter,icon_the_mac_gets_the_one_of_the_debug_package,icon_the_sahara_is_sea,icon_thin_legs,icon_whatever_was_left_comes_along,icon_wider_than_a_phone_shows,release_says_nothing_of_who_is_asked,rules_a_release_with_whatever_is_there
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
