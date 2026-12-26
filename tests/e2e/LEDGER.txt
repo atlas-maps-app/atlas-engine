@@ -3939,3 +3939,8 @@ crates/atlas_gate/tests/survey.rs::<helpers> @ 46995d33201a01cc
 tests/e2e/src/ground.rs::<helpers> @ a1cf0b603d4180f1
 tests/e2e/tests/ground.rs::<helpers> @ f0fa792ac4715441
 tests/e2e/tests/rules.rs::<helpers> @ 0bbc31c0bc68d998
+crates/atlas_android/tests/program.rs::e2e_on_android_each_line_is_drawn_in_its_own_quality @ c28cb71a3be2ddd5
+crates/atlas_android/tests/program.rs::e2e_on_android_pictures_do_not_queue_up_for_the_display @ af90f0f709cc5f9f
+crates/atlas_android/tests/program.rs::e2e_on_android_the_log_says_what_pictures_cost @ eb2e5165e84a2936
+crates/atlas_android/tests/program.rs::e2e_on_android_what_takes_too_long_is_not_measured_better @ 892d4e48800c8d2a
+crates/atlas_android/tests/program.rs::<helpers> @ 3c794943cbd7a1a3

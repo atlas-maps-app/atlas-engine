@@ -1,0 +1,8 @@
+# What a display tells of a picture is asked for, and nothing becomes of it. Then all that is reckoned stays as wrong as it was.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p atlas_android --test program e2e_on_android_pictures_do_not_queue_up_for_the_display
+--- find
+            self.queue.told(told.presentID, seen, early, margin, refresh);
+--- replace
+            let _ = (told.presentID, seen, early, margin, refresh);
+--- end

@@ -112,7 +112,7 @@ before relying on anything.
   and `xtask` [makes such files](docs/parts/heights.md#several-maps-one-ground) out of swisstopo's surveys, ArcticDEM and Copernicus.
 
 **2344 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4598 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**4602 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

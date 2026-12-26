@@ -15,6 +15,7 @@ use atlas_engine::vulkan_trace::{counts, journal, since};
 use atlas_engine::{Engine, Scene, Settings, build_frame_with};
 use atlas_frame::{Features, Frame, Layer, Line, OutputMode, Sky, View};
 use atlas_geo::{Geodetic, moon::moon_ecef, planets::planets, stars::to_ecef, sun::sun_direction_ecef};
+use atlas_globe::MAX_TIER;
 use atlas_globe::look::{NIGHT_EXPOSURE, exposure_for, light_in_view_with};
 use atlas_land::Land;
 use atlas_names::Names;
@@ -236,6 +237,18 @@ impl Stage {
         }
     }
 
+    /// The best tier, counted from 0, that the program still measures at this place. Where a picture takes longer than half a
+    /// second it leaves out the better ones, and says so. On a machine with much else to do that happens here as well. Then its
+    /// table has to say that it was so.
+    fn best_tier_at(&self, place: &str) -> u8 {
+        let (log, begin) = (self.phone.log(), format!("left out: {place} in tier "));
+        let slow = |line: &String| line.strip_prefix(&begin)?.split_once("for in tier ")?.1.split(' ').next()?.parse::<u8>().ok();
+        let Some(slow) = log.iter().filter_map(slow).min() else { return MAX_TIER };
+        let is_slow = |row: &Row| row.what == place && row.tier + 1 == slow && row.times[0] >= 500.0;
+        assert!(table(&log).iter().any(is_slow), "better ones than tier {slow} are left out for nothing: {log:#?}");
+        slow - 1
+    }
+
     /// Ends the activity, and looks whether all was well.
     fn end(&self, activity: &Activity<'_>) {
         activity.end();
@@ -315,6 +328,8 @@ impl Beside {
     /// With land and what is on it, with names, with stars and with light and shadow on the ground, if these have any.
     fn with(parts: Features) -> Self {
         let mut engine = engine(UPRIGHT.width as u32, UPRIGHT.height as u32, OutputMode::SdrSrgb);
+        // (What it draws is right however long it takes.)
+        engine.set_frame_timeout(Duration::from_secs(600));
         engine.set_stars(parts.contains(Features::STARS).then(shipped_stars)).expect("stars");
         // (It takes a while to get ready.)
         let world = parts.contains(Features::LAND).then(World::with_lines);
@@ -2171,9 +2186,14 @@ fn e2e_on_android_a_picture_that_takes_long_is_no_gpu_that_hangs() {
 
 /// A quick GPU is done with a picture long before the display takes it. If each were begun as soon as there is an image for it, all
 /// that wait would be older than they have to be: here five of them, and each is there for 33 ms. As long as something moves
-/// no more than one finished picture waits when the next is begun: as the program reckons, which may be one refresh too early.
-/// It is told how long a refresh is. No display keeps to that, and the second one here is slower by a fifteenth. But it tells of
-/// the pictures that it has shown.
+/// one is begun when the display has taken the one before the last. Then no more than one that is finished waits.
+///
+/// The program has to reckon when that is. It may be too early by what it cannot know: how long a picture is on its way to the
+/// display, and when the next refresh is if nothing waits for one. This it knows, too, when the display has told of that
+/// picture. (It is told how long a refresh is. No display keeps to that, and the second one here is slower by a fifteenth.)
+///
+/// (Until 2026-12-26 this counted how many waited when a picture was done: three at the most. But on a machine with much else to
+/// do one picture may be longer on its way than a later one takes altogether, and then there were four.)
 #[test]
 fn e2e_on_android_pictures_do_not_queue_up_for_the_display() {
     let _gpu = on_android();
@@ -2192,11 +2212,21 @@ fn e2e_on_android_pictures_do_not_queue_up_for_the_display() {
             stage.phone.set_refresh_rate(30.0);
             display.given().len() > before + 40
         });
-        let waited: Vec<usize> = display.given()[before..].iter().map(|picture| picture.waited).collect();
-        // (Of the first ones the program hears when six have come. Until then it may be off by a little more.)
-        let most = |picture| if hertz < 30.0 && picture < 8 { 4 } else { 3 };
-        let few = waited.iter().enumerate().all(|(picture, waited)| *waited <= most(picture));
-        assert!(few, "{hertz} Hz: so many finished pictures waited for the display: {waited:?}");
+        let (given, refresh) = (display.given(), 1.0e3 / hertz);
+        let ms = |from: u64, to: u64| (to as i64 - from as i64) as f64 * 1.0e-6;
+        for next in 2..given.len() {
+            // What the program reckons from: of all before these the display has told by now. (It does so when four others have come
+            // and people have seen it.) And with one that came when nothing waited it begins anew.
+            let last = &given[next.saturating_sub(8)..next - 1];
+            let anew = last.iter().rposition(|picture| picture.waited == 1);
+            let last = &last[anew.unwrap_or(0)..];
+            let early = ms(given[next].begun, given[next - 2].taken);
+            let on_its_way = last.iter().map(|picture| ms(picture.begun, picture.done)).fold(0.0, f64::max);
+            let unknown = if anew.is_some() { refresh } else { 0.0 };
+            let slower = last.len() as f64 * (refresh - 1.0e3 / 30.0);
+            let may = on_its_way + unknown + slower;
+            assert!(early <= may, "{hertz} Hz: picture {next} is begun {early:.1} ms too early, and {may:.1} may be: {given:?}");
+        }
         drop(display);
         stage.end(&activity);
     }
@@ -2810,6 +2840,7 @@ fn on_the_gpu(line: usize) -> [u64; 2] {
 /// nothing was true on this machine, and need not be on a faster one.)
 /// (Until 2026-12-25 there was a line for each tier over Europe, over Finland and under northern lights, too. With the air out of a table the
 /// tiers are one program there, and those lines said the same thing four times. Now three of them have a smaller world.)
+/// (Until 2026-12-26 all tiers of the globe had to be there on any machine. A slow one gets none of the better ones, as it should.)
 #[test]
 fn e2e_on_android_the_log_says_what_pictures_cost() {
     /// Pictures for each line: some that do not count, and then the ones that were asked for.
@@ -2856,7 +2887,17 @@ fn e2e_on_android_the_log_says_what_pictures_cost() {
     // Of each line, in seconds: for how long pictures were held up, those that count, the longest and all of
     // them; and how long the line took at most.
     let (mut held, mut first, mut before_end) = (Vec::new(), 0, begin);
-    for (line, case) in all.iter().chain(&all).enumerate() {
+    // What they are about: all cases, but for those that take too long.
+    let mut lines: Vec<Case> = Vec::new();
+    for (name, place, tier, parts, scale) in all.iter().chain(&all).cloned() {
+        // (The program waits for the first image of a line. So it has said by now what it leaves out before that.)
+        let best = stage.best_tier_at(place.0);
+        if tier > best && name == place.0 {
+            continue;
+        }
+        let line = lines.len();
+        lines.push((name, place, tier.min(best), parts, scale));
+        let case = &lines[line];
         is_drawn.store(line, Ordering::Relaxed);
         // One picture of each line, not always the same.
         let which = line as u64 % EACH;
@@ -2892,8 +2933,8 @@ fn e2e_on_android_the_log_says_what_pictures_cost() {
     let (took, log) = (begin.elapsed().as_secs_f64(), stage.phone.log());
     assert_eq!(calls(&before, "vkCreateSwapchainKHR"), 2, "one for each way to show them");
     let rows = table(&log);
-    assert_eq!(rows.len(), 2 * all.len(), "{log:#?}");
-    for (line, ((row, case), [counted, one, both, whole])) in rows.iter().zip(all.iter().chain(&all)).zip(&held).enumerate() {
+    assert_eq!(rows.len(), lines.len(), "{log:#?}");
+    for (line, ((row, case), [counted, one, both, whole])) in rows.iter().zip(&lines).zip(&held).enumerate() {
         assert_eq!((&row.what, row.tier), (&case.0, case.2));
         let [every, gpu, most, build, record] = row.times;
         assert_eq!([gpu, most], on_the_gpu(line).map(|ns| ns as f64 / 1.0e6), "{}: {:?}", row.what, row.times);
@@ -2912,7 +2953,8 @@ fn e2e_on_android_the_log_says_what_pictures_cost() {
     // Programs for the GPU are made once: here the one that draws the globe, and the one that fills the table of its air.
     // (It was one until 2026-12-24, when there was no such table.)
     assert_eq!(rows[0].made[0], 2.0);
-    assert!(rows[all.len()..].iter().all(|row| row.made[..2] == [0.0; 2]));
+    let second = lines.iter().rposition(|case| case.0 == "globe" && case.2 == 0).expect("a table without the display");
+    assert!(rows[second..].iter().all(|row| row.made[..2] == [0.0; 2]));
     for line in ["with the display, 60 Hz", "without waiting for the display"] {
         assert_eq!(stage.said(line), 1, "\"{line}\" is not in {log:#?}");
     }
@@ -3098,25 +3140,31 @@ fn e2e_on_android_measuring_ends_if_no_picture_comes() {
 /// measured with the best ones that are left. One picture alone that something has held up is no reason for that.
 /// (Until 2026-12-25 there was a line for each tier over Europe, over Finland and under northern lights, too. With the air out of a table the
 /// tiers are one program there, and those lines said the same thing four times. Now three of them have a smaller world.)
+/// (Until 2026-12-26 the one that was held up alone was over Europe. With one tier there was nothing better there that could have
+/// been left out, and so nobody would have noticed.)
 #[test]
 fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
     let _gpu = on_android();
     let stage = Stage::new("--measure --frames 2 --no-aurora --no-dither");
     let activity = stage.launch();
-    // All of the first line, and what does not count of the second. The two pictures that do take long.
-    let images = vulkan::ration(5 + 3);
+    // What does not count of the first line, and then the first of the two pictures that do. Together they take more than half a
+    // second for each. (An image that does not come for two seconds is given up, and then the line begins anew.)
+    let images = vulkan::ration(3);
     let before = counts();
+    let shown = || calls(&before, "vkQueuePresentKHR");
+    let held_up = |pictures: u64, for_so_long: Duration| {
+        within("the next picture", || shown() == pictures && vulkan::somebody_waits());
+        std::thread::sleep(for_so_long);
+    };
     activity.open(UPRIGHT);
-    for shown in [8, 9] {
-        within("the next picture", || calls(&before, "vkQueuePresentKHR") == shown && vulkan::somebody_waits());
-        std::thread::sleep(Duration::from_millis(700));
+    held_up(3, Duration::from_millis(1100));
+    // The other one, and what does not count of the second line. Both pictures that do take long.
+    images.more(2 + 3);
+    for pictures in [8, 9] {
+        held_up(pictures, Duration::from_millis(700));
         images.more(1);
     }
-    within("they were enough", || calls(&before, "vkQueuePresentKHR") == 10);
-    // Of the next line, over Europe, the first of the two that count. Together they take more than half a second for each.
-    images.more(3);
-    within("the next line", || calls(&before, "vkQueuePresentKHR") == 13 && vulkan::somebody_waits());
-    std::thread::sleep(Duration::from_millis(1300));
+    within("they were enough", || shown() == 10);
     drop(images);
     stage.ends_by_itself(&activity);
     let rows = table(&stage.phone.log());
@@ -3148,9 +3196,12 @@ fn e2e_on_android_each_line_is_drawn_in_its_own_quality() {
     let shown = || calls(&before, "vkQueuePresentKHR");
     activity.open(UPRIGHT);
     within("the first picture", || shown() == 1 && vulkan::somebody_waits());
-    for (line, picture) in pictures.iter().enumerate() {
-        // The first picture of each line. (On a machine with much else to do one may begin anew.)
+    'lines: for (line, picture) in pictures.iter().enumerate() {
+        // The first picture of each line. (On a machine with much else to do one may begin anew, or there are no better ones.)
         while table(&stage.phone.log()).len() != line || !picture.differs_from(&activity).is_empty() {
+            if line as u8 > stage.best_tier_at("globe") {
+                break 'lines;
+            }
             let after = shown() + 1;
             assert!(after < 60 && !activity.life().finishing, "tier {}: {:#?}", line + 1, stage.phone.log());
             images.more(1);
