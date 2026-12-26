@@ -3,7 +3,7 @@
 //! start asks nothing of the GPU. It paints one page by hand, with the letters and the buttons of the panel, says how the last one has
 //! ended, and hands on the log. Then the program ends, and the next start is one like any other.
 
-use super::paper::{Buttons, LEFT, Line, Paper, Place, plain, rows_of};
+use super::super::sheet::paper::{Buttons, LEFT, Line, Paper, Place, plain, rows_of};
 use alloc::{format, string::String};
 use atlas_engine::panel::{FONT, SRGB};
 use atlas_frame::panel::{CELL, Color, MAX_CELLS};
@@ -154,6 +154,7 @@ pub fn shows(window: &mut Window, how: &str) -> Result<bool, String> {
             is_new = true;
             continue;
         }
+        // (Not before the page says so. If there is no window now that waits for one: nobody can choose whom to give it to without it.)
         if page.log == Log::Wanted && !is_new {
             let about = format!("This start has drawn nothing. {how}\n");
             (page.log, page.said) = match window.export(Export::Share, &about) {

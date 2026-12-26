@@ -9,7 +9,9 @@ publish.workspace = true
 
 [features]
 # For tests of what only the debug package draws. They are built apart from all others (see docs/parts/debug.md).
-debug = ["atlas_engine/panel"]
+debug = ["panel"]
+# What lies over a picture there.
+panel = ["atlas_engine/panel"]
 
 [[test]]
 name = "debug_panel"

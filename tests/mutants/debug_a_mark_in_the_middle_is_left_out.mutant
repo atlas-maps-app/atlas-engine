@@ -1,0 +1,9 @@
+# A mark is set while something moves: in the middle of a long log, which is left out when somebody hands it on. The first real log from a
+# phone had lost both of its marks like that.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_whatever_was_marked
+--- find
+newest(&kept.folder, is_mark, MARKS)
+--- replace
+newest(&kept.folder, is_mark, 0)
+--- end

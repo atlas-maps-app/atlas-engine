@@ -323,8 +323,6 @@ const SHADERS: &[Shader] = &[
     ),
     ("air_table.vert", "AIR_TABLE_VERT", "crates/atlas_globe/src/shaders_gen.rs", &[]),
     ("air_table.frag", "AIR_TABLE_FRAG", "crates/atlas_globe/src/shaders_gen.rs", &[]),
-    ("enlarge.vert", "ENLARGE_VERT", "crates/atlas_engine/src/shaders_gen.rs", &[]),
-    ("enlarge.frag", "ENLARGE_FRAG", "crates/atlas_engine/src/shaders_gen.rs", &[]),
     ("land.vert", "LAND_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     ("cover.vert", "COVER_VERT", "crates/atlas_land/src/shaders_gen.rs", &[]),
     // For land alone, for land with ice, and for ice.
@@ -977,10 +975,9 @@ const STARTING: [&str; 15] = [
 
 /// Those of these tests that have the driver answer something wrong (`ATLAS_ANSWERS`), which only a build for
 /// tests can do.
-const ANSWERED: [&str; 18] = [
+const ANSWERED: [&str; 16] = [
     "e2e_a_clock_that_says_nothing_is_no_timer",
     "e2e_a_table_of_the_air_that_cannot_be_made_is_said",
-    "e2e_a_world_that_cannot_be_enlarged_is_said",
     "e2e_no_memory_for_the_buildings_is_said",
     "e2e_no_memory_for_the_land_is_said",
     "e2e_no_memory_for_the_names_is_said",
@@ -989,7 +986,6 @@ const ANSWERED: [&str; 18] = [
     "e2e_one_file_shows_its_land_without_a_table_of_the_air",
     "e2e_window_at_rest_shows_names_that_come_late",
     "e2e_window_at_rest_shows_relief_that_comes_late",
-    "e2e_window_enlarges_a_smaller_world",
     "e2e_window_goes_on_when_the_names_cannot_come",
     "e2e_window_goes_on_when_the_stars_cannot_come",
     "e2e_window_goes_on_when_there_is_no_memory_for_the_air",

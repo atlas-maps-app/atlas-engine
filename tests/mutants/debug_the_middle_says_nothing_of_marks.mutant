@@ -1,0 +1,9 @@
+# The line in the place of what is left out says that no mark is among it. Without that one looks for it in vain, or asks somebody to set it
+# once more.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_whatever_was_marked
+--- find
+"-- {left_out} bytes are left out here{of_it}.\n"
+--- replace
+"-- {left_out} bytes are left out here.\n"
+--- end

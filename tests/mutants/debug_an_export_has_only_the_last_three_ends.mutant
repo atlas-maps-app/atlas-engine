@@ -1,0 +1,8 @@
+# Of eight starts an export has what they have said. It says of as many why they have ended.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_the_last_eight_ends
+--- find
+(*activity).clazz, STARTS as i32)
+--- replace
+(*activity).clazz, 3)
+--- end

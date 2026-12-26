@@ -11,7 +11,6 @@ pub mod adaptive;
 #[cfg(feature = "panel")]
 pub mod panel;
 pub mod queue;
-pub mod scale;
 
 use atlas_camera::Camera;
 #[cfg(not(test))] // std has its own
@@ -492,12 +491,6 @@ pub struct Frame {
     /// Over all else, and upright as names are. The engine has to have what it takes (`Engine::set_panel`).
     #[cfg(feature = "panel")]
     pub panel: panel::Panel,
-    /// At how much of its width and height whoever builds the frame may draw the world ([`scale`]). 1:
-    /// at all of it. It is a wish of the one who owns the frame, and stays from one picture to the next.
-    pub scale: f32,
-    /// Everything but the names is drawn for a picture of this size, and that is enlarged to the
-    /// target's. `None`: it is drawn to the target.
-    pub world: Option<[u32; 2]>,
 }
 
 impl Default for Frame {
@@ -536,8 +529,6 @@ impl Frame {
             turned: 0,
             #[cfg(feature = "panel")]
             panel: panel::Panel::NONE,
-            scale: 1.0,
-            world: None,
         }
     }
     #[inline]
@@ -549,22 +540,10 @@ impl Frame {
         (self.air, self.moon_air, self.aurora) = (None, None, None);
         (self.standing_len, self.houses, self.deep) = (0, HousesDraw::EMPTY, false);
         (self.pieces_len, self.ground) = (0, GroundDraw::EMPTY);
-        self.world = None;
         #[cfg(feature = "panel")]
         {
             (self.panel.columns, self.panel.rows) = (0, 0);
         }
-    }
-    /// The size that everything is drawn at but what lies over the world: names, and the panel.
-    #[inline]
-    pub fn world_size(&self) -> [u32; 2] {
-        self.world.unwrap_or([self.target.width, self.target.height])
-    }
-    /// How many pixels of the world's picture there are where the target has one, side by side: 1, or
-    /// less if it is enlarged ([`scale::share`]).
-    #[inline]
-    pub fn share(&self) -> f64 {
-        self.world.map_or(1.0, |world| scale::share([self.target.width, self.target.height], world))
     }
     #[inline]
     pub fn push(&mut self, p: DrawPacket) -> Result<(), FrameFull> {
@@ -705,9 +684,7 @@ impl Frame {
         // (And of the panel.)
         #[cfg(feature = "panel")]
         let ground = ground + if self.panel.drawn().is_empty() { 0 } else { 4 * panel::PANEL_WORDS };
-        // (Where the world is in its picture.)
-        let world = if self.world.is_some() { 4 * scale::WORDS } else { 0 };
-        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses + ground + world) as u32
+        self.packets().iter().map(|p| p.push_len as u32).sum::<u32>() + (land + names + houses + ground) as u32
     }
 }
 

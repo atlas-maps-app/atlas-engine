@@ -3,11 +3,13 @@
 #![forbid(unsafe_code)]
 
 use atlas_measure::{AllocScope, CountingAlloc, heap_tracking_active};
-use atlas_window::android::stand_in::{Activity, Do, Model, Phone, Shape};
-use atlas_window::debug::COMMIT;
+use atlas_window::android::stand_in::{Activity, Crash, Do, Model, Phone, Shape};
+use atlas_window::debug::{COMMIT, crash};
 use atlas_window::{Window, WindowConfig, log, log_error};
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -28,7 +30,7 @@ impl Folder {
     }
 
     fn model(&self) -> Model {
-        Model { folder: Some(self.0.clone()), options: "--tier 2".into(), ..Model::default() }
+        model(&self.0)
     }
 
     /// What is kept of a start: 0 is the last one.
@@ -52,6 +54,27 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn model(folder: &Path) -> Model {
+    Model { folder: Some(folder.into()), options: "--tier 2".into(), ..Model::default() }
+}
+
+/// Starts this test once more, on a phone that has room for so many blocks in each file, and no room for any more. That one gets
+/// `Some` folder, where the first one has it, and does what is to be done there.
+fn on_a_full_phone(itself: &str, blocks: usize, folder: &Folder) {
+    let mut full = std::process::Command::new("/bin/sh");
+    let limit = format!("ulimit -f {blocks} && trap '' XFSZ && exec \"$0\" \"$@\"");
+    full.args(["-c", &limit]).arg(std::env::current_exe().expect("this program"));
+    let full = full.args([itself, "--exact", "--nocapture"]).env(IS_FULL, &folder.0).output().expect("a shell");
+    let said = [full.stdout, full.stderr].map(|said| String::from_utf8_lossy(&said).into_owned());
+    assert!(full.status.success() && said[0].contains("1 passed"), "{}{}", said[0], said[1]);
+}
+
+const IS_FULL: &str = "ATLAS_WINDOW_TEST_FULL_PHONE";
+
+fn full_phone() -> Option<PathBuf> {
+    std::env::var_os(IS_FULL).map(PathBuf::from)
 }
 
 /// Runs a program in a window, from the start of its activity to the end. While the program does something Android does nothing,
@@ -207,7 +230,7 @@ fn e2e_debug_another_activity_goes_on_with_the_file() {
 #[test]
 fn e2e_debug_a_file_says_when_it_is_full() {
     const NEARLY: &str = "-- This file is nearly full. What is said again and again while something moves is left out from here on.";
-    const FULL: &str = "-- This file is full. Nothing more is in here, unless the program crashes.";
+    const FULL: &str = "-- This file is full. Nothing more is in here but marks, unless the program crashes.";
     let folder = Folder::new("full");
     let phone = Phone::new(&folder.model());
     run(&phone, |window| {
@@ -240,6 +263,32 @@ fn e2e_debug_a_file_says_when_it_is_full() {
     let (before, after) = (bytes(&lines[..nearly]), bytes(&lines[nearly + 1..full]));
     assert!((750 << 10..768 << 10).contains(&before) && (250 << 10..=256 << 10).contains(&after), "{before} and {after} bytes");
     assert!((1000 << 10..(1 << 20) - (7 << 10)).contains(&text.len()), "{} bytes", text.len());
+}
+
+/// What somebody marks is in a file that is full as well: 16 KB more are there for nothing else. And then there is still room for a crash.
+#[test]
+fn e2e_debug_a_full_file_has_room_for_marks() {
+    let folder = Folder::new("marks");
+    let phone = Phone::new(&folder.model());
+    let long = "m".repeat(470);
+    run(&phone, move |_| {
+        for n in 0..3000 {
+            log(format_args!("news {n} {}", "n".repeat(400)));
+        }
+        for n in 1..100 {
+            log(format_args!("mark {n}: {long}"));
+            log(format_args!("news after mark {n}"));
+        }
+        crash();
+    });
+    let text = folder.start(0);
+    let after: Vec<&str> = text.lines().map(|line| &line[13..]).skip_while(|line| !line.starts_with("-- This file is full.")).collect();
+    let marks: Vec<&&str> = after.iter().filter(|line| line.starts_with("mark ")).collect();
+    assert!((32..=34).contains(&marks.len()), "{} marks of 500 bytes", marks.len());
+    assert!(marks.iter().enumerate().all(|(n, line)| line.starts_with(&format!("mark {}: mmm", n + 1))), "{marks:#?}");
+    assert_eq!(after[marks.len() + 1], "-- There is no room for another mark in this file.");
+    assert!(after[marks.len() + 2].starts_with("== The program has crashed: signal 11"), "{:#?}", &after[marks.len()..]);
+    assert!(text.len() <= (1 << 20) + (16 << 10), "{} bytes", text.len());
 }
 
 /// All together have 4 MB, and with one more start the oldest go that are too much. The new one may get as large as any.
@@ -280,6 +329,100 @@ fn e2e_debug_a_program_goes_on_without_a_file() {
         assert!(log[1].starts_with("Atlas ") && log.contains(&"here I am".to_string()), "{log:#?}");
     }
     assert_eq!(folder.files(), [("a file".to_string(), 0)]);
+}
+
+/// On a phone that is full no new start is kept. Then the old ones stay as they are, each in its place: one more file that is empty
+/// is not worth any of them. As soon as there is room again they move on.
+#[test]
+fn e2e_debug_a_full_phone_loses_no_log() {
+    if let Some(folder) = full_phone() {
+        assert!(fs::write(folder.join("file"), "x").is_err(), "there is room");
+        fs::remove_file(folder.join("file")).expect("that one is empty");
+        for _ in 0..10 {
+            let phone = Phone::new(&model(&folder));
+            run(&phone, |_| say("here I am"));
+            let log = phone.log();
+            assert!(log[0] == "the log cannot be kept: File too large (os error 27)" && log[1].starts_with("Atlas "), "{log:#?}");
+            assert!(log.contains(&"here I am".to_string()));
+        }
+        return;
+    }
+    let folder = Folder::new("no room");
+    let old = |start: usize| format!("14:05:59.071 {start} before the next one\n");
+    (0..8).for_each(|start| fs::write(folder.0.join(format!("log.{start}")), old(start)).expect("a file"));
+    on_a_full_phone("e2e_debug_a_full_phone_loses_no_log", 0, &folder);
+    assert_eq!(folder.files(), (0..8).map(|start| (format!("log.{start}"), old(start).len() as u64)).collect::<Vec<_>>());
+    assert!((0..8).all(|start| folder.start(start) == old(start)));
+    run(&Phone::new(&folder.model()), |_| ());
+    assert!((1..8).all(|start| folder.start(start) == old(start - 1)));
+}
+
+/// If the phone gets full while the program runs, the log says so once, and the program goes on. What was in the file stays there,
+/// Android still hears of a crash, and the next start has a file again.
+#[test]
+fn e2e_debug_a_phone_gets_full() {
+    if let Some(folder) = full_phone() {
+        let phone = Phone::new(&model(&folder));
+        run(&phone, |_| (0..1000).for_each(|n| say(format!("line {n} of many"))));
+        phone.crash(&Crash::on_purpose());
+        assert_eq!(phone.crashes(), 1);
+        let log = phone.log();
+        assert!(log.contains(&"line 999 of many".to_string()));
+        let words = "the log is not kept any more: ";
+        let why: Vec<&str> = log.iter().filter_map(|line| line.strip_prefix(words)).collect();
+        assert_eq!(why, ["File too large (os error 27)"]);
+        return;
+    }
+    let folder = Folder::new("gets full");
+    on_a_full_phone("e2e_debug_a_phone_gets_full", 8, &folder);
+    let text = folder.start(0);
+    // (Of the last one there may be only half.)
+    let said: Vec<&str> = text.lines().filter_map(|line| line.get(13..)).filter(|line| line.ends_with(" of many")).collect();
+    assert!(said.len() > 50 && said.iter().enumerate().all(|(n, line)| *line == format!("line {n} of many")), "{text}");
+    run(&Phone::new(&folder.model()), |_| say("there is room again"));
+    assert!(folder.start(0).contains(" there is room again\n") && folder.start(1) == text);
+}
+
+/// A start may be cut off before its file has its name. The next one begins all the same.
+#[test]
+fn e2e_debug_half_a_beginning_holds_up_nobody() {
+    let folder = Folder::new("half a beginning");
+    run(&Phone::new(&folder.model()), |_| say("this is the first start"));
+    fs::write(folder.0.join("log"), "14:05:5").expect("a file");
+    run(&Phone::new(&folder.model()), |_| say("this is the second start"));
+    assert_eq!(folder.files().iter().map(|(name, _)| name).collect::<Vec<_>>(), ["log.0", "log.1"]);
+    let [last, first] = [0, 1].map(|start| folder.start(start));
+    assert!(last.contains(" Atlas ") && last.contains(" this is the second start\n") && first.contains(" this is the first start\n"));
+}
+
+/// A line goes into the file in one piece. A thread that crashes waits for nobody, and what it says would else be in the middle of a
+/// line that another one is writing. (Here somebody writes into the same file all the time.)
+#[test]
+fn e2e_debug_nothing_gets_into_the_middle_of_a_line() {
+    const OTHERS: &str = "== somebody else";
+    let mut turns = 0;
+    // (If the machine is busy only one of the two may run at a time.)
+    while turns < 200 {
+        let folder = Folder::new("middle");
+        let phone = Phone::new(&folder.model());
+        let (before, file) = (now(0), folder.0.join("log.0"));
+        run(&phone, move |_| {
+            let mut file = fs::OpenOptions::new().append(true).open(file).expect("it is there");
+            let goes_on = AtomicBool::new(true);
+            std::thread::scope(|threads| {
+                threads.spawn(|| {
+                    (0..10_000).for_each(|_| file.write_all(format!("{OTHERS}\n").as_bytes()).expect("there is room"));
+                    goes_on.store(false, Ordering::SeqCst);
+                });
+                (0..20_000).take_while(|_| goes_on.load(Ordering::SeqCst)).for_each(|n| say(format!("line {n}")));
+            });
+        });
+        let text = folder.start(0);
+        let (others, own): (Vec<&str>, Vec<&str>) = text.lines().partition(|line| *line == OTHERS);
+        assert_eq!(others.len(), 10_000);
+        assert_eq!(sorted(without_time(&own.join("\n"), before, now(0))), sorted(phone.log()));
+        turns += text.lines().zip(text.lines().skip(1)).filter(|(line, next)| *line == OTHERS && *next != OTHERS).count();
+    }
 }
 
 /// Lines are written while people fly, and a steady picture asks for no memory.

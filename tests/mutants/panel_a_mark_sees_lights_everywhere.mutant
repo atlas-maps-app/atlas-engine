@@ -1,0 +1,8 @@
+# A mark says whether there are northern lights in the picture, and not whether somebody has switched them on.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_mark_says_where_the_lights_come_from
+--- find
+(scene.tier, scene.features.contains(Features::AURORA))
+--- replace
+(scene.tier, app.features.contains(Features::AURORA))
+--- end

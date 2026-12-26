@@ -1,0 +1,8 @@
+# The page about numbers has three times as many triangles as there are.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel every_number_is_the_right_one
+--- find
+((stats.vertices / 3).saturating_sub(2), stats.draw_calls.saturating_sub(1))
+--- replace
+(stats.vertices.saturating_sub(6), stats.draw_calls.saturating_sub(1))
+--- end

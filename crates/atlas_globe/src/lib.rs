@@ -420,7 +420,7 @@ pub fn emit_with(
     frame.aurora = None;
     if features.contains(Features::AURORA) {
         push[SKY_WORD] = pack_sky(sky);
-        if let Some(grid) = frame.air.and_then(|air| aurora::Grid::of(air[3], push[11], frame.share())) {
+        if let Some(grid) = frame.air.and_then(|air| aurora::Grid::of(air[3], push[11])) {
             frame.aurora = Some(grid.draw([view.width, view.height], &push));
             packet.key = aurora::out_of_an_image(packet.key);
             push[SKY_WORD] = (1.0 / grid.pixels) as f32;

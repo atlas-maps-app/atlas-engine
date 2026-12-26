@@ -222,6 +222,7 @@ fn e2e_debug_nobody_waits_for_ever_for_a_thread_that_has_crashed() {
         let _ = goes_on.send(());
         assert!(!WAITS_FOR_EVER.load(Ordering::SeqCst));
         assert_eq!(reports, [7], "Android has to hear of the second one meanwhile");
+        assert_eq!(phone.slept(), Duration::from_millis(100));
     });
     assert!(folder.crash().contains("signal 11 (SIGSEGV)"));
 }

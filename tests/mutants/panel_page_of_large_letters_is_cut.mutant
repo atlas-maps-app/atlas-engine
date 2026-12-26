@@ -1,0 +1,8 @@
+# Whoever has everything enlarged does not get the end of what the page after a failed start says.
+file: crates/atlas_app/src/fly/sheet/paper.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_page_after_a_failed_start_fits
+--- find
+let most = if columns < MADE_FOR[0] { MAX_CELLS as u32 / columns } else { MOST[1] };
+--- replace
+let most = MOST[1];
+--- end

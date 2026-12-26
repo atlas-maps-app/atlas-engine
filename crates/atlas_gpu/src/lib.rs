@@ -328,8 +328,6 @@ pub enum PassEnd {
     CopySource,
     /// Ready to be presented (`PRESENT_SRC_KHR`). Needs a surface.
     Present,
-    /// As it was drawn (`COLOR_ATTACHMENT_OPTIMAL`), for whoever goes on with it ([`Picture`]).
-    Drawn,
 }
 
 /// Formats this crate can create and render to. Any other number is refused
@@ -371,12 +369,10 @@ mod cube;
 mod depth;
 mod ground;
 mod layer;
-mod picture;
 mod table;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use depth::DepthImages;
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
-pub use picture::Picture;
 pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
@@ -1447,7 +1443,6 @@ impl Gpu {
             // The layout exists only with the swapchain extension enabled.
             PassEnd::Present if self.w.is_some() => VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
             PassEnd::Present => return Err(GpuError::InvalidArgument("a presenting pass needs a surface")),
-            PassEnd::Drawn => VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         };
         Ok(VkAttachmentDescription {
             flags: 0,

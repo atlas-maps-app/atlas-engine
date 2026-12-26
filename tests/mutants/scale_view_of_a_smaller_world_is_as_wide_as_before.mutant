@@ -1,9 +1,0 @@
-# The view into a smaller world does not see the rim that is there for reading between pixels:
-# everything is a little too large.
-file: crates/atlas_frame/src/scale.rs
-killed-by: -p atlas_frame --lib scale::
---- find
-smaller.camera.fov_y = 2.0 * up.atan();
---- replace
-let _ = up.atan();
---- end

@@ -1,9 +1,0 @@
-# What draws the world together with the land stays when the land goes, and with it the land's own
-# images that it draws to.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test scaled e2e_an_enlarged_world_lives_through_everything
---- find
-            world.part(&mut self.gpu, &scaled::ON_LAND);
---- replace
-            let _ = (world, &mut self.gpu);
---- end

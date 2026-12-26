@@ -2,11 +2,11 @@
 file: crates/atlas_engine/src/land.rs
 killed-by: -p e2e --test land_life e2e_lakes_and_ice_cost_what_their_tiles_say
 --- find
-                stats.shaded_pixels += frame.world_size().map(u64::from).iter().product::<u64>();
+                stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
 
 --- replace
             }
-            stats.shaded_pixels += frame.world_size().map(u64::from).iter().product::<u64>();
+            stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
 
 --- end

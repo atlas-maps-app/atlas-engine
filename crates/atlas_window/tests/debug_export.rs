@@ -69,6 +69,10 @@ fn text_of(file: &SharedFile) -> String {
     String::from_utf8(fs::read(&file.path).expect("the file")).expect("a text")
 }
 
+/// What stands above all marks, and above what went wrong.
+const MARKED: &str = "What was marked";
+const WRONG: &str = "What went wrong, and which programs the GPU was to make";
+
 /// The parts of the text, by what stands above each.
 fn parts(text: &str) -> Vec<(&str, Vec<&str>)> {
     let mut parts = vec![("", Vec::new())];
@@ -134,6 +138,8 @@ fn e2e_debug_an_export_has_all_that_is_known() {
     let expected = [
         "",
         "What the program says of itself",
+        MARKED,
+        WRONG,
         "How it has ended before",
         "This start",
         "What the system's log has of it now",
@@ -152,12 +158,17 @@ fn e2e_debug_an_export_has_all_that_is_known() {
         "process 4711 ended on 2025-12-25 14:05:59: somebody has ended it, or it was installed anew (reason 10, status 0)",
         "process 4711 ended on 2025-12-25 14:05:59: for a reason that is new (reason 77, status 3)",
     ];
-    assert_eq!(parts[2].1, ended);
-    let this = said(&parts[3].1);
+    assert_eq!(parts[2].1, ["(Nobody has marked or switched anything.)"]);
+    let [then, crash] = &parts[3].1[..] else { panic!("{parts:#?}") };
+    let first = text.lines().rfind(|line| line.contains(" Atlas ")).expect("the first line of the last start");
+    assert_eq!(*then, format!("-- 1 before this one: {first}"));
+    assert!(crash.contains(" == The program has crashed: signal 11 (SIGSEGV)"), "{crash}");
+    assert_eq!(parts[4].1, ended);
+    let this = said(&parts[5].1);
     assert!(this[0].starts_with("Atlas ") && this.contains(&"something of now") && !this.contains(&"something of long ago"), "{this:#?}");
     assert!(this.contains(&format!("the last time, {}", ended[0]).as_str()), "{this:#?}");
-    assert_eq!((&parts[4].1[..], &parts[5].1[..]), (&["the driver is content"][..], &["the driver is content"][..]));
-    assert!(parts[6].1.iter().any(|line| line.ends_with("something of long ago")));
+    assert_eq!((&parts[6].1[..], &parts[7].1[..]), (&["the driver is content"][..], &["the driver is content"][..]));
+    assert!(parts[8].1.iter().any(|line| line.ends_with("something of long ago")));
     assert!(text.contains("== The program has crashed: signal 11 (SIGSEGV)"));
 
     assert_eq!((phone.started(), phone.asked_for_its_log()), (vec![], 2));
@@ -242,6 +253,37 @@ fn e2e_debug_java_may_refuse_every_step() {
     assert!(there > 40 && not_there > 60 && not_handed_on > 40, "{there} {not_there} {not_handed_on}");
 }
 
+/// To say what was thrown Java is asked for something once more, and that may throw something, too. Then nobody knows why, and all that
+/// comes after it is as ever.
+#[test]
+fn e2e_debug_java_may_refuse_to_say_why() {
+    let folders = Folders::new("no words");
+    let phone = Phone::new(&folders.model());
+    run(&phone, |_| ());
+    // That was asked for at the start. An export first asks for the thread, a frame, and the name of a service, and then calls the first
+    // method. What asks for the words is a call, too, and each of these has three steps.
+    let start = phone.asked();
+    for after in 0..3 {
+        phone.refuse(start + 4, Refusal::ThrowsTwice(after));
+        run(&phone, |window| window.export(Export::Save, "")).expect("a file");
+        let text = text_of(phone.shared_files().last().expect("a file"));
+        assert_eq!(parts(&text)[4].1, ["(Android does not say: getSystemService: Java does not say why)"], "{after}");
+    }
+}
+
+/// Android remembers more ends than there are starts here, and what it has to say of one may be as long as it likes. The last eight are
+/// in the file, the very last one first, each with as much as somebody would read.
+#[test]
+fn e2e_debug_an_export_has_the_last_eight_ends() {
+    let folders = Folders::new("ends");
+    let exits = (0..10).map(|n| exit(5, n, Some(&"why ".repeat(5000)))).collect();
+    let phone = Phone::new(&Model { exits, ..folders.model() });
+    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
+    let text = text_of(&phone.shared_files()[0]);
+    let ended = |n| format!("process 4711 ended on 2025-12-25 14:05:59: it has crashed (reason 5, status {n}): {}", "why ".repeat(500));
+    assert_eq!(parts(&text)[4].1, (0..8).map(ended).collect::<Vec<_>>());
+}
+
 /// If the phone is full there is a sentence that says so. What was begun is taken away again: half a file would look like a log.
 #[test]
 fn e2e_debug_an_export_that_cannot_be_written_leaves_nothing() {
@@ -257,6 +299,31 @@ fn e2e_debug_an_export_that_cannot_be_written_leaves_nothing() {
     phone.is_full(false);
     run(&phone, |window| window.export(Export::Save, "")).expect("a file");
     assert_eq!(phone.shared_files().len(), 1);
+}
+
+/// If the file can then not even be closed that comes of it, and is not what somebody has to know.
+#[test]
+fn e2e_debug_an_export_says_what_has_gone_wrong_first() {
+    let folders = Folders::new("first");
+    let phone = Phone::new(&folders.model());
+    run(&phone, |_| ());
+    phone.is_full(true);
+    let before = phone.asked();
+    let _ = run(&phone, |window| window.export(Export::Save, ""));
+    let steps = phone.asked() - before;
+    // The last twelve steps open the file, ask for its number, close it, and take it away.
+    let why = |is_full: bool, step: usize| {
+        phone.is_full(is_full);
+        phone.refuse(step, Refusal::Throws);
+        run(&phone, |window| window.export(Export::Save, "")).expect_err("no file")
+    };
+    for step in steps - 5..=steps {
+        assert_eq!(why(true, step), "the log cannot be saved: Bad file descriptor (os error 9)");
+    }
+    for step in steps - 5..steps - 2 {
+        let why = why(false, step);
+        assert!(why.starts_with("the log cannot be saved: close: "), "{why}");
+    }
 }
 
 /// All starts that are kept are in it, the last one first, and the oldest one, too: what went wrong may have done so long ago.
@@ -314,7 +381,7 @@ fn e2e_debug_an_export_is_never_too_long() {
     let this = fs::read_to_string(folders.0.join("own/log.0")).expect("a text");
     // (While it was put together this start had something else to say. It is not in it, or not all of it.)
     let mut looked_at = 0;
-    for (title, original) in [(3, &this), (4, &now), (5, &then), (6, &old[0]), (7, &old[1]), (8, &old[2]), (9, &old[3])] {
+    for (title, original) in [(5, &this), (6, &now), (7, &then), (8, &old[0]), (9, &old[1]), (10, &old[2]), (11, &old[3])] {
         let (title, lines) = &parts[title];
         let said: Vec<&str> = lines.iter().copied().filter(|line| !line.starts_with("-- ")).collect();
         let kept: usize = said.iter().map(|line| line.len() + 1).sum();
@@ -340,6 +407,77 @@ fn e2e_debug_an_export_is_never_too_long() {
         }
     }
     assert!(looked_at >= 4, "{looked_at}: nothing was too long");
+}
+
+/// The middle of a long log is left out, and that is where a mark is: it is set while something moves. So all marks of all starts are
+/// before all else, each below the first line of its start, and so is what went wrong. The middle says that they are not in it.
+#[test]
+fn e2e_debug_an_export_has_whatever_was_marked() {
+    let folders = Folders::new("marks");
+    let long = |name: &str, first: &str, inside: &[&str]| {
+        let filler = |half: &str| (0..15_000).map(|n| format!("14:05:59.071 {name}, {half} half, line {n}\n")).collect::<String>();
+        let inside: String = inside.iter().map(|line| format!("14:06:01.500 {line}\n")).collect();
+        format!("14:03:12.408 {first}\n{}{inside}{}", filler("first"), filler("second"))
+    };
+    let first = ["Atlas 0.2.0, commit 0123abcd, starts on 2026-12-25", "Atlas 0.1.0, commit 89ef4567, starts on 2026-12-24"];
+    // (An older package has written the second one. The one between them has nothing to say.)
+    let marks = ["mark 1: slow, camera 1.5 2.5", "mark 1 again: --lat 1 --lon 2", "switched: air off"];
+    let wrong = ["E error: the device is lost", "makes a program: the globe", "made in 12 ms"];
+    folders.has("log.0", long("the last one", first[0], &[marks[0], marks[1], wrong[0]]));
+    folders.has("log.1", "14:05:59.071 Atlas 0.2.0\n14:05:59.071 a remark 7: nobody has marked this\n");
+    folders.has("log.2", long("an older one", first[1], &[wrong[1], marks[2], marks[0], wrong[2]]));
+    let phone = Phone::new(&folders.model());
+    run(&phone, |window| {
+        log(format_args!("mark 1: of now"));
+        window.export(Export::Save, "")
+    })
+    .expect("a file");
+    let this = fs::read_to_string(folders.0.join("own/log.0")).expect("a text");
+    let (this, now) = (this.lines().next().expect("a line"), this.lines().find(|line| line.ends_with("of now")).expect("the mark"));
+
+    let text = text_of(&phone.shared_files()[0]);
+    let parts = parts(&text);
+    let of = |title: &str| &parts.iter().find(|(name, _)| *name == title).expect("this part").1;
+    let at = |line: &str| format!("14:06:01.500 {line}");
+    let starts = [
+        format!("-- this start: {this}"),
+        format!("-- 1 before this one: 14:03:12.408 {}", first[0]),
+        format!("-- 3 before this one: 14:03:12.408 {}", first[1]),
+    ];
+    assert_eq!(*of(MARKED), [&starts[0], now, &starts[1], &at(marks[0]), &at(marks[1]), &starts[2], &at(marks[2]), &at(marks[0])]);
+    assert_eq!(*of(WRONG), [&starts[1], &at(wrong[0]), &starts[2], &at(wrong[1]), &at(wrong[2])]);
+    assert!(text.find(MARKED) < text.find("How it has ended before"));
+    for start in ["1 before this one", "3 before this one"] {
+        let left_out: Vec<&&str> = of(start).iter().filter(|line| line.starts_with("-- ")).collect();
+        let [line] = left_out[..] else { panic!("{left_out:?}") };
+        assert!(line.contains("What was marked and what went wrong is at the beginning"), "{line}");
+        assert!(!of(start).iter().any(|line| line.contains("mark 1")), "{start}: it was to be too long");
+    }
+}
+
+/// There is an end to that as well, and the newest marks are those that matter. Whatever goes wrong again and again takes no room from
+/// them.
+#[test]
+fn e2e_debug_an_export_has_the_newest_marks() {
+    let folders = Folders::new("newest");
+    let lines = |begin: &str, count: usize| -> Vec<String> {
+        (0..count).map(|n| format!("14:05:59.071 {begin} {n}: a line of some length")).collect()
+    };
+    let (marks, wrong) = (lines("mark", 1000), lines("E error", 5000));
+    folders.has("log.0", format!("the first line\n{}\n{}\n", marks.join("\n"), wrong.join("\n")));
+    folders.has("log.1", "14:05:59.071 mark 1: of long ago\n");
+    let phone = Phone::new(&folders.model());
+    run(&phone, |window| window.export(Export::Save, "")).expect("a file");
+    let text = text_of(&phone.shared_files()[0]);
+    let parts = parts(&text);
+    for (title, all) in [(MARKED, &marks), (WRONG, &wrong)] {
+        let lines = &parts.iter().find(|(name, _)| *name == title).expect("this part").1;
+        let [first, kept @ .., last] = &lines[..] else { panic!("{lines:?}") };
+        assert_eq!((*first, *last), ("-- 1 before this one: the first line", "-- What is older has no room here."));
+        assert_eq!(kept, &all[all.len() - kept.len()..], "{title}");
+        let bytes: usize = kept.iter().map(|line| line.len() + 1).sum();
+        assert!((16_000..=16 << 10).contains(&bytes), "{title}: {bytes} bytes");
+    }
 }
 
 /// Whatever the system, a driver or the program says: in the file is only what one can see. Nothing in it means something to a

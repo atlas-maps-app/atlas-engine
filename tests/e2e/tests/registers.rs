@@ -4,7 +4,6 @@
 
 #![forbid(unsafe_code)]
 
-use atlas_engine::shaders_gen::{ENLARGE_FRAG, ENLARGE_VERT};
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, aurora, pipeline_key};
@@ -55,9 +54,8 @@ const EXCEPTIONS: [(&str, usize); 14] = [
     (ON_A_SURFACE, 58),
     // The same way through the lights, with nothing to keep for a picture.
     (FILLS_IMAGE, 54),
-    // As with a table of the air alone: the image is read last, and then nothing else is kept. (It was 34 until 2026-12-25, while
-    // it worked out how large the image is, and did not ask it.)
-    (OUT_OF_AN_IMAGE, 32),
+    // As with a table of the air alone, and where in the picture the pixel is: the image is read last.
+    (OUT_OF_AN_IMAGE, 34),
     // At every step along a ray: where that is and how the sun stands to it, how deep the air is above its beginning,
     // and what came together so far. It runs for no more than the 6,144 texels of a table, and not for every picture.
     ("air_table.frag", 49),
@@ -76,12 +74,10 @@ const EXCEPTIONS: [(&str, usize); 14] = [
 /// What each half of a program for corners keeps where that is most: the one that says where a corner is, and the one
 /// that says the rest. Compilers for Arm's GPUs make two programs of every one, and each has to find room by itself. As
 /// above, one that gets better is to be written down as that.
-const HALVES: [(&str, [usize; 2]); 12] = [
+const HALVES: [(&str, [usize; 2]); 11] = [
     // It hands on sixteen numbers that are the same for all of a table: it has three corners.
     ("air_table.vert", [8, 21]),
     ("cover.vert", [2, 0]),
-    // A triangle over all of the picture, and where in the smaller world its corners are.
-    ("enlarge.vert", [2, 2]),
     // (When the glare of the Moon and light and shadow on the ground had met in it the second one kept 32, and a G52 had
     // one thread for it. Since then what is handed on is said last.)
     ("globe.vert", [25, 23]),
@@ -118,7 +114,7 @@ fn count(most: &mut Most, name: &'static str, program: &[u32]) {
 
 fn count_all() -> Vec<(&'static str, usize)> {
     let mut most = Most::new();
-    let whole: [(&'static str, &[u32]); 10] = [
+    let whole: [(&'static str, &[u32]); 8] = [
         ("air_table.vert", &AIR_TABLE_VERT),
         ("air_table.frag", &AIR_TABLE_FRAG),
         ("land.vert", &LAND_VERT),
@@ -127,8 +123,6 @@ fn count_all() -> Vec<(&'static str, usize)> {
         ("cover.vert", &COVER_VERT),
         ("name.vert", &NAME_VERT),
         ("name.frag", &NAME_FRAG),
-        ("enlarge.vert", &ENLARGE_VERT),
-        ("enlarge.frag", &ENLARGE_FRAG),
     ];
     for (name, program) in whole {
         count(&mut most, name, program);
@@ -243,13 +237,12 @@ fn halves() -> BTreeMap<&'static str, [usize; 2]> {
         let most = most.entry(name).or_insert(keeps);
         *most = [0, 1].map(|half| keeps[half].max(most[half]));
     };
-    let whole: [(&'static str, &[u32]); 6] = [
+    let whole: [(&'static str, &[u32]); 5] = [
         ("air_table.vert", &AIR_TABLE_VERT),
         ("land.vert", &LAND_VERT),
         ("cover.vert", &COVER_VERT),
         ("name.vert", &NAME_VERT),
         ("ground.vert", &GROUND_VERT),
-        ("enlarge.vert", &ENLARGE_VERT),
     ];
     whole.into_iter().for_each(|(name, program)| count(name, program));
     let mut room = vec![0; GLOBE_VERT.len().max(NAME_TURNED_VERT.len()).max(LINE_VERT.len())];
@@ -277,12 +270,10 @@ fn halves() -> BTreeMap<&'static str, [usize; 2]> {
     most
 }
 
-/// The programs that the engine carries, as [`files`] has them, of other crates and its own. (That of the panel is in debug builds only.)
+/// The programs that the engine carries, as [`files`] has them.
 fn carried() -> BTreeSet<String> {
     let lines = include_str!("../../../crates/atlas_engine/src/packed.rs").lines();
-    let named = lines.filter_map(|line| line.trim().split_once(" = "));
-    let of_all = named.filter(|(_, from)| from.starts_with("atlas_") || from.starts_with("crate::shaders_gen"));
-    of_all.map(|(name, _)| name.to_lowercase().replace('_', ".")).collect()
+    lines.filter_map(|line| line.trim().split_once(" = atlas_")).map(|(name, _)| name.to_lowercase().replace('_', ".")).collect()
 }
 
 /// Which programs these names are of. (With dots only: `packed.rs` cannot say where one is in a name.)

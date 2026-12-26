@@ -342,12 +342,8 @@ impl<'a> There<'a> {
 
     /// Who looks for those layers and lines only that are on. The others are as if there were no data. `None`
     /// for one who sees none of the ground, or is nowhere.
-    ///
-    /// `share` is how many pixels the view has where people see one ([`Frame::share`]): the ground has the detail that
-    /// is seen in the picture, not less because the world is drawn smaller and enlarged.
-    pub(crate) fn eye(&self, view: &View, share: f64, features: Features) -> Option<Eye> {
+    pub(crate) fn eye(&self, view: &View, features: Features) -> Option<Eye> {
         let mut eye = Eye::new(view, self.lists.levels)?;
-        eye.largest = (LARGEST * eye.pixel * share).min(1.0);
         eye.parts = Layer::ALL.into_iter().filter(|layer| features.contains(layer.feature())).fold(0, |set, layer| set | bit(layer));
         let lines = Line::ALL.into_iter().filter(|line| features.contains(line.feature())).fold(0, |set, line| set | line_bit(line));
         let lines = lines & self.lists.parts;
@@ -674,7 +670,7 @@ impl Land {
     /// The same of those layers only that are on. The others are as if there were no data.
     pub fn emit_parts(&self, frame: &mut Frame, view: &View, features: Features) -> bool {
         let there = self.there();
-        there.eye(view, frame.share(), features).is_some_and(|eye| there.draw(frame, &eye))
+        there.eye(view, features).is_some_and(|eye| there.draw(frame, &eye))
     }
 }
 
@@ -1372,50 +1368,6 @@ mod tests {
         words.dedup();
         assert_eq!(words.len(), all, "a line in two draws");
         words
-    }
-
-    /// A world that is drawn smaller and enlarged has the detail that the picture shows, not that of a smaller picture: the
-    /// same tiles, and the same lines in them. (It shows half a pixel more at the edges, and a little more behind the horizon,
-    /// so there may be a tile more. And one that is behind the viewer and close beside the picture may be left out by one
-    /// view and not by the other.)
-    #[test]
-    fn a_world_drawn_smaller_has_the_same_tiles() {
-        use atlas_frame::{FrameTarget, OutputMode, scale};
-        let mut random = Random(0x5ca1_e001);
-        let (land, _) = courses_with(&mut random, [Cover::All, Cover::None, Cover::All], 1);
-        let (features, mut frames) =
-            (Features::ALL.with(Features::ICE).with(Features::RIVERS).with(Features::BORDERS), [Frame::new(), Frame::new()]);
-        let features = features.with(Features::LAND).with(Features::LAKES);
-        let (mut all, mut more, mut less, mut of_a_small_one) = (0, 0, 0, 0);
-        for n in 0..3000 {
-            let view = View { density: [2.0, 2.6, 3.5][n % 3], ..random.view(SIZES[n % SIZES.len()]) };
-            let picture = [view.width, view.height];
-            let Some(world) = scale::world(picture, random.range(0.5, 1.0) as f32) else { continue };
-            let small = view.smaller(world);
-            for (frame, (view, world)) in frames.iter_mut().zip([(&view, None), (&small, Some(world))]) {
-                frame.reset();
-                frame.target = FrameTarget { width: picture[0], height: picture[1], output: OutputMode::SdrSrgb };
-                frame.world = world;
-                land.emit_parts(frame, view, features);
-            }
-            let kinds = Layer::ALL.len() + Line::ALL.len();
-            let tiles = |frame: &Frame, kind: usize| -> HashSet<(u32, u32, [u32; 3])> {
-                let tiles =
-                    Layer::ALL.get(kind).map_or_else(|| frame.lines_of(Line::ALL[kind - Layer::ALL.len()]), |layer| frame.tiles_of(*layer));
-                tiles.iter().map(|tile| (tile.first, tile.count, [tile.push[0], tile.push[1], tile.push[2]])).collect()
-            };
-            for kind in 0..kinds {
-                let [seen, drawn] = [0, 1].map(|n| tiles(&frames[n], kind));
-                (all, more, less) = (all + seen.len(), more + drawn.difference(&seen).count(), less + seen.difference(&drawn).count());
-            }
-            // If the detail went by the pixels that are drawn there would be fewer.
-            frames[1].reset();
-            frames[1].target = FrameTarget { width: world[0], height: world[1], output: OutputMode::SdrSrgb };
-            land.emit_parts(&mut frames[1], &small, features);
-            of_a_small_one += (0..kinds).map(|kind| tiles(&frames[1], kind).len()).sum::<usize>();
-        }
-        println!("{all} tiles, {more} more and {less} less, {of_a_small_one} for a small picture");
-        assert!(all > 25_000 && more < all / 50 && less < all / 2_000 && of_a_small_one < all * 19 / 20);
     }
 
     /// Dashes are drawn in tiles that may be so many times as large as others as the screen is finer than

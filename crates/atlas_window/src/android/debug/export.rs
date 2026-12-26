@@ -6,6 +6,7 @@ use super::super::*;
 use super::ended::ends;
 use super::java::{Java, number, thing};
 use super::kept::{self, STARTS, at, calendar, file_of};
+use super::marked::{MARKS, MATTERS, is_mark, matters, newest};
 use super::system_log;
 use crate::debug::{COMMIT, Export};
 use crate::ndk::java::*;
@@ -30,8 +31,12 @@ In it are:
   phone is;
 - what the program and the driver of the GPU have said, and why the program has ended before, as Android tells that.
 The program puts no names of people in it, no accounts, and no files, and Android gives it no lines of other programs.
-Where something was too long there is a line that says how much is left out.
+What somebody has marked stands first. Where something was too long there is a line that says how much is left out.
 ";
+
+/// What the middle of a long start is, so that nobody looks for a mark there.
+const OF_A_START: &str = ": where the camera was, how quick the pictures were, and what else was said. What was marked and what went wrong is \
+    at the beginning of all this";
 
 /// One text, piece by piece.
 struct Paper(Vec<u8>);
@@ -49,15 +54,16 @@ impl Paper {
         let _ = fmt::Write::write_fmt(self, words);
     }
 
-    /// A file: all of it, or so many bytes of its beginning and of its end, in whole lines, and as long as there is room.
-    fn add(&mut self, file: &Path, first: usize, last: usize) {
+    /// A file: all of it, or so many bytes of its beginning and of its end, in whole lines, and as long as there is room. If
+    /// something is left out the line that says so says this of it, too.
+    fn add(&mut self, file: &Path, first: usize, last: usize, of_it: &str) {
         let room = (MOST - FOR_WORDS).saturating_sub(self.0.len());
         let last = last.min(room);
         match pieces(file, first.min(room - last), last) {
             Ok((begin, left_out, end)) => {
                 self.0.extend(plain(&begin).as_bytes());
                 if left_out > 0 {
-                    self.say(format_args!("-- {left_out} bytes are left out here.\n"));
+                    self.say(format_args!("-- {left_out} bytes are left out here{of_it}.\n"));
                 }
                 self.0.extend(plain(&end).as_bytes());
             }
@@ -67,7 +73,7 @@ impl Paper {
 }
 
 /// The beginning of a file, how many bytes come after it that are left out, and the end.
-fn pieces(file: &Path, first: usize, last: usize) -> Result<(Vec<u8>, u64, Vec<u8>), atlas_sys::Error> {
+pub(super) fn pieces(file: &Path, first: usize, last: usize) -> Result<(Vec<u8>, u64, Vec<u8>), atlas_sys::Error> {
     let file = File::open(file)?;
     let long = file.size()?;
     let read = |from: u64, most: usize| {
@@ -98,6 +104,15 @@ unsafe fn text(activity: *mut ANativeActivity, level: i32, now: i64, about: &str
     paper.say(format_args!("{WHAT}\nWritten on {}, by version {version} of the program, commit {COMMIT}.\n", at(now)));
     paper.say(format_args!("\n== What the program says of itself\n{}\n", plain(&about.as_bytes()[..about.len().min(ABOUT)])));
 
+    // (Without a file there are only the last lines, which are below.)
+    if let Some(kept) = kept::kept() {
+        let or = |text: String, none: &str| if text.is_empty() { none.into() } else { text };
+        let marks = or(newest(&kept.folder, is_mark, MARKS), "(Nobody has marked or switched anything.)\n");
+        paper.say(format_args!("\n== What was marked\n{marks}"));
+        let wrong = or(newest(&kept.folder, matters, MATTERS), "(There is nothing.)\n");
+        paper.say(format_args!("\n== What went wrong, and which programs the GPU was to make\n{wrong}"));
+    }
+
     paper.say(format_args!("\n== How it has ended before\n"));
     if level < EXIT_REASONS.from {
         paper.say(format_args!("(Android remembers that from version 11 on.)\n"));
@@ -117,7 +132,7 @@ unsafe fn text(activity: *mut ANativeActivity, level: i32, now: i64, about: &str
         return paper.0;
     };
     paper.say(format_args!("\n== This start\n"));
-    paper.add(&file_of(&kept.folder, 0), 48 << 10, 336 << 10);
+    paper.add(&file_of(&kept.folder, 0), 48 << 10, 336 << 10, OF_A_START);
 
     paper.say(format_args!("\n== What the system's log has of it now\n"));
     let now = kept.folder.join("system.0");
@@ -125,20 +140,20 @@ unsafe fn text(activity: *mut ANativeActivity, level: i32, now: i64, about: &str
         paper.say(format_args!("({why})\n"));
     }
     if now.is_file() {
-        paper.add(&now, 0, 192 << 10);
+        paper.add(&now, 0, 192 << 10, "");
         let _ = remove_file(&now);
     }
 
     let then = kept.folder.join(system_log::AFTERWARDS);
     if then.is_file() {
         paper.say(format_args!("\n== What the system's log had at the first start after the last time that something went wrong\n"));
-        paper.add(&then, 0, 192 << 10);
+        paper.add(&then, 0, 192 << 10, "");
     }
     for start in 1..STARTS {
         let file = file_of(&kept.folder, start);
         if file.is_file() {
             paper.say(format_args!("\n== {start} before this one\n"));
-            paper.add(&file, 16 << 10, 80 << 10);
+            paper.add(&file, 16 << 10, 80 << 10, OF_A_START);
         }
     }
     paper.0
@@ -190,8 +205,9 @@ fn save(java: &Java, context: jobject, name: &CStr, text: &[u8]) -> Result<jobje
             // SAFETY: Java has just said that this is its number. It stays open until it is told to close it.
             unsafe { write_to(number, text) }.map_err(|why| format!("{why}"))
         });
-        java.call(&CLOSE, open, &[])?;
-        written?;
+        // (It is closed either way. If both go wrong, what has gone wrong first is what matters.)
+        let closed = java.call(&CLOSE, open, &[]);
+        written.and(closed)?;
         let done = java.object(&NEW_VALUES, null_mut(), &[])?;
         pending(done, 0)?;
         match java.number(&UPDATE, resolver, &[thing(file), thing(done), nothing, nothing])? {

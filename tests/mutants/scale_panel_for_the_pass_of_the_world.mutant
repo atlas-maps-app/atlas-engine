@@ -1,8 +1,0 @@
-# The program for the panel is one for the last part of the world's pass, also where it is drawn in the pass that enlarges.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --features debug --test debug_panel e2e_a_panel_has_all_its_pixels_over_a_smaller_world
---- find
-            stats.pipelines_created += self.prepare_panel(frame, upper)?;
---- replace
-            stats.pipelines_created += self.prepare_panel(frame, to)?;
---- end

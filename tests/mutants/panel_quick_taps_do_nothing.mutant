@@ -3,7 +3,7 @@ file: crates/atlas_app/src/fly/panel.rs
 killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_quick_tap
 --- find
             panel.wants = Some((Long::Export(how), app.drawn));
-            panel.changes += 1;
+            panel.sheet.wants_a_picture();
 
 --- replace
             panel.wants = Some((Long::Export(how), app.drawn));

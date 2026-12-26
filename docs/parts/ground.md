@@ -55,7 +55,8 @@ all of them, and of each piece nothing is kept but its 33 x 33 heights and [one 
 - **Pieces on the edge of a face** have walls, too. The corners there are the same for both faces, but each counts them from a place of
   its own, and in 32 bits they are up to 0.0003 pixels apart. That was a blue pixel in one of some 50 pictures with such an edge in sight.
 - **From above 2,000 km there are none.** Up to there no more than 950 are in sight though all of the globe were land, and a frame
-  has room for 1,024.
+  has room for 1,024. **All is sea then**, a blue ball with names on it. That is also the first picture for whoever gives no
+  `--alt`, as the program begins 12,000 km up. Its help says so.
 
 ## Corners in 32 bits
 
@@ -182,7 +183,6 @@ in October.
 | `2k triangles` | one piece: beside `no air table` it says what the pass with depth costs. A driver that joins its two parts needs next to nothing for that; one that does not writes depth and slopes to memory and reads them, 16 bytes for each pixel |
 | `100k triangles`, `1M triangles`, `2M triangles` | 49, 489 and 977 pieces, those in sight or the same ones again: beside the line before, what so many small triangles cost, with depth and a slope and nothing else. The most are nearly as many as a frame has room for |
 | `2k counted`, `100k counted`, `1M counted` | the same, and all pieces drawn once more to count in each pixel what is behind the ground: twice as many triangles, and a depth buffer with a count in it (`D32_SFLOAT_S8_UINT`) |
-| `world at 0.9`, `0.7`, `0.5` | the view as people get it, drawn at so much of its width and height, and [enlarged](pace.md#a-smaller-world-enlarged) |
 | `again` | the first once more. If it is slower the phone has got warm |
 
 Before all that the log says whether there is such a buffer. If not the lines with a count are left out.
@@ -249,6 +249,10 @@ ground of one degree.
 - `e2e_counting_behind_the_ground_changes_no_picture`: nor does it leave anything behind, and a device without such a buffer refuses. That the count
   is right is not tested, because nobody can read it.
 - `e2e_on_android_the_ground_says_what_triangles_cost`: all lines of the table, on a phone's window that is made up.
+- Its life (`tests/e2e/tests/ground_life.rs`): each call that a ground consists of fails once, in a file and in a window, when it comes, when another one
+  takes its place, when the picture gets another size, when something is counted, and in the first picture. Then the engine says which call it was, nothing is left behind, and
+  the next try gives the right picture. Grounds, names, stars, relief, buildings and sizes come and go in any order, and each picture is that of an
+  engine which never had anything else. While a frame is on its way nothing goes that it is drawn with.
 - `e2e_a_ground_that_is_off_is_absent`, `e2e_there_are_no_buildings_where_the_ground_has_a_surface`, `e2e_the_ground_costs_what_it_says`: what
   they say.
 - That each place in a picture is drawn once, by a piece that is off by no more than a pixel, and that walls close every gap between two
@@ -269,7 +273,14 @@ ground of one degree.
   geoid, which is up to 106 m away from the ellipsoid, and nobody takes that into account.
 - **Narrow water goes on coarser levels.** An average with any land in it is above 0, and a level is chosen by how far heights are off, not by how
   far a shore is aside. A river 400 m wide and at 0 m, in a plain of 3 to 10 m, is gone from 30 km up: 12,537 of 518,400 pixels are land where the
-  finest level has water, and 589 from 300 km. That ends when land, lakes and rivers come out of the map, as they do without mountains.
+  finest level has water, 10,917 from 100 km and 589 from 300 km. So wide water has to be to be there:
+
+  | level | 11 | 10 | 9 | 8 | 7 | 6 | 5 |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | water, km | 0.19 | 0.28 | 0.47 | 0.7 to 1.1 | 1.9 | 3.3 | 5.5 |
+
+  On level 4 it is more still. That gets better with [a mask of land and water](heights.md#water-on-its-coarser-levels) beside the heights, and ends when land, lakes and
+  rivers come out of the map, as they do without mountains.
 - **Low plains are up to 6 m too high**, see above, and from far away a plain at the horizon can still be under water by a line of
   pixels: a GPU puts corners on a grid of a 16th to a 256th of a pixel, and at 170 km the first of these is 40 m.
 - **Everything above 0 is land**, lakes too, and nothing says where the sea ends but the heights.
@@ -288,6 +299,9 @@ ground of one degree.
 - **Whose heights they are** is in the log and in every picture that is written to a file, but nowhere on the screen.
 - **What a finger touches at a flat angle** or above itself turns the view and does not move the camera, as with the sky: at less than eight
   degrees a point of the picture is far too long a way.
+- **A single pixel can be open** for whoever looks along the walls at the steepest places: one pixel in 400 pictures of 480 x 300, each from
+  2 m above one of the 2,000 steepest of 400,000 places in the degree around Mount Everest (up to 88.7 degrees). That is with SwiftShader, which puts corners on a grid of 1/16 of a pixel;
+  no GPU has been tried.
 - **Whoever flies towards a steep wall** is lifted over it at once, within one picture if it is that steep. That is so where a part of the Earth ends.
 - **No phone has drawn it.** Nobody knows what so many small triangles cost there. That has to be [asked](#what-a-phone-is-asked).
 

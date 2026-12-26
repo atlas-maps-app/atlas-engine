@@ -1,5 +1,5 @@
 # Upright it covers more than half of the picture.
-file: crates/atlas_app/src/fly/panel/paper.rs
+file: crates/atlas_app/src/fly/sheet/paper.rs
 killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel it_is_the_lower
 --- find
 (width, height / 2)

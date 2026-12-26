@@ -86,13 +86,7 @@ const ALL: Features = NAMED.with(Features::LAND).with(Features::LAKES).with(Feat
 
 /// Of a view as people see it, for a display that is turned like this.
 fn frame_of(view: &View, turn: Turn, features: Features) -> Frame {
-    scaled(view, turn, features, 1.0)
-}
-
-/// The same with the world drawn smaller, and enlarged.
-fn scaled(view: &View, turn: Turn, features: Features, scale: f32) -> Frame {
     let mut frame = Frame::new();
-    frame.scale = scale;
     let land = features.contains(Features::LAND).then(|| &World::with_lines().land);
     let scene = Scene { land, names: Some(&few_names().chosen), ..Scene::default() };
     build_frame_turned(&mut frame, view, turn, &scene, &Settings { features, tier: 1, output: SDR }).expect("frame");
@@ -224,46 +218,6 @@ fn e2e_a_turned_display_shows_the_same_picture() {
             for (k, pixel) in seen.iter().enumerate() {
                 let at = turned((k as u32 % size.0, k as u32 / size.0), size, turns);
                 assert_eq!(image[(at.1 * across + at.0) as usize], *pixel, "{what}, {turns} quarters");
-            }
-        }
-        drop(eng);
-        assert_eq!(android::surfaces(1), 0);
-    }
-}
-
-/// A world that is drawn smaller is so by the picture that people see, however the display is turned: as many pixels, only that
-/// the image has them the other way round. And enlarged it is the same picture. (A pixel is made of four of the world. So four
-/// times as many may be others as in a picture that is not enlarged, above.)
-#[test]
-fn e2e_a_turned_display_enlarges_the_same_world() {
-    let _gpu = on_android();
-    let size = (192, 120);
-    place(1, window(size, 0));
-    let (corners, words) = (Some(&World::with_lines().corners), Some(&few_names().words));
-    let mut off = engine(size.0, size.1, SDR);
-    off.set_land(corners).unwrap();
-    off.set_names(words).unwrap();
-    for turns in 0..4 {
-        place(1, window(size, turns));
-        android::look(true);
-        let mut eng = engine_on(1);
-        eng.set_land(corners).unwrap();
-        eng.set_names(words).unwrap();
-        for (what, view, features, limits) in [("the globe", globe(size), GLOBE, (1, 0.04)), ("Norway", norway(0, size), ALL, (64, 0.08))] {
-            for scale in [0.9, 0.6] {
-                let frame = scaled(&view, eng.turn(), features, scale);
-                let [w, h] = atlas_frame::scale::world([size.0, size.1], scale).expect("a smaller world");
-                assert_eq!(frame.world, Some(if turns % 2 == 0 { [w, h] } else { [h, w] }), "{what}, {turns} quarters");
-                assert!(eng.capture_next_frame());
-                assert_eq!(eng.render(&frame).unwrap().presents, 1);
-                off.render(&scaled(&view, Turn::None, features, scale)).unwrap();
-                let right = decode_rgb8(off.pixel_layout(), off.pixels());
-                let shown = android::shown(1).expect("a picture");
-                assert_eq!((shown.width, shown.height, shown.was_turned, shown.was_stretched), (size.0, size.1, false, false));
-                let found = apart(&rgb(&shown), &right);
-                assert!(found.0 <= limits.0 && found.1 <= limits.1, "{what} at {scale}, {turns} quarters: {found:?}");
-                let whole = upright(&mut off, &view, features);
-                assert!(apart(&whole, &right).1 > 0.1, "{what} at {scale} would hide a mistake");
             }
         }
         drop(eng);

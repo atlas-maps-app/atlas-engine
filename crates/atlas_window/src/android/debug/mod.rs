@@ -7,6 +7,7 @@ mod export;
 mod heat;
 mod java;
 mod kept;
+mod marked;
 mod paint;
 mod starts;
 mod system_log;

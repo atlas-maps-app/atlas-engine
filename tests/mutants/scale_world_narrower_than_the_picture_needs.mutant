@@ -1,8 +1,0 @@
-# The world is not as wide as the picture needs at its factor, so that what lies beside it is seen.
-file: crates/atlas_frame/src/scale.rs
-killed-by: -p atlas_frame --lib scale::
---- find
-(wide - 1.0e-9).ceil()
---- replace
-(wide - 1.0e-9).floor()
---- end
