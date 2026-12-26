@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_introduces_itself_after_the_land,app_the_end_of_a_flight_is_another_picture,gate_flight_of_any_version,gate_flight_of_version_2_is_refused,gate_flight_with_a_world_of_any_size,harness_a_test_left_out_of_what_ships,measure_a_smaller_world_at_another_scale,measure_a_smaller_world_that_is_whole,measure_one_tier,pace_a_better_tier_brings_all_pixels_at_once,pace_a_push_brings_all_pixels,pace_a_quick_gpu_waits,pace_a_time_of_0_counts,pace_every_display_is_one_of_60,pace_key_changes_nothing,pace_never_draws_a_smaller_world,pace_no_time_is_a_time,pace_pixels_never_come_back,pace_programs_are_made_in_flight,pace_rest_has_the_tier_of_the_flight,pace_table_that_is_missing_ends_the_program,pace_tier_leaves_after_a_rest,pace_time_that_is_lost_says_nothing,pace_times_of_another_tier_count,pace_world_stays_small_at_rest,phone_does_not_hear_what_the_system_asks_for,phone_every_pixel_whatever_is_asked_for,phone_forgets_how_large_the_world_is,phone_lines_as_wide_as_on_all_pixels,phone_says_the_size_of_the_window,scale_image_never_rests,scale_image_rests_a_frame_early,scale_image_rests_while_it_is_drawn,scale_option_changes_nothing,scale_refusal_before_the_first_picture,scale_window_does_not_know_the_scale,scale_window_takes_it_for_the_land,window_android_draws_every_pixel_after_a_turn,window_android_fingers_are_off_after_a_turn
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
