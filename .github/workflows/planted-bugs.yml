@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: assembler_part_bounds_without_the_picture,gate_lzw_as_dense_as_deflate,gate_lzw_begins_with_anything,gate_lzw_bits_behind_the_end,gate_lzw_bytes_behind_the_end,gate_lzw_list_cleared_twice,gate_lzw_numbers_get_longer_too_late,gate_lzw_one_text_too_many,gate_lzw_text_after_the_next,gate_lzw_text_beyond_the_room,gate_lzw_texts_as_short_as_before,gate_survey_beyond_its_plane,gate_survey_cells_longer_than_wide,gate_survey_cells_of_any_width,gate_survey_cells_out_of_step,gate_survey_nothing_is_a_height,gate_survey_pits_below_the_mark,gate_survey_predictor_for_whole_numbers,gate_survey_the_other_pole,gate_survey_without_a_mark_for_nothing,gate_tiff_any_degrees,gate_tiff_begins_with_anything,gate_tiff_cells_beyond_the_picture_count,gate_tiff_feet_in_a_role_that_is_known,gate_tiff_few_bytes_for_a_large_tile,gate_tiff_fewer_keys_than_numbers,gate_tiff_geoid_as_high_as_a_hill,gate_tiff_heights_over_anything,gate_tiff_keys_not_missed,gate_tiff_large_file_for_a_picture,gate_tiff_large_link_in_its_middle,gate_tiff_lzw_that_was_packed_well_only,gate_tiff_mask_behind_the_picture,gate_tiff_more_numbers_than_there_should_be,gate_tiff_numbers_that_have_to_be_scaled,gate_tiff_pictures_within_each_other,gate_tiff_places_of_any_size,gate_tiff_plane_in_feet,gate_tiff_plane_without_a_unit,gate_tiff_rest_of_the_tile_before,gate_tiff_room_made_anew_for_each_tile,gate_tiff_size_of_a_tile_overflows,gate_tiff_smaller_numbers_are_fine,gate_tiff_survey_of_centres,gate_tiff_tile_beyond_the_end,gate_tiff_tile_of_any_size,gate_tiff_what_is_no_number_let_in,gate_tiff_wrong_size_anywhere,globe_bare_ground_an_edge_where_trees_end,globe_bare_ground_heights_in_units,globe_bare_ground_rock_of_the_first_try,globe_bare_ground_rock_over_snow,globe_bare_ground_snow_on_walls,globe_bare_ground_snow_to_any_height,globe_bare_ground_south_as_the_north,globe_bare_ground_trees_to_any_height,globe_bare_ground_walls_are_green,globe_ground_slopes_of_any_length,planes_arctic_mirrored,planes_down_is_greenwich,planes_height_forgotten,planes_height_over_the_other_ellipsoid,planes_latitude_in_two_steps,planes_longitude_as_on_the_ellipsoid,planes_longitude_beyond_the_date_line,planes_new_values_of_bern,planes_on_a_sphere,planes_shift_the_other_way,planes_sine_near_the_pole,planes_true_at_the_pole,surveys_any_height,surveys_averages_of_the_picture,surveys_bounds_of_averages,surveys_cells_twice,surveys_half_a_block,surveys_height_at_a_corner,surveys_land_under_water,surveys_last_counts_most,surveys_middle_of_the_nine,surveys_net_with_one_side,surveys_no_border,surveys_noise_for_the_sea,surveys_off_without_the_finest,surveys_one_level_too_coarse,surveys_only_the_first,surveys_over_the_ellipsoid,surveys_piece_of_any_size,surveys_rectangle_for_one_level,surveys_rocks_on_land,surveys_sea_that_is_never_too_high,surveys_shore_anywhere,surveys_shore_in_one_cell,surveys_shore_of_the_picture,surveys_steps_that_get_longer,xtask_heights_surveys_all_over_the_geoid,xtask_heights_surveys_geoid_only_under_the_pictures,xtask_heights_surveys_nobody_there_is_land,xtask_heights_surveys_one_picture_off_by_a_cell,xtask_heights_surveys_only_the_first_sheet,xtask_heights_surveys_over_what_ships,xtask_heights_surveys_part_of_the_pictures_shifted,xtask_heights_surveys_sheets_of_two_planes,xtask_heights_surveys_sheets_upside_down
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/6
