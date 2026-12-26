@@ -1,6 +1,7 @@
 //! Somebody who has a phone in the hand that is played, as `program.rs` plays it, and sees and touches what lies over the picture there: for
-//! the tests of the debug package's panel. What they read is read out of the picture that people see, and what they do is done with
-//! fingers where they see the buttons.
+//! the tests of the debug package's panel and of the page about the internet. What they read is read out of the picture that people see,
+//! and what they do is done with fingers where they see the buttons.
+#![allow(dead_code)] // nobody needs all of it
 
 use atlas_android::ANativeActivity_onCreate;
 use atlas_engine::vulkan_trace::android as vulkan;
@@ -92,6 +93,7 @@ impl<'a> Person<'a> {
 
     /// What people see: width and height, and red, green and blue of each pixel.
     pub fn picture(&self) -> Option<(u32, Vec<[u8; 3]>)> {
+        #[cfg(feature = "debug")]
         if self.by_hand.is_some() {
             let seen = self.phone.painted()?;
             let color = |p: &u32| [*p as u8, (*p >> 8) as u8, (*p >> 16) as u8];

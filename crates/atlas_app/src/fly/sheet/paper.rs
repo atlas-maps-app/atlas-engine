@@ -21,6 +21,8 @@ pub const MADE_FOR: [u32; 2] = [36, 18];
 const ALONE: u32 = 1100;
 /// With fewer than so many across there is none: what is on its buttons would not fit.
 const LEAST_ACROSS: u32 = 33;
+/// A button that is alone over the picture has room for as many at least, its edges and all.
+const SMALL: [u32; 2] = [8, 4];
 /// And never more than this.
 pub const MOST: [u32; 2] = [64, 32];
 
@@ -75,11 +77,65 @@ impl Place {
         Self { at, columns, rows, scale, free: [0; 3], button: Self::button(density, scale) }
     }
 
+    /// Of a page that is as high as its words are, but no more than a half of the picture, at its lower edge. Or at its left one if it is
+    /// wider than high. `least`: how many characters its longest word takes. `most`: if so many are across, and a button has so many rows,
+    /// how many rows it may ever have to have in sight. That says how large its letters are and how wide it is, and so neither changes
+    /// with what is on it. `now`: likewise, how many it has to have in sight now, which may be more than a half, and how many it has in all.
+    pub fn of_words(
+        (width, height): (u32, u32),
+        density: f64,
+        least: u32,
+        most: impl Fn(u32, u32) -> u32,
+        now: impl Fn(u32, u32) -> [u32; 2],
+    ) -> Option<Self> {
+        let lies = width > height;
+        let wanted = whole(density + 0.5).max(1);
+        let mut place = None;
+        for scale in (wanted.div_ceil(2)..=wanted).rev() {
+            let (mut it, down) = (Self::laid((width, height), density, lies, scale), CELL[1] * scale);
+            let room = |it: &Self| if lies { it.down() } else { (height / down).min(MOST[1]).saturating_sub(it.free[2]) };
+            let is_enough = |it: &Self| it.across() >= least && most(it.across(), it.button) <= room(it);
+            let widest = if lies { (width / (CELL[0] * scale)).min(MOST[0]) } else { 0 };
+            while !is_enough(&it) && it.columns < widest {
+                it.columns += 1;
+            }
+            let was_enough = is_enough(&it);
+            if !lies {
+                let [in_sight, all] = now(it.across(), it.button);
+                it.rows = all.min(it.down()).max(in_sight).min(room(&it)) + it.free[2];
+                it.at[1] = height - it.rows * down;
+            }
+            if it.has_room() {
+                place = Some(it);
+            }
+            if was_enough {
+                break;
+            }
+        }
+        place
+    }
+
     fn half((width, height): (u32, u32), density: f64, lies: bool) -> Option<Self> {
-        let most = if lies { (width / 2, height) } else { (width, height / 2) };
+        let most = Self::share((width, height), lies);
         let wanted = whole(density + 0.5).max(1);
         let fits = (most.0 / (CELL[0] * MADE_FOR[0])).min(most.1 / (CELL[1] * MADE_FOR[1]));
-        let scale = fits.clamp(wanted.div_ceil(2), wanted);
+        let place = Self::laid((width, height), density, lies, fits.clamp(wanted.div_ceil(2), wanted));
+        place.has_room().then_some(place)
+    }
+
+    /// Whether what is on buttons fits, and some of them do.
+    fn has_room(&self) -> bool {
+        self.across() >= LEAST_ACROSS && self.rows >= 3 * self.button
+    }
+
+    /// How much of the picture is a half.
+    fn share((width, height): (u32, u32), lies: bool) -> (u32, u32) {
+        if lies { (width / 2, height) } else { (width, height / 2) }
+    }
+
+    /// Over one half of the picture, with letters of this size.
+    fn laid((width, height): (u32, u32), density: f64, lies: bool, scale: u32) -> Self {
+        let most = Self::share((width, height), lies);
         let (across, down) = (CELL[0] * scale, CELL[1] * scale);
         // The side along the edge of the picture is covered to the last pixel, though a character may not fit any more.
         let (columns, rows) = if lies { (most.0 / across, height.div_ceil(down)) } else { (width.div_ceil(across), most.1 / down) };
@@ -99,17 +155,24 @@ impl Place {
             [0, (columns * across).saturating_sub(width).div_ceil(across), bar]
         };
         let at = if lies { [0, 0] } else { [0, height - rows * down] };
-        let place = Self { at, columns, rows, scale, free, button };
-        (place.across() >= LEAST_ACROSS && rows >= 3 * button).then_some(place)
+        Self { at, columns, rows, scale, free, button }
     }
 
-    /// Of the button that opens it.
-    pub fn closed((width, height): (u32, u32), density: f64) -> Option<Self> {
-        let scale = Self::open((width, height), density)?.scale;
+    /// Of the button that opens it, with letters like those that are then on it.
+    pub fn closed(size: (u32, u32), density: f64) -> Option<Self> {
+        Self::off_the_corner(size, density, Self::open(size, density)?.scale)
+    }
+
+    /// Of a button that is as small as a finger allows, with letters that have room on it.
+    pub fn small(size: (u32, u32), density: f64) -> Option<Self> {
+        Self::off_the_corner(size, density, whole(FINGER * density / f64::from(SMALL[0] * CELL[0]) + 0.5).max(1))
+    }
+
+    fn off_the_corner((width, height): (u32, u32), density: f64, scale: u32) -> Option<Self> {
         let [corner, bar] = [OFF_THE_CORNER, BAR].map(|points| whole(Float::ceil(points * density)));
         let left = if width > height { bar } else { corner };
-        let wide = whole(Float::ceil(FINGER * density / f64::from(CELL[0] * scale))).max(8);
-        let button = Self::button(density, scale).max(4);
+        let wide = whole(Float::ceil(FINGER * density / f64::from(CELL[0] * scale))).max(SMALL[0]);
+        let button = Self::button(density, scale).max(SMALL[1]);
         let place = Self { at: [left, corner], columns: wide, rows: button, scale, free: [0; 3], button };
         let fits = left + wide * CELL[0] * scale <= width && corner + button * CELL[1] * scale <= height;
         fits.then_some(place)
@@ -200,7 +263,7 @@ pub const fn on(ground: Color) -> Look {
 }
 
 /// A button: which characters it has, from the first row and column to those behind the last, and what it does.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Button<What> {
     pub rows: [u32; 2],
     pub columns: [u32; 2],
@@ -259,12 +322,22 @@ impl<'a, What: Copy + PartialEq> Paper<'a, What> {
 
     /// From now on only the rows from here on are written to, moved up by so many.
     pub fn below(&mut self, row: u32, up: u32) {
-        (self.rows[0], self.up, self.wanted) = (row, up, 0);
+        self.between([row, self.place.down()], up);
+    }
+
+    /// The same of those from the first to the one behind the last.
+    pub fn between(&mut self, rows: [u32; 2], up: u32) {
+        (self.rows, self.up, self.wanted) = (rows, up, 0);
     }
 
     /// How many rows can be seen of those.
     pub fn seen(&self) -> u32 {
         self.rows[1].saturating_sub(self.rows[0])
+    }
+
+    /// The rows that there are.
+    pub fn down(&self) -> u32 {
+        self.place.down()
     }
 
     /// The columns that buttons have.
@@ -360,10 +433,15 @@ pub const INDENT: u32 = 2;
 
 /// Cuts a text into rows of so many characters, those behind the first one with some less, and hands them over with their
 /// numbers. How many there are: at least one.
-pub fn rows_of(text: &str, across: u32, mut each: impl FnMut(u32, &str)) -> u32 {
+pub fn rows_of(text: &str, across: u32, each: impl FnMut(u32, &str)) -> u32 {
+    rows_in(text, [across, across.saturating_sub(INDENT)], each)
+}
+
+/// The same with room for so many characters in the first row, and in all others.
+pub fn rows_in(text: &str, across: [u32; 2], mut each: impl FnMut(u32, &str)) -> u32 {
     let (mut rest, mut nth) = (text.trim_end(), 0);
     loop {
-        let room = (if nth == 0 { across } else { across.saturating_sub(INDENT) }).max(1) as usize;
+        let room = across[usize::from(nth > 0)].max(1) as usize;
         let Some((end, _)) = rest.char_indices().nth(room) else {
             each(nth, rest);
             return nth + 1;

@@ -476,11 +476,10 @@ fn e2e_on_android_a_mark_says_where_the_lights_come_from() {
     }
     person.taps("PARTS");
     person.waits_for("● on");
-    // (The table goes with it.)
-    person.brings("●air ");
-    person.taps("●air ");
-    person.waits_for("○air ");
-    assert_eq!(person.said("switched: "), Some("switched: air off".into()));
+    person.brings("●fast air ");
+    person.taps("●fast air ");
+    person.waits_for("○fast air ");
+    assert_eq!(person.said("switched: "), Some("switched: fast air off".into()));
     person.taps("DO");
     let line = mark(&mut person, 3);
     assert!(line.contains(", northern lights that every pixel works out, "), "{line}");

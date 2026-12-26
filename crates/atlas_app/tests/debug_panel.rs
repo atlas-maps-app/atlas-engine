@@ -22,7 +22,7 @@ use std::time::Duration;
 
 const PLACE: Place = Place { at: [0, 0], columns: 45, rows: 24, scale: 3, free: [0, 0, 1], button: 3 };
 
-fn facts() -> Facts {
+fn facts() -> Facts<'static> {
     Facts {
         size: (1080, 2340),
         interval: 1.0 / 60.0,
@@ -34,6 +34,9 @@ fn facts() -> Facts {
         bytes: 123_456_789,
         heat: Some("light"),
         look: Look { lat: -47.123_45, lon: -128.123_45, height: 12_345_678.0, heading: 359.7, pitch: -89.9, roll: 0.0 },
+        // (What that says is `both_on_the_panel.rs`'s.)
+        #[cfg(feature = "internet")]
+        internet: (atlas_app::internet::State { on: false, lights: true, waits: false, kp: None, asked: 0, last: None, wrong: None }, 3.0),
     }
 }
 

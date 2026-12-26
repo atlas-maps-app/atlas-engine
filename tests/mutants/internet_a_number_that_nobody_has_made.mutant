@@ -1,0 +1,9 @@
+# The number is there, and not who has measured it.
+file: crates/atlas_app/src/fly/internet.rs
+killed-by: -p atlas_app --features internet,e2e/internet --test internet_page a_number_is_never_without_whose_it_is
+--- find
+            says(Color::Ink, format_args!("by {who},"));
+
+--- replace
+
+--- end
