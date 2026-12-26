@@ -1,0 +1,8 @@
+# Nobody would notice before a phone refuses to put it in the place of an older one.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_debug_package_that_is_not_right_is_refused
+--- find
+    if said.contains(debug::PUBLIC) != matches!(kind, Kind::Debug(_)) {
+--- replace
+    if said.contains(debug::PUBLIC) && *kind == Kind::ForEverybody {
+--- end

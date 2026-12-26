@@ -1,0 +1,8 @@
+# A picture that came late looks like any other one in the graph.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel a_graph_says_when_it_was_too_much
+--- find
+let ink = if shot.is_late { Color::Late } else { Color::Title };
+--- replace
+let ink = Color::Title;
+--- end

@@ -38,7 +38,7 @@ impl GroundLayer {
     pub fn new(gpu: &mut Gpu, surface: &Surface, format: u32, end: PassEnd) -> Result<Self, GpuError> {
         const { assert!(4 * (FACE_WORDS + PIECE_WORDS) <= MAX_PUSH_BYTES) };
         gpu.check_depth()?;
-        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, LineImage::Two, false)?;
+        let bindings = gpu.create_bindings(MAX_PUSH_BYTES as u32, LineImage::Two)?;
         let mut layer = Self {
             l: *gpu.loaded_layer_fns().expect("the bindings were made with them"),
             id: surface.id(),

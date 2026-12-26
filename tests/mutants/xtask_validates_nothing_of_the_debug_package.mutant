@@ -1,0 +1,9 @@
+# Test files that ask for a feature are left out by cargo without a word: nobody would know that the validation layer has never
+# seen the panel of the debug package.
+file: xtask/src/validate.rs
+killed-by: -p xtask no_test_file_is_left_out_for_its_features
+--- find
+["-p", package]).collect(), super::debug_tests()]
+--- replace
+["-p", package]).collect(), super::debug_tests().into_iter().take(0).collect()]
+--- end

@@ -959,6 +959,75 @@ fn e2e_touch_a_key_goes_below_what_is_held() {
     }
 }
 
+/// Right behind the camera the ground is steeper than the way to what a finger holds. Whoever pushes that away goes back, where the ground is higher, and from
+/// higher up it takes to be farther back. That must not go on for kilometres within one picture: the view turns instead, and the finger keeps what it holds.
+#[test]
+fn e2e_touch_a_slope_behind_the_camera_throws_nobody() {
+    /// A plain that ends at a slope, 3,000 m high: how steep that is, and where it begins.
+    struct Foot(f64, DVec3);
+    impl Ground for Foot {
+        fn seen(&self, _: &Camera, _: DVec3) -> f64 {
+            3000.0
+        }
+        fn under(&self, camera: &Camera) -> Option<f64> {
+            // (The camera looks to the north.)
+            Some(3000.0 + ((self.1 - camera.pos).z / 20f64.to_radians().cos()).clamp(0.0, 5000.0) * self.0)
+        }
+    }
+    let (mut most, mut worst, mut turned) = (0f64, 0f64, 0);
+    for steep in [0.0, 30.0, 50.0, 60.0, 70.0, 80.0, 88.0f64] {
+        for (above, pitch) in [(2.2, -49.0), (3.2, -35.0), (20.0, -60.0), (300.0, -40.0)] {
+            let start = camera(20.0, 87.0, 3000.0 + above, 0.0, pitch, 68.0);
+            let ground = Foot(steep.to_radians().tan(), start.pos);
+            let from = (200.0, 440.0);
+            let touched = along_the_ray(&start, ray(&start, UPRIGHT, from), 3000.0).expect("the plain");
+            let (mut camera, mut hand) = (start, Hand::default());
+            hand.down_over(&ground, &mut camera, UPRIGHT, finger(0, from, 0.0));
+            for k in 1..=15 {
+                let to = (200.0, 440.0 - 10.0 * f64::from(k));
+                let before = camera;
+                hand.moved(finger(0, to, f64::from(k) * TICK));
+                hand.step_over(&ground, &mut camera, UPRIGHT, TICK);
+                let far = (camera.pos - before.pos).length();
+                most = most.max(far / above);
+                assert!(far < above, "{steep} degrees, {above} m high: step {k} went {far} m");
+                assert!(stand(&camera).0 >= ground.under(&camera).unwrap() + LOWEST - 1.0e-5, "in the ground");
+                let drift = off(seen(&camera, UPRIGHT, touched), to);
+                turned += u32::from(far < 1.0e-6);
+                // A slope half as steep as the way to the place is no reason to stay: the camera comes to rest on it.
+                let gentle = steep.to_radians().tan() < 0.6 * f64::to_radians(-pitch).tan();
+                assert!(!gentle || k == 1 || far > 0.01 * above, "{steep} degrees, {above} m high: step {k} went {far} m");
+                worst = worst.max(drift);
+            }
+        }
+    }
+    // And two fingers that close go up as far as they ask for, wherever that takes them.
+    for steep in [0.0, 30.0, 50.0, 60.0, 70.0, 80.0, 88.0f64] {
+        for (above, pitch) in [(2.2, -49.0), (3.2, -35.0), (20.0, -60.0), (300.0, -40.0)] {
+            let start = camera(20.0, 87.0, 3000.0 + above, 0.0, pitch, 68.0);
+            let ground = Foot(steep.to_radians().tan(), start.pos);
+            let middle = (200.0, 440.0);
+            let touched = along_the_ray(&start, ray(&start, UPRIGHT, middle), 3000.0).expect("the plain");
+            let (mut camera, mut hand) = (start, Hand::default());
+            let places = |k: i32| [-1.0, 1.0].map(|side| (200.0 + side * (150.0 - 5.0 * f64::from(k)), 440.0));
+            (0..2).for_each(|id| hand.down_over(&ground, &mut camera, UPRIGHT, finger(id, places(0)[id as usize], 0.0)));
+            for k in 1..=20 {
+                let before = camera;
+                (0..2).for_each(|id| hand.moved(finger(id, places(k)[id as usize], f64::from(k) * TICK)));
+                hand.step_over(&ground, &mut camera, UPRIGHT, TICK);
+                let (far, away) = ((camera.pos - before.pos).length(), (touched - before.pos).length());
+                assert!(far < 0.2 * away, "{steep} degrees, {above} m high: step {k} of two fingers went {far} m");
+                worst = worst.max(off(seen(&camera, UPRIGHT, touched), middle));
+            }
+            // From 300 points apart to 100: three times as high, less what it takes to find out what they want.
+            let times = (stand(&camera).0 - 3000.0) / above;
+            assert!((2.7..3.0).contains(&times), "{steep} degrees, {above} m high: {times} times as high");
+        }
+    }
+    println!("{worst} points off, {most} times as far as it is high, {turned} steps that turn");
+    assert!(worst < 0.1 && turned > 100, "{worst} points off, {turned} steps that turn");
+}
+
 /// Ground that is as high as the ellipsoid changes nothing, to the last bit, for whoever stays 2 m above it.
 #[test]
 fn e2e_touch_flat_ground_is_none() {

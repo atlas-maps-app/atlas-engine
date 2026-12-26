@@ -1,0 +1,8 @@
+# A package with something in it that nobody has committed says that it is from the last commit.
+file: xtask/src/apk/debug.rs
+killed-by: -p xtask a_package_says_from_which_commit_it_is
+--- find
+    if is_changed { format!("{short}{CHANGED}") } else { short.into() }
+--- replace
+    if is_changed && short == UNKNOWN { format!("{short}{CHANGED}") } else { short.into() }
+--- end

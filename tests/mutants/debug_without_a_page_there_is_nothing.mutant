@@ -1,0 +1,8 @@
+# A phone whose windows cannot be painted by hand shows neither the page nor the globe.
+file: crates/atlas_window/src/android/mod.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_without_a_page_a_start_is_like_any_other
+--- find
+            Err(why) if self.by_hand => {
+--- replace
+            Err(why) if self.by_hand || !why.is_empty() => {
+--- end

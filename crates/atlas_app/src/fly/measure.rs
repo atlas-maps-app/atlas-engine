@@ -26,21 +26,21 @@ use atlas_window::Event;
 use core::time::Duration;
 
 /// Where it flies, when, and which way it looks: degrees, metres and Unix time.
-struct Place {
-    name: &'static str,
+pub struct Place {
+    pub name: &'static str,
     lat: f64,
     lon: f64,
     height: f64,
     heading: f64,
     pitch: f64,
-    time: f64,
+    pub time: f64,
 }
 
 /// An afternoon in June, and a night in December.
 const DAY: f64 = 1.75e9;
 const NIGHT: f64 = 1.7661e9;
 
-const PLACES: [Place; 5] = [
+pub const PLACES: [Place; 5] = [
     // All of the Earth, as people see it first.
     Place { name: "globe", lat: 20.0, lon: 10.0, height: 1.7e7, heading: 0.0, pitch: -90.0, time: DAY },
     // Straight down on some of everything that there is on the ground, with the most triangles, and with
@@ -53,7 +53,7 @@ const PLACES: [Place; 5] = [
     // Mount Everest from the south-west, on a morning in October. Only if the ground has a surface, and then nothing else.
     Place { name: "Everest", lat: 27.85, lon: 86.80, height: 6500.0, heading: 34.0, pitch: 2.0, time: 1.792_809_3e9 },
 ];
-const MOUNTAINS: &Place = &PLACES[4];
+pub const MOUNTAINS: &Place = &PLACES[4];
 
 /// What is measured there after what people see. Without the surface air comes out of a table where it can, and once it does not,
 /// like in all the others. The least number of triangles is one piece: that is what the pass alone costs. More of them than there are
@@ -100,7 +100,7 @@ impl Place {
     /// The camera after so many seconds. It is on its way to the east, and turns. So no picture is
     /// like the one before: some GPUs do not write again what has not changed, and seem faster than
     /// they are in flight.
-    fn camera(&self, seconds: f64, fov_y: f64) -> Camera {
+    pub fn camera(&self, seconds: f64, fov_y: f64) -> Camera {
         let place = Geodetic::from_degrees(self.lat, self.lon + 1.0e-6 * self.height * seconds, self.height);
         Camera::from_geodetic(place, (self.heading + 10.0 * seconds).to_radians(), self.pitch.to_radians(), 0.0, fov_y)
     }
@@ -286,6 +286,8 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
             let mut quit = false;
             app.window.poll(|event| quit |= event == Event::CloseRequested);
             if quit {
+                // (Whoever goes on after a measurement would never hear of it: nobody says so twice.)
+                app.quit = true;
                 return Ok(None);
             }
             if !app.follow_window()? {

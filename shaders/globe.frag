@@ -50,7 +50,6 @@ layout(constant_id = 21) const bool F_AIR_TABLE = true; // the air out of a tabl
 // fills it, and draws nothing else.
 layout(constant_id = 22) const int AURORA_IMAGE = 0;
 layout(constant_id = 23) const bool F_GROUND = true; // the ground has a surface (shaders/ground.vert), and there is no land
-layout(constant_id = 24) const bool F_COVER = true; // land has the colours of what covers it (ground_cover.glsl)
 
 layout(push_constant, std430) uniform Push {
     vec4 cam_o; // xyz: camera in unit space        w: |o|^2 - 1 (computed in f64)
@@ -118,7 +117,6 @@ layout(location = 9) flat in vec4 v_moon_side;
 layout(location = 0) out vec4 o_color;
 
 #include "air.glsl"
-#include "ground_cover.glsl"
 
 // Surface look until real data layers exist (keep in sync with atlas_globe).
 const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if there is no land
@@ -778,11 +776,6 @@ void main() {
         if (F_LAND) {
             land = subpassLoad(u_ground).x;
             vec3 its_albedo = LAND_ALBEDO;
-            if (F_COVER) {
-                if (land > 0.0) {
-                    its_albedo = cover_color(s, max((t_ground - eye) * pc.cam_u.w / (dir_len * max(-dot(d, s), 0.05)), 1e-9));
-                }
-            }
             if (F_RIVERS) {
                 its_albedo = mix(its_albedo, ALBEDO, subpassLoad(u_lines).x);
             }

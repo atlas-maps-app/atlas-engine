@@ -1,0 +1,9 @@
+# Behind a character at which YAML begins a new line and Rust does not, a comment of a workflow gives the run every right,
+# and the rule does not see it.
+file: tests/e2e/tests/rules.rs
+killed-by: -p e2e --test rules e2e_workflow_check_knows_what_is_foreign
+--- find
+    if let Some(c) = text.chars().find(|c| !matches!(c, ' '..='~' | '\n')) {
+--- replace
+    if let Some(c) = text.chars().find(|c| c.is_control() && !"\r\n\t\u{85}".contains(*c)) {
+--- end

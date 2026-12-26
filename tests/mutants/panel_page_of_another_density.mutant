@@ -1,0 +1,8 @@
+# A window becomes smaller, and the page after a failed start stays laid out for as many pixels to a point as there were before.
+file: crates/atlas_app/src/fly/panel/failed.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_page_is_as_large
+--- find
+if is_painted && window.density() != density {
+--- replace
+if is_painted && window.density() < 0.0 {
+--- end

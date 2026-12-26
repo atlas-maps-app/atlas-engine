@@ -1,0 +1,8 @@
+# Where the ground behind the camera is steeper than the way to what a finger holds, one step goes for kilometres.
+file: crates/atlas_camera/src/touch.rs
+killed-by: -p atlas_camera --test touch e2e_touch_a_slope_behind_the_camera_throws_nobody
+--- find
+        *camera = Camera { pos: ground_below(&self.earth, up) + up * height, ..*start };
+--- replace
+        let _ = (up, height);
+--- end

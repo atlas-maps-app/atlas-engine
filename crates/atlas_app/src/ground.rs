@@ -45,7 +45,10 @@ pub fn give(args: &Args, features: Features, engine: &mut Engine) -> Result<Opti
     let mut maker = Maker::new(level);
     add(&mut maker, &path, &file, &whole, level..=level)?;
     let mut notice = None;
-    if let Some(named) = &args.finer {
+    let finer = &args.finer;
+    #[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+    let finer = &finer.clone().or_else(of_the_package);
+    if let Some(named) = finer {
         let path = Path::from(named);
         let (file, finer) = open(&path)?;
         // (Only a part of the Earth has a notice.)
@@ -106,4 +109,26 @@ fn add(maker: &mut Maker, path: &Path, file: &[u8], heights: &Heights, levels: R
         maker.add(tile, way.to(tile).map_err(|refused| wrong(path, &refused))?);
     }
     Ok(())
+}
+
+/// The finer ground for a part of the Earth that a debug package may have in it (`xtask apk --debug --finer FILE`), for people who
+/// have no cable at hand. Whoever has a surface sees it, by `--ground` or by the panel, unless `--finer` names another one.
+///
+/// It switches no surface on by itself. Nothing lies on one yet, and from 2,000 km up there is only sea to be seen: that would be
+/// the first thing that people see.
+#[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+fn of_the_package() -> Option<String> {
+    /// What `xtask` calls it there.
+    const FILE: &str = "finer";
+    atlas_window::Shipped::open(&Path::from(FILE)).is_some().then(|| FILE.into())
+}
+
+/// Says that there is some, and how to get to see it.
+#[cfg(all(feature = "debug", any(target_os = "android", feature = "stand-in")))]
+pub fn tell_of_the_package() {
+    if of_the_package().is_some() {
+        crate::say(format_args!(
+            "this package has finer ground in it for a part of the Earth: it is there once the surface is on (DO, Everest, or --ground)"
+        ));
+    }
 }

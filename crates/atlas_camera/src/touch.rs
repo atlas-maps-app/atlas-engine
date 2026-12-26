@@ -311,6 +311,7 @@ impl Hand {
             return;
         }
         let (a, b) = (self.fingers[0].place(), self.fingers[1].place());
+        let start = *camera;
         match &mut self.grip {
             Grip::Nothing => {}
             Grip::Ground { ground, off } => {
@@ -343,19 +344,23 @@ impl Hand {
                 }
             }
         }
-        self.lift(over, camera, view, [a, b]);
+        self.lift(over, camera, view, [a, b], &start);
     }
 
     /// Where the ground is higher it lifts the camera ([`Camera::lift`]). What the fingers hold stays under them all the same: from the new height the
-    /// camera has to be elsewhere for that, and there the ground may be higher once more.
-    fn lift(&self, over: &dyn Ground, camera: &mut Camera, view: View, places: [Place; 2]) {
+    /// camera has to be elsewhere for that, and there the ground may be higher once more. `start` is where the camera was before.
+    fn lift(&mut self, over: &dyn Ground, camera: &mut Camera, view: View, places: [Place; 2], start: &Camera) {
+        /// Each takes some microseconds, and most of the time there are two.
+        const ROUNDS: u32 = 24;
         let held = match self.grip {
             Grip::Ground { ground, off } => Some((ground, places[0] + off)),
             Grip::Pinch(Pinch { ground: Some(ground), .. }) => Some((ground, between(places))),
             Grip::Raise(Raise { ground: Some(ground), .. }) => Some((ground, middle(view))),
             _ => None,
         };
-        for _ in 0..4 {
+        let height = stand(&self.earth, camera).1;
+        let asked = held.map_or(0.0, |(ground, _)| (ground - camera.pos).length());
+        for _ in 0..ROUNDS {
             let before = camera.pos;
             camera.lift(over);
             let Some((ground, place)) = held.filter(|_| camera.pos != before) else { return };
@@ -364,9 +369,26 @@ impl Hand {
                 look(camera, view, (ground - camera.pos).normalize(), place);
                 return;
             }
+            if (camera.pos - before).length() < 1.0e-5 * asked {
+                return; // a hundredth of a point
+            }
             *camera = hold(&self.earth, camera, view, ground, place, stand(&self.earth, camera).1, 0.0);
+            // (A camera that comes out on top of a ridge 200 m high needs 1.2, and with 1.5 it still jumps now and then.)
+            if (ground - camera.pos).length() > 1.25 * asked {
+                break;
+            }
         }
+        // The ground behind the camera is steeper than the way to what is held: farther back it is only higher, and so on for kilometres. Then the camera
+        // goes no farther back, only up if two fingers ask for that, and the view turns.
+        let (up, _) = stand(&self.earth, start);
+        *camera = Camera { pos: ground_below(&self.earth, up) + up * height, ..*start };
         camera.lift(over);
+        if let Some((ground, place)) = held {
+            look(camera, view, (ground - camera.pos).normalize(), place);
+        }
+        if let Grip::Pinch(pinch) = &mut self.grip {
+            pinch.raised = raised(camera, up);
+        }
     }
 
     /// What goes on when the only finger lets go at this time.

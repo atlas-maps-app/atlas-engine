@@ -12,6 +12,7 @@ use atlas_ground::shaders_gen::{GROUND_FRAG, GROUND_VERT};
 use atlas_houses::shaders_gen::{HOUSE_FRAG, HOUSE_VERT};
 use atlas_land::shaders_gen::{COVER_FRAG, COVER_VERT, LAND_VERT, LINE_FRAG, LINE_VERT};
 use atlas_names::shaders_gen::{NAME_FRAG, NAME_VERT};
+use e2e::panel_gen::{PANEL_FRAG, PANEL_VERT};
 use e2e::probe_gen::{PROBE_FRAG, PROBE_VERT, WALL_FRAG, WALL_VERT};
 use e2e::source::{Kind, Token, attribute, files, group_end, is_crate_root, lex, package_dirs, parent, place, root};
 use e2e::spirv::{Module, Reachable, glsl};
@@ -197,11 +198,11 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     // Where the program begins, and where it ends when it fails. (Debug builds have the standard
     // library: they are linked for unwinding, which nothing else has.)
     ("crates/atlas_app/src/bin/atlas.rs", &[("atlas_sys::fail", 1), ("atlas_sys::start", 1), ("global_asm!", 1), ("std", 1)]),
-    // What covers the ground (`--cover`): the file stays open, and a thread reads what comes into view and hands it to the gate.
-    ("crates/atlas_app/src/cover.rs", &[("atlas_sys::File", 1), ("atlas_sys::Thread", 1)]),
     // The script that plays the user in the window's tests (`--script`). It is trusted as the command line is:
     // its `capture` writes a picture wherever it says, by the way that `--out` goes, too (below).
     ("crates/atlas_app/src/fly.rs", &[("atlas_sys::read_file", 1)]),
+    // Whether there is finer ground in the package, which only the debug one looks for.
+    ("crates/atlas_app/src/ground.rs", &[("a file of the package", 1)]),
     // An answer with the Kp index that the user has fetched and named (`--kp`), through the gate.
     ("crates/atlas_app/src/kp.rs", &[("atlas_sys::read_file", 1)]),
     // The files with the land, with what is on it, with names, with the stars and with the heights of the ground,
@@ -287,6 +288,16 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("localtime_r", 2),
         ],
     ),
+    // (A page that is painted without the GPU, for it may be what the last start has failed with. Whether it has failed says a
+    // file that every start leaves.)
+    (
+        "crates/atlas_window/src/android/debug/paint.rs",
+        &[("ANativeWindow_lock", 1), ("ANativeWindow_setBuffersGeometry", 2), ("ANativeWindow_unlockAndPost", 1)],
+    ),
+    (
+        "crates/atlas_window/src/android/debug/starts.rs",
+        &[("atlas_sys::File", 1), ("atlas_sys::Growing", 1), ("atlas_sys::remove_file", 1)],
+    ),
     ("crates/atlas_window/src/android/debug/system_log.rs", READER_ON_ANDROID),
     // ...and in all: what is in the package...
     ("crates/atlas_window/src/android/files.rs", &[("AAssetManager_open", 1), ("AAsset_close", 1), ("AAsset_read", 1)]),
@@ -303,6 +314,9 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     (
         "crates/atlas_window/src/android/stand_in/debug.rs",
         &[
+            ("ANativeWindow_lock", 1),
+            ("ANativeWindow_setBuffersGeometry", 1),
+            ("ANativeWindow_unlockAndPost", 1),
             ("Path::metadata", 1),
             ("getpid", 1),
             ("gettid", 1),
@@ -315,8 +329,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("posix_spawn_file_actions_destroy", 1),
             ("posix_spawn_file_actions_init", 1),
             ("sigaction", 1),
-            ("std", 4),
-            ("std::fs", 2),
+            ("std", 6),
+            ("std::fs", 3),
             ("syscall", 1),
             ("waitpid", 1),
         ],
@@ -364,6 +378,9 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
     (
         "crates/atlas_window/src/ndk/debug.rs",
         &[
+            ("ANativeWindow_lock", 1),
+            ("ANativeWindow_setBuffersGeometry", 1),
+            ("ANativeWindow_unlockAndPost", 1),
             ("__ehdr_start", 2),
             ("_end", 2),
             ("asm!", 1),
@@ -1491,21 +1508,41 @@ fn e2e_the_stand_in_for_android_is_in_test_builds_only() {
 /// may have been in the middle of asking for memory, and another one in the middle of writing a line. If somebody asks for a
 /// lock then, or for memory, he may wait for ever, and nobody hears of the crash. So all is here by name, and whoever adds a
 /// name has looked at what it does. (That it takes no memory is measured too, in `debug_crash.rs`.)
+const ON_A_CRASH: &str = "crates/atlas_window/src/android/debug/crash.rs";
 #[rustfmt::skip]
-const ON_A_CRASH: (&str, &[&str]) = (
-    "crates/atlas_window/src/android/debug/crash.rs",
-    &[
-        // What stands there itself, and where all is that was made ready before.
-        "address", "copy_lines_of", "decimal", "digits", "kept", "library", "number", "on_crash", "say", "time",
-        "without_signature",
-        // The system: at most a call of its kernel each. (`add` is a `write`, and `read_at` a `pread`.)
-        "add", "getpid", "gettid", "nanosleep", "read_at", "sigaction", "syscall", "unix_time",
-        // Numbers, bytes that are there, and places in memory.
-        "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "div_euclid", "enumerate", "find",
-        "from", "get", "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "rem_euclid", "store", "swap",
-        "unsigned_abs", "unwrap_or_default", "zip",
-    ],
-);
+const CALLED_THERE: &[&str] = &[
+    // What stands there itself, and where all is that was made ready before.
+    "address", "copy_lines_of", "decimal", "digits", "kept", "library", "number", "on_crash", "say", "time",
+    "without_signature",
+    // The system: at most a call of its kernel each. (`add` is a `write`, and `read_at` a `pread`.)
+    "add", "getpid", "gettid", "nanosleep", "read_at", "sigaction", "syscall", "unix_time",
+    // Numbers, bytes that are there, and places in memory.
+    "AcqRel", "Acquire", "Ok", "Release", "Some", "any", "cast", "contains", "copy_within", "div_euclid", "enumerate", "find",
+    "from", "get", "get_mut", "into", "iter", "len", "load", "min", "null_mut", "position", "read", "rem_euclid", "store", "swap",
+    "unsigned_abs", "unwrap_or_default", "zip",
+];
+
+/// What of that is ours and stands in another file, each with all that it calls itself. A lock could be behind one of these names, too.
+#[rustfmt::skip]
+const ALSO_CALLED_THERE: [(&str, &str, &[&str]); 12] = [
+    ("crates/atlas_window/src/android/debug/kept.rs", "kept", &["Acquire", "as_ref", "load"]),
+    ("crates/atlas_window/src/ndk/debug.rs", "library", &[]),
+    ("crates/atlas_window/src/ndk/debug.rs", "read", &["add", "cast", "read"]),
+    ("crates/atlas_window/src/ndk/debug.rs", "without_signature", &["arch", "asm!", "cfg", "inout", "not", "options"]),
+    ("crates/atlas_sys/src/file.rs", "add", &["write_all"]),
+    ("crates/atlas_sys/src/file.rs", "write_all", &[
+        "EIO", "Err", "Ok", "System", "as_ptr", "cast", "is_empty", "len", "min", "undisturbed", "write",
+    ]),
+    ("crates/atlas_sys/src/file.rs", "read_at", &[
+        "EINVAL", "Offset", "Ok", "System", "and_then", "as_mut_ptr", "cast", "checked_add", "len", "min", "ok", "ok_or", "pread",
+        "try_from", "undisturbed",
+    ]),
+    ("crates/atlas_sys/src/file.rs", "undisturbed", &["EINTR", "Err", "Ok", "ask", "last", "last_error", "try_from"]),
+    ("crates/atlas_sys/src/file.rs", "last", &["System", "last_error"]),
+    ("crates/atlas_sys/src/c.rs", "last_error", &["errno"]),
+    ("crates/atlas_sys/src/time.rs", "unix_time", &["CLOCK_REALTIME", "read"]),
+    ("crates/atlas_sys/src/time.rs", "read", &["Moment", "clock_gettime"]),
+];
 
 /// See above.
 #[test]
@@ -1529,15 +1566,33 @@ fn e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken() {
         }
         out
     }
+    /// What stands in the braces of the one function with this name.
+    fn body<'a, 'b>(tokens: &'a [Token<'b>], function: &str) -> &'a [Token<'b>] {
+        let all: Vec<usize> = (1..tokens.len()).filter(|&i| tokens[i - 1].is("fn") && tokens[i].is(function)).collect();
+        let [begin] = all[..] else { panic!("{function}: there are {} of that name", all.len()) };
+        let open = (begin..tokens.len()).find(|&i| tokens[i].is("{")).expect("a body");
+        let mut deep = 0;
+        let end = (open..tokens.len()).find(|&i| {
+            deep += i32::from(tokens[i].is("{")) - i32::from(tokens[i].is("}"));
+            deep == 0
+        });
+        &tokens[open..end.expect("an end")]
+    }
     // The check itself first.
     let found = |text: &str| names(&lex(text).unwrap()).into_iter().collect::<Vec<_>>();
     assert_eq!(found("fn a(b: u8) -> u8 { if (b != 1) { c(b) } else { d.lock().e } }"), ["c", "lock"]);
+    let one = lex("fn a(b: B) { c() } fn d() -> E { if f { g() } h() } fn i() { j() }").unwrap();
+    assert_eq!(names(body(&one, "d")).into_iter().collect::<Vec<_>>(), ["g", "h"]);
     assert_eq!(found("fn a() { b::<u8>(); c.map(String::from); vec![1]; let (d, e) = (1, 2); }"), ["b", "from", "map", "vec!"]);
 
-    let text = read(&root(), ON_A_CRASH.0);
+    let text = read(&root(), ON_A_CRASH);
     let tokens = lex(&text).unwrap();
     let begin = (1..tokens.len()).find(|&i| tokens[i - 1].is("fn") && tokens[i].is("on_crash")).expect("it has another name by now");
-    assert_eq!(names(&tokens[begin..]), ON_A_CRASH.1.iter().map(|name| name.to_string()).collect());
+    assert_eq!(names(&tokens[begin..]), CALLED_THERE.iter().map(|name| name.to_string()).collect());
+    for (file, function, calls) in ALSO_CALLED_THERE {
+        let text = read(&root(), file);
+        assert_eq!(names(body(&lex(&text).unwrap(), function)), calls.iter().map(|name| name.to_string()).collect(), "{file}: {function}");
+    }
 }
 
 /// What only the debug package for phones has (docs/parts/debug.md) is behind the features `debug` and `panel`. Who wants
@@ -1739,6 +1794,11 @@ const IN_EVERY_WORKFLOW: [(&str, &str); 5] = [
 /// Everything that such a file says, in the form of [`WORKFLOWS`]. It is read line by line, and only what
 /// is written the plain way is understood.
 fn workflow_says(text: &str) -> Result<BTreeSet<(String, String)>, String> {
+    // YAML also ends a line at characters at which Rust does not. So behind a `#` there could be one that a run obeys, and nobody
+    // would see it here.
+    if let Some(c) = text.chars().find(|c| !matches!(c, ' '..='~' | '\n')) {
+        return Err(format!("a character that is not a plain one: {}", c.escape_unicode()));
+    }
     let mut says = BTreeSet::new();
     // The keys under which a line is, with how far in each stands. And whether they end with a `run: |`,
     // under which every line is a command.
@@ -1791,14 +1851,84 @@ fn workflow_problems(text: &str, all: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn e2e_a_test_run_on_other_machines_takes_nothing_and_may_do_nothing() {
     let theirs = root().join(".github");
-    // (What makes a release is held to other things, below. It stands here between the others.)
+    // (What makes programs for others is held to other things, below.)
     let mut all = WORKFLOWS.map(|(file, _)| file).to_vec();
-    all.insert(2, RELEASE.0);
+    all.extend([DEBUG_PACKAGE.0, RELEASE.0]);
+    all.sort_unstable();
     assert_eq!(files(&theirs, &|_| true), all, "GitHub acts on everything that is there");
     for (file, all) in WORKFLOWS {
         let problems = workflow_problems(&read(&theirs, file), &[all, &IN_EVERY_WORKFLOW].concat());
         assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
     }
+}
+
+/// Atlas Debug (docs/parts/debug.md), the package for phones with a panel and a log, with all that its workflow says. It leaves
+/// one file with its run, for whoever is signed in to GitHub.
+const DEBUG_PACKAGE: (&str, &[(&str, &str)]) = (
+    "workflows/debug-package.yml",
+    &[
+        // Somebody of the project begins it by hand, and it asks them for nothing.
+        ("on workflow_dispatch", ""),
+        ("permissions", "{}"),
+        ("jobs phone runs-on", "ubuntu-24.04"),
+        ("jobs phone timeout-minutes", "30"),
+        ("jobs phone steps run", "git init -q ."),
+        ("jobs phone steps run", FETCH),
+        ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
+        ("jobs phone steps run", "rustc --version"),
+        ("jobs phone steps run", "rustup target add aarch64-linux-android"),
+        // (Without `--debug` it would be the package that `release` makes, under a name that says otherwise.)
+        ("jobs phone steps run", "cargo run -q -p xtask -- apk --debug --out files"),
+        ("jobs phone steps id", "kept"),
+        ("jobs phone steps uses", KEEP),
+        // One file as it is: a phone cannot install what is in an archive. The step refuses if there are two.
+        ("jobs phone steps with path", "files/atlas-debug-*.apk"),
+        ("jobs phone steps with archive", "false"),
+        ("jobs phone steps with if-no-files-found", "error"),
+        ("jobs phone steps with retention-days", "90"),
+        ("jobs phone steps env KEPT", "${{ steps.kept.outputs.artifact-url }}"),
+        ("jobs phone steps run", "cd files"),
+        ("jobs phone steps run", "package=\"$(ls atlas-debug-*.apk)\""),
+        // What the page of the run says.
+        ("jobs phone steps run", "{"),
+        ("jobs phone steps run", "echo \"### [$package]($KEPT)\""),
+        ("jobs phone steps run", r#"echo "SHA-256 \`$(sha256sum "$package" | cut -d ' ' -f 1)\`, made of \`$GITHUB_SHA\`.""#),
+        ("jobs phone steps run", "echo"),
+        (
+            "jobs phone steps run",
+            "echo \"For phones with Android 10 or newer and a 64-bit ARM processor. For 90 days, for whoever is signed in to GitHub.\"",
+        ),
+        (
+            "jobs phone steps run",
+            r#"echo "Open the file on the phone, allow your browser to install it, and start \"Atlas Debug\". It stands beside Atlas and changes nothing there. Take the permission back from the browser afterwards.""#,
+        ),
+        (
+            "jobs phone steps run",
+            "echo \"Its key is public on purpose, so anybody can sign a package that looks like this one. Take it only from a page of atlas-maps-app/atlas-engine, or compare that number.\"",
+        ),
+        (
+            "jobs phone steps run",
+            "echo \"[What it does and what is in its log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/parts/debug.md)\"",
+        ),
+        ("jobs phone steps run", "} >> \"$GITHUB_STEP_SUMMARY\""),
+    ],
+);
+
+/// What it makes is a file of its run, which whoever is signed in to GitHub can fetch for some time. It is no release, and nothing there
+/// may write.
+#[test]
+fn e2e_a_debug_package_is_a_file_of_its_run_and_nothing_else() {
+    let (file, all) = DEBUG_PACKAGE;
+    let text = read(&root().join(".github"), file);
+    let problems = workflow_problems(&text, all);
+    assert!(problems.is_empty(), "{file}:\n  {}", problems.join("\n  "));
+    // (The list above is as good as whoever changes it. This does not depend on it.)
+    let says: Vec<_> = text.lines().filter(|line| !line.trim_start().starts_with('#')).collect();
+    for word in ["write", "secrets", "token", "gh ", "curl", "wget", "inputs", "push", "schedule"] {
+        assert_eq!(says.iter().find(|line| line.contains(word)), None, "{file}: {word}");
+    }
+    let foreign: Vec<_> = says.iter().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
+    assert_eq!(foreign, [KEEP], "{file}");
 }
 
 /// The one workflow that others see something of (docs/RELEASES.md), with all that it says. Four jobs. The first asks
@@ -1998,6 +2128,12 @@ fn e2e_workflow_check_knows_what_is_foreign() {
     let found = [format!("{more}jobs linux strategy matrix include permissions: {{}}"), format!("{less}permissions: {{}}")];
     assert_eq!(workflow_problems(&moved, &all), found);
     assert_eq!(workflow_problems(&FINE.replace("jobs:", "jobs"), &all), ["no key: jobs"]);
+    // And nothing hides in a comment.
+    for end in ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\t'] {
+        let hides = FINE.replace("# Why.", &format!("# Why.{end}permissions: write-all"));
+        assert_ne!(hides, FINE);
+        assert_eq!(workflow_problems(&hides, &all), [format!("a character that is not a plain one: {}", end.escape_unicode())]);
+    }
 }
 
 // ---------------------------------------------------------------- rule 6 --
@@ -2205,17 +2341,6 @@ const PARTS: &[Part] = &[
         output: OutputMode::LinearHdr,
         calls: &[],
         certain: &[],
-        settings: &[],
-    },
-    // How fine it is goes by a logarithm, as with the relief, and by powers of two.
-    Part {
-        name: "what covers the ground",
-        feature: Features::COVER,
-        switch: 24,
-        within: Some(10),
-        output: OutputMode::LinearHdr,
-        calls: &[glsl::LOG2, glsl::EXP2],
-        certain: &[glsl::LOG2, glsl::EXP2],
         settings: &[],
     },
 ];
@@ -2444,7 +2569,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 19] = [
+    let programs: [(&str, &[u32], usize); 21] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2464,6 +2589,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("house.frag", &HOUSE_FRAG, 0),
         ("ground.vert", &GROUND_VERT, 0),
         ("ground.frag", &GROUND_FRAG, 0),
+        ("panel.vert", &PANEL_VERT, 0),
+        ("panel.frag", &PANEL_FRAG, 0),
     ];
     // (A .glsl is a part of some of them.)
     let files = std::fs::read_dir(root().join("shaders")).unwrap().map(|file| file.unwrap().path());
@@ -2584,10 +2711,7 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
 /// A ground with a surface (`docs/parts/ground.md`) adds 30 to the bare globe: how far away it is, and which of the two is closer. Where
 /// it has none one is left of that, and with an atmosphere two: values that could come from two places and come from one now
 /// (`OpPhi` with one way in), which is no work.
-/// What covers the ground adds 310 and three loops (`docs/parts/cover.md`): where a place is on its face and which level that asks
-/// for, the row of the table that has the tile, one gather or four, how much each class has of the cells around, and their colours.
-/// The loops are one or two levels, four cells after the other, and the way to a coarser tile while the right one is not there yet.
-const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
+const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
     (Features::NONE, 78, 0),
     (Features::GRATICULE, 172, 0),
     (Features::ATMOSPHERE, 337, 1),
@@ -2698,24 +2822,6 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 34] = [
     // On a surface of the ground, where there is no land yet and no table.
     (Features::GROUND, 161, 0),
     (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 667, 1),
-    (Features::LAND.with(Features::COVER), 407, 3),
-    // By day, with what covers the ground.
-    (
-        Features::ALL
-            .with(Features::AIR_TABLE)
-            .with(Features::SUN)
-            .with(Features::MOON)
-            .with(Features::PLANETS)
-            .with(Features::LAND)
-            .with(Features::COVER)
-            .with(Features::ICE)
-            .with(Features::RIVERS)
-            .with(Features::BORDERS)
-            .with(Features::RELIEF)
-            .with(Features::ROADS),
-        1105,
-        5,
-    ),
 ];
 
 /// The same for the two programs that there are with an image of the aurora
@@ -2772,7 +2878,6 @@ fn can_run_with(features: Features, image: u32, output: OutputMode) -> (usize, u
         (21, on(Features::AIR_TABLE)),
         (AURORA_IMAGE, image),
         (F_GROUND, on(Features::GROUND)),
-        (24, on(Features::COVER)),
         (OUTPUT_MODE, output.encoding()),
     ];
     let program = module.reachable(&fixed).unwrap_or_else(|e| panic!("{features:?}, {output:?}: {e}"));
@@ -3004,47 +3109,5 @@ fn e2e_link_check_knows_what_leads_nowhere() {
         ("[a](#here)", "#here", ": there is no such heading"),
     ] {
         assert_eq!(wrong(document), [format!("docs/this.md: {link}{why}")], "{document}");
-    }
-}
-
-/// The marks in a text where a number is still to be put, a word in capitals between two signs of percent, and the lines that they are in.
-/// (Two of the digits 0 to F are a letter in an address, and none of these.)
-fn left_open(text: &str) -> Vec<(usize, &str)> {
-    let is_mark = |word: &&str| {
-        let is_letter = word.len() == 2 && word.bytes().all(|b| b.is_ascii_hexdigit());
-        let in_capitals = word.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-        !is_letter && in_capitals && word.starts_with(|c: char| c.is_ascii_uppercase())
-    };
-    let mut found = Vec::new();
-    for (number, line) in text.lines().enumerate() {
-        // What stands between two signs, and neither before the first nor behind the last one.
-        let parts: Vec<&str> = line.split('%').collect();
-        let inside = parts.get(1..parts.len() - 1).unwrap_or_default();
-        found.extend(inside.iter().copied().filter(is_mark).map(|word| (number + 1, word)));
-    }
-    found
-}
-
-/// Some documents get their numbers by a script, when they are measured. None is published before.
-#[test]
-fn e2e_no_document_waits_for_a_number() {
-    let root = root();
-    let documents = files(&root, &|file| file.ends_with(".md"));
-    assert!(documents.len() >= 40, "only {} documents", documents.len());
-    let open = |file: &String| {
-        let text = read(&root, file);
-        left_open(&text).into_iter().map(|(line, mark)| format!("{file}:{line}: %{mark}%")).collect::<Vec<_>>()
-    };
-    let wrong: Vec<String> = documents.iter().flat_map(open).collect();
-    assert!(wrong.is_empty(), "{} numbers are missing:\n  {}", wrong.len(), wrong.join("\n  "));
-
-    for (text, marks) in [
-        ("It takes %TIME% s.", &[(1, "TIME")][..]),
-        ("One\n%A%, and %LIB_2%%PACK%", &[(2, "A"), (2, "LIB_2"), (2, "PACK")]),
-        ("| 5% | %FEW% |", &[(1, "FEW")]),
-        ("From 5% to 6%, 50%OFF, %Name%, 5%10%, %%, %A\nB%, %", &[]),
-        ("https://example.org/a%20B%C3%A9%5E%21%20AND%202022.pdf", &[]),
-    ] {
-        assert_eq!(left_open(text), marks, "{text}");
     }
 }

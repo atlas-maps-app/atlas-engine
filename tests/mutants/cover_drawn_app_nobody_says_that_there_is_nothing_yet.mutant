@@ -1,9 +1,0 @@
-# Programs for buildings are made before the engine was told anything about what covers the ground.
-file: crates/atlas_app/src/cover.rs
-killed-by: -p atlas_app --test cover e2e_window_has_buildings_on_covered_ground
---- find
-    covering.tell(engine)?;
-    crate::say
---- replace
-    crate::say
---- end

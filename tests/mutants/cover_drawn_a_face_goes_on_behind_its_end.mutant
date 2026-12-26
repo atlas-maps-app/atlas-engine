@@ -1,8 +1,0 @@
-# A place that is rounded to the end of a face gets the first cell of the last tile, 5 km away.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_no_line_is_seen_where_a_face_ends
---- find
-(on - clamp(floor(on), 0.0, tiles - 1.0))
---- replace
-(on - floor(on))
---- end

@@ -1,0 +1,9 @@
+# What a thread says that has crashed waits for nobody. If a line is written in two pieces it may come between them, and so
+# may the end of the program.
+file: crates/atlas_window/src/android/debug/kept.rs
+killed-by: -p atlas_window --features debug --test debug_files e2e_debug_nothing_gets_into_the_middle_of_a_line
+--- find
+kept.file.add(&text.bytes[..text.long]) else
+--- replace
+kept.file.add(&text.bytes[..text.long - 1]).and_then(|()| kept.file.add(b"\n")) else
+--- end

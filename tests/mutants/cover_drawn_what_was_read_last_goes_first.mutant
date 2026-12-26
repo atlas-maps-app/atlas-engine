@@ -1,8 +1,0 @@
-# A tile takes the place of the one that was read last, and not for the longest time.
-file: crates/atlas_cover/src/choice.rs
-killed-by: -p atlas_cover --test choice in_flight_every_place_holds_what_the_table_says
---- find
-let oldest = with_place.min_by_key(
---- replace
-let oldest = with_place.max_by_key(
---- end

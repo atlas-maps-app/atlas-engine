@@ -99,7 +99,6 @@ fn e2e_the_ground_has_a_surface_if_somebody_asks_for_it() {
     for (options, why) in [
         (&["--ground", "--land", "any.land"][..], "--ground has no land"),
         (&["--ground", "--buildings", "any.houses"], "--ground has no land"),
-        (&["--ground", "--cover", "any.cover"], "--ground has no land"),
         (&["--ground", "--heights", "/no/such/file"], "/no/such/file"),
         (&["--ground", "--heights", damaged], "damaged.heights"),
     ] {

@@ -38,7 +38,7 @@ struct Both {
 
 /// Waits until something is there that comes from the thread, but not for longer than so long after `since`. Whether it
 /// is there.
-pub fn has_come<T>(both: &mut Guard<'_, T>, since: Instant, at_most: Duration, is_there: impl Fn(&T) -> bool) -> bool {
+fn has_come(both: &mut Guard<'_, Both>, since: Instant, at_most: Duration, is_there: impl Fn(&Both) -> bool) -> bool {
     while !is_there(both) {
         let left = at_most.saturating_sub(since.elapsed());
         if left.is_zero() {
@@ -62,7 +62,7 @@ impl Drop for Reader {
 
 /// Bytes that can be had from any place on. The thread has them. (It asks for a block at a time and not for a corner,
 /// so that one thread for both kinds of them does.)
-pub trait Source {
+trait Source {
     fn size(&self) -> Result<u64, String>;
 
     /// How many there were, if not so many as there is room for.

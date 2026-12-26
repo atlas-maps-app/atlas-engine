@@ -1,8 +1,0 @@
-# Where there are too few places the program for the GPU still looks for the finest tiles, and finds some that are there for others.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_with_few_places_every_pixel_reads_its_own_level
---- find
-clamp(wanted - cover.coarser, 0.0,
---- replace
-clamp(wanted - 0.0 * cover.coarser, 0.0,
---- end

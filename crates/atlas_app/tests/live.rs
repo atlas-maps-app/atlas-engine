@@ -8,7 +8,7 @@ use atlas_live::CONNECTS;
 use e2e::gpu_lock;
 use e2e::near::{Fenced, HOST, Server, Shows, Speaks, Then, near, says, serves, text};
 use std::collections::BTreeSet;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -278,9 +278,13 @@ fn e2e_without_an_answer_they_are_as_strong_as_was_said() {
         assert!(out.starts_with("kp               2.00, which nobody has measured\n") && !out.contains("\nkp  "), "{out}");
         assert_eq!((fenced.said().len(), server.seen().len()), (said, 1), "{out}");
     }
-    // What a file says somebody has measured, and that is said as well.
+    // What a file says somebody has measured, and that is said as well, also in the file of the picture.
     let (shown, out, _) = picture(&as_user(&server, &home), &night, &format!("--live kp --kp {}", file_with(&night, "5.000")));
-    assert!(out.starts_with("kp               5.00, for the three hours from ") && out.matches(CREDIT).count() == 1, "{out}");
+    let (shown, whose) = without_notice(&shown);
+    let hour = night.time.rem_euclid(DAY) / 3600 / 3 * 3;
+    let number = format!("5.00, for the three hours from {hour:02}:00 UTC on ({CREDIT})");
+    assert!(out.starts_with(&format!("kp               {number}\n")) && out.matches(CREDIT).count() == 1, "{out}");
+    assert_eq!(whose, format!("Kp {number}"));
     assert!(shown == picture(&as_user(&server, &home), &night, "--aurora 5").0, "not the picture of 5");
     assert_eq!(server.seen().len(), 1);
 }
@@ -452,6 +456,61 @@ fn e2e_window_a_new_number_glides_in() {
     assert_eq!(server.seen().len(), 1);
 }
 
+/// If the folder is gone when they come on again, nobody can be asked any more. Then they are as strong as was given, from the first
+/// picture on, and nobody says that this is the number that was known before. While they are off a picture has nobody's number.
+#[test]
+fn e2e_window_no_number_is_left_when_nobody_can_be_asked_any_more() {
+    if !connects() || !HAS_WINDOWS {
+        return;
+    }
+    let _gpu = gpu_lock();
+    let (night, server, home) = (Night::last(), Server::silent(), home("goes"));
+    let asked = now() - 4 * 3600;
+    let answer = night.answer(Ask::kp(now()).expect("a day of the list").text().as_bytes(), ["2.000", "2.000"]);
+    let before = Kept { asked, again: asked + 3 * 3600, answered: asked, used: asked, answer: content_of(&answer), ..Kept::default() };
+    std::fs::create_dir(kept(&home)).expect("a folder");
+    std::fs::write(kept(&home).join("kp.kept"), before.bytes("kp")).expect("write");
+
+    let shot = |name: &str| e2e::source::artefacts("live").join(format!("{name}.png"));
+    let names = ["known", "off", "on", "later"];
+    let script = |of: &str, waits: &str| {
+        let [known, off, on, later] = names.map(|name| {
+            let _ = std::fs::remove_file(shot(&format!("{name}{of}")));
+            format!("capture {}\n", shot(&format!("{name}{of}")).display())
+        });
+        let key = "press n\nrelease n\n";
+        ["frames 1\n", waits, &known, key, &off, key, &on, "frames 3\n", &later].concat()
+    };
+    // The first picture goes into a pipe. At that the program stands still until somebody takes it out, for a pipe has room for less.
+    // By then it knows the number, and before it goes on the folder is gone.
+    let with = script(" goes", "answer\n");
+    let pipe = shot("known goes");
+    assert!(Command::new("mkfifo").arg(&pipe).status().expect("mkfifo").success());
+    let (from, to) = (home.join("Library"), home.join("Elsewhere"));
+    let known = std::thread::spawn(move || {
+        let mut pipe = std::fs::File::open(pipe).expect("open the pipe");
+        std::fs::rename(from, to).expect("take the folder away");
+        let mut png = Vec::new();
+        pipe.read_to_end(&mut png).expect("read the picture");
+        png
+    });
+    let out = window(&as_user(&server, &home), &night, "--aurora 5 --live kp", &with).expect("there are windows");
+    let numbers: Vec<&str> = out.lines().filter_map(|line| line.strip_prefix("kp               ")).collect();
+    let hour = night.time.rem_euclid(DAY) / 3600 / 3 * 3;
+    let measured = format!("2.00, for the three hours from {hour:02}:00 UTC on ({CREDIT})");
+    assert_eq!(numbers, [&measured, "5.00, which nobody has measured"], "{out}");
+    let known = without_notice(&known.join().expect("a picture"));
+    assert_eq!(known.1, format!("Kp {measured}"));
+
+    // The same pictures without anybody who could be asked, and always as strong as that.
+    window(&as_user(&server, &home), &night, "--aurora 5", &script("", ""));
+    let read = |name: &str| std::fs::read(shot(name)).expect("a picture");
+    for name in &names[1..] {
+        assert!(read(&format!("{name} goes")) == read(name), "{name}: not the picture of 5, or it says that somebody has measured it");
+    }
+    assert!(read("off") != read("on") && known.0 != read("known"), "the lights do not show");
+}
+
 /// `N` switches them off, and with them whoever asks, and on again. Nobody asks as long as they are off, and what was known
 /// is still known then.
 #[test]
@@ -504,8 +563,10 @@ fn e2e_window_closes_while_a_question_is_on_its_way() {
     }
     let _gpu = gpu_lock();
     let (night, server, home) = (Night::last(), Server::silent(), home("closes"));
+    // (The first one who asks for the fence waits for all that belongs to it, and that takes longer than the program does.)
+    let fenced = as_user(&server, &home);
     let begin = Instant::now();
-    if window(&as_user(&server, &home), &night, "--live kp", "frames 1\nanswer\nframes 1\nclose\n").is_none() {
+    if window(&fenced, &night, "--live kp", "frames 1\nanswer\nframes 1\nclose\n").is_none() {
         return;
     }
     assert!(begin.elapsed() < Duration::from_secs(20), "it waits for a server that says nothing");

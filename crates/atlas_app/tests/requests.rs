@@ -32,7 +32,16 @@ fn e2e_the_program_prints_every_request_as_the_document_has_it() {
     }
 }
 
-/// The night over the north of Norway with these options: the picture, if there is one, and what is said.
+/// A picture without the text that says whose work is in it, and that text.
+fn without_notice(png: Vec<u8>) -> (Vec<u8>, String) {
+    let Some(at) = png.windows(4).position(|name| name == b"iTXt") else { return (png, String::new()) };
+    let size = u32::from_be_bytes(png[at - 4..at].try_into().expect("four bytes")) as usize;
+    let text = std::str::from_utf8(&png[at + 4..at + 4 + size]).expect("UTF-8").strip_prefix("Copyright\0\0\0\0\0");
+    ([&png[..at - 4], &png[at + 4 + size + 4..]].concat(), text.expect("a copyright").to_string())
+}
+
+/// The night over the north of Norway with these options: the picture, if there is one, and what is said. Whoever has measured how
+/// strong the lights are is named in both, or in neither.
 fn night(folder: &Path, options: &[&str]) -> (Option<Vec<u8>>, String, String) {
     let path = folder.join("picture.png");
     let _ = std::fs::remove_file(&path);
@@ -45,7 +54,12 @@ fn night(folder: &Path, options: &[&str]) -> (Option<Vec<u8>>, String, String) {
     }
     let run = atlas.output().expect("start the program");
     let (out, err) = said(&run);
-    let picture = std::fs::read(&path).ok();
+    let picture = std::fs::read(&path).ok().map(|png| {
+        let (png, whose) = without_notice(png);
+        let number = out.lines().find_map(|line| line.strip_prefix("kp               "));
+        assert_eq!(whose, number.map_or(String::new(), |number| format!("Kp {number}")), "{options:?}");
+        png
+    });
     assert_eq!(run.status.success(), picture.is_some(), "{options:?}: {out}{err}");
     (picture, out, err)
 }

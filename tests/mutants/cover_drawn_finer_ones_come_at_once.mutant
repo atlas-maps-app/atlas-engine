@@ -1,8 +1,0 @@
-# The next finer level is there from one picture to the next, and what it shows else jumps.
-file: shaders/ground_cover.glsl
-killed-by: -p e2e --test cover e2e_no_picture_of_a_flight_jumps
---- find
-clamp(4.0 * fract(level) - 3.0, 0.0, 1.0)
---- replace
-0.0
---- end

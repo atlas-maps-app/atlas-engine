@@ -1,8 +1,0 @@
-# Nobody says that nothing covers the ground as a surface yet.
-file: crates/atlas_app/src/lib.rs
-killed-by: -p atlas_app --test ground e2e_the_ground_has_a_surface_if_somebody_asks_for_it
---- find
-&a.world, &a.buildings, &a.cover]
---- replace
-&a.world, &a.buildings]
---- end

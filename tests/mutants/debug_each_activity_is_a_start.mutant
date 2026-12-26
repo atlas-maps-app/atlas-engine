@@ -3,10 +3,7 @@
 file: crates/atlas_window/src/android/debug/kept.rs
 killed-by: -p atlas_window --features debug --test debug_files e2e_debug_another_activity_goes_on_with_the_file
 --- find
-    if kept().is_some() {
-        return false;
-    }
-
+    let is_first = kept().is_none();
 --- replace
-
+    let is_first = true;
 --- end

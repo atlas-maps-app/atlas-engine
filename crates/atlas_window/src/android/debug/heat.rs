@@ -28,9 +28,14 @@ pub(in super::super) fn heat() -> Option<&'static str> {
     STEPS.iter().find(|(step, _)| *step == now).map(|(_, word)| *word)
 }
 
+/// Another process begins, where nobody has said anything.
+#[cfg(feature = "stand-in")]
+pub(super) fn forget() {
+    STEP.store(NOBODY_HAS_SAID, Ordering::Relaxed);
+}
+
 /// Asks to be told of each change from now on, once for the process. The first word comes soon.
 pub(super) fn listen() {
-    STEP.store(NOBODY_HAS_SAID, Ordering::Relaxed);
     // SAFETY: names that end; null looks through what the process has loaded.
     let (acquire, listen) = unsafe {
         let find = |name: &CStr| dlsym(null_mut(), name.as_ptr());

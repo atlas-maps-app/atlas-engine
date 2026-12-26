@@ -11,6 +11,14 @@ publish.workspace = true
 # For tests of what only the debug package draws. They are built apart from all others (see docs/parts/debug.md).
 debug = ["atlas_engine/panel"]
 
+[[test]]
+name = "debug_panel"
+required-features = ["debug"]
+
+[[test]]
+name = "debug_panel_turned"
+required-features = ["debug"]
+
 [dependencies]
 atlas_math.workspace = true
 atlas_geo.workspace = true
@@ -29,7 +37,6 @@ atlas_live.workspace = true
 # Makes tiles of the map that the pictures are held against.
 atlas_assembler.workspace = true
 atlas_buildings.workspace = true
-atlas_cover.workspace = true
 atlas_houses.workspace = true
 atlas_ground.workspace = true
 # `trace`: every Vulkan command is counted, so budgets are checked against

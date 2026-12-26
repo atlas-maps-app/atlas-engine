@@ -1,8 +1,0 @@
-# When too much is known something is forgotten that has a place, and nobody finds that again.
-file: crates/atlas_cover/src/choice.rs
-killed-by: -p atlas_cover --test choice what_has_a_place_is_not_forgotten
---- find
-self.is_unused(*i) && self.place_of(*i).is_none()
---- replace
-self.is_unused(*i)
---- end

@@ -1,8 +1,0 @@
-# A window that comes to rest does not get as fine as there is room for.
-file: crates/atlas_app/src/cover.rs
-killed-by: -p atlas_app --lib cover::
---- find
-u64::from(self.rests() || 
---- replace
-u64::from(
---- end

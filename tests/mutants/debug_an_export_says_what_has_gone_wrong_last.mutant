@@ -1,0 +1,9 @@
+# If nothing can be written into a file, and then it cannot be closed either, the first of the two is what somebody has to
+# know: the phone is full.
+file: crates/atlas_window/src/android/debug/export.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_says_what_has_gone_wrong_first
+--- find
+written.and(closed)?;
+--- replace
+closed.and(written)?;
+--- end

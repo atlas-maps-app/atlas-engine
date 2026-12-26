@@ -35,9 +35,7 @@ trusted:
   (`e2e_a_frame_with_names_that_do_not_fit_is_refused`), with buildings, whose programs are checked as
   those of packets are (`e2e_a_frame_with_other_buildings_is_refused`), and with light and shadow on the ground, if
   the engine's image has another width, or nothing that can be read yet
-  (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`). And with [what covers the ground](cover.md): the engine has to have
-  it, somebody has to have told it what is where, and the frame's packets have to say the same as the frame
-  (`e2e_cover_that_does_not_fit_is_refused`).
+  (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
   graticule); newer parts are named one by one, so that what was built and

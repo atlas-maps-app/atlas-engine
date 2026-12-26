@@ -1,0 +1,8 @@
+# After the page that a failed start has the program goes on to the driver that may have been to blame, with a window that this cannot have any more.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_after_a_failed_start
+--- find
+        if panel::failed::shows(&mut window, how)? {
+--- replace
+        if !panel::failed::shows(&mut window, how)? {
+--- end

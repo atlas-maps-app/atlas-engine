@@ -33,14 +33,16 @@ pub fn check(name: &str) -> Result<(), String> {
 
 /// How strong the northern lights are, from one picture to the next.
 pub struct Lights {
-    /// As strong as somebody has said, or as usual, and who has measured that, if anybody. It counts as long as there is no number
-    /// for the moment that is shown.
+    /// As strong as somebody has said, or as usual, and what was measured, if that is out of a file. It counts as long as there is no
+    /// number for the moment that is shown.
     given: f32,
-    given_by: Option<String>,
+    of_a_file: Option<Kp>,
     /// Somebody has said `--live`. Nobody is ever asked without this, and nothing remembers it.
     on: bool,
     /// Nothing is in the way of asking.
     may_ask: bool,
+    /// The lights are on.
+    wanted: bool,
     /// The moment that is shown, if it stands still.
     time: Option<f64>,
     /// There while somebody is asked.
@@ -78,9 +80,10 @@ impl Lights {
     pub fn new(args: &Args) -> Self {
         Self {
             given: args.kp,
-            given_by: args.kp_from.clone(),
+            of_a_file: args.kp_from,
             on: args.live,
             may_ask: args.live,
+            wanted: false,
             time: args.time,
             live: None,
             news: 0,
@@ -94,14 +97,16 @@ impl Lights {
     /// How strong they are at this `moment`, by the clock, in a picture so many `seconds` after some other one. `wanted`: somebody
     /// wants to see them. As long as nobody does, nobody is asked. This waits for nothing.
     pub fn look(&mut self, wanted: bool, moment: f64, seconds: f64) -> f32 {
-        if !self.may_ask {
+        self.wanted = wanted;
+        // (Where there is no connection the compiler sees that nothing of what follows is ever needed, and leaves it out.)
+        if !CONNECTS || !self.may_ask {
             return self.given;
         }
         if wanted != self.live.is_some() {
             self.live = if wanted { self.start() } else { None };
             self.news = 0;
         }
-        let Some(live) = &self.live else { return self.glide.strength(seconds) };
+        let Some(live) = self.live() else { return self.glide.strength(seconds) };
         let news = live.news();
         if news != self.news {
             (self.news, self.told) = (news, live.told());
@@ -124,7 +129,7 @@ impl Lights {
     /// to do.
     pub fn wait(&mut self, wanted: bool, moment: f64, seconds: f64) -> f32 {
         self.look(wanted, moment, seconds);
-        let Some(live) = &self.live else { return self.given };
+        let Some(live) = self.live() else { return self.given };
         live.settle(PATIENCE);
         let strength = self.look(wanted, moment, seconds);
         if self.kp.is_none() {
@@ -136,25 +141,31 @@ impl Lights {
         strength
     }
 
+    /// Whoever asks, while somebody is asked: nobody, and nothing of it in the program, where there is no connection.
+    fn live(&self) -> Option<&Live> {
+        if CONNECTS { self.live.as_ref() } else { None }
+    }
+
+    /// What somebody has measured of what is on show, if anybody has.
+    fn known(&self) -> Option<Kp> {
+        self.kp.or(self.of_a_file)
+    }
+
     /// Says how strong they are, for which hours, and who has measured it, or that nobody has.
     fn tell(&self) {
-        match (self.kp, &self.given_by) {
-            (Some(kp), _) => say(format_args!("kp               {}", kp::from(kp))),
-            (None, Some(from)) => say(format_args!("kp               {from}")),
-            (None, None) => say(format_args!("kp               {:.2}, which nobody has measured", self.given)),
+        match self.known() {
+            Some(kp) => say(format_args!("kp               {}", kp::from(kp))),
+            None => say(format_args!("kp               {:.2}, which nobody has measured", self.given)),
         }
     }
 
     /// Whether something was told that no picture has seen yet.
     pub fn has_news(&self) -> bool {
-        self.live.as_ref().is_some_and(|live| live.news() != self.news)
+        self.live().is_some_and(|live| live.news() != self.news)
     }
 
-    /// The one place of the program that has somebody asked. (Where there is no connection nothing of it is in the program.)
+    /// The one place of the program that has somebody asked. (Nobody gets here where there is no connection.)
     fn start(&mut self) -> Option<Live> {
-        if !CONNECTS {
-            return None;
-        }
         let started = self.folder().and_then(|folder| Live::start(KP, &folder, Https));
         // (It would hardly go better in the next picture.)
         self.may_ask = started.is_ok();
@@ -162,6 +173,8 @@ impl Lights {
             Ok(live) => return Some(live),
             Err(why) => why,
         };
+        // From now on they are as strong as was given. If a number was known until the lights went off, it is not on show any more.
+        (self.kp, self.glide) = (None, Glide::at(self.given));
         complain("--live kp", &format!("nobody is asked: {why}"));
         self.tell();
         None
@@ -180,26 +193,24 @@ impl Lights {
 
     /// For a picture in a file: whose number is in it. Nothing if nobody has measured it, or the lights are off.
     pub fn whose(&self) -> Option<String> {
-        self.live.as_ref().and(self.kp).map(|kp| format!("Kp {}", kp::from(kp)))
+        self.known().filter(|_| self.wanted).map(|kp| format!("Kp {}", kp::from(kp)))
     }
 
     /// For the title of the window: how strong they are, for which hours, and who says so.
     pub fn write(&self, text: &mut String) {
-        let _ = match self.kp {
+        let _ = match self.known() {
             Some(kp) => {
-                let hour = kp::hour(kp);
-                write!(text, "  Kp {:.2}, {hour:02}:00 to {:02}:00 UTC, GFZ (CC BY 4.0)", kp.value(), hour + 3)
+                let (hour, file) = (kp::hour(kp), if self.kp.is_none() { ", from a file" } else { "" });
+                write!(text, "  Kp {:.2}, {hour:02}:00 to {:02}:00 UTC, GFZ (CC BY 4.0){file}", kp.value(), hour + 3)
             }
-            None if self.on => {
-                write!(text, "  Kp {:.2}, {}", self.given, if self.given_by.is_some() { "from a file" } else { "not measured" })
-            }
+            None if self.on => write!(text, "  Kp {:.2}, not measured", self.given),
             None => return,
         };
     }
 
     /// For `--measure`: what was asked, and what came of it. Nothing if nobody was to be asked.
     pub fn line(&self) -> Option<String> {
-        self.live.as_ref().map(|_| self.told.line(KP, now() as i64))
+        self.live().map(|_| self.told.line(KP, now() as i64))
     }
 }
 
@@ -226,6 +237,10 @@ mod tests {
     #[test]
     fn switched_off_there_is_nobody() {
         let args = args(&["--measure", "--aurora", "4"]);
+        // (In the tests of the whole workspace `now` also asks the phone that is played whether it has slept. The lock of that phone, one
+        // of std's, takes memory on a Mac when it is used for the first time, whoever that is. On 2026-12-25 it was this test, which then
+        // counted what is no part of the program.)
+        now();
         let scope = AllocScope::begin();
         let mut lights = Lights::new(&args);
         for wanted in [true, false, true] {
@@ -239,23 +254,48 @@ mod tests {
         assert_eq!(title, "");
     }
 
+    fn title(lights: &Lights) -> String {
+        let mut title = "Atlas".to_string();
+        lights.write(&mut title);
+        title
+    }
+
+    /// What was measured for the three hours that begin at this hour of a day.
+    fn measured(hour: i64, thirds: u8) -> Option<Kp> {
+        Some(Kp { begins: 20_812 * 86_400 + hour * 3600, thirds })
+    }
+
     /// The title says how strong they are, for which hours, and who has measured it. The licence asks for that. If nobody has, it
     /// says so.
     #[test]
     fn the_title_names_who_has_measured_it() {
         let mut lights = Lights::new(&args(&["--window", "--aurora", "5"]));
         lights.on = true;
-        let title = |lights: &Lights| {
-            let mut title = "Atlas".to_string();
-            lights.write(&mut title);
-            title
-        };
         assert_eq!(title(&lights), "Atlas  Kp 5.00, not measured");
-        lights.given_by = Some("somebody".to_string());
-        assert_eq!(title(&lights), "Atlas  Kp 5.00, from a file");
+        lights.of_a_file = measured(3, 15);
+        for on in [true, false] {
+            lights.on = on;
+            assert_eq!(title(&lights), "Atlas  Kp 5.00, 03:00 to 06:00 UTC, GFZ (CC BY 4.0), from a file");
+        }
         for (hour, right) in [(6, "06:00 to 09:00"), (21, "21:00 to 24:00")] {
-            lights.kp = Some(Kp { begins: 20_812 * 86_400 + hour * 3600, thirds: 13 });
+            lights.kp = measured(hour, 13);
             assert_eq!(title(&lights), format!("Atlas  Kp 4.33, {right} UTC, GFZ (CC BY 4.0)"));
+        }
+    }
+
+    /// A number was known, the lights went off and on again, and now nobody can be asked: here because the moment is one of long ago,
+    /// which nobody has a number for. Then they are as strong as was given, from the first picture on, and nobody has measured that.
+    #[test]
+    fn no_number_is_left_when_nobody_can_be_asked_any_more() {
+        if !CONNECTS {
+            return;
+        }
+        let mut lights = Lights::new(&args(&["--window", "--aurora", "5"]));
+        (lights.on, lights.may_ask, lights.time) = (true, true, Some(0.0));
+        (lights.kp, lights.measured, lights.glide) = (measured(6, 24), true, Glide::at(8.0));
+        for seconds in [1.0, 2.0] {
+            assert_eq!(lights.look(true, now(), seconds), 5.0);
+            assert_eq!((title(&lights), lights.whose()), ("Atlas  Kp 5.00, not measured".to_string(), None));
         }
     }
 

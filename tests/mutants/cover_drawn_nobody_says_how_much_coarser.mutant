@@ -1,8 +1,0 @@
-# A picture gets coarser, and the program for the GPU hears of it only when another tile has come.
-file: crates/atlas_cover/src/choice.rs
-killed-by: -p atlas_cover --test choice a_flight_does_not_flicker_between_two_levels
---- find
-self.there != self.before || coarser != self.coarser
---- replace
-self.there != self.before
---- end

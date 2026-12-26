@@ -1,8 +1,0 @@
-# What the next frame is told is written over what one in flight reads.
-file: crates/atlas_engine/src/cover.rs
-killed-by: -p e2e --test cover_life e2e_nobody_writes_what_a_picture_on_its_way_reads
---- find
-let from = self.sheets.copy(slot);
---- replace
-let from = self.sheets.copy(0);
---- end

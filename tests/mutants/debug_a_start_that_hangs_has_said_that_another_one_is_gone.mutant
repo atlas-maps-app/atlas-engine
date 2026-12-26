@@ -1,0 +1,7 @@
+# A start hangs while the one before it is still on its way out, and the page says of it that it is gone.
+file: crates/atlas_window/src/android/debug/starts.rs
+killed-by: -p atlas_window --features debug --test debug_start e2e_debug_a_start_that_was_cut_off_is_not_taken_for_the_one_before_it
+--- find
+    lines.retain(|line| !["the program has ended", "is gone"].contains(line));
+--- replace
+--- end

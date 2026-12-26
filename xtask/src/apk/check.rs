@@ -1,7 +1,7 @@
 //! Reads a package back: whether everything is in there that should be, and nothing else, and whether
 //! a phone would install it and load what is in it.
 
-use super::{File, LIBRARY, PLACE, Tools, read, run, shipped, write};
+use super::{File, Kind, LIBRARY, PLACE, Tools, debug, read, run, shipped, write};
 use atlas_gate::unzip;
 use atlas_window::ndk::OLDEST;
 use std::collections::BTreeSet;
@@ -24,9 +24,28 @@ use std::{env, fmt};
 pub const LARGEST_LIBRARY: usize = 656_000;
 pub const LARGEST_PACKAGE: usize = 10_262_000;
 
+/// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
+/// them, which take 119,349, and the names of its functions, which take 256,299. The rest is for what is still to come.
+pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
+pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
+
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
 /// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.
 const MANIFEST: &str = include_str!("manifest.txt");
+/// And what the debug package's says, with a version of its own for each commit.
+const DEBUG_MANIFEST: &str = include_str!("manifest_debug.txt");
+
+/// Some words that the library of the debug package has in it: functions that it calls, programs that it starts, and what it says. In
+/// the one for everybody there is none of them, for all of that is absent there. And a debug package without them has no log, or no
+/// panel.
+const ONLY_FOR_DEBUG: [&str; 6] = [
+    "sigaction",
+    "posix_spawn",
+    "/system/bin/logcat",
+    "The program has crashed",
+    "getHistoricalProcessExitReasons",
+    "MARK THIS MOMENT IN THE LOG",
+];
 
 /// The largest pages of memory that there are on phones. A library is mapped part by part, and
 /// each has to begin where such a page can.
@@ -54,16 +73,21 @@ impl fmt::Display for Found {
     }
 }
 
-/// Reads a package back. What had to be unpacked for that is left in the folder `work`.
+/// Reads a package for everybody back. What had to be unpacked for that is left in the folder `work`.
+#[cfg(test)]
 pub fn package(root: &Path, tools: &Tools, package: &Path, work: &Path) -> Result<Found, String> {
-    package_with(root, tools, package, work, &[])
+    package_of(&Kind::ForEverybody, root, tools, package, work, &[])
 }
 
-/// The same for one with some more files in it: these, which do not count against its budget, and nothing else.
-pub fn package_with(root: &Path, tools: &Tools, package: &Path, work: &Path, more: &[File]) -> Result<Found, String> {
+/// The same for either of the two, with some more files in it: these, which do not count against its budget, and nothing else.
+pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work: &Path, more: &[File]) -> Result<Found, String> {
     let wrong = |what: String| format!("apk: {}: {what}", package.display());
+    let (largest, largest_library, expected) = match kind {
+        Kind::ForEverybody => (LARGEST_PACKAGE, LARGEST_LIBRARY, MANIFEST.to_string()),
+        Kind::Debug(commit) => (LARGEST_DEBUG_PACKAGE, LARGEST_DEBUG_LIBRARY, DEBUG_MANIFEST.replace("@VERSION@", &debug::version(commit))),
+    };
     let bytes = read(package)?;
-    let largest = LARGEST_PACKAGE + more.iter().map(|(name, bytes)| 2 * name.len() + bytes.len() + 128).sum::<usize>();
+    let largest = largest + more.iter().map(|(name, bytes)| 2 * name.len() + bytes.len() + 128).sum::<usize>();
     if bytes.len() > largest {
         return Err(wrong(format!("{} bytes are more than its budget of {largest}", bytes.len())));
     }
@@ -94,10 +118,23 @@ pub fn package_with(root: &Path, tools: &Tools, package: &Path, work: &Path, mor
     // A library has to begin at a multiple of 16 KB, everything else at one of 4 bytes.
     let aligned = run(tools.build("zipalign").args(["-c", "-P", "16", "4"]).arg(package));
     aligned.map_err(|_| wrong("Android cannot map what is in it from where it is".into()))?;
-    manifest_fits(tools, package).map_err(wrong)?;
+    manifest_fits(tools, package, &expected).map_err(wrong)?;
 
-    if library.len() > LARGEST_LIBRARY {
-        return Err(wrong(format!("the {} bytes of its library are more than their budget of {LARGEST_LIBRARY}", library.len())));
+    if library.len() > largest_library {
+        return Err(wrong(format!("the {} bytes of its library are more than their budget of {largest_library}", library.len())));
+    }
+    let says = |word: &str| library.windows(word.len()).any(|part| part == word.as_bytes());
+    match kind {
+        Kind::ForEverybody => {
+            if let Some(word) = ONLY_FOR_DEBUG.iter().find(|word| says(word)) {
+                return Err(wrong(format!("in its library is \"{word}\", which only the debug package has")));
+            }
+        }
+        Kind::Debug(commit) => {
+            if let Some(word) = ONLY_FOR_DEBUG.iter().copied().chain([commit.as_str()]).find(|word| !says(word)) {
+                return Err(wrong(format!("in its library is no \"{word}\": it is another one than the debug package's, or older")));
+            }
+        }
     }
     // A path says who made it.
     for path in [Some(root.into()), env::var_os("HOME")].into_iter().flatten() {
@@ -116,9 +153,11 @@ pub fn package_with(root: &Path, tools: &Tools, package: &Path, work: &Path, mor
     let (functions, since) = loads(tools, &unpacked).map_err(wrong)?;
 
     let mut asking = tools.build("apksigner");
-    let verified = run(asking.args(["verify", "--verbose", "--min-sdk-version", &OLDEST.to_string()]).arg(package));
-    if !verified.is_ok_and(|said| said.contains("(APK Signature Scheme v3): true")) {
-        return Err(wrong("its signature is not right".into()));
+    let asking = asking.args(["verify", "--verbose", "--print-certs", "--min-sdk-version", &OLDEST.to_string()]);
+    let verified = run(asking.arg(package)).ok().filter(|said| said.contains("(APK Signature Scheme v3): true"));
+    let said = verified.ok_or_else(|| wrong("its signature is not right".into()))?;
+    if said.contains(debug::PUBLIC) != matches!(kind, Kind::Debug(_)) {
+        return Err(wrong("the key that everybody has is for debug packages, for all of them and for nothing else".into()));
     }
     Ok(Found { size: bytes.len(), library: library.len(), functions, since })
 }
@@ -173,9 +212,9 @@ fn facts(tree: &str) -> impl Iterator<Item = String> + '_ {
 
 /// Whether the manifest says what it should, from the first line to the last, and nothing else. A phone goes
 /// by what it says, and in most cases has no word for what is wrong with it.
-fn manifest_fits(tools: &Tools, package: &Path) -> Result<(), String> {
+fn manifest_fits(tools: &Tools, package: &Path, expected: &str) -> Result<(), String> {
     let tree = run(tools.build("aapt2").args(["dump", "xmltree", "--file", "AndroidManifest.xml"]).arg(package))?;
-    let (mut said, mut known) = (facts(&tree), facts(MANIFEST));
+    let (mut said, mut known) = (facts(&tree), facts(expected));
     loop {
         match (said.next(), known.next()) {
             (None, None) => return Ok(()),

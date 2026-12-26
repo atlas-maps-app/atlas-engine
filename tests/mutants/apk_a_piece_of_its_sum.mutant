@@ -1,0 +1,8 @@
+# Whoever compares it with that of the file that they have fetched finds that it is another one.
+file: xtask/src/apk.rs
+killed-by: -p xtask whoever_fetches_a_package_can_compare_it
+--- find
+    let sum = said.get(..64).filter(
+--- replace
+    let sum = said.get(..40).filter(
+--- end

@@ -1,8 +1,0 @@
-# A picture that a script stores right after the start has only the tiles that one frame takes along.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test cover e2e_window_gets_what_covers_the_ground
---- find
-while app.covers().is_some() {
---- replace
-while false {
---- end
