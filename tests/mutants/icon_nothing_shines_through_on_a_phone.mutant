@@ -1,0 +1,8 @@
+# How much a colour hides is lost on the way into the package: the night would be black on a phone, and right in the pictures.
+file: xtask/src/icon/android.rs
+killed-by: -p xtask a_phone_finds_the_icon_of_each_program_and_draws_what_it_should
+--- find
+format!("fillColor=\"#{colour:08x}\"")
+--- replace
+format!("fillColor=\"#{:06x}\"", colour & 0xff_ffff)
+--- end

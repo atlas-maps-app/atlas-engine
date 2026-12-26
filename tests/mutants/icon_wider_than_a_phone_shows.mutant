@@ -1,0 +1,8 @@
+# The globe is so large that the round shape of many phones cuts it off.
+file: xtask/src/icon/drawing.rs
+killed-by: -p xtask no_phone_cuts_anything_off
+--- find
+"M54,24A30,30 0 0 1 54,84A30,30 0 0 1 54,24Z"
+--- replace
+"M54,20A34,34 0 0 1 54,88A34,34 0 0 1 54,20Z"
+--- end

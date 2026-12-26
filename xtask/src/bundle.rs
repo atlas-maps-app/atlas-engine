@@ -5,6 +5,7 @@
 //!   Info.plist
 //!   MacOS/atlas
 //!   Frameworks/libvulkan_driver.dylib   opened directly, without a loader
+//!   Resources/Atlas.icns                the icon, in every size that a Mac asks for
 //!   Resources/land.mosaic               the land of the Earth,
 //!   Resources/lakes.mosaic, ice.mosaic  and what is on it
 //!   Resources/rivers.strokes, borders.strokes
@@ -18,6 +19,7 @@
 //! A program inside a bundle opens the driver in its bundle and no other
 //! (`atlas_vk::default_library_candidates`).
 
+use crate::icon;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -36,6 +38,7 @@ const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleName</key><string>Atlas</string>
   <key>CFBundleIdentifier</key><string>io.github.atlas-maps-app.atlas</string>
   <key>CFBundleExecutable</key><string>atlas</string>
+  <key>CFBundleIconFile</key><string>Atlas</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>
@@ -71,6 +74,9 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
             root.join("target/release/atlas")
         }
     };
+    // Before anything else is touched: a bundle without an icon would look finished, and only whoever gets it would see what is missing.
+    fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let icon = icon::mac::icns(icon::FOR_EVERYBODY, &out.join("Atlas.iconset"))?;
     let app = out.join("Atlas.app");
     let contents = app.join("Contents");
     if app.exists() {
@@ -94,6 +100,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         copy(&root.join("assets").join(file), &format!("Resources/{file}"))?;
     }
     copy(&root.join("LICENSE"), "Resources/LICENSE")?;
+    fs::write(contents.join("Resources/Atlas.icns"), icon).map_err(|e| format!("Atlas.icns: {e}"))?;
     if let Some(notice) = &notice {
         copy(notice, "Resources/VULKAN-DRIVER-LICENSE")?;
     }
@@ -110,4 +117,38 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
 fn run(command: &mut Command) -> Result<(), String> {
     let done = command.output().map_err(|e| format!("{:?}: {e}", command.get_program()))?;
     if done.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&done.stderr).trim().to_string()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::areas::tests::Folder;
+
+    /// A Mac finds the icon in a bundle: its list names a file, which is there and can be read, and nothing that it was made of is left.
+    /// (Only on a Mac. The programs in this one do nothing.)
+    #[test]
+    fn a_bundle_has_the_icon_that_its_list_names() {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let folder = Folder::new();
+        let out = folder.0.to_str().unwrap();
+        command(&crate::root(), &["--program", "/usr/bin/true", "--driver", "/usr/bin/true", "--out", out]).unwrap();
+        let app = folder.0.join("Atlas.app");
+        let mut asked = Command::new("plutil");
+        let said = asked.args(["-extract", "CFBundleIconFile", "raw"]).arg(app.join("Contents/Info.plist")).output().unwrap();
+        let name = String::from_utf8(said.stdout).unwrap();
+        let file = app.join(format!("Contents/Resources/{}.icns", name.trim()));
+        let read = Command::new("sips").args(["-g", "format", "-g", "pixelWidth"]).arg(&file).output().unwrap();
+        let read = String::from_utf8(read.stdout).unwrap();
+        assert!(read.contains("format: icns") && read.contains("pixelWidth: 1024"), "{read}");
+        let inside = |folder: &Path| {
+            let mut inside: Vec<_> = fs::read_dir(folder).unwrap().map(|file| file.unwrap().file_name()).collect();
+            inside.sort();
+            inside
+        };
+        assert_eq!(inside(&folder.0), ["Atlas.app"]);
+        assert_eq!(inside(&app.join("Contents")), ["Frameworks", "Info.plist", "MacOS", "Resources", "_CodeSignature"]);
+        run(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(&app)).unwrap();
+    }
 }

@@ -15,6 +15,7 @@ N: android=http://schemas.android.com/apk/res/android
       E: application
         A: android:theme(0x01010000)=@0x0103000a
         A: android:label(0x01010001)="Atlas Debug" (Raw: "Atlas Debug")
+        A: android:icon(0x01010002)=@0x7f020000
         A: android:hasCode(0x0101000c)=false
         A: android:allowBackup(0x01010280)=false
         A: android:extractNativeLibs(0x010104ea)=false

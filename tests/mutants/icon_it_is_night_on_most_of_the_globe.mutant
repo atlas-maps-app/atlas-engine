@@ -1,0 +1,8 @@
+# The night begins on the other side of the middle: most of the globe is dark, and the A stands in it.
+file: xtask/src/icon/drawing.rs
+killed-by: -p xtask light_and_shadow_stay_on_the_globe
+--- find
+A36,36 0 0 0 54,25.8Z
+--- replace
+A36,36 0 0 1 54,25.8Z
+--- end

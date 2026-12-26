@@ -1,0 +1,8 @@
+# The icon goes to the edge of its picture on a Mac: it would be larger there than every other one.
+file: xtask/src/icon/mac.rs
+killed-by: -p xtask a_mac_gets_the_shape_that_it_wants
+--- find
+let side = 72.0 / 824.0 * 1024.0;
+--- replace
+let side = 72.0;
+--- end
