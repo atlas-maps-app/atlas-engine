@@ -1,8 +1,0 @@
-# A scale just below 1 is drawn as it is: almost all pixels, and a pass more.
-file: crates/atlas_frame/src/scale.rs
-killed-by: -p atlas_frame --lib scale::
---- find
-let scale = if scale < LARGEST { f64
---- replace
-let scale = if scale < 1.0 { f64
---- end

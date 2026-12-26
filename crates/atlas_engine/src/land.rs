@@ -412,12 +412,6 @@ impl LandLayer {
         };
     }
 
-    /// What a frame with `lines`, or one without, makes its mask in, and which kind of line image that has. A pass that
-    /// draws somewhere else ([`WorldLayer`]) is made for the same.
-    pub fn mask(&self, lines: bool) -> (LineImage, MaskImages) {
-        if lines { (self.lines, self.images) } else { (LineImage::None, MaskImages { lines: atlas_gpu::Image::NULL, ..self.images }) }
-    }
-
     /// Records the making of the mask and the drawing of the lines, and goes on to the
     /// part of the pass that draws what is seen. `shared`: what all tiles of areas share, for the
     /// viewport that is set. `to_the_picture` sets the one that lines and all else are drawn to.
@@ -490,7 +484,7 @@ impl LandLayer {
                 stats.vertices += 3;
                 stats.draw_calls += 1;
                 stats.pipeline_binds += 1;
-                stats.shaded_pixels += frame.world_size().map(u64::from).iter().product::<u64>();
+                stats.shaded_pixels += u64::from(frame.target.width) * u64::from(frame.target.height);
             }
             to_the_picture();
             (self.l.vkCmdNextSubpass)(cmd, VK_SUBPASS_CONTENTS_INLINE);

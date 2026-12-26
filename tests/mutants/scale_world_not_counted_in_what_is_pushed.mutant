@@ -1,8 +1,0 @@
-# A frame forgets the place of the world when it says how much it sends to the GPU.
-file: crates/atlas_frame/src/lib.rs
-killed-by: -p e2e --test scaled e2e_an_enlarged_world_costs_what_it_says
---- find
-let world = if self.world.is_some() { 4 * scale::WORDS } else { 0 };
---- replace
-let world = 0;
---- end

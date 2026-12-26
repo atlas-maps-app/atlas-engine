@@ -157,9 +157,7 @@ switches it on (`crates/atlas_app/tests/live.rs`), need a Mac, with macOS 15 for
 `openssl` for the certificates, and `sandbox-exec`, the fence that lets nothing out of this machine. Nobody else is asked
 anything, whatever goes wrong in them, and nobody else gets to their servers. Certificates and keys are made anew each time, and
 no list and no keychain of the system's knows of them. An older Mac says what it has not looked at. Elsewhere these tests
-require that the program says that it has no connection. The tests of a phone's connection with a real Java
-(`tests/e2e/tests/internet_wire.rs`) need the same Mac and a Java beside it, the one that `JAVA_HOME` names. Without them they say what
-nobody has looked at. The phone that is played (`crates/atlas_window/tests/internet.rs`) is there on every system.
+require that the program says that it has no connection.
 
 Not covered: real GPUs of any kind, a roadmap item. Correct Vulkan usage rests on
 review, on the argument checks, on the asserted command lists, on the order watch,
@@ -248,19 +246,13 @@ land in all pixels at the shores of 60 pictures together, and 0.001 is allowed. 
 rounded by. SwiftShader had from 0.0002 to 0.0018 there, by which exposure all of these pictures have. In the
 two tests that look this closely each has one of its own now, and it is 0.0003.
 
-**A pixel between four others** is not the same number everywhere either. A [smaller world](parts/pace.md#a-smaller-world-enlarged) is enlarged by reading
-between its pixels. For an image with 8 bits Mesa's driver works that out in whole steps: one number between the upper two, one
-between the lower two, and one between these. On Intel it takes the nearer step each time, and is up to one beside the mean. On ARM it drops
-what is over each time, and is up to two below it. Tests know both ways to the last bit (`e2e::enlarging`), and nothing in between: a
-wider limit would hide a pixel that is read from a wrong place.
-
 **All planted bugs** ([below](#mutants)) can be tried there, too: `.github/workflows/planted-bugs.yml`, on
 sixteen machines at once, each with a sixteenth of them. That takes less than half an hour, for which one
 machine would work for five. No push begins it, only somebody of the project, by hand
 (`gh workflow run planted-bugs.yml`). The driver is SwiftShader, the one that they were written with: the
 browser on those machines brings it along. (With Mesa's 12 of them make no difference, since it does by
 itself what the program asks for there, or is slow in other places.) A machine says which it cannot judge.
-That is 131 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
+That is 129 that only a Mac shows, in its windows and bundles, in where it looks for libraries, in what its
 own calculates and in whom it asks for something, and those in shaders wherever the compiler makes other
 words of the shaders than the ones in the repository. GitHub's machines have the very compiler that made these.
 
@@ -429,7 +421,7 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 605 KB fails. The numbers
+  verified, how large the program is. A program over 589 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
   the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md`,
   `docs/parts/houses.md` and `docs/parts/pace.md` against them.

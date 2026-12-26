@@ -34,8 +34,7 @@ enum Found {
 }
 
 /// All that is drawn twice, in its order: at each place what is on, and then without this and that, as simple as it gets and as good.
-/// The surface of the ground, if there is one, is looked at in front of the mountains alone. The world has as many pixels as somebody has said,
-/// and all of them if nobody has.
+/// The surface of the ground, if there is one, is looked at in front of the mountains alone.
 fn cases(args: &Args, parts: Features) -> Vec<Case> {
     let only = [args.tier.min(MAX_TIER)];
     let tiers = if args.tier_given { &only[..] } else { &[0, MAX_TIER] };
@@ -51,9 +50,7 @@ fn cases(args: &Args, parts: Features) -> Vec<Case> {
         for (what, parts_left) in ALWAYS.map(|(what, missing)| (what, parts.without(missing))).into_iter().chain(here) {
             // (What is not there cannot be left out.)
             if what.is_empty() || parts_left != parts {
-                let as_good =
-                    |tier: &u8| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false, scale: args.scale };
-                cases.extend(tiers.iter().map(as_good));
+                cases.extend(tiers.iter().map(|tier| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false }));
             }
         }
     }
@@ -116,7 +113,7 @@ fn draws(app: &mut App, parts: Features, mut best: [u8; PLACES.len()]) -> Result
     app.panel.unlike = [unlike, all];
     // (What went wrong stands at the beginning of a log that is handed on, and both of these are of that kind.)
     if noise {
-        let is_never_seen = app.engine.parts(parts, app.has_table).contains(Features::AURORA_IMAGE_ALWAYS);
+        let is_never_seen = app.engine.parts(parts, app.has_table()).contains(Features::AURORA_IMAGE_ALWAYS);
         complain(
             "without their image the lights come out wrong on this GPU",
             if is_never_seen { "Atlas always takes them out of it" } else { "from far away Atlas draws them like that" },

@@ -34,8 +34,6 @@ packed! {
     GROUND_FRAG = atlas_ground::shaders_gen::GROUND_FRAG;
     HOUSE_VERT = atlas_houses::shaders_gen::HOUSE_VERT;
     HOUSE_FRAG = atlas_houses::shaders_gen::HOUSE_FRAG;
-    ENLARGE_VERT = crate::shaders_gen::ENLARGE_VERT;
-    ENLARGE_FRAG = crate::shaders_gen::ENLARGE_FRAG;
 }
 
 #[cfg(feature = "panel")]

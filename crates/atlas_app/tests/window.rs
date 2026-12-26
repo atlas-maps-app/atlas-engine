@@ -106,16 +106,10 @@ fn picture(camera: Camera, features: Features, size: (u32, u32)) -> Vec<u8> {
 }
 
 /// The same on a display that has so many pixels where others have one.
-fn picture_on_a_display(camera: Camera, features: Features, size: (u32, u32), density: f32) -> Vec<u8> {
-    enlarged(camera, features, size, density, 1.0)
-}
-
-/// The same with the world drawn at such a scale.
-fn enlarged(camera: Camera, features: Features, (width, height): (u32, u32), density: f32, scale: f32) -> Vec<u8> {
+fn picture_on_a_display(camera: Camera, features: Features, (width, height): (u32, u32), density: f32) -> Vec<u8> {
     let view = View { camera, width, height, density, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure: 1.0 };
     let mut eng = engine(width, height, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
-    frame.scale = scale;
     let scene = Scene { land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 1, output: OutputMode::SdrSrgb }).expect("frame");
     eng.render(&frame).expect("offscreen");
@@ -414,28 +408,6 @@ fn e2e_window_draws_lines_as_wide_as_its_display_is_dense() {
     assert!(std::fs::read(&told).expect("a picture") == expected, "2.5 because somebody says so");
 }
 
-/// The world is drawn as much smaller as somebody says, also when the window has got another size. If the GPU has no memory for
-/// that the window says so, and goes on with a world as large as the picture.
-#[test]
-fn e2e_window_enlarges_a_smaller_world() {
-    let _gpu = gpu_lock();
-    let shots = ["first", "grown", "refused", "after"].map(|name| file(&format!("scale_{name}.png")));
-    let options = [("--land", shipped_file()), ("--scale", PathBuf::from("0.6"))];
-    let script = |[before, after]: [&PathBuf; 2]| {
-        format!("frames 2\ncapture {}\nresize 400 260\nframes 2\ncapture {}\n", before.display(), after.display())
-    };
-    let [first, grown, refused, after] = &shots;
-    let Some((_, complaint)) = fly_over(&options, "scale", "320x200", &script([first, grown]), "") else { return };
-    assert_eq!(complaint, "");
-    let answer = "vkCreateSampler 0 1 -2";
-    let (_, complaint) = fly_over(&options, "scale_refused", "320x200", &script([refused, after]), answer).expect("windows");
-    assert_eq!(complaint, "the world is not enlarged: the GPU could not make what it needs\n");
-    for (path, size, scale) in [(first, (320, 200), 0.6), (grown, (400, 260), 0.6), (refused, (320, 200), 1.0), (after, (400, 260), 1.0)] {
-        let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert!(shown == enlarged(start(), PARTS, size, 1.0, scale), "not the picture that should be on show: {}", path.display());
-    }
-}
-
 /// The window grows, and there is no memory for what the land is drawn with in that size:
 /// the globe goes on without it, and the program says so. The key brings the land back.
 #[test]
@@ -461,7 +433,8 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_land() {
 }
 
 /// There is no memory for the table that the air comes out of: the program says so, and every pixel goes through the air
-/// itself, as if somebody had left the table out, until the key that switches the air has brought it anew.
+/// itself, as if somebody had left the table out, until the key that switches the air has brought it anew, or the picture has another
+/// size. (Before 2026-12-25 only the key did.)
 #[test]
 fn e2e_window_goes_on_when_there_is_no_memory_for_the_air() {
     let _gpu = gpu_lock();
@@ -472,10 +445,20 @@ fn e2e_window_goes_on_when_there_is_no_memory_for_the_air() {
     // copied from. The first of the table's images comes, and the second does not.
     let driver = "vkAllocateMemory 8 1 -2";
     let Some((_, complaint)) = fly_with_a_driver_that_says("air_memory", "320x200", &script, driver) else { return };
-    assert_eq!(complaint, "no table of the air: vkAllocateMemory failed with VkResult -2\n");
+    // (Until 2026-12-25 it spoke of the table alone. But the image of northern lights comes and goes with it.)
+    assert_eq!(complaint, "no table of the air and no image of northern lights: vkAllocateMemory failed with VkResult -2\n");
     let pictures = [Features::AIR_TABLE, Features::ATMOSPHERE, Features::NONE].map(|off| picture(start(), PARTS.without(off), (320, 200)));
     assert!(pictures[0] != pictures[2] && pictures[1] != pictures[2], "pictures that prove nothing");
     for (shot, right) in shots.iter().zip(&pictures) {
+        assert!(std::fs::read(shot).expect("a picture") == *right, "not the picture that should be on show: {}", shot.display());
+    }
+    let shots = ["small", "large"].map(|name| file(&format!("air_memory_{name}.png")));
+    let script = format!("capture {}\nresize 400 260\ncapture {}\n", shots[0].display(), shots[1].display());
+    let Some((_, complaint)) = fly_with_a_driver_that_says("air_memory_sizes", "320x200", &script, driver) else { return };
+    assert_eq!(complaint.lines().count(), 1, "{complaint}");
+    let [bare, right] = [Features::AIR_TABLE, Features::NONE].map(|off| picture(start(), PARTS.without(off), (400, 260)));
+    assert!(bare != right, "pictures that prove nothing");
+    for (shot, right) in shots.iter().zip([&pictures[0], &right]) {
         assert!(std::fs::read(shot).expect("a picture") == *right, "not the picture that should be on show: {}", shot.display());
     }
 }

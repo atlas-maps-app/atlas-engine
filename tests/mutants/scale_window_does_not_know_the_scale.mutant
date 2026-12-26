@@ -1,7 +1,0 @@
-# A window draws the world as large as ever, whatever the command line says.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test window e2e_window_enlarges_a_smaller_world
---- find
-    app.frame.scale = args.scale;
---- replace
---- end

@@ -1,0 +1,8 @@
+# What somebody has switched off is on again as soon as a flight goes on.
+file: crates/atlas_app/src/fly/again.rs
+killed-by: -p atlas_android --test program e2e_on_android_a_newer_package
+--- find
+                let new = args.features.0 & !there.known;
+--- replace
+                let new = args.features.0 | !there.known & args.features.0;
+--- end

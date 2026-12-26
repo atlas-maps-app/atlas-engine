@@ -28,7 +28,7 @@ fn e2e_ndk_declarations_are_those_of_the_headers() {
     assert_eq!((count("field ANativeActivityCallbacks."), count("off ANativeActivityCallbacks.")), (16, 16));
     assert!(count("const AKEYCODE_") == 56, "a code for each key that the program knows");
     // Of Java's two tables of functions each that is called: which one it is there, and what it takes.
-    assert_eq!((count("field JNINativeInterface."), count("off JNINativeInterface.")), (29, 29));
+    assert_eq!((count("field JNINativeInterface."), count("off JNINativeInterface.")), (19, 19));
     assert_eq!((count("field JNIInvokeInterface."), count("off JNIInvokeInterface.")), (3, 3));
     assert!(text.contains(&format!("for API level {OLDEST};")), "verified for another Android than the oldest");
 }

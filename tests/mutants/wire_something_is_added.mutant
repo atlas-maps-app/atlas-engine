@@ -2,7 +2,7 @@
 file: crates/atlas_live/src/wire.rs
 killed-by: -p e2e --test wire e2e_the_server_gets_the_question_and_nothing_else
 --- find
-atlas_sys::https(ask.source().about().host, ask.text().as_bytes(),
+ask.text().as_bytes()
 --- replace
-atlas_sys::https(ask.source().about().host, ask.text().replace("Connection", "User-Agent: atlas\r\nConnection").as_bytes(),
+ask.text().replace("Connection", "User-Agent: atlas\r\nConnection").as_bytes()
 --- end

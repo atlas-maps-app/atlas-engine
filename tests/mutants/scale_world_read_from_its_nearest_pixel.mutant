@@ -1,8 +1,0 @@
-# The world is enlarged in steps: each pixel is the nearest one, not the mean of the four around it.
-file: crates/atlas_gpu/src/picture.rs
-killed-by: -p e2e --test scaled e2e_enlarging_is_the_mean_of_the_four_around_a_place
---- find
-magFilter: VK_FILTER_LINEAR,
---- replace
-magFilter: 0, // VK_FILTER_NEAREST
---- end

@@ -1,10 +1,10 @@
 # What has come is counted under one lock and copied under another one. If more comes in between, the program ends: anybody on the
 # line can bring that about by a reset.
-file: crates/atlas_sys/src/question.rs
+file: crates/atlas_sys/src/connection.rs
 killed-by: -p e2e --test wire e2e_what_comes_after_the_end_harms_nobody
 --- find
     let happened = loop {
-        more(room.len() - there);
+        connection.receive(room.len() - there);
         let happened = wait(&|happened| happened.came.len() > there).map_err(Unanswered)?;
         there = happened.came.len();
         if there == room.len() || happened.over {
@@ -13,12 +13,12 @@ killed-by: -p e2e --test wire e2e_what_comes_after_the_end_harms_nobody
     };
 --- replace
     loop {
-        more(room.len() - there);
+        connection.receive(room.len() - there);
         let happened = wait(&|happened| happened.came.len() > there).map_err(Unanswered)?;
         there = happened.came.len();
         if there == room.len() || happened.over {
             break;
         }
     }
-    let happened = known.lock();
+    let happened = exchange.happened.lock();
 --- end

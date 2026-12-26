@@ -426,6 +426,7 @@ fn e2e_an_image_of_the_aurora_follows_the_size_of_the_picture() {
 
 /// In a window a picture is drawn while the one before is on its way, and each of them fills the
 /// image anew. There is one for all, so every picture has to wait until the one before has read it.
+/// So it is without air, where the picture finds the image and no table, and when the air comes or goes between two pictures.
 /// (As with the table, it is `…_is_made_of_these_objects` that holds the words for that.)
 #[test]
 fn e2e_pictures_on_their_way_share_an_image_of_the_aurora() {
@@ -433,14 +434,16 @@ fn e2e_pictures_on_their_way_share_an_image_of_the_aurora() {
     let _size = change_surface_capabilities(|c| c.currentExtent = VkExtent2D { width: 160, height: 120 });
     let size = (160, 120);
     let (mut window, mut alone) = (surface_engine(size.0, size.1, SDR), engine(size.0, size.1, SDR));
-    for step in 0..3 * FRAMES_IN_FLIGHT as u32 {
-        let picture = || frame_of(&lights(100 * step, size), None, NIGHT);
+    // (Three of a kind, and then the other one. So half of the changes come while the picture before is on its way.)
+    for step in 0..9 * FRAMES_IN_FLIGHT as u32 {
+        let (features, passes) = if step / 3 % 2 == 0 { (NIGHT, 3) } else { (AIRLESS, 2) };
+        let picture = || frame_of(&lights(100 * step, size), None, features);
         alone.render(&picture()).unwrap();
         // (Nobody looks at every second one, so that it is still on its way when the next one
         // comes.)
         if step % 2 == 0 {
             let stats = window.render(&picture()).unwrap();
-            assert_eq!((stats.presents, stats.passes), (1, 3), "picture {step}");
+            assert_eq!((stats.presents, stats.passes), (1, passes), "picture {step}");
         } else {
             let shown = shown_as(&mut window, |_| picture());
             assert!(shown == decode_rgb8(alone.pixel_layout(), alone.pixels()), "picture {step}");

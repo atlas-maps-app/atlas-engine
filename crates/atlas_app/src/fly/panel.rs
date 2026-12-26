@@ -197,6 +197,7 @@ pub(super) fn act(app: &mut App, what: What) {
 }
 
 fn does(app: &mut App, what: What) {
+    let has_table = app.has_table();
     let panel = &mut app.panel;
     let may_crash = core::mem::take(&mut panel.may_crash);
     (panel.said, panel.sheet.is_old) = ((Color::Title, Line::EMPTY), true);
@@ -217,10 +218,8 @@ fn does(app: &mut App, what: What) {
                 Err(why) => app.panel.regrets(format_args!("surface: {why}")),
             }
         }
-        What::Fast(Features::AURORA_IMAGE) if !app.has_table => {
-            panel.regrets(format_args!("fast sky: the GPU could not make an image for it"))
-        }
-        What::Fast(_) if !app.has_table => panel.regrets(format_args!("fast air: the GPU could not make its table")),
+        What::Fast(Features::AURORA_IMAGE) if !has_table => panel.regrets(format_args!("fast sky: the GPU could not make an image for it")),
+        What::Fast(_) if !has_table => panel.regrets(format_args!("fast air: the GPU could not make its table")),
         What::Fast(part) => {
             app.features = toggle(app.features, part);
             app.wanted = with(app.wanted, part, app.features.contains(part));
@@ -617,6 +616,7 @@ pub(super) fn look(app: &mut App, moving: bool) {
         return;
     }
     let Some(place) = app.panel.sheet.goes_to(place) else { return };
+    let has_table = app.has_table();
     let App { panel, engine, window, .. } = app;
     let facts = Facts {
         size,
@@ -624,7 +624,7 @@ pub(super) fn look(app: &mut App, moving: bool) {
         fixed_tier: app.fixed_tier,
         features: app.features,
         wanted: app.wanted,
-        has_table: app.has_table,
+        has_table,
         exposure_by_itself: app.fixed_exposure.is_none(),
         bytes: engine.gpu_stats().live_bytes,
         heat: window.heat(),

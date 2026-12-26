@@ -49,8 +49,6 @@ mod packed;
 #[cfg(feature = "panel")]
 pub mod panel;
 mod relief;
-mod scaled;
-pub mod shaders_gen;
 mod stars;
 pub mod surface;
 
@@ -59,7 +57,6 @@ use alloc::{string::String, vec::Vec};
 use atlas_frame::queue::Queue;
 use atlas_frame::{
     DrawPacket, Features, Frame, FrameFull, FrameTarget, Layer, Line, MAX_PACKETS, MAX_PUSH_BYTES, OutputMode, PipelineKey, Sky, View,
-    scale,
 };
 use atlas_geo::cube::Tile;
 use atlas_globe::look::aurora_in_sight;
@@ -87,7 +84,6 @@ use houses::HouseLayer;
 use land::LandLayer;
 use names::{LastPart, NameLayer};
 use relief::ReliefLayer;
-use scaled::WorldLayer;
 use stars::StarLayer;
 use surface::Turn;
 
@@ -130,9 +126,6 @@ pub struct Settings {
 /// Builds the frame: asks every enabled part for its packets. Never
 /// allocates, never touches the GPU. The frame is built for a target of the
 /// view's size and the settings' output, and only such an engine renders it.
-///
-/// If the frame wishes for a smaller world ([`Frame::scale`]) that is drawn as large as [`scale::world`] says, with
-/// the detail and the width of lines that the view asks for, and enlarged. Names are drawn over it as ever.
 pub fn build_frame(frame: &mut Frame, view: &View, settings: &Settings) -> Result<(), FrameFull> {
     build_frame_under(frame, view, &Sky::default(), settings)
 }
@@ -221,9 +214,9 @@ fn build(
     settings: &Settings,
     land: &mut dyn FnMut(&mut Frame, &View, Features) -> Features,
 ) -> Result<(), FrameFull> {
-    let (turned, smaller);
+    let turned;
     // What the world is drawn for: the image that is handed over.
-    let mut image = if surface::TURNS && turn != Turn::None {
+    let image = if surface::TURNS && turn != Turn::None {
         turned = turn.view(view);
         &turned
     } else {
@@ -234,13 +227,6 @@ fn build(
     frame.target = FrameTarget { width: image.width, height: image.height, output: settings.output };
     if surface::TURNS {
         frame.turned = turn as u32;
-    }
-    // Or a smaller one, which is enlarged. (Its size is found as people see it, so it is the same however that is turned.)
-    if let Some([width, height]) = scale::world([view.width, view.height], frame.scale) {
-        let world = <[u32; 2]>::from(turn.size((width, height)));
-        frame.world = Some(world);
-        smaller = image.smaller(world);
-        image = &smaller;
     }
     let mut features = settings.features;
     if features.contains(Features::AURORA) && !aurora_in_sight(view, sky.kp, settings.output) {
@@ -646,10 +632,8 @@ pub struct Engine {
     stars: Option<StarLayer>,
     /// `None` while there are no light and shadow on the ground, likewise.
     relief: Option<ReliefLayer>,
-    /// `None` until a frame has a table of the air, likewise.
+    /// `None` until a frame has a table of the air or an image of the aurora, likewise.
     air: Option<AirLayer>,
-    /// `None` until the world of a frame is enlarged, likewise.
-    world: Option<WorldLayer>,
     /// The last frame was refused for want of one: [`lacks_table`](Self::lacks_table).
     lacks_table: bool,
     /// `None` while there are no houses, likewise.
@@ -703,7 +687,6 @@ impl Engine {
             stars: None,
             relief: None,
             air: None,
-            world: None,
             lacks_table: false,
             houses: None,
             depth: None,
@@ -980,7 +963,6 @@ impl Engine {
         if choice.format.format != self.format || self.render_pass.is_null() {
             // Pass and programs belong to a format. Rare: the same screen.
             self.destroy_retired(u64::MAX);
-            self.drop_world();
             if let Some(names) = &mut self.names {
                 names.forget(&mut self.gpu, 0);
             }
@@ -1268,9 +1250,6 @@ impl Engine {
     /// Destroys all that is for frames in which something stands. No frame in flight uses any of that.
     fn drop_depth(&mut self) {
         let Some(mut depth) = self.depth.take() else { return };
-        if let Some(world) = &mut self.world {
-            world.part(&mut self.gpu, &scaled::DEEP);
-        }
         self.forget_programs(|c| c.deep);
         if let Some(names) = &mut self.names {
             names.flatten(&mut self.gpu);
@@ -1323,9 +1302,6 @@ impl Engine {
         let now = self.frame_index;
         let rests = |depth: &&mut DepthLayer| !depth.images.color.view.is_null() && now - depth.last_used > depth::REST;
         let Some(depth) = self.depth.as_mut().filter(rests) else { return };
-        if let Some(world) = &mut self.world {
-            world.part(&mut self.gpu, &scaled::DEEP);
-        }
         if let Some(land) = &mut self.land {
             land.disconnect(&mut self.gpu);
         }
@@ -1336,9 +1312,6 @@ impl Engine {
     /// uses any of that.
     fn drop_land(&mut self) {
         let Some(mut land) = self.land.take() else { return };
-        if let Some(world) = &mut self.world {
-            world.part(&mut self.gpu, &scaled::ON_LAND);
-        }
         self.leave_first_set();
         land.destroy(&mut self.gpu);
     }
@@ -1393,9 +1366,6 @@ impl Engine {
         self.destroy_retired(u64::MAX);
         // (What is drawn after the ground is made for its pass.)
         self.forget_after_others();
-        if let Some(world) = &mut self.world {
-            world.part(&mut self.gpu, &scaled::ON_GROUND);
-        }
         let end = self.target.pass_end();
         let made = self.ground.as_mut().map_or(Ok(()), |ground| ground.count(&mut self.gpu, counts, end));
         let is_stale = self.waits_for_images();
@@ -1410,9 +1380,6 @@ impl Engine {
     /// Destroys the ground's surface and the programs that draw in its pass. No frame in flight uses any of that.
     fn drop_ground(&mut self) {
         let Some(mut ground) = self.ground.take() else { return };
-        if let Some(world) = &mut self.world {
-            world.part(&mut self.gpu, &scaled::ON_GROUND);
-        }
         self.leave_first_set();
         ground.destroy(&mut self.gpu);
     }
@@ -1684,15 +1651,6 @@ impl Engine {
         LastPart { pass, subpass, deep: frame.deep, turn: self.turn() }
     }
 
-    /// Where the names of `frame` and its panel are drawn: after all else in the last part of its pass, or if its world is
-    /// enlarged, after that, in the pass that does it.
-    fn upper_part(&self, frame: &Frame) -> LastPart {
-        match frame.world {
-            None => self.last_part(frame),
-            Some(_) => LastPart { pass: self.render_pass, subpass: 0, deep: false, turn: self.turn() },
-        }
-    }
-
     /// `deep`: for frames in which something stands. The engine has depth then.
     fn pass_without_land(&self, deep: bool) -> VkRenderPass {
         self.depth.as_ref().filter(|_| deep).map_or(self.render_pass, |depth| depth.pass)
@@ -1824,17 +1782,14 @@ impl Engine {
         if frame.deep {
             stats.pipelines_created += self.make_deep_pass(frame)?;
         }
-        if let Some(world) = frame.world {
-            stats.pipelines_created += self.prepare_world(world)?;
-        }
-        let (to, upper) = (self.last_part(frame), self.upper_part(frame));
+        let to = self.last_part(frame);
         if let Some(names) = self.names.as_mut().filter(|_| is_named) {
             // SAFETY: the engine's own live pass, or one of the land's.
-            stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, upper)? } as u32;
+            stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
         }
         #[cfg(feature = "panel")]
         {
-            stats.pipelines_created += self.prepare_panel(frame, upper)?;
+            stats.pipelines_created += self.prepare_panel(frame, to)?;
         }
         if frame.air.is_some() || frame.aurora.is_some() {
             self.lacks_table = true; // until there is all of it
@@ -2122,8 +2077,7 @@ impl Engine {
     /// Destroys the images that are as large as the target, or half as wide and high. No frame is
     /// in flight.
     fn release_what_has_its_size(&mut self) {
-        // (The land's framebuffers have images of depth, and the world's have images of all of these.)
-        self.release_world();
+        // (The land's framebuffers have images of depth.)
         if let Some(land) = &mut self.land {
             land.release(&mut self.gpu);
         }
@@ -2186,8 +2140,7 @@ impl Engine {
     /// [`GpuError::TargetTooLarge`] (the surface is larger than the device
     /// can draw), [`GpuError::NoTarget`] (something of the target's size could
     /// not be made, for want of memory; if the frame has land, one without may be drawn all the
-    /// same, and if its world is to be enlarged ([`Frame::world`]), one at the scale of 1) and
-    /// [`GpuError::NoDepth`] (that was what a frame needs in which something stands; one
+    /// same) and [`GpuError::NoDepth`] (that was what a frame needs in which something stands; one
     /// in which nothing does is drawn). Any other error is final: later calls return
     /// [`GpuError::Failed`].
     pub fn render(&mut self, frame: &Frame) -> Result<FrameStats, GpuError> {
@@ -2405,7 +2358,6 @@ impl Engine {
         if frame.deep {
             self.make_deep_images(frame)?;
         }
-        self.join_world(frame)?;
         #[cfg(feature = "panel")]
         self.fill_panel(frame, 0, stats)?;
 
@@ -2481,7 +2433,6 @@ impl Engine {
         if frame.deep {
             self.make_deep_images(frame)?;
         }
-        self.join_world(frame)?;
         #[cfg(feature = "panel")]
         self.fill_panel(frame, slot_index, stats)?;
         if capture {
@@ -2698,8 +2649,7 @@ impl Engine {
         }
     }
 
-    /// Records the render pass with the land, or the ground's surface, the houses and every packet of `frame`, and the
-    /// one that enlarges it if that is what the frame wants.
+    /// Records the render pass with the land, or the ground's surface, the houses and every packet of `frame`.
     ///
     /// # Safety
     /// `cmd` is recording; the target has an image number `image`, with a
@@ -2707,18 +2657,14 @@ impl Engine {
     /// the live pipelines that it found.
     unsafe fn record_pass(&self, cmd: VkCommandBuffer, image: usize, frame: &Frame, resolved: &Resolved, stats: &mut FrameStats) {
         let d = self.gpu.fns();
-        let picture = frame.world_size();
-        let extent = VkExtent2D { width: picture[0], height: picture[1] };
+        let extent = VkExtent2D { width: self.width, height: self.height };
         // If nothing on the ground is drawn it is the pass without the land's images, and without
         // lines the one that has none for them.
         let land = self.land.as_ref().filter(|_| frame.draws_ground());
         let lines = frame.draws_lines();
         let depth = self.depth.as_ref().filter(|_| frame.deep);
         let ground = self.ground.as_ref().filter(|_| !frame.pieces().is_empty());
-        let world = self.world.as_ref().filter(|_| frame.world.is_some());
         let (render_pass, framebuffer) = match (land, depth) {
-            // (Passes like those below, that draw somewhere else.)
-            _ if world.is_some() => world.map_or(scaled::NOWHERE, |it| it.place(frame)),
             _ if ground.is_some() => ground.map_or((VkRenderPass::NULL, VkFramebuffer::NULL), |it| (it.pass, it.framebuffers[image])),
             (Some(land), _) => (land.pass(lines, frame.deep).0, land.framebuffer(lines, frame.deep, image)),
             (None, Some(depth)) => (depth.pass, depth.framebuffers[image]),
@@ -2763,6 +2709,7 @@ impl Engine {
             (d.vkCmdBeginRenderPass)(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
             // All programs draw to the picture, but for those of the areas: they draw to twice as much, or
             // to some pixels around it, which the scissor throws away.
+            let picture = [self.width, self.height];
             let show = |size: [u32; 2]| {
                 let [x, y] = [0, 1].map(|i| (picture[i] as f32 - size[i] as f32) * 0.5);
                 let viewport = VkViewport { x, y, width: size[0] as f32, height: size[1] as f32, minDepth: 0.0, maxDepth: 1.0 };
@@ -2816,30 +2763,23 @@ impl Engine {
                 // Light on the ground comes from the upper left as people see it. Where that is in the picture,
                 // globe.vert learns from the number of the instance: nothing else has room for it.
                 let quarters = if surface::TURNS && atlas_globe::reads_relief(&packet.key) { frame.turned } else { 0 };
-                // And how large the image of the aurora is, where that does not follow from what is drawn.
-                let is_other = frame.world.is_some() && atlas_globe::reads_aurora(&packet.key);
-                let texels = if is_other { atlas_globe::aurora::told(self.width, self.height) } else { 0 };
-                (d.vkCmdDraw)(cmd, packet.vertex_count, 1, packet.first_vertex, quarters | texels);
+                (d.vkCmdDraw)(cmd, packet.vertex_count, 1, packet.first_vertex, quarters);
                 stats.draw_calls += 1;
                 stats.vertices += packet.vertex_count;
             }
-            // Names are over all else, and upright, whatever is behind them. A world that is enlarged is that first.
-            if frame.world.is_some() {
-                (d.vkCmdEndRenderPass)(cmd);
-                self.record_enlarging(cmd, image, frame, stats);
-            }
+            // Names are over all else, and upright, whatever is behind them.
             if let Some(names) = self.names.as_ref().filter(|_| !frame.drawn_names().is_empty()) {
-                names.record(d, cmd, self.upper_part(frame), frame, stats);
+                names.record(d, cmd, self.last_part(frame), frame, stats);
             }
             // And the panel is over those.
             #[cfg(feature = "panel")]
             if let Some(panel) = self.panel.as_ref().filter(|_| !frame.panel.drawn().is_empty()) {
-                panel.record(d, cmd, self.upper_part(frame), self.size(), &frame.panel, stats);
+                panel.record(d, cmd, self.last_part(frame), self.size(), &frame.panel, stats);
             }
             (d.vkCmdEndRenderPass)(cmd);
         }
         stats.passes += 1;
-        stats.shaded_pixels += picture.map(u64::from).iter().product::<u64>();
+        stats.shaded_pixels += self.width as u64 * self.height as u64;
     }
 
     /// Records the copy of the whole target into the readback buffer and
@@ -3019,7 +2959,6 @@ impl Drop for Engine {
             return self.gpu.abandon();
         }
         self.destroy_retired(u64::MAX);
-        self.drop_world();
         self.drop_relief();
         self.drop_depth();
         self.drop_land();

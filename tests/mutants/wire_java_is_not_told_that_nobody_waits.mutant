@@ -1,8 +1,0 @@
-# Whoever goes says nothing to Java, and the other thread goes on waiting for the server.
-file: crates/atlas_sys/src/java/connection.rs
-killed-by: -p atlas_window --features internet --test internet e2e_internet_whoever_goes_waits_for_nobody
---- find
-            let _ = java.call(if is_there { &HEAR_NO_MORE } else { &CLOSE }, open.0, &[]);
---- replace
-            let _ = (open.0, is_there);
---- end

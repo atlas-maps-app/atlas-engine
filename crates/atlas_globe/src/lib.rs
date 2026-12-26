@@ -429,7 +429,7 @@ pub fn emit_with(
         push[SKY_WORD] = pack_sky(sky);
         // (They need no air for that, nor a table of it: how fine the image is goes by how far away the farthest are.)
         let always = features.contains(Features::AURORA_IMAGE_ALWAYS);
-        let grid = if always { aurora::Grid::always(numbers[3], push[11]) } else { aurora::Grid::of(numbers[3], push[11], frame.share()) };
+        let grid = if always { aurora::Grid::always(numbers[3], push[11]) } else { aurora::Grid::of(numbers[3], push[11]) };
         if let Some(grid) = grid.filter(|_| features.contains(Features::AURORA_IMAGE)) {
             frame.aurora = Some(grid.draw([view.width, view.height], &push));
             packet.key = aurora::out_of_an_image(packet.key);

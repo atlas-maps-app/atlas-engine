@@ -1,8 +1,0 @@
-# A socket as Java makes one if nobody says anything: it goes by whatever proxy Java was told of.
-file: crates/atlas_sys/src/java/names.rs
-killed-by: -p e2e --features internet --test internet_wire e2e_internet_nobody_leads_a_question_somewhere_else
---- find
-SOCKET = New c"<init>" c"(Ljava/net/Proxy;)V" from 29;
---- replace
-SOCKET = New c"<init>" c"()V" from 29;
---- end

@@ -1,9 +1,0 @@
-# The program for the names is one for the last part of the pass with land, also where they are
-# drawn in the pass that enlarges.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test scaled e2e_an_enlarged_world_lives_through_everything
---- find
-            stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, upper)? } as u32;
---- replace
-            stats.pipelines_created += unsafe { names.prepare(&mut self.gpu, to)? } as u32;
---- end

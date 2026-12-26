@@ -197,8 +197,9 @@ struct App<'a> {
     /// Keys and drags that have arrived, for scripts to wait for.
     input_seen: u64,
     frame: Frame,
-    /// False when the GPU could not make the table that the air comes out of. The key that switches the air asks for it anew.
-    has_table: bool,
+    /// The size of the picture for which the GPU could not make the table that the air comes out of, or the image that northern lights
+    /// do. For another one, or another surface, it is asked anew, and after the key that switches the air.
+    no_table_at: Option<(u32, u32)>,
     /// When the program did, for its log to say how long people waited for the first picture.
     began: Instant,
     /// Frames shown so far.
@@ -328,7 +329,7 @@ impl App<'_> {
                 self.fixed_tier = Some((tier as u8).min(MAX_TIER));
             }
             Key::G => self.features = toggle(self.features, Features::GRATICULE),
-            Key::T => (self.features, self.has_table) = (toggle(self.features, Features::ATMOSPHERE), true),
+            Key::T => (self.features, self.no_table_at) = (toggle(self.features, Features::ATMOSPHERE), None),
             Key::N => self.features = toggle(self.features, Features::AURORA),
             Key::U => self.features = toggle(self.features, Features::SUN),
             Key::M => self.features = toggle(self.features, Features::MOON),
@@ -543,10 +544,13 @@ impl App<'_> {
     /// Rebuilds the swapchain when the window has another size, and goes with the system where it
     /// gives and takes what there is to draw on. Returns whether there is anything.
     fn follow_window(&mut self) -> Result<bool, String> {
-        let engine = &mut self.engine;
+        let (engine, no_table_at) = (&mut self.engine, &mut self.no_table_at);
         let there = self.window.follow_surface(|surface| match surface {
             None => engine.detach_surface(),
-            Some(surface) => engine.attach_surface(surface),
+            Some(surface) => {
+                *no_table_at = None;
+                engine.attach_surface(surface)
+            }
         });
         let size = self.window.size();
         if !there.map_err(|e| e.to_string())? || size.0 == 0 || size.1 == 0 {
@@ -601,16 +605,23 @@ impl App<'_> {
         let light = || light_in_view_with(&view, self.features, moon_at(self.features, self.time));
         let adapting = self.fixed_exposure.is_none() && self.eyes.adapt(exposure_for(light()), dt);
         view.exposure = self.exposure();
-        let wanted = self.features.contains(Features::AURORA);
+        self.no_table_at = self.no_table_at.filter(|size| *size == self.engine.size());
+        // (Where a GPU can have none nothing of them moves, and nobody has to know how strong they are.)
+        let wanted = self.engine.parts(self.features, self.has_table()).contains(Features::AURORA);
         self.kp = self.lights.look(wanted, self.time, self.sky);
         let aurora = wanted && aurora_in_sight(&view, self.kp, self.engine.output());
         Seen { adapting, aurora }
     }
 
+    /// Whether the air may come out of a table, and northern lights out of an image, as far as this GPU has said.
+    fn has_table(&self) -> bool {
+        self.no_table_at.is_none()
+    }
+
     /// The picture to draw: what is on, less an aurora that cannot be seen anyway, and what this GPU makes of the rest.
     fn scene(&self, tier: u8, seen: Seen, in_motion: bool) -> Scene {
         let features = if seen.aurora { self.features } else { self.features.without(Features::AURORA) };
-        let features = self.engine.parts(features, self.has_table);
+        let features = self.engine.parts(features, self.has_table());
         Scene {
             camera: self.camera,
             size: self.engine.size(),
@@ -684,20 +695,16 @@ impl App<'_> {
                 (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
                 return Ok(FrameStats::default()); // as below
             }
-            // (If it was not that, but the land, the next one says so.)
-            Err(GpuError::NoTarget) if self.frame.world.is_some() => {
-                crate::as_large_as_the_picture(&mut self.frame);
-                return self.draw(scene, is_all);
-            }
             Err(GpuError::NoTarget) if self.earth.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
                 return Ok(FrameStats::default()); // nothing is on show; the next round draws the globe
             }
-            Err(why) if self.has_table && self.engine.lacks_table() => {
-                crate::without_a_table(&why);
-                self.has_table = false;
-                return self.draw(&Scene { features: self.engine.parts(scene.features, false), ..*scene }, is_all);
+            Err(why) if self.has_table() && self.engine.lacks_table() => {
+                self.no_table_at = Some(self.engine.size());
+                let features = self.engine.parts(scene.features, false);
+                crate::without_a_table(&why, scene.features.without(features));
+                return self.draw(&Scene { features, ..*scene }, is_all);
             }
             result => result.map_err(|e| e.to_string())?,
         };
@@ -831,14 +838,13 @@ pub fn run(args: &Args) -> Result<(), String> {
         events: Vec::with_capacity(64),
         input_seen: 0,
         frame: Frame::new(),
-        has_table: true,
+        no_table_at: None,
         began,
         drawn: 0,
         #[cfg(feature = "panel")]
         panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
-    app.frame.scale = args.scale;
     app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,

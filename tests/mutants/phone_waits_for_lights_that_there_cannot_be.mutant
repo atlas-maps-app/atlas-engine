@@ -1,0 +1,8 @@
+# Where a GPU can have no northern lights the program looks for the next ones all the same. The best picture never comes, and the battery goes.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --test program e2e_on_android_northern_lights_are_waited_for
+--- find
+        let wanted = self.engine.parts(self.features, self.has_table()).contains(Features::AURORA);
+--- replace
+        let wanted = self.features.contains(Features::AURORA);
+--- end

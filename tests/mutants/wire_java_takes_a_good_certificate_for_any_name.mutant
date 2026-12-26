@@ -1,8 +1,0 @@
-# Nobody tells Java that the name counts as well. Android takes the good certificate of somebody else then.
-file: crates/atlas_sys/src/java/connection.rs
-killed-by: -p atlas_window --features internet --test internet e2e_internet_a_server_that_is_not_who_it_should_be_hears_nothing
---- find
-        java.call(&WHOSE_NAME_COUNTS, parameters, &[thing(java.text(b"HTTPS\0")?)])?;
---- replace
-
---- end
