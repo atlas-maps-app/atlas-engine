@@ -3666,13 +3666,9 @@ tests/e2e/tests/registers.rs::<helpers> @ 3db374e59c04e607
 tests/e2e/tests/rules.rs::<helpers> @ a961ab01e02e15a1
 tests/e2e/tests/scaled.rs::<helpers> @ ac9067ec946b60c9
 tests/e2e/tests/turned.rs::<helpers> @ 52563ecb5fde4ed8
-crates/atlas_android/tests/both_on_the_panel.rs::e2e_on_android_the_debug_panel_has_a_switch_for_the_internet @ d6380e7076aff26e
+crates/atlas_android/tests/both_on_the_panel.rs::e2e_on_android_the_debug_panel_has_a_switch_for_the_internet @ c3a0acf58d46db24
 crates/atlas_android/tests/both_on_the_panel.rs::e2e_on_android_the_debug_panel_says_that_it_was_not_kept @ 15dbce551ca8836e
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_a_finger_that_lies_still_draws_nothing @ 498a39a186251935
-crates/atlas_android/tests/debug_panel.rs::e2e_on_android_lights_without_their_image_are_told_apart @ de8eb5984486dbf7
-crates/atlas_android/tests/debug_panel.rs::e2e_on_android_measuring_leaves_all_as_it_was @ daa275094fac4bb9
-crates/atlas_android/tests/debug_panel.rs::e2e_on_android_one_of_them_has_a_smaller_world @ c2215cc6ff2f9636
-crates/atlas_android/tests/debug_panel.rs::e2e_on_android_the_same_picture_is_the_same_twice @ cb27378bf2d22199
 crates/atlas_android/tests/internet_lights.rs::e2e_internet_a_program_that_nobody_has_turned_it_on_in_asks_nobody @ 0434a3fc6473c3f4
 crates/atlas_android/tests/internet_lights.rs::e2e_internet_a_program_that_somebody_has_turned_it_on_in_asks_once @ 111b096e70770e08
 crates/atlas_android/tests/internet_lights.rs::e2e_internet_one_tap_and_the_lights_are_as_strong_as_they_are_now @ 0c9dbc478616c6da
@@ -3705,7 +3701,7 @@ crates/atlas_live/tests/internet_rounds.rs::e2e_internet_the_thread_goes_on_when
 crates/atlas_live/tests/internet_rounds.rs::e2e_internet_the_thread_waits_for_a_second_too @ 61dc1027252f199a
 crates/atlas_live/tests/internet_rounds.rs::e2e_internet_whatever_somebody_taps_24_a_day_and_the_last_is_known @ 08cdbbe93dc8d9e6
 crates/atlas_live/tests/internet_rounds.rs::e2e_internet_when_nobody_was_asked_nobody_says_so @ 9d6a9206da70a953
-crates/atlas_live/tests/internet_rounds.rs::e2e_internet_who_has_just_turned_it_on_can_take_it_back @ fe656a0c3045d2d4
+crates/atlas_live/tests/internet_rounds.rs::e2e_internet_who_has_just_turned_it_on_can_take_it_back @ 768e5d3808ee6636
 crates/atlas_live/tests/internet_rounds.rs::e2e_internet_whoever_comes_next_does_not_sleep_for_long @ 225d94a68a2165fb
 crates/atlas_live/tests/rounds.rs::e2e_starting_again_and_again_asks_nobody_again @ b9a494b56442816c
 crates/atlas_live/tests/rounds.rs::e2e_who_does_not_want_to_know_any_more_asks_nobody @ 8870d58ae9cf6245
@@ -3738,7 +3734,6 @@ tests/e2e/tests/wire.rs::e2e_nobody_waits_for_an_answer_that_is_not_wanted @ b19
 xtask/src/java.rs::what_java_is_asked_for_has_to_be_there_as_it_is_written @ 3649568643620875
 xtask/src/main.rs::a_machine_judges_the_mutants_that_it_can @ 7a81d6a5dd2781ee
 crates/atlas_android/tests/both_on_the_panel.rs::<helpers> @ 34a907a926fc5161
-crates/atlas_android/tests/debug_panel.rs::<helpers> @ 831032c5664a9905
 crates/atlas_android/tests/internet_lights.rs::<helpers> @ 2549a05ebd478d81
 crates/atlas_android/tests/internet_page.rs::<helpers> @ 40838fc77a291045
 crates/atlas_android/tests/person/mod.rs::<helpers> @ e9fc1b6e9759dab3

@@ -588,9 +588,9 @@ fn measures(app: &mut App) -> Result<(), String> {
     app.panel.wants = None;
     app.panel.sheet.vanish();
     let begin = Instant::now();
-    let before = (app.camera, app.features, app.eyes, app.sky, app.frame.scale);
+    let before = (app.camera, app.features, app.eyes, app.sky);
     let result = measure::everything(app);
-    (app.camera, app.features, app.eyes, app.sky, app.frame.scale) = before;
+    (app.camera, app.features, app.eyes, app.sky) = before;
     if let Some(given) = &mut app.ground {
         given.ground.measure(None);
         app.engine.count_behind_ground(false).map_err(|e| e.to_string())?;

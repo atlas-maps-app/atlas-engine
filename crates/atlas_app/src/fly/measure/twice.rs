@@ -7,7 +7,7 @@
 //!
 //! It cannot tell a picture that is wrong in the same way each time from one that is right.
 
-use super::{AT_MOST, App, Case, MAX_TIER, MOUNTAINS, NIGHT, PLACES, Place, SMALLER, TOO_LONG, WITHOUT, scene};
+use super::{AT_MOST, App, Case, MAX_TIER, MOUNTAINS, NIGHT, PLACES, Place, TOO_LONG, WITHOUT, scene};
 use crate::{Args, complain, say};
 use alloc::string::String;
 use alloc::{format, vec::Vec};
@@ -31,13 +31,11 @@ enum Found {
     Unlike(usize, usize, [usize; 2]),
     /// The images of this window cannot be copied out of.
     Unreadable,
-    /// The GPU cannot enlarge a smaller world. It has drawn one as large as the picture, as in all the others. (The log has that already.)
-    Whole,
 }
 
 /// All that is drawn twice, in its order: at each place what is on, and then without this and that, as simple as it gets and as good.
-/// The surface of the ground, if there is one, is looked at in front of the mountains alone. The world has all pixels, whatever somebody has said, but
-/// in the last one: what enlarges a smaller world is a program as well, and what it draws a picture like any other.
+/// The surface of the ground, if there is one, is looked at in front of the mountains alone. The world has as many pixels as somebody has said,
+/// and all of them if nobody has.
 fn cases(args: &Args, parts: Features) -> Vec<Case> {
     let only = [args.tier.min(MAX_TIER)];
     let tiers = if args.tier_given { &only[..] } else { &[0, MAX_TIER] };
@@ -53,13 +51,12 @@ fn cases(args: &Args, parts: Features) -> Vec<Case> {
         for (what, parts_left) in ALWAYS.map(|(what, missing)| (what, parts.without(missing))).into_iter().chain(here) {
             // (What is not there cannot be left out.)
             if what.is_empty() || parts_left != parts {
-                let as_good = |tier: &u8| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false, scale: 1.0 };
+                let as_good =
+                    |tier: &u8| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false, scale: args.scale };
                 cases.extend(tiers.iter().map(as_good));
             }
         }
     }
-    let (what, scale) = SMALLER[1];
-    cases.push(Case { place: &PLACES[1], what, tier: tiers[0], parts: flat, pieces: None, counts: false, scale });
     cases
 }
 
@@ -93,9 +90,8 @@ fn draws(app: &mut App, parts: Features, mut best: [u8; PLACES.len()]) -> Result
         }
         let name = format!("{} {}", case.place.name, case.what);
         let name = format!("{} in tier {}", name.trim_end(), case.tier + 1);
-        all += usize::from(!is_apart(case) && !matches!(found, Found::Whole));
+        all += usize::from(!is_apart(case));
         match found {
-            Found::Whole => {}
             Found::Same => say(format_args!("{name}: the same twice")),
             Found::Unlike(count, of, [x, y]) => {
                 say(format_args!("{name}: {count} of {of} pixels differ, first at {x}, {y}"));
@@ -168,9 +164,6 @@ fn twice(app: &mut App, case: &Case, first: &mut Vec<u8>) -> Result<Option<(Foun
                 continue 'anew;
             }
             app.window.picture_shown();
-            if app.frame.scale != case.scale {
-                return Ok(Some((Found::Whole, Duration::ZERO)));
-            }
             // (Without this one's own pixels those of an older one would still be there.)
             let pixels = if stats.readback_bytes > 0 { app.engine.pixels() } else { &[] };
             if pixels.is_empty() || (!first.is_empty() && first.len() != pixels.len()) {

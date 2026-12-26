@@ -63,6 +63,8 @@ fn e2e_on_android_the_debug_panel_has_a_switch_for_the_internet() {
     person.waits_for("●internet");
     person.taps("NOW");
     person.waits_for("It is on");
+    // (It goes out a second after the tap, and on a quick machine all has come to rest by then.)
+    person.waits("a question", |_| server::asked(&phone) > 0);
     person.rests();
     assert_eq!((turned("on"), server::asked(&phone)), (1, 1));
     person.taps("PARTS");

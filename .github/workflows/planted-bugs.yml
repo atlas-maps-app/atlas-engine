@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1]
+        share: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: panel_forgets_what_was_switched,panel_stays_where_it_has_measured,panel_the_world_stays_small_after_measuring,twice_as_small_as_somebody_says,twice_the_smaller_world_is_as_large,twice_what_cannot_be_enlarged_is_right
+      ONLY: internet_a_switch_that_does_nothing,internet_the_debug_panel_asks_again_at_once,internet_the_debug_panel_can_only_turn_it_on,internet_the_debug_panel_goes_on_asking,internet_the_debug_panel_says_that_somebody_is_asked,internet_the_debug_panel_takes_a_quick_finger,internet_the_debug_panel_turns_it_on_untold,live_internet_says_for_ever_that_it_asks
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2

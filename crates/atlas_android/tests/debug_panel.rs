@@ -9,9 +9,7 @@ mod person;
 use atlas_engine::vulkan_trace::answers::{Report, change_reports, change_surface_capabilities, misread};
 use atlas_engine::vulkan_trace::{counts, journal, since};
 use atlas_frame::panel::Panel;
-use atlas_vk::{
-    VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-};
+use atlas_vk::VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 use atlas_window::android::stand_in::{Do, Fingers, Model, Packed, Phone, Reader, Shape};
 use atlas_window::{Key, ndk};
 use e2e::panel::read;
@@ -1433,11 +1431,9 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
         let camera = person.camera(nth);
         let again = person.said(&format!("mark {nth} again: ")).expect("options");
         person.page("PARTS");
-        person.rests();
-        let map = person.picture().expect("a picture").1[..360 * 384].to_vec();
-        ((camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec()), map)
+        (camera, again.split_once("again: ").unwrap().1.to_string(), person.reads()[5..].to_vec())
     };
-    let (before, map) = is(&mut person, 1);
+    let before = is(&mut person, 1);
     assert!([" --no-sun", " --no-graticule", " --tier 2"].iter().all(|option| before.1.contains(option)), "{}", before.1);
     hears();
     let begins = modes.borrow().last().expect("a swapchain").clone();
@@ -1455,14 +1451,11 @@ fn e2e_on_android_measuring_leaves_all_as_it_was() {
     assert!(is_other(1), "it has read no picture: {modes:?}");
     assert_eq!(modes.borrow().last(), Some(&begins), "it goes on without the display, or with images to be copied: {modes:?}");
     drop(told);
-    let after = is(&mut person, 2);
-    assert_eq!(after.0, before);
-    // (With as many pixels, too: the last picture of a measurement is of a smaller world.)
-    assert!(after.1 == map, "the map is another one");
+    assert_eq!(is(&mut person, 2), before);
     person.ends();
 }
 
-/// What measuring draws twice, in its order, with all files that ship and without the ground's surface. The last one is Europe in a smaller world.
+/// What measuring draws twice, in its order, with all files that ship and without the ground's surface.
 fn drawn_twice() -> Vec<String> {
     const WITHOUT: [(&str, &[&str]); 5] = [
         ("globe", &[]),
@@ -1479,30 +1472,7 @@ fn drawn_twice() -> Vec<String> {
                 .map(move |what| format!("{place}{what}"))
                 .chain(parts.iter().map(move |what| format!("{place} {what}")))
         })
-        .chain(["Europe world at 0.7".into()])
         .collect()
-}
-
-/// Whether a smaller world was drawn in each of the pictures that were copied out of the window, in their order: at 0.7 of what an upright
-/// display has. `told` is what the driver heard, and `all` every size of a viewport in the picture that it is at.
-fn are_smaller(told: Vec<String>, all: &mut Vec<[u32; 2]>) -> Vec<bool> {
-    let small = atlas_frame::scale::world([360, 800], 0.7).expect("it is smaller");
-    let side = |line: &str, name: &str| {
-        let number = line.split_once(name).expect("a viewport").1.split([',', ' ', '}']).next().expect("a number");
-        number.parse::<f32>().expect("a number") as u32
-    };
-    let mut found = vec![];
-    for line in told {
-        if line.starts_with("vkBeginCommandBuffer(") {
-            all.clear();
-        } else if line.starts_with("vkCmdSetViewport(") {
-            all.push(["width: ", "height: "].map(|name| side(&line, name)));
-        } else if line.starts_with("vkCmdCopyImageToBuffer(") {
-            assert!(all.contains(&[360, 800]), "{all:?}");
-            found.push(all.contains(&small));
-        }
-    }
-    found
 }
 
 /// The last thing that measuring does is to draw pictures twice and to compare them, all places with everything and without this and that. A GPU
@@ -1519,7 +1489,7 @@ fn e2e_on_android_the_same_picture_is_the_same_twice() {
         person.waits("the last line", |person| person.said(last).is_some());
         let log = phone.log();
         person.ends();
-        let begins = log.iter().position(|line| line.contains("draws each of 23 pictures twice")).expect("a first line");
+        let begins = log.iter().position(|line| line.contains("draws each of 22 pictures twice")).expect("a first line");
         let tells = [" in tier ", "without their image", last];
         log[begins + 1..].iter().filter(|line| tells.iter().any(|part| line.contains(part))).cloned().collect::<Vec<_>>()
     };
@@ -1546,7 +1516,7 @@ fn e2e_on_android_the_same_picture_is_the_same_twice() {
     let right = "without their image the lights come out wrong on this GPU: from far away Atlas draws them like that";
     assert_eq!(lights, right);
     let right =
-        "2 of 22 pictures did not come out the same twice, first Europe no air in tier 3: this GPU or its driver draws them wrongly";
+        "2 of 21 pictures did not come out the same twice, first Europe no air in tier 3: this GPU or its driver draws them wrongly";
     assert!(last.ends_with(right), "{last}");
 
     // Who measures from the panel sees it there, and has not to look for it in the log. (On its side a phone has one row for that.) If
@@ -1567,47 +1537,6 @@ fn e2e_on_android_the_same_picture_is_the_same_twice() {
         let compared = [1, 2, 3, 4].map(|tier| person.said(&format!(" in tier {tier}: ")).is_some());
         assert_eq!(compared, [is_readable, false, false, is_readable]);
         person.ends();
-    }
-}
-
-/// One of the pictures has a smaller world that is enlarged, the last one. All others have as many pixels as the display, whatever `--scale` says.
-/// A GPU that cannot enlarge it draws one as large as the picture instead: then the log does not say that a smaller one came out right.
-#[test]
-fn e2e_on_android_one_of_them_has_a_smaller_world() {
-    let _gpu = on_android();
-    for is_possible in [true, false] {
-        let _reads = change_reports(move |report| {
-            // (What a window has, in either order.)
-            if let Report::Format(VK_FORMAT_R8G8B8A8_UNORM | VK_FORMAT_B8G8R8A8_UNORM, can) = report {
-                can.optimalTilingFeatures &= if is_possible { !0 } else { !VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT };
-            }
-        });
-        let told = journal::record();
-        let (viewports, smaller) = (std::cell::RefCell::new(vec![]), std::cell::RefCell::new(vec![]));
-        let phone = phone(DISPLAYS[0], "--measure --frames 2 --tier 0 --scale 0.7");
-        let person = Person::new(&phone, DISPLAYS[0]);
-        person.waits("the last line", |person| {
-            // (It hears much in this time, so this looks again and again.)
-            smaller.borrow_mut().extend(are_smaller(told.take(), &mut viewports.borrow_mut()));
-            person.said("every picture came out the same twice").is_some()
-        });
-        drop(told);
-        let log = phone.log();
-        person.ends();
-        assert_eq!(log.iter().any(|line| line.contains("the world is not enlarged: ")), !is_possible, "{log:#?}");
-        let (begins, count) = (0..)
-            .zip(&log)
-            .find_map(|(nth, line)| {
-                Some((nth, line.split_once("draws each of ")?.1.split_once(" pictures twice")?.0.parse::<usize>().ok()?))
-            })
-            .expect("a first line");
-        let lines: Vec<_> = log[begins + 1..].iter().filter(|line| line.contains(" in tier 1: the same twice")).collect();
-        let is_last = lines.last().is_some_and(|line| line.contains("Europe world at 0.7 in"));
-        assert_eq!((lines.len(), is_last), (count - usize::from(!is_possible), is_possible), "{lines:#?}");
-        // (Of the one that cannot be the first picture shows it, and there is no second one.)
-        let right = |nth: usize| is_possible && nth / 2 + 1 == count;
-        let all = 2 * count - usize::from(!is_possible);
-        assert_eq!(smaller.take(), (0..all).map(right).collect::<Vec<_>>(), "which have a smaller world");
     }
 }
 
@@ -1635,7 +1564,7 @@ fn e2e_on_android_lights_without_their_image_are_told_apart() {
     person.taps("measure it");
     person.waits_for("Measured, in ");
     let log = phone.log();
-    let begins = log.iter().position(|line| line.contains("draws each of 23 pictures twice")).expect("a first line");
+    let begins = log.iter().position(|line| line.contains("draws each of 22 pictures twice")).expect("a first line");
     let tells = [" differ, ", "without their image", "the same twice"];
     let told = log[begins + 1..].iter().filter(|line| tells.iter().any(|part| line.contains(part)) && !line.ends_with(": the same twice"));
     let lines: Vec<&str> = told.map(String::as_str).collect();

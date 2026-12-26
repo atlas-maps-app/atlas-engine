@@ -99,8 +99,6 @@ it by itself, as the last thing that measuring does (`fly/measure/twice.rs`):
 - Each place of `--measure` is drawn twice with the same camera, time and exposure, and both pictures are read back and compared, byte
   by byte: with everything that is on, without the table of the air, without air, and without each part that is left out there for the
   times. All of that in the quality 1 and 4, or in the one that `--tier` says. That is 44 pictures, twice.
-- The world has all pixels in them, also with `--scale`. In one more, of Europe in the least quality, it is [drawn at 0.7 and enlarged](pace.md): that
-  is a program as well. If the GPU cannot do that there is no line for it.
 - There is one place more, **northern lights from afar**: 12,000 km up, over the middle of the night, where each pixel works them
   out. (PowerVR's GPUs have the image from there as well.) Nothing of the day is in sight, nor its last glow. The eyes would be
   used to that, and the lights would be too dark to be seen.
@@ -112,14 +110,14 @@ The log has a line for each, and one for all of them:
 Europe no names in tier 1: the same twice
 northern lights from afar in tier 4: 1304722 of 2527200 pixels differ, first at 12, 0
 ...
-1 of 43 pictures did not come out the same twice, first northern lights from afar in tier 4: this GPU or its driver draws them wrongly
+1 of 42 pictures did not come out the same twice, first northern lights from afar in tier 4: this GPU or its driver draws them wrongly
 ```
 
 or "every picture came out the same twice". Where a pixel is goes by the image as it was drawn: if the display is turned, so is that. The
 panel says it in one sentence when it is back, and [a log that is handed on](debug.md#what-was-marked) has the last line at its beginning if
 something was wrong.
 
-Those are 43 of the 45. **The two of "aurora no lights image" do not count**, for nobody has northern lights without their image near
+Those are 42 of the 44. **The two of "aurora no lights image" do not count**, for nobody has northern lights without their image near
 them who has not switched it off. A PowerVR draws noise then, and here it is asked to, on purpose. If it was called wrong for that each time, nobody would
 believe it any more. Where they differ they have a line of their own, also at the beginning of a log that is handed on, and the panel says
 nothing of it:
@@ -223,8 +221,6 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   (`vulkan_trace::answers::misread`): the log says which pictures those are and where the pixel is, also on a display that is
   turned. At both places with northern lights a picture with them and one without them differ, in the same light, with
   an image for them and without.
-- Which of them have a smaller world is read out of what Vulkan is told: one, and all others are as large as the display, with `--scale 0.7`. On a GPU that
-  cannot enlarge it the log has a line for each of the others, and none for that one.
 - A PowerVR that is wrong where each pixel works out northern lights near them, and nowhere else, is not called wrong. The log has the line about that.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.

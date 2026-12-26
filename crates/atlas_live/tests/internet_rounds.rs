@@ -190,21 +190,32 @@ fn e2e_internet_who_has_just_turned_it_on_can_take_it_back() {
     world.start(&folder, well).round(&world);
     let second = world.now();
     assert_eq!(world.asked(), [first, second]);
-    assert!(rounds.round(&world) > Some(HOUR as u32));
+    let wait = rounds.round(&world).expect("there is always a next time");
+    assert!(wait > HOUR as u32);
     assert_eq!((world.asked().len(), rounds.told().is_asking(), rounds.told().last), (2, false, Some(second)));
+    // The same if nobody answers that other one, and so there is nothing new to show.
+    world.pass(i64::from(wait));
+    just_now();
+    let mut rounds = world.start(&folder, well);
+    assert_eq!((rounds.round(&world), rounds.told().is_asking(), rounds.told().last), (Some(1), true, Some(second)));
+    world.pass(1);
+    world.start(&folder, |_, _| Err(NOBODY)).round(&world);
+    let third = world.now();
+    assert!(rounds.round(&world) > Some(1));
+    assert_eq!((world.asked().len(), rounds.told().is_asking(), rounds.told().last), (3, false, Some(third)));
 
     // Nobody can say when somebody was asked: the file is damaged, or it is of a time that is still to come. So there will be no question for a
     // day, and it is not said that there will be one.
     let file = std::fs::read(folder.file()).expect("it is there");
     let damaged = [&file[..30], &[file[30] ^ 1], &file[31..]].concat();
-    let tomorrow = Kept { asked: second + DAY, again: second + DAY, used: second + DAY, ..Kept::default() }.bytes("kp");
+    let tomorrow = Kept { asked: third + DAY, again: third + DAY, used: third + DAY, ..Kept::default() }.bytes("kp");
     for there in [damaged, tomorrow] {
         std::fs::write(folder.file(), there).expect("write");
         world.pass(HOUR);
         just_now();
         let mut rounds = world.start(&folder, well);
         assert!(rounds.round(&world) >= Some(900));
-        assert_eq!((world.asked().len(), rounds.told().is_asking(), rounds.told().last), (2, false, None));
+        assert_eq!((world.asked().len(), rounds.told().is_asking(), rounds.told().last), (3, false, None));
     }
 }
 
