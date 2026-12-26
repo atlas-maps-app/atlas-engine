@@ -1,8 +1,0 @@
-# A world larger than its image is drawn all the same, beside it.
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test scaled e2e_a_world_without_room_is_refused
---- find
-if world.contains(&0) || world[0] > room[0] || world[1] > room[1] {
---- replace
-if world.contains(&0) || world[0] > room[0] {
---- end

@@ -684,11 +684,6 @@ impl App<'_> {
                 (self.features, self.houses) = (self.features.without(Features::BUILDINGS), None);
                 return Ok(FrameStats::default()); // as below
             }
-            // (If it was not that, but the land, the next one says so.)
-            Err(GpuError::NoTarget) if self.frame.world.is_some() => {
-                crate::as_large_as_the_picture(&mut self.frame);
-                return self.draw(scene, is_all);
-            }
             Err(GpuError::NoTarget) if self.earth.is_some() => {
                 crate::complain("no land", "the GPU could not make what it needs in a window of this size");
                 self.drop_land()?;
@@ -838,7 +833,6 @@ pub fn run(args: &Args) -> Result<(), String> {
         panel: panel::Panel::new(),
     };
     app.features = shaded(app.features, app.relief.as_ref());
-    app.frame.scale = args.scale;
     app.get_ready_for_houses()?;
     match script {
         Some(steps) => play(&mut app, &steps)?,

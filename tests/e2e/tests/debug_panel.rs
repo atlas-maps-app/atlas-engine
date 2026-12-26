@@ -293,47 +293,6 @@ fn e2e_a_panel_is_over_the_ground_as_well() {
     }
 }
 
-/// Over a world that is drawn smaller and enlarged it is as sharp as over any other, dot for dot, whatever pass has drawn that: it is
-/// drawn after the world is as large as the picture, and with one program for all of them.
-#[test]
-fn e2e_a_panel_has_all_its_pixels_over_a_smaller_world() {
-    let _gpu = gpu_lock();
-    let size = (400, 370);
-    let (ground, surface) = a_ground();
-    let mut rng = Rng(0x7061_6e6b);
-    let mut frame = Frame::new();
-    for output in [SDR, OutputMode::LinearHdr] {
-        let mut eng = engine(size.0, size.1, output);
-        eng.set_panel(true).unwrap();
-        give(&mut eng);
-        let mut made = 0;
-        let mountains = [("mountains", Features::ALL.without(Features::DITHER).with(Features::GROUND), false)];
-        for (nth, (name, features, deep)) in PASSES.into_iter().chain(mountains).enumerate() {
-            let is_ground = features.contains(Features::GROUND);
-            if is_ground {
-                eng.set_land(None).unwrap();
-                eng.set_ground(Some(&surface)).unwrap();
-            }
-            frame.scale = [0.5, 0.9, 0.7][nth % 3];
-            let land = features.contains(Features::LAND).then(|| &World::with_lines().land);
-            let scene = Scene { land, names: Some(&e2e::life::few_names().chosen), ground: Some(&ground), ..Scene::default() };
-            let view = if is_ground { the_himalaya(size) } else { norway(0, size) };
-            build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 1, output }).unwrap();
-            frame.deep = deep;
-            assert!(frame.world.is_some() && frame.pieces().is_empty() != is_ground, "{name}");
-            eng.render(&frame).unwrap();
-            let below = numbers(&eng).0;
-            frame.panel = mixed(&mut rng, [3 + nth as u32, 5], 2);
-            made += eng.render(&frame).unwrap().pipelines_created;
-            // (Wherever it is drawn there is one sample for a pixel.)
-            frame.deep = false;
-            let changed = judge(&format!("{name}, smaller"), &eng, &below, &frame);
-            assert!(changed > 60_000, "{name}: {changed}");
-        }
-        assert_eq!(made, 1, "programs for the panel");
-    }
-}
-
 /// The heights that come with the program, and the Himalaya from the plain in the south.
 fn a_ground() -> (Ground, Surface) {
     let file = std::fs::read(e2e::source::root().join("assets/ground.heights")).unwrap();

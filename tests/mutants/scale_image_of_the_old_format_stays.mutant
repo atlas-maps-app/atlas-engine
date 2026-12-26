@@ -1,7 +1,0 @@
-# What enlarges the world stays when the next surface has another format.
-file: crates/atlas_engine/src/lib.rs
-killed-by: -p e2e --test scaled e2e_an_enlarged_world_lives_through_everything
---- find
-            self.drop_world();
---- replace
---- end

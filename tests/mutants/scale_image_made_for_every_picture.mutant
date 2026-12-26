@@ -1,9 +1,0 @@
-# The image is made anew for every picture.
-file: crates/atlas_engine/src/scaled.rs
-killed-by: -p e2e --test scaled e2e_another_scale_makes_nothing
---- find
-        if self.size == [0; 2] {
---- replace
-        self.release(gpu);
-        {
---- end

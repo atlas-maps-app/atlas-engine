@@ -106,16 +106,10 @@ fn picture(camera: Camera, features: Features, size: (u32, u32)) -> Vec<u8> {
 }
 
 /// The same on a display that has so many pixels where others have one.
-fn picture_on_a_display(camera: Camera, features: Features, size: (u32, u32), density: f32) -> Vec<u8> {
-    enlarged(camera, features, size, density, 1.0)
-}
-
-/// The same with the world drawn at such a scale.
-fn enlarged(camera: Camera, features: Features, (width, height): (u32, u32), density: f32, scale: f32) -> Vec<u8> {
+fn picture_on_a_display(camera: Camera, features: Features, (width, height): (u32, u32), density: f32) -> Vec<u8> {
     let view = View { camera, width, height, density, sun_dir: sun_direction_ecef(TIME), sun_illuminance: SUN, exposure: 1.0 };
     let mut eng = engine(width, height, OutputMode::SdrSrgb);
     let mut frame = Frame::new();
-    frame.scale = scale;
     let scene = Scene { land: World::given(&mut eng, features), ..Scene::default() };
     build_frame_with(&mut frame, &view, &scene, &Settings { features, tier: 1, output: OutputMode::SdrSrgb }).expect("frame");
     eng.render(&frame).expect("offscreen");
@@ -412,28 +406,6 @@ fn e2e_window_draws_lines_as_wide_as_its_display_is_dense() {
     fly_over(&more, "density_told", "300x200", &script(&told), "").expect("windows");
     let expected = picture_on_a_display(start(), features, (300, 200), 2.5);
     assert!(std::fs::read(&told).expect("a picture") == expected, "2.5 because somebody says so");
-}
-
-/// The world is drawn as much smaller as somebody says, also when the window has got another size. If the GPU has no memory for
-/// that the window says so, and goes on with a world as large as the picture.
-#[test]
-fn e2e_window_enlarges_a_smaller_world() {
-    let _gpu = gpu_lock();
-    let shots = ["first", "grown", "refused", "after"].map(|name| file(&format!("scale_{name}.png")));
-    let options = [("--land", shipped_file()), ("--scale", PathBuf::from("0.6"))];
-    let script = |[before, after]: [&PathBuf; 2]| {
-        format!("frames 2\ncapture {}\nresize 400 260\nframes 2\ncapture {}\n", before.display(), after.display())
-    };
-    let [first, grown, refused, after] = &shots;
-    let Some((_, complaint)) = fly_over(&options, "scale", "320x200", &script([first, grown]), "") else { return };
-    assert_eq!(complaint, "");
-    let answer = "vkCreateSampler 0 1 -2";
-    let (_, complaint) = fly_over(&options, "scale_refused", "320x200", &script([refused, after]), answer).expect("windows");
-    assert_eq!(complaint, "the world is not enlarged: the GPU could not make what it needs\n");
-    for (path, size, scale) in [(first, (320, 200), 0.6), (grown, (400, 260), 0.6), (refused, (320, 200), 1.0), (after, (400, 260), 1.0)] {
-        let shown = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert!(shown == enlarged(start(), PARTS, size, 1.0, scale), "not the picture that should be on show: {}", path.display());
-    }
 }
 
 /// The window grows, and there is no memory for what the land is drawn with in that size:

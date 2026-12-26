@@ -421,7 +421,7 @@ run. `ci` does not run the mutants. Whoever changes a file runs those in it, and
   (`docs/parts/sys.md`).
 - **Claims.** `ci` compares the numbers in `README.md` with what is there: how
   many tests and mutants there are, how much of the Vulkan interface was
-  verified, how large the program is. A program over 605 KB fails. The numbers
+  verified, how large the program is. A program over 589 KB fails. The numbers
   in the other documents are measurements, with nothing to compare them with, but for the sizes of
   the GPU's programs and what the computed phone does: tests hold `docs/parts/spirv.md`,
   `docs/parts/houses.md` and `docs/parts/pace.md` against them.
