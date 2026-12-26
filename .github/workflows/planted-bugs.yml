@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: release_for_phones_takes_any_key
+      ONLY: app_best_picture_a_second_later,frame_a_display_takes_pictures_as_they_come,frame_a_display_tells_of_one_picture_only,frame_a_display_tells_of_pictures_that_are_forgotten,frame_a_gpu_is_not_done_when_it_is,frame_a_gpu_never_waits_for_its_image,frame_a_picture_that_took_long_is_forgotten,frame_a_picture_waited_only_for_what_is_left,pace_engine_does_not_wait_for_its_slot,pace_program_has_another_share_than_the_model,window_dragged_to_another_display_keeps_its_rate
     steps:
       - name: Fetch the commit
         run: |
