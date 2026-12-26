@@ -1,0 +1,8 @@
+# A stream may begin with a byte, before any list of texts was cleared.
+file: crates/atlas_gate/src/lzw.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
+--- find
+        if !begun {
+--- replace
+        if !begun && number == END {
+--- end

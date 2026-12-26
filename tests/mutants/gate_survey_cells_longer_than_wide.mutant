@@ -1,0 +1,8 @@
+# A cell may be longer than wide.
+file: crates/atlas_gate/src/tiff/survey.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+if cell != down || 
+--- replace
+if 
+--- end

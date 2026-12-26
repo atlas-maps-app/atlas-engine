@@ -7,8 +7,8 @@ which works without a surface too.
 This is a first try, and it is being built step by step. It is off unless somebody asks for it (`atlas --ground`). So far
 there is one level of detail for the whole globe, and finer ones for a part of it if somebody has a file with these
 (`--finer FILE`, [how to make one](heights.md#a-part-of-the-earth)). All of it is read at the start. There is nothing on the ground but
-light and shadow: no land, no lakes, no lines and no buildings. What is above the ellipsoid has the colour of land, everything else
-that of the sea.
+light and shadow: no land, no lakes, no lines and no buildings. What is above the ellipsoid is green, rock or snow, [by how high, how steep and how far
+north it is](#what-it-is-made-of), and everything else is sea.
 
 **Whose heights they are** is in the file, and whoever sees something of it has to be told. The program says it at its start
 (`ground: © ...`), a picture that it writes has it inside (a text called "Copyright"), and in a package for a phone it is in a file
@@ -137,6 +137,62 @@ the Moon shine on the ground that is there, [as steep as it is](#how-steep-it-is
 the two it is a part of each. 15 % of the light falls as on flat ground whatever the slope is, for the light that comes from all of the sky.
 That is a guess, the same for all slopes, until [the sky lights the ground](../ROADMAP.md).
 
+## What it is made of
+
+Nothing in the file says what the ground consists of. But high up it is rock, on a wall as well, and higher still there is snow. So the globe's program goes by what
+it knows of a pixel anyway (`bare_ground` in `shaders/globe.frag`), everywhere on Earth and without any data:
+
+- **Trees end** at `min(4400, 350 + 2250 w + 4500 w²)` metres, with `w` the square of the cosine of the latitude: 4,400 m at the equator, 2,480 m in the Alps, 760 m on
+  the Lofoten islands. There half is rock and half is green, and from 350 m below to 350 m above one goes over into the other.
+- **Snow** is in the middle of its gradient at `min(4900, 200 + 2500 w + 6750 w²)` metres, and has 400 m to each side.
+- **Steep ground is rock** at any height, from 35 degrees on, and all of it at 50. Snow gets less from 10 degrees on, and at 50 there is none.
+- **In the south all of that lies lower**: there `w` is `1 - 1.3 sin²` of the latitude. That is a guess. It puts the end of the trees in New Zealand, at 44 degrees, at 1,810 m. They end at some 1,300 m there.
+
+Steepness is what the picture's level of the heights has, and not what light is made of. So a mountain that is averaged over 12 km is green up to where trees end, and with finer
+ground it gets its walls. What rock gives back of the light is (0.160, 0.163, 0.135), of red, green and blue. That is as measured: in a satellite's picture of 8,490 places around Reine
+where OpenStreetMap has bare rock it is 0.055, 0.063 and 0.049 in the middle, light and shade together, and fields there have 0.037, 0.069 and 0.026. Land in all pictures of this engine is 2.6 times as light
+as those fields, so rock is, too. (Earth Index Imagery V7, made from Copernicus Sentinel-2 data, CC BY 4.0, and © OpenStreetMap contributors.)
+
+**Where the lines come from.** NASA's picture of the Earth in July 2004 (Blue Marble Next Generation) was held against the heights of ETOPO 2022, in pieces of 1 x 1 degree that are green below
+and not above, or not white below and white above. For each the height was looked for that divides the two best. In the middle of all pieces of a belt, in metres:
+
+| degrees north | pieces | green ends | here | pieces | white begins | here |
+|---|---:|---:|---:|---:|---:|---:|
+| 80 to 84 | | | 395 | 13 | 344 | 251 |
+| 76 to 80 | | | 456 | 13 | 226 | 321 |
+| 72 to 76 | | | 547 | 13 | 311 | 429 |
+| 68 to 72 | 57 | 489 | 675 | 25 | 544 | 585 |
+| 64 to 68 | 99 | 837 | 845 | 26 | 976 | 798 |
+| 60 to 64 | 100 | 1,123 | 1,065 | 60 | 1,205 | 1,079 |
+| 56 to 60 | 48 | 1,001 | 1,337 | 21 | 794 | 1,434 |
+| 52 to 56 | 23 | 1,541 | 1,664 | 7 | 1,943 | 1,869 |
+| 48 to 52 | 21 | 2,236 | 2,048 | 7 | 2,048 | 2,385 |
+| 44 to 48 | 8 | 2,360 | 2,484 | | | 2,978 |
+| 40 to 44 | 9 | 2,752 | 2,965 | 12 | 3,464 | 3,639 |
+| 36 to 40 | 7 | 1,273 | 3,482 | 19 | 4,469 | 4,355 |
+| 32 to 36 | 12 | 4,051 | 4,022 | 13 | 5,082 | 4,900 |
+| 28 to 32 | 30 | 4,341 | 4,400 | 16 | 4,508 | 4,900 |
+| 24 to 28 | 9 | 3,646 | 4,400 | 5 | 4,356 | 4,900 |
+
+With each belt weighted by the root of its pieces that is 155 m off for the end of the green and 209 m for snow (without 36 to 40 degrees, where green ends because it is dry). A quarter of the
+pieces of a belt lies 200 to 400 m beside its middle. So a wide gradient is right, and no line would be.
+
+**Held against OpenStreetMap**, whose map of Zermatt's surroundings says of 98.5 % of the ground what it is. At 281,549 places on the Swiss side, 24 x 27 km with the Matterhorn, with heights from surveys and the
+30 m map:
+
+| | green | rock and scree | ice and snow | others |
+|---|---:|---:|---:|---:|
+| OpenStreetMap | 15.9 % | 49.5 % | 33.1 % | 1.5 % |
+| here | 18.3 % | 49.4 % | 32.2 % | |
+
+Place by place 67 % is what the map has. How steep ice and trees can stand comes from there as well: above 3,000 m 94 % of what is flat is ice, 47 % at 30 to 35 degrees and 13 % at 45 to
+50, and below 2,200 m 78 % of slopes of 35 to 40 degrees is still green.
+
+**What it costs.** 28 instructions for each pixel of the ground, of 189 that there are without air and 695 with air, the sun and relief, and [no more numbers at a time](../PHONES.md#how-many-numbers-a-program-keeps). In the package it is
+some 400 bytes of a program. No phone has been asked.
+That belongs to `F_GROUND`: a globe without the ground's surface has no heights in its program, its picture is what it was, and its program does what it did. For that to get rock and snow the pass of the
+globe would have to read an image with heights for each pixel, as [relief](relief.md) reads one with slopes.
+
 ## What exists when
 
 | | |
@@ -240,13 +296,16 @@ ground of one degree.
 - `e2e_the_ground_is_where_64_bits_see_it`: six views of the Himalaya, Tibet, the Alps, the Andes and Sicily, from 2 m above the ground to
   300 km. An eye in `f64` walks along the ray of every pixel until it is under the ground, which it asks of the file's heights
   (`Grid::ground`): it knows no pieces, no triangles on a screen and no depth. Every pixel has to show sky, sea or land as that eye
-  does, and be as light as the place that it sees, so that it is that place: the eye works out for itself how steep the ground is at the corners, from
+  does, and be as light as the place that it sees and [what that is made of](#what-it-is-made-of), so that it is that place: the eye works out for itself how steep the ground is at the corners, from
   where they are in space. Left out are pixels where one of the three ends and another begins. (Off by 0.09 % of full sunlight at most.)
 - `e2e_finer_ground_and_its_walls_are_where_64_bits_see_them`: the same from six places around and in a made-up degree of Tibet, one of them for somebody who is upside down
   that is so rough that nothing coarser will do, with walls up to 1,500 m high where it ends. (Off by 0.16 % at most within a triangle. Where triangles, pieces
   or a ridge and what is behind it meet, 5 of 44,000 pixels are lighter or darker than all around them, by 3.6 % at most.)
 - `e2e_a_gentle_slope_has_no_rings`: hills up to 1.4 degrees steep, with the sun 3 degrees high. From pixel to pixel light changes as for the eye in
   `f64`, and by less than one step of a picture with 8 bits besides.
+- `e2e_the_ground_is_green_rock_and_snow_where_it_should_be`: a plain, a wall of 55 degrees, a plain on top of it and a slope back down, at 46, 0 and 75 degrees north, 44 south and 82
+  north. All three colours of each pixel are those of the eye in `f64` (off by 0.15 % of full sunlight at most, and by what changes in half a step of the grid on which a GPU puts corners), the plains have the colours that a person has written down for them, and all tiers draw the same.
+- `what_the_ground_is_made_of_has_no_edge`: from one place to another that is a metre higher, a tenth of a degree steeper or a kilometre farther north it is less than one step of a picture with 8 bits.
 - `e2e_no_hole_is_between_two_pieces`: over an edge of the cube, from straight above a made-up degree with mountains on five levels, and before the four corners
   of a high plain nobody sees the sea between two pieces.
 - `e2e_counting_behind_the_ground_changes_no_picture`: nor does it leave anything behind, and a device without such a buffer refuses. That the count
@@ -274,6 +333,9 @@ ground of one degree.
 
 - **What is not above 0 is drawn as sea, and at 0 m**: the shore of the Dead Sea, 430 m too high, polders, the Caspian. Heights are over the
   geoid, which is up to 106 m away from the ellipsoid, and nobody takes that into account.
+- **Green, rock and snow are a rule and no map.** It knows of no desert: the Sahara and the Atacama are green, and so is all of Tibet up to 4,000 m. It does not know the sea either, which keeps a coast warm: the tops of the Lofoten islands have some white from
+  300 m on, and in a satellite's picture of last summer there is none. In Kamchatka, Alaska and Scotland, one belt here, snow begins 640 m too high. It is July for ever, in the south as well, where nothing was measured. Glaciers flow
+  down below the snow line in the Alps, and here they do not. There are no fields, no woods and no towns. Where there is a photo or a map of what is there one day, that counts and this lies under it.
 - **Narrow water goes on coarser levels.** An average with any land in it is above 0, and a level is chosen by how far heights are off, not by how
   far a shore is aside. A river 400 m wide and at 0 m, in a plain of 3 to 10 m, is gone from 30 km up: 12,537 of 518,400 pixels are land where the
   finest level has water, 10,917 from 100 km and 589 from 300 km. So wide water has to be to be there:
@@ -312,7 +374,7 @@ ground of one degree.
 
 - `crates/atlas_ground/src/lib.rs`: `Maker`, `Surface` (for the GPU's memory), `Ground::emit`, `Ground::seen`, `Ground::highest`, `check`.
 - `shaders/ground.vert`: where a corner is, and how steep. `shaders/ground.frag`: that, for a pixel. `shaders/globe.frag`, `F_GROUND`: what
-  is there.
+  is there, and `bare_ground`, what it is made of.
 - `crates/atlas_gpu/src/ground.rs`: the pass, its two images, the programs. `crates/atlas_engine/src/ground.rs`: what the engine keeps,
   and how a frame is recorded.
 - `crates/atlas_app/src/ground.rs`: from the file to the engine.

@@ -1,0 +1,12 @@
+# Steps are twice as long on every coarser level, and half a metre of a survey is 4 m on the 12th.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test surveys e2e_surveys_are_in_the_heights_of_all_levels
+--- find
+*step = (*step).min(longest.min(LONGEST) * METRE as u16);
+    }
+    let rectangles
+--- replace
+*step = (*step).min(longest.max(LONGEST) * METRE as u16);
+    }
+    let rectangles
+--- end

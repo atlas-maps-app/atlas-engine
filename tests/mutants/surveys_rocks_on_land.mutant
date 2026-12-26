@@ -1,0 +1,8 @@
+# What is lower than a rock is sea on the picture's land, too.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_a_shore_is_where_the_survey_has_it_and_the_sea_where_the_picture_has
+--- find
+Around::Both if metres <= SHORE + (ROCK - SHORE) * cutout.sea(at) => 0.0,
+--- replace
+Around::Both if metres <= ROCK => 0.0,
+--- end

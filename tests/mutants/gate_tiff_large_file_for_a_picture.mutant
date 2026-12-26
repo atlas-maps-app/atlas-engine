@@ -1,0 +1,8 @@
+# A file for more than 4 GB is let in where nobody can read it.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
+--- find
+            b"II+\0" if large => {
+--- replace
+            b"II+\0" => {
+--- end

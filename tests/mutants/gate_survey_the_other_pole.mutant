@@ -1,0 +1,8 @@
+# The plane over the South Pole is taken for the one over the North Pole.
+file: crates/atlas_gate/src/tiff/survey.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+3413 => Some(Self::Arctic),
+--- replace
+3413 | 3031 => Some(Self::Arctic),
+--- end

@@ -2943,9 +2943,10 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
         790,
         2,
     ),
-    // On a surface of the ground, where there is no land yet and no table.
-    (Features::GROUND, 161, 0),
-    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 667, 1),
+    // On a surface of the ground, where there is no land yet and no table. (28 of these say whether that is green, rock or snow. While it was all green
+    // there were 161 and 667.)
+    (Features::GROUND, 189, 0),
+    (Features::ALL.with(Features::SUN).with(Features::RELIEF).with(Features::GROUND), 695, 1),
 ];
 
 /// The same for the two programs that there are with an image of the aurora
@@ -3075,8 +3076,17 @@ fn named_numbers(text: &str) -> BTreeMap<String, Vec<f64>> {
 /// other side. The tests of pictures fail as well if they differ, but in words about geometry.
 #[test]
 fn e2e_colours_are_the_same_in_the_shader_and_in_the_engine() {
-    const BOTH: [&str; 8] =
-        ["ALBEDO", "BORDER_COLOR", "GRATICULE_COLOR", "GRATICULE_OPACITY", "ICE_ALBEDO", "LAND_ALBEDO", "MOTORWAY_COLOR", "ROAD_COLOR"];
+    const BOTH: [&str; 9] = [
+        "ALBEDO",
+        "BORDER_COLOR",
+        "GRATICULE_COLOR",
+        "GRATICULE_OPACITY",
+        "ICE_ALBEDO",
+        "LAND_ALBEDO",
+        "MOTORWAY_COLOR",
+        "ROAD_COLOR",
+        "ROCK_ALBEDO",
+    ];
     let root = root();
     let [shader, engine] = ["shaders/globe.frag", "crates/atlas_globe/src/lib.rs"].map(|file| named_numbers(&read(&root, file)));
     let both: Vec<&str> = shader.keys().filter(|name| engine.contains_key(*name)).map(String::as_str).collect();

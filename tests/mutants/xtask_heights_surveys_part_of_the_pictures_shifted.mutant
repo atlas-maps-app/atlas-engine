@@ -1,0 +1,8 @@
+# What is taken of the pictures stands where the first of them begins.
+file: xtask/src/heights/surveys.rs
+killed-by: -p xtask heights::surveys::tests::sheets_of_surveys_and_pictures_become_one_ground
+--- find
+let first = [all[0] + from[0] as f64 / f64::from(per_degree[0]), -(all[1] + from[1] as f64 / f64::from(per_degree[1]))];
+--- replace
+let first = [all[0], -all[1]];
+--- end

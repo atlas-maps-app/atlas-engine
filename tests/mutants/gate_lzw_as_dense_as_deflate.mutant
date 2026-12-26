@@ -1,0 +1,8 @@
+# A flat tile that LZW has packed is refused, because DEFLATE would need more bytes for it.
+file: crates/atlas_gate/src/lzw.rs
+killed-by: -p atlas_gate --test survey e2e_a_flat_tile_has_as_few_bytes_as_it_can
+--- find
+DENSEST: u64 = 1363;
+--- replace
+DENSEST: u64 = 1032;
+--- end

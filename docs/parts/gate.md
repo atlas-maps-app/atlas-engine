@@ -38,6 +38,10 @@ tiff::Picture::new(head, size, limit)      -> Result<tiff::Picture, Refused>
 tiff::Picture::read(tile, bytes, &mut room) -> Result<tiff::Cells, Refused>
 tiff::Classes::new(head, size, limit)      -> Result<tiff::Classes, Refused>
 tiff::Classes::read(tile, bytes, &mut room) -> Result<&[u8], Refused>
+tiff::Geoid::new(head, size, limit)         -> Result<tiff::Geoid, Refused>
+tiff::Geoid::read(tile, bytes, &mut room)   -> Result<tiff::Cells, Refused>
+tiff::Survey::new(head, size, limit)        -> Result<tiff::Survey, Refused>
+tiff::Survey::read(tile, bytes, &mut room)  -> Result<tiff::Surveyed, Refused>
 Heights::new(beginning, size, limit)        -> Result<Heights, Refused>
 Heights::parts(tile)                        -> Result<impl Iterator<Item = (Tile, Range<u64>)>, Refused>
 Heights::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::heights::Grid, Refused>
@@ -129,6 +133,21 @@ asked for is not in it).
   globe. Whether a height is that of a cell's area or of its centre is said in the file, and where
   the centre is comes out. Every height is a number between -12,000 and 9,000 m. A tile with a cell
   that has none is refused as a whole.
+- **Surveys of the ground out of a GeoTIFF**, as swisstopo writes swissALTI3D and the Polar Geospatial Center ArcticDEM:
+  heights again, but in cells that are so many metres wide on a plane, and packed with LZW. Two planes are known, by
+  their numbers in the EPSG's list, and which one it is comes out: 2056, Switzerland's LV95, and 3413, the one over the
+  North Pole. Any other is refused at its key, and so is one that is described by keys of its own. The whole survey has to be
+  where its plane is, its cells are square, and they begin with a whole one, so that those of sheets beside each
+  other are one grid. Here a cell may be empty. The file has to say how, and then it comes out as nothing, not as a
+  height. Such a file may have more than 4 GB (BigTIFF): then its places have 64 bits, which is let in for surveys only. What
+  their heights are over neither of the two says in a tag that a program could read, so it is for whoever asks to know.
+- **LZW** as TIFF has it. What it unpacks into is there before, so a tile cannot take more. Of what the book leaves to
+  the reader everything is refused that no careful writer makes: a stream that does not begin with a cleared list, a
+  list that is cleared twice, a text that is not there yet, one more than there are numbers for, and anything behind
+  the end. All 4,420 tiles of the real files hold to that.
+- **The geoid**, by how much it is above the ellipsoid, out of the GeoTIFF that PROJ gives away (EGM2008, every 2.5'). It is
+  a picture in degrees like the others, but it has to say that it is the geoid, in metres, over WGS84. So nobody takes it for
+  the ground, or the ground for it.
 - **Heights in tiles**, the engine's own format for the ground ([heights.md](heights.md)), described in
   `crates/atlas_gate/src/heights.rs`. Of such a file as well only the beginning has to be there, and
   then the tiles that somebody asks for. The gate keeps none of them: the coarser one, of which a tile is
@@ -257,7 +276,8 @@ asked for is not in it).
   byte), but for tables of 14 KB on the stack. A GeoTIFF takes as much as the list of its tiles, one
   of them as it is in the file, and twice that tile unpacked: all of it is compared with the limit
   before the list is made, and used again for the next tile (asserted). A tile that cannot be as
-  large as it says, because it has too few bytes for that, is refused before. Heights in tiles take
+  large as it says, because it has too few bytes for that, is refused before: of DEFLATE a byte makes 1,032 at most, of LZW 1,363. It
+  is the same with a survey, whose list of texts takes 31 KB on the stack. Heights in tiles take
   what is said in their first ten bytes, and nothing more after that: a tile is unpacked into what
   the caller hands in (asserted). What the largest solid of a file of buildings takes is in its
   first bytes too, what a mesh of it needs with it. It is compared with the limit, and with how many
@@ -343,6 +363,12 @@ asked for is not in it).
   Union write theirs: 300 random ones, some 160 that break one rule each, a small one cut off after each
   byte and with every single bit wrong in turn (no height changes in silence), and 40,000 with random
   damage. Of the two real ones 13 tiles were compared with what another program makes of them.
+- **Surveys and the geoid** as well: 300 random surveys with holes, in the two ways in which their makers write them, places
+  beyond 4 GB, some 200 that break one rule each, one of each kind cut off after each byte and with every single bit wrong in
+  turn, and 40,000 with random damage. The tests' own LZW is held against a tile that macOS's `tiffutil` has packed, which
+  has the libtiff in it with which nearly everybody writes. Of the real ones every tile was read: 120 sheets around Zermatt, whose lowest and
+  highest heights are those that their notes name, one of ArcticDEM with 630 million cells (59 million of them in a
+  second on one core of an Apple M1 Pro), and the geoid.
 - **Heights in tiles** are written by the tests in a second way, slowly and place by place, after what is
   said in the documents: eight files of one to three levels that have to come out to the last digit, read
   in any order and by two threads at once, every rule broken once, every bit of the beginning wrong in
@@ -470,8 +496,11 @@ asked for is not in it).
   are refused by what their header says. Of that header the box around everything,
   who wrote it, when and where from are not looked at.
 - Overture's files (GeoParquet) are another format, and are not read.
-- Of GeoTIFF only what those two write is read: no other compression, no predictor or another one, no
-  whole numbers, no strips instead of tiles, nothing larger than 4 GB, no map projection. Of the
+- Of GeoTIFF only what those five write is read: no other compression than DEFLATE for degrees and LZW for metres, no
+  predictor for whole numbers, no whole numbers but for classes, no strips instead of tiles, more than 4 GB only for surveys, and
+  two planes, both in metres. What their heights are over is not known here: swisstopo's file says it only in its
+  name, and ArcticDEM only in its papers. LZW has no checksum, nor has anything else in such a file, so a wrong bit in it can move a height
+  without anybody noticing, as long as it is one that some ground has. Of the
   smaller copies of a picture that may follow it nothing is looked at but that they say so. A checksum
   there is only where zlib has one, in each tile: a wrong bit in what is said about the picture can move
   it. Tiles may be in the same place of the file. A cell with -9,999, which some use for "nothing", is a

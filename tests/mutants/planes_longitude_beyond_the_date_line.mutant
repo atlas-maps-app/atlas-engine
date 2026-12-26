@@ -1,0 +1,8 @@
+# A longitude may be less than -180 degrees.
+file: assembler/src/planes.rs
+killed-by: -p atlas_assembler --test planes e2e_every_place_comes_back_from_its_plane
+--- find
+if lon < -std::f64::consts::PI {
+--- replace
+if lon < -std::f64::consts::TAU {
+--- end

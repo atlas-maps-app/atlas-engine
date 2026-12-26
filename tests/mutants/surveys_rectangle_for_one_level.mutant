@@ -1,0 +1,8 @@
+# A rectangle is for its own level only, and not for those after it.
+file: assembler/src/part.rs
+killed-by: -p atlas_assembler --test surveys e2e_tiles_of_surveys_fit_and_know_what_is_in_them
+--- find
+.filter(|(from, _)| *from <= level)
+--- replace
+.filter(|(from, _)| *from == level)
+--- end

@@ -1,0 +1,8 @@
+# A tile does not say how high the cells of the survey in it are.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_tiles_of_surveys_fit_and_know_what_is_in_them
+--- find
+extent = four.iter().fold(extent, |[low, high], height| [low.min(*height), high.max(*height)]);
+--- replace
+extent = [extent[0].min(9999.0), extent[1]];
+--- end

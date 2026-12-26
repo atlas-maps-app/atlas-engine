@@ -256,6 +256,23 @@ impl Window {
         Self { columns, rows, heights }
     }
 
+    /// Changes a height.
+    pub fn set(&mut self, column: usize, row: usize, height: i32) {
+        self.heights[(row - self.rows.start) * self.columns.len() + column - self.columns.start] = height;
+    }
+
+    /// Takes the heights of another one wherever that has some.
+    pub fn put(&mut self, other: &Self) {
+        let columns = self.columns.start.max(other.columns.start)..self.columns.end.min(other.columns.end);
+        for row in self.rows.start.max(other.rows.start)..self.rows.end.min(other.rows.end) {
+            if !columns.is_empty() {
+                let to = (row - self.rows.start) * self.columns.len() + columns.start - self.columns.start;
+                self.heights[to..to + columns.len()]
+                    .copy_from_slice(&other.row(row)[columns.start - other.columns.start..][..columns.len()]);
+            }
+        }
+    }
+
     /// All of them, row by row.
     pub fn all(&self) -> &[i32] {
         &self.heights
