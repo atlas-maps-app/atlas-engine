@@ -1,0 +1,8 @@
+# Where a program fails the log says how it was started, with everything that it was told. One of them is told what opens the key of every release.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_release_has_the_key_that_lasts_or_there_is_none
+--- find
+Err(format!("apk: {name}: {out}\n{err}"))
+--- replace
+Err(format!("apk: {command:?}: {out}\n{err}"))
+--- end

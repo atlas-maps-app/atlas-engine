@@ -3780,3 +3780,11 @@ tests/e2e/src/near.rs::<helpers> @ 2adc06767059b505
 tests/e2e/tests/internet_wire.rs::<helpers> @ ea51acc3cd3159c2
 tests/e2e/tests/rules.rs::<helpers> @ a810b4b3cc16de84
 tests/e2e/tests/wire.rs::<helpers> @ d2161d748f24de71
+tests/e2e/tests/rules.rs::e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place @ 8bddec4aedd06cd8
+tests/e2e/tests/rules.rs::e2e_workflow_check_knows_what_is_foreign @ 10bca6e216cb8502
+xtask/src/apk.rs::a_release_has_the_key_that_lasts_or_there_is_none @ 219fa3c9ff124f0d
+xtask/src/apk.rs::only_the_program_that_signs_is_told_what_opens_the_key @ 66aba1fc3b83de30
+xtask/src/apk.rs::whoever_takes_a_release_gets_the_key_that_lasts @ d3200f478a5d112c
+xtask/src/release.rs::a_release_for_phones_asks_for_the_key_that_lasts @ 66b4969d310cdd0f
+xtask/src/release.rs::options_that_nobody_knows_are_refused @ 383e31e0696709f6
+tests/e2e/tests/rules.rs::<helpers> @ 5e90a6f360477a53

@@ -99,11 +99,12 @@ const SIZE: [usize; 2] = [640, 400];
 /// place by night 2,183, the meadow 47, and a black picture one.
 const COLOURS: usize = 5_000;
 
-/// `release [--phone] [--program FILE] [--out DIRECTORY]`
+/// `release [--program FILE] [--out DIRECTORY]`, or `release --phone [--any-key] [--out DIRECTORY]`
 pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
-    let (phone, options) = match options {
-        ["--phone", rest @ ..] => (true, rest),
-        all => (false, all),
+    let (phone, any_key, options) = match options {
+        ["--phone", "--any-key", rest @ ..] => (true, true, rest),
+        ["--phone", rest @ ..] => (true, false, rest),
+        all => (false, false, all),
     };
     let (mut program, mut out) = (None, root.join("target/release-files"));
     for pair in options.chunks(2) {
@@ -117,10 +118,13 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     make_folder(&out)?;
     if phone {
         // (All or none: no release has two of them.)
-        for (name, made, found) in apk::for_a_release(root)? {
+        for (name, made, found) in apk::for_a_release(root, any_key)? {
             let package = out.join(called(name));
             write(&package, &read(&made)?)?;
             println!("release: {}: {found}", package.display());
+        }
+        if any_key {
+            println!("release: these are for a trial. The key was made here, and no phone takes one of them for a newer Atlas");
         }
         return Ok(());
     }
@@ -355,6 +359,19 @@ mod tests {
         program
     }
 
+    /// Whoever says nothing of a trial gets no package without the key that every release is signed with. (That is asked for before anything else, so an
+    /// empty folder will do for the repository here, and no tools of Android's are needed.)
+    #[test]
+    fn a_release_for_phones_asks_for_the_key_that_lasts() {
+        assert!(!apk::has_a_key(), "this is no place for tests: here is the key that every release is signed with");
+        let (root, out) = (folder("no repository"), folder("no packages"));
+        // (Whoever does not ask begins to build. Cargo has to end at once then, and not to look for a repository around this folder.)
+        write(&root.join("Cargo.toml"), b"there is none").unwrap();
+        let why = command(&root, &["--phone", "--out", out.to_str().unwrap()]).unwrap_err();
+        assert!(why.contains("the key that every release is signed with is not here"), "{why}");
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+    }
+
     /// Everything that the program draws from is in the archive, with whose it is, and nothing else. The same files
     /// give the same archive.
     #[test]
@@ -501,6 +518,7 @@ mod tests {
             (&["--out"][..], "--out needs a value"),
             (&["--driver", "x"], "unknown option --driver"),
             (&["--phone", "--program", "x"], "unknown option --program"),
+            (&["--any-key", "--phone", "x"], "unknown option --any-key"),
         ] {
             assert_eq!(command(&crate::root(), options).unwrap_err(), why);
         }

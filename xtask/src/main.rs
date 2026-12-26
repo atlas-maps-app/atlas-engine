@@ -13,7 +13,7 @@
 //!   cargo run -p xtask -- apk               the package for phones with Android, signed and read back
 //!   cargo run -p xtask -- apk --internet    the same with a switch, for one question to one server (docs/parts/ask.md)
 //!   cargo run -p xtask -- apk --debug       the same with a log that can be handed on (docs/parts/debug.md)
-//!   cargo run -p xtask -- release [--phone]    what is published for others, made and tried
+//!   cargo run -p xtask -- release [--phone [--any-key]]   what is published for others, made and tried
 //!   cargo run -p xtask -- icon --out FOLDER [--size N]   the icon as pictures, and that of the debug package
 //!   cargo run -p xtask -- land ne_10m_land.zip   make assets/land.mosaic out of Natural Earth's land
 //!   cargo run -p xtask -- land --check FILE      prove that it was made of that

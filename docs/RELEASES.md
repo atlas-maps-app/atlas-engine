@@ -23,6 +23,8 @@ made it ([below](#known-flaws)). For every release after 0.1.0 GitHub has also s
 `gh release verify-asset vVERSION FILE` holds a file against that. On a Mac compare it before you tell the system that you want the program: the
 `README.txt` in the archive says how.
 
+A package for phones says besides with which key it is signed ([below](#the-key-of-androids-packages)).
+
 A phone that fetches the package by itself asks first whether programs from there may be installed, and may warn that
 it does not know who made this one. In more and more countries Google wants to know that
 ([android](parts/android.md#the-first-run-on-a-phone)).
@@ -49,7 +51,7 @@ Everything else does `.github/workflows/release.yml`, in four jobs:
   than 5,000 colours. (A black one has one. The first release was tried with a view from 3 km up instead of 3,000: a
   green field.)
 - `phone` runs `xtask release --phone`, which is [`xtask apk`](parts/android.md) three times: as it is, with `--internet`
-  and with `--debug`.
+  and with `--debug`. It signs the first two with [the key that lasts](#the-key-of-androids-packages).
 - `publish` takes the six files by their names, and refuses if there is another one. It asks once more whether the
   version is there, and makes the release, and with it the tag `vVERSION`.
 
@@ -64,6 +66,27 @@ the same folder and with the same compiler the same commit gives the same archiv
 as the commit and belong to nobody. From another folder a Mac's program differs in its UUID, a number that the linker
 gives it, and in the signature over that: in 47 bytes when it was tried.
 
+## The key of Android's packages
+
+A phone puts a newer Atlas in the place of an older one only if both are signed with the same key. From 0.2.0 on every release has the same one, in the
+package for everybody and in the one with internet. This is the SHA-256 of its certificate, which `apksigner verify --print-certs FILE` prints (a program of
+Android's SDK):
+
+    567c18d983fa1754267fbeb25aae2507258fbc782239d22a5a8818b883a62226
+
+- The owner of this repository has made it on a computer of their own: RSA with 4,096 bits, good until 2054. It is in no file here.
+- GitHub has it in the settings of this repository, in the environment `release`: the secret `ANDROID_KEY` is the file (PKCS #12, as base64), and
+  `ANDROID_KEY_PASSWORD` opens it. GitHub shows them to nobody any more, and `release.yml` hands them to one step. So the owner keeps both as well, and can put
+  them there again.
+- Only `main` may use that environment. ([GitHub's pages](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments)
+  name that as a use of an environment without deployments, which this one is. That another branch is turned away has not been tried here.)
+- Without that key there is no release: `xtask release --phone` makes nothing then. Nor with another one, for it compares the certificate with this number.
+  And when the key is gone again `release.yml` asks Android's own `apksigner` whose the two packages are, and compares that with the number above.
+- `xtask release --phone --any-key` makes the three packages for a trial, with a key of the machine it runs on. `xtask ci` does so, too.
+- Atlas Debug has [a key of its own](parts/debug.md#the-package), which lies open in this repository. A newer one goes over an older one, whoever
+  has made it.
+- 0.1.0 had a key that was made for it and is gone. Whoever has that one on a phone has to remove it first.
+
 ## What it may do
 
 Every other workflow of this repository may only read. This one has to write, so it is held to more:
@@ -73,21 +96,21 @@ Every other workflow of this repository may only read. This one has to write, so
 - What comes from others: Mesa's driver, Rust's library for Android, and two steps of GitHub's own that carry
   files from one machine to the next. Those are named by their hashes, so that nobody can put something else
   in their place.
-- It asks whoever starts it for nothing, because that would become part of a command, and there is no
-  password of the project in it.
+- It asks whoever starts it for nothing, because that would become part of a command.
+- One step is told two secrets, the key of Android's packages and what opens it. The job that this step is in may write nothing, and what
+  has been fetched from others for it is Rust's library alone. (GitHub's own step that keeps the packages for the last job comes when the key is gone.) Of all that `xtask` starts there only
+  the program that signs is told what opens the key.
 
 `e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place` holds the file to its last word.
 
 ## Known flaws
 
-- **Android's packages are signed with a key that is made for each release.** Android takes a newer one only after the
-  older one has been removed, and nobody can tell by the signature whose it is. A key that lasts has to be
-  kept secret, and that is for the owner of the repository to decide. (The package with internet and the one without have the
-  same key in each release, so one of them goes over the other. The key of Atlas Debug never changes, and lies
-  [open in this repository](parts/debug.md#the-package): a newer one goes over an older one, whoever has made it.)
+- **Whoever has the key of Android's packages, and what opens it, can make one that a phone takes for a newer Atlas.** Nobody can take that back: Android
+  asks nobody whether a key is still good. Whoever can change `main` can use it, too. And if both were lost, there would be no newer Atlas that goes over the one on a phone. (Android has a way
+  to go on with another key. The old one is needed for that, and nothing here does it.)
 - **Apple does not know the program.** There is no certificate behind it, so macOS refuses to start what a browser has
   fetched until somebody says that they want it. The `README.txt` says how, and what macOS says.
-- Nothing is signed by the project. GitHub shows the SHA-256 of every file, and the log of the run has the same
+- Nothing else is signed by the project. GitHub shows the SHA-256 of every file, and the log of the run has the same
   numbers, [for 90 days](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization)
   and for whoever is signed in there. Whoever takes over the repository could publish something else as a newer version. In
   [the older ones](#making-one) nothing can be replaced, and even when one is deleted its version is used up.

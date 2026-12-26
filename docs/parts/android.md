@@ -417,8 +417,8 @@ than that.) What is in it:
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
 | `lib/arm64-v8a/libatlas_android.so` | 666,216 |
 | `res/` and `resources.arsc`: [the icon](#the-icon) | 6,060 |
-| gaps, the directory, the signature | 15,128 |
-| all of it (budget: 10,275,000, of which the library 667,000) | 10,274,071 |
+| gaps, the directory, the signature | 19,224 |
+| all of it (budget: 10,279,000, of which the library 667,000) | 10,278,167 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -499,7 +499,8 @@ lost and nothing else: the flight goes on where it was ([above](#where-it-was)).
 
 **The key** that it is signed with is made when there is none (`target/apk/key.p12`), and is worth
 nothing. A phone takes a package in the place of another only if both have the same key. If it is
-gone, the program has to be removed from the phone first.
+gone, the program has to be removed from the phone first. That holds as well for going from a release to a package that you have made, and back:
+releases are signed with [a key that lasts](../RELEASES.md#the-key-of-androids-packages), which is not in here.
 
 **It is read back** before it gets its name, with the tools of the SDK and the gate
 ([gate](gate.md)). There may be nothing in it but the files above; those of the repository are
@@ -530,7 +531,7 @@ installed](https://developer.android.com/guide/topics/permissions/overview#norma
 | what it asks Android for | nothing | `android.permission.INTERNET`, and nothing else |
 | connections that are not secret | nobody has any | forbidden (`android:usesCleartextTraffic="false"`) |
 | its library | 666,216 bytes | 762,864 |
-| all of it | 10,274,071 bytes | 10,372,375 |
+| all of it | 10,278,167 bytes | 10,376,471 |
 
 - **Each goes over the other** if somebody changes their mind, for both have the same number and the same key. What the program
   has kept stays then. So whoever has turned the switch on, goes to the package for everybody and comes back finds it turned on.
