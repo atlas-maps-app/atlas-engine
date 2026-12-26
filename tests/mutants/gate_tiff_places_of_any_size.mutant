@@ -1,0 +1,8 @@
+# A large file may have places of another size than eight bytes.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+if r.bytes(4)? != [8, 0, 0, 0] {
+--- replace
+if r.bytes(4)?[0] != 8 {
+--- end

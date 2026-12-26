@@ -1,0 +1,8 @@
+# A new text is no longer than the one before it.
+file: crates/atlas_gate/src/lzw.rs
+killed-by: -p atlas_gate --test survey e2e_a_survey_comes_out_as_it_went_in
+--- find
+long as u16 + 1);
+--- replace
+long as u16);
+--- end

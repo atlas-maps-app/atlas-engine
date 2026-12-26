@@ -145,12 +145,14 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      and weaker on the floor of the sea than on land. To be measured on the first GPU
      (`docs/parts/relief.md`).
    - 8c ▶ **A surface.** The same tiles as ground that is really there, with depth, which buildings need as
-     well. There so far, and off unless somebody asks for it: one level for the whole globe, 12.5 km wide,
-     held against an eye in 64 bits (`docs/parts/ground.md`). Missing: levels, borders between them that are
-     closed, the map on top of it, buildings on it. Of several ways to do that a phone has to say
-     which is the quickest.
+     well. There so far, and off unless somebody asks for it: cells of 12.5 km for the whole globe and finer ones for
+     parts of it, chosen piece by piece for what is in the picture, with closed borders between all of them, held
+     against an eye in 64 bits, and green, rock or snow by how high and how steep it is (`docs/parts/ground.md`).
+     Missing: the map on top of it, buildings on it, shadows.
    - 8d ◻ **Over the ellipsoid.** The geoid EGM2008, of which up to 106 m are missing.
-   - 8e ◻ **Finer ones.** Copernicus GLO-30, national LiDAR where licensed, in the world container.
+   - 8e ▶ **Finer ones.** What makes one ground out of several maps is there: Copernicus GLO-30 with cells of 30 m, and
+     in it surveys with cells of 2 m, swisstopo's swissALTI3D and ArcticDEM so far (`docs/parts/heights.md`). Missing: the
+     whole Earth in the world container, and more national surveys where licensed.
 9. ▶ **Buildings and roads (the streets.gl port).** Assessed in
    `docs/port/streets-gl.md`: a partial port. Its OSM tag rules and geometry
    builders (roofs, walls, road intersections, power lines) are rewritten in

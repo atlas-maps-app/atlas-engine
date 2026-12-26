@@ -1,0 +1,8 @@
+# The survey says where the shore is only between those cells of the picture between which that has one.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_a_shore_is_where_the_survey_has_it_and_the_sea_where_the_picture_has
+--- find
+const NEAR: f64 = 100.0;
+--- replace
+const NEAR: f64 = 0.0;
+--- end

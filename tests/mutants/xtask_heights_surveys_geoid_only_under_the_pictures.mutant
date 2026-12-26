@@ -1,0 +1,8 @@
+# The geoid is taken where the pictures are, and the tiles reach beyond that.
+file: xtask/src/heights/surveys.rs
+killed-by: -p xtask heights::surveys::tests::a_survey_over_the_ellipsoid_needs_the_geoid
+--- find
+const BESIDE: i64 = 6;
+--- replace
+const BESIDE: i64 = 0;
+--- end

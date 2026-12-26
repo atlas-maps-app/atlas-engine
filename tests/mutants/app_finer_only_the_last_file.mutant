@@ -1,0 +1,8 @@
+# Of several files named only the last one counts.
+file: crates/atlas_app/src/lib.rs
+killed-by: -p atlas_app --lib a_gpu_that_cannot_take_all_files_has_the_first
+--- find
+a.finer.push(value("--finer")?);
+--- replace
+a.finer = Vec::from([value("--finer")?]);
+--- end

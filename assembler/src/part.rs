@@ -11,8 +11,9 @@
 use crate::ground::{FINE, Window, finest_for};
 use crate::heights::{FINER, Level, Teller, farthest, steps_of};
 use crate::pack::{Counts, Packed, Place, file};
+use crate::surveys::{BY, Rectangle, Survey, Surveys};
 use atlas_geo::cube::{Tile, face_of, from_face, to_face, to_unit};
-use atlas_geo::heights::{Bounds, CELLS, Grid, METRE, POSSIBLE, SIDE};
+use atlas_geo::heights::{Bounds, CELLS, Grid, MAX_LEVELS, METRE, POSSIBLE, SIDE};
 use atlas_geo::{Geodetic, WGS84_A, WGS84_B, geodetic_to_ecef};
 use atlas_math::DVec3;
 use std::ops::Range;
@@ -20,6 +21,8 @@ use std::ops::Range;
 /// The longest step that a level may have, in metres. A coarse tile of a part has much around the part in it, and that is drawn from
 /// where whole countries are in sight. With longer steps low land there would be hills and holes.
 const LONGEST: u16 = 16;
+/// The longest step around surveys on the level that the picture is good for, in metres.
+const PICTURE_STEP: u16 = 2;
 /// The longest notice that the reader takes, in bytes.
 const NOTICE: usize = 1000;
 
@@ -39,7 +42,19 @@ pub struct Cutout {
 pub type Around<'a> = &'a mut dyn FnMut(DVec3) -> Result<f64, String>;
 
 impl Cutout {
-    fn rows(&self) -> usize {
+    /// Whether it is a picture, and has land everywhere, or the sea.
+    fn is_whole(&self) -> Result<(), String> {
+        if self.columns < 2 || self.heights.len() % self.columns != 0 || self.rows() < 2 || self.per_degree.contains(&0) {
+            return Err("a picture without cells".into());
+        }
+        let possible = LOWEST_LAND..=f32::from(*POSSIBLE.end());
+        if let Some(metres) = self.heights.iter().find(|metres| !possible.contains(metres)) {
+            return Err(format!("a height of {metres} m in the picture"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn rows(&self) -> usize {
         self.heights.len() / self.columns
     }
 
@@ -47,7 +62,21 @@ impl Cutout {
     fn height(&self, s: DVec3) -> Option<f64> {
         let east = s.y.atan2(s.x).to_degrees();
         let north = (s.z * (WGS84_A / WGS84_B)).atan2((s.x * s.x + s.y * s.y).sqrt()).to_degrees();
-        let [x, y] = [(east - self.first[0]) * f64::from(self.per_degree[0]), (self.first[1] - north) * f64::from(self.per_degree[1])];
+        self.between(self.cell([east, north]))
+    }
+
+    /// How high it is at a longitude and a latitude (in degrees), between the four heights around it: `None` beside the picture.
+    pub fn at(&self, lon_lat: [f64; 2]) -> Option<f64> {
+        self.between(self.cell(lon_lat))
+    }
+
+    /// Where a longitude and a latitude is, in columns and rows from the first height on.
+    pub(crate) fn cell(&self, [east, north]: [f64; 2]) -> [f64; 2] {
+        [(east - self.first[0]) * f64::from(self.per_degree[0]), (self.first[1] - north) * f64::from(self.per_degree[1])]
+    }
+
+    /// The height there, in the same way.
+    pub(crate) fn between(&self, [x, y]: [f64; 2]) -> Option<f64> {
         let last = [self.columns - 1, self.rows() - 1];
         if !(0.0..=last[0] as f64).contains(&x) || !(0.0..=last[1] as f64).contains(&y) {
             return None;
@@ -57,6 +86,16 @@ impl Cutout {
         let at = |column: usize, row: usize| f64::from(self.heights[row * self.columns + column]);
         let along = |row: usize| at(column, row) * (1.0 - x) + at(column + 1, row) * x;
         Some(along(row) * (1.0 - y) + along(row + 1) * y)
+    }
+
+    /// How much of the sea is between the four heights around a place in it, from 0 to 1: as [`Self::between`], with 1 for a height of the sea and 0
+    /// for one of land.
+    pub(crate) fn sea(&self, [x, y]: [f64; 2]) -> f64 {
+        let [column, row] = [(x as usize).min(self.columns - 2), (y as usize).min(self.rows() - 2)];
+        let [x, y] = [x - column as f64, y - row as f64];
+        let at = |column: usize, row: usize| f64::from(u8::from(self.heights[row * self.columns + column] == 0.0));
+        let along = |row: usize| at(column, row) * (1.0 - x) + at(column + 1, row) * x;
+        along(row) * (1.0 - y) + along(row + 1) * y
     }
 
     /// The direction in which one of its heights is (unit space).
@@ -72,26 +111,15 @@ impl Cutout {
         let sides = (0..=right).flat_map(|column| [(column, 0), (column, below)]);
         let sides = sides.chain((0..=below).flat_map(|row| [(0, row), (right, row)]));
         let face = face_of(self.direction(0, 0));
-        let mut on = [f64::MAX..f64::MIN, f64::MAX..f64::MIN];
-        for (column, row) in sides {
-            let s = self.direction(column, row);
-            if face_of(s) != face {
-                return Err("a picture that is on two faces of the cube".into());
-            }
-            let q = to_face(face, s);
-            for (on, at) in on.iter_mut().zip([q.x, q.y]) {
-                let at = 0.5 * (at / q.z + 1.0);
-                *on = on.start.min(at)..on.end.max(at);
-            }
-        }
-        Ok((face, on))
+        let on = bounds_on(face, sides.map(|(column, row)| self.direction(column, row)));
+        Ok((face, on.ok_or("a picture that is on two faces of the cube")?))
     }
 }
 
 /// The heights of a level in the tiles that there are of it, and one beside them on every side.
-struct Heights {
-    level: u8,
-    window: Window,
+pub struct Heights {
+    pub level: u8,
+    pub window: Window,
 }
 
 /// No land is lower than that, in metres: the shore of the Dead Sea is at -430. What a picture of land has below is its sign for a place that
@@ -107,19 +135,10 @@ pub fn heights_of_a_part(
     metres: f64,
     notice: &str,
 ) -> Result<(Vec<u8>, Vec<Level>), String> {
-    if cutout.columns < 2 || cutout.heights.len() % cutout.columns != 0 || cutout.rows() < 2 || cutout.per_degree.contains(&0) {
-        return Err("a picture without cells".into());
-    }
-    let possible = LOWEST_LAND..=f32::from(*POSSIBLE.end());
-    if let Some(metres) = cutout.heights.iter().find(|metres| !possible.contains(metres)) {
-        return Err(format!("a height of {metres} m in the picture"));
-    }
+    cutout.is_whole()?;
     let finest = finest_for(cutout.per_degree[1])?;
     if first > last || last > finest {
         return Err(format!("levels {first} to {last}, and the cells of the picture are for none beyond {finest}"));
-    }
-    if notice.is_empty() || notice.len() > NOTICE || notice.contains(char::is_control) {
-        return Err("nothing that says where the heights come from".into());
     }
     let mut steps = steps_of(metres, last - first + 1)?;
     if metres > f64::from(LONGEST) {
@@ -129,11 +148,31 @@ pub fn heights_of_a_part(
     let (face, on) = cutout.on_a_face()?;
     let place = Place { first, face, areas: (first..=last).map(|level| tiles_on(&on, level)).collect() };
     let grounds = grounds(cutout, around, &place, &on, last, finest)?;
+    written(cutout, &place, &steps, &grounds, notice, None)
+}
+
+/// Tells the heights of all levels in tiles, and says what became of each level. If there are surveys, `surveys` has them, and which places of
+/// the level [`BY`] are theirs.
+fn written(
+    cutout: &Cutout,
+    place: &Place,
+    steps: &[u16],
+    grounds: &[Heights],
+    notice: &str,
+    mut surveys: Option<(&mut Surveys<'_, '_>, &[bool])>,
+) -> Result<(Vec<u8>, Vec<Level>), String> {
+    if notice.is_empty() || notice.len() > NOTICE || notice.contains(char::is_control) {
+        return Err("nothing that says where the heights come from".into());
+    }
+    let (first, last) = (place.first, place.first + steps.len() as u8 - 1);
     let of_level = |level: u8| &grounds[usize::from(level - first)];
 
     // Once to count the numbers and once to pack them, as for the whole Earth.
     let mut counts = Counts::new();
-    walk(&place, &steps, &of_level, |_, _, numbers, _| counts.count(numbers))?;
+    walk(place, steps, &of_level, |_, _, numbers, _| {
+        counts.count(numbers);
+        Ok(())
+    })?;
     let chances = counts.chances();
     let mut packed: Vec<Vec<Packed>> = Vec::new();
     for level in first..=last {
@@ -141,7 +180,8 @@ pub fn heights_of_a_part(
         packed.push((0..place.count(level)).map(|_| nothing()).collect());
     }
     let mut extents: Vec<Vec<[i32; 2]>> = packed.iter().map(|level| vec![[i32::MAX, i32::MIN]; level.len()]).collect();
-    walk(&place, &steps, &of_level, |tile, at, numbers, grid| {
+    walk(place, steps, &of_level, |tile, at, numbers, grids| {
+        let grid = &grids[grids.len() - 1];
         let level = usize::from(tile.level - first);
         packed[level][at].bytes = chances.packed(numbers);
         extents[level][at] = grid.extent().map(|height| height * FINER);
@@ -163,13 +203,44 @@ pub fn heights_of_a_part(
                 }
             }
         }
+        // Where there is no finer tile the surveys can still have more than this one shows.
+        let Some((surveys, _)) = &mut surveys else { return Ok(()) };
+        if tile.level + 1 < BY {
+            return Ok(());
+        }
+        let quarters = [0, 1, 2, 3].map(|i| tile.quarter(i));
+        let bare: Vec<Tile> = quarters.into_iter().filter(|quarter| place.of(*quarter).is_none()).collect();
+        for part in if bare.len() == 4 { vec![tile] } else { bare } {
+            let up = surveys.finest() - part.level;
+            let places = |at: u32| (at as usize * CELLS) << up..(((at as usize + 1) * CELLS) << up) + 1;
+            let Some(there) = surveys.within(places(part.x), places(part.y))? else { continue };
+            let fine = there.extent.map(|metres| metres * f64::from(FINE));
+            let [low, high] = &mut extents[level][at];
+            (*low, *high) = ((*low).min(fine[0].floor() as i32), (*high).max(fine[1].ceil() as i32));
+            for row in there.window.rows.clone() {
+                for height in there.window.row(row) {
+                    (*low, *high) = ((*low).min(*height), (*high).max(*height));
+                }
+            }
+            for (i, grid) in grids.iter().enumerate() {
+                let up = level - i;
+                let above = Tile { level: tile.level - up as u8, x: tile.x >> up, y: tile.y >> up, ..tile };
+                let own = &mut packed[i][place.of(above).ok_or(LOST)?].off;
+                *own = farthest(&there.window, surveys.finest(), above, grid).max(*own);
+            }
+        }
+        Ok(())
     })?;
     // A height of the picture is in the bounds of the tile that it is in, though no level shows it.
     for (i, metres) in cutout.heights.iter().enumerate() {
-        let (tile, _) = Tile::seen(cutout.direction(i % cutout.columns, i / cutout.columns), last);
-        if let Some(at) = place.of(tile) {
+        let s = cutout.direction(i % cutout.columns, i / cutout.columns);
+        if surveys.as_ref().is_some_and(|(_, own)| is_theirs(place, own, s)) {
+            continue;
+        }
+        let tile = (first..=last).rev().map(|level| Tile::seen(s, level).0).find(|tile| place.of(*tile).is_some());
+        if let Some((tile, at)) = tile.and_then(|tile| Some((tile, place.of(tile)?))) {
             let fine = f64::from(*metres) * f64::from(FINE);
-            let [low, high] = &mut extents[usize::from(last - first)][at];
+            let [low, high] = &mut extents[usize::from(tile.level - first)][at];
             (*low, *high) = ((*low).min(fine.floor() as i32), (*high).max(fine.ceil() as i32));
         }
     }
@@ -199,10 +270,125 @@ pub fn heights_of_a_part(
         });
     }
     let tiles: Vec<Packed> = packed.into_iter().flatten().collect();
-    Ok((file(Some((&place, notice)), &steps, &chances, &tiles), made))
+    Ok((file(Some((place, notice)), steps, &chances, &tiles), made))
+}
+
+/// Whether the height that is shown in a direction is a survey's, at least in part.
+fn is_theirs(place: &Place, own: &[bool], s: DVec3) -> bool {
+    let (tile, [x, y]) = Tile::seen(s, BY);
+    let ([[left, below], [columns, _]], Some(_)) = (place.areas[usize::from(BY - place.first)], place.of(tile)) else { return false };
+    let at = |tile: u32, first: u32, on: f64| (tile - first) as usize * CELLS + (on * CELLS as f64).round() as usize;
+    own[at(tile.y, below, y) * (columns as usize * CELLS + 1) + at(tile.x, left, x)]
 }
 
 const LOST: &str = "a tile that is not in the part";
+
+/// Makes a file about a part of the Earth out of surveys and of a picture of the ground around them (`surveys.rs`). The picture has all
+/// levels before the 12th, from `first` on, and from there on the surveys have them, up to `last`. On each of these are the tiles that surveys
+/// touch, and if `within` has a level and a rectangle in degrees, from that level on only those of them that touch it too. What of a survey
+/// is in no tile of the 12th level is not asked for.
+///
+/// `metres` is a step of the last level. On every level before it is twice as long, but no longer than 2 m from the 11th level on and than twice as much
+/// on each before that, for nobody sees the ground from closer because there is a survey in it.
+pub fn heights_of_surveys(
+    mut surveys: Vec<Survey<'_>>,
+    cutout: &Cutout,
+    around: Around<'_>,
+    [first, last]: [u8; 2],
+    within: &[(u8, Rectangle)],
+    metres: f64,
+    notice: &str,
+) -> Result<(Vec<u8>, Vec<Level>), String> {
+    cutout.is_whole()?;
+    let (face, on) = cutout.on_a_face()?;
+    let picture_last = finest_for(cutout.per_degree[1])?;
+    if !(BY - 1..=BY).contains(&picture_last) || first >= BY || !(BY..MAX_LEVELS).contains(&last) {
+        return Err(format!("levels {first} to {last}, and a picture for level {picture_last}: surveys begin with level {BY}"));
+    }
+    if within.iter().any(|(level, _)| !(BY..=last).contains(level)) {
+        return Err(format!("a rectangle for another level than {BY} to {last}"));
+    }
+    let mut steps = steps_of(metres, last - first + 1)?;
+    for (level, step) in (first..).zip(&mut steps) {
+        let longest = PICTURE_STEP << (BY - 1).saturating_sub(level).min(LONGEST.ilog2() as u8);
+        *step = (*step).min(longest.min(LONGEST) * METRE as u16);
+    }
+    let rectangles =
+        within.iter().map(|(level, rectangle)| Ok((*level, on_the_face(face, rectangle)?))).collect::<Result<Vec<_>, String>>()?;
+    let limited = |level: u8, mut on: [Range<f64>; 2]| {
+        for (_, only) in rectangles.iter().filter(|(from, _)| *from <= level) {
+            on = [0, 1].map(|i| on[i].start.max(only[i].start)..on[i].end.min(only[i].end));
+        }
+        on
+    };
+    // Whole pieces go that are not in the rectangle of the first of these levels.
+    let mut of_surveys = [f64::MAX..f64::MIN, f64::MAX..f64::MIN];
+    for survey in &mut surveys {
+        let mut near = Vec::new();
+        for piece in &survey.pieces {
+            let on = survey.on_a_face(piece, face)?;
+            if limited(BY, on.clone()).iter().all(|on| on.start < on.end) {
+                of_surveys = [0, 1].map(|i| of_surveys[i].start.min(on[i].start)..of_surveys[i].end.max(on[i].end));
+                near.push(*piece);
+            }
+        }
+        survey.pieces = near;
+    }
+    surveys.retain(|survey| !survey.pieces.is_empty());
+    let mut areas: Vec<_> = (first..BY).map(|level| tiles_on(&on, level)).collect();
+    for level in BY..=last {
+        // All of the pieces that are left, for on every coarser level there is something of them.
+        let on = if level == BY { of_surveys.clone() } else { limited(level, of_surveys.clone()) };
+        if on.iter().any(|on| on.start >= on.end) {
+            return Err(format!("level {level} has nothing of a survey"));
+        }
+        areas.push(tiles_on(&on, level));
+    }
+    let place = Place { first, face, areas };
+    // A tile is a quarter of one that is there.
+    for level in first + 1..=last {
+        if place.tiles(level).any(|tile| tile.within().is_none_or(|(above, _)| place.of(above).is_none())) {
+            return Err(format!("tiles of level {level} are beyond those of the level before"));
+        }
+    }
+    let mut grounds = grounds(cutout, &mut *around, &place, &on, BY - 1, picture_last)?;
+    // (If it was taken on the level BY, that is somewhere else than its tiles.)
+    grounds.retain(|heights| heights.level < BY);
+    let mut surveys = Surveys::new(surveys, cutout, around, face)?;
+    let own = surveys.put_into(&mut grounds, &place.areas[usize::from(BY - first)..])?;
+    written(cutout, &place, &steps, &grounds, notice, Some((&mut surveys, &own)))
+}
+
+/// Between which columns and rows of a face a rectangle in degrees is, in parts of it.
+fn on_the_face(face: u8, [[west, south], [east, north]]: &Rectangle) -> Result<[Range<f64>; 2], String> {
+    if !(west < east && south < north) {
+        return Err("a rectangle without anything in it".into());
+    }
+    // Its sides are bent on the face.
+    let along = |i: u32| f64::from(i) / 64.0;
+    let sides = (0..=64).map(along).flat_map(|at| {
+        let [lon, lat] = [west + (east - west) * at, south + (north - south) * at];
+        [[lon, *south], [lon, *north], [*west, lat], [*east, lat]]
+    });
+    let places = sides.map(|[lon, lat]| to_unit(geodetic_to_ecef(Geodetic::from_degrees(lat, lon, 0.0))));
+    bounds_on(face, places).ok_or_else(|| "a rectangle that is not on the face of the cube on which the picture is".into())
+}
+
+/// Between which columns and rows of a face so many directions are, if all of them are on it.
+pub fn bounds_on(face: u8, places: impl Iterator<Item = DVec3>) -> Option<[Range<f64>; 2]> {
+    let mut on = [f64::MAX..f64::MIN, f64::MAX..f64::MIN];
+    for s in places {
+        if face_of(s) != face {
+            return None;
+        }
+        let q = to_face(face, s);
+        for (on, at) in on.iter_mut().zip([q.x, q.y]) {
+            let at = 0.5 * (at / q.z + 1.0);
+            *on = on.start.min(at)..on.end.max(at);
+        }
+    }
+    Some(on)
+}
 
 /// The tiles of a level that a part of a face touches: the first column and row, and how many there are.
 fn tiles_on(on: &[Range<f64>; 2], level: u8) -> [[u32; 2]; 2] {
@@ -278,12 +464,12 @@ fn grounds(cutout: &Cutout, around: Around<'_>, place: &Place, on: &[Range<f64>;
 }
 
 /// Goes over all tiles, each after the one that it is a quarter of. Gives away where it stands among those of its level, the
-/// numbers that tell it, and the heights that come out of them.
+/// numbers that tell it, and the heights that come out of them, behind those of all tiles that it is in.
 fn walk<'a>(
     place: &Place,
     steps: &[u16],
     of_level: &impl Fn(u8) -> &'a Heights,
-    mut each: impl FnMut(Tile, usize, &[crate::pack::Number], &Grid),
+    mut each: impl FnMut(Tile, usize, &[crate::pack::Number], &[Grid]) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut teller = Teller::default();
     let mut grids = vec![Grid::flat(); steps.len()];
@@ -296,7 +482,7 @@ fn walk<'a>(
         let (coarser, own) = grids.split_at_mut(level);
         let quarter = tile.within().map_or(0, |(_, quarter)| quarter);
         let numbers = teller.tell(tile, heights.all(), coarser.last().map(|coarser| (coarser, quarter)), steps[level], &mut own[0])?;
-        each(tile, place.of(tile).ok_or(LOST)?, numbers, &grids[level]);
+        each(tile, place.of(tile).ok_or(LOST)?, numbers, &grids[..=level])?;
         if level + 1 < steps.len() {
             waiting.extend([3, 2, 1, 0].map(|i| tile.quarter(i)).into_iter().filter(|quarter| place.of(*quarter).is_some()));
         }

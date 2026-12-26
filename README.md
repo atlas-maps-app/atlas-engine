@@ -90,8 +90,8 @@ before relying on anything.
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
   are written by hand and verified by a C compiler against the real `vulkan_core.h`: 930 layouts and constants,
-  529 field types, 98 function signatures. The release binary has about 605 KB on a Mac (`ci` refuses one over
-  605 KB).
+  529 field types, 98 function signatures. The release binary has about 621 KB on a Mac (`ci` refuses one over
+  622 KB).
 
 **The data**
 
@@ -107,10 +107,12 @@ before relying on anything.
   checked and unpacked in blocks of 16 KB. `atlas --world` has only those in memory that are in view. (What ships are
   the five so far.)
 - **Not drawn yet** unless somebody asks: of [the heights of the ground](docs/parts/heights.md) only light and shadow are. The
-  ground itself is flat. `atlas --ground` is a first try of [mountains that stand out](docs/parts/ground.md), without a map on them.
+  ground itself is flat. `atlas --ground` draws [mountains that stand out](docs/parts/ground.md), as green, rock and snow, without a map on
+  them. What ships has cells of 12.5 km. With `--finer` a part of the Earth is there as finely as it was surveyed, down to cells of 3 m,
+  and `xtask` [makes such files](docs/parts/heights.md#several-maps-one-ground) out of swisstopo's surveys, ArcticDEM and Copernicus.
 
-**2306 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4494 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2344 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4598 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

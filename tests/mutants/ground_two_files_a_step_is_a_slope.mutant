@@ -1,0 +1,8 @@
+# On the border between two files the light falls as if the ground were as steep as the step between them.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground no_gap_is_between_two_files
+--- find
+*beyond = (own + there - border).clamp(0, i32::from(u16::MAX)) as u16;
+--- replace
+*beyond = (there + 0 * (own - border)).clamp(0, i32::from(u16::MAX)) as u16;
+--- end

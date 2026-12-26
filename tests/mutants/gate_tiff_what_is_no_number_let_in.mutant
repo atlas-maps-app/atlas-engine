@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_a_tile_without_a_height_is_refused
 --- find
-!POSSIBLE.contains(*height) || nothing(height)
+!possible.contains(*height) || nothing(height)
 --- replace
-**height < *POSSIBLE.start() || **height > *POSSIBLE.end() || nothing(height)
+**height < *possible.start() || **height > *possible.end() || nothing(height)
 --- end

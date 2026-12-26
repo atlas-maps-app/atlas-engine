@@ -1,0 +1,8 @@
+# The ball of a piece ends with its lowest place, and not with the feet of its walls: they are missing where only they are in the picture.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_ball_has_the_walls_of_its_piece
+--- find
+.saturating_sub(ZERO).saturating_sub(raw.walls);
+--- replace
+.saturating_sub(ZERO);
+--- end

@@ -1,0 +1,8 @@
+# The numbers of corners that all pieces share are left out of what the GPU has to read, so a ground that is a little too large ends the program.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_app --lib ground::tests::finer_ground_that_a_gpu_cannot_take_is_left_out
+--- find
+4 * (self.words.len() + numbers().count().div_ceil(2)) as u64
+--- replace
+4 * self.words.len() as u64
+--- end

@@ -1,0 +1,8 @@
+# A predictor that is not known here passes for none.
+file: crates/atlas_gate/src/tiff/survey.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+if predictor != 1 && predictor != 3 {
+--- replace
+if predictor == 0 || predictor > 3 {
+--- end

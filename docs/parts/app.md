@@ -42,9 +42,9 @@ be. So they are in the name that a driver gives its device.
 
 ## How large it is
 
-**The limit is 605,000 bytes**, for `atlas` in a release build on a Mac with everything there is
-(`xtask ci` checks it). It has 604,864. The file grows in steps of 16 KB, and there is room
-for 6 KB more of code and constants before the next one. A part that needs more than the limit raises
+**The limit is 622,000 bytes**, for `atlas` in a release build on a Mac with everything there is
+(`xtask ci` checks it). It has 621,408. The file grows in steps of 16 KB, and there is room
+for 14 KB more of code and constants before the next one. A part that needs more than the limit raises
 it, and says here what for:
 
 - It was 350,000 before the [Moon](moon.md), the [planets](planets.md) and the [stars](stars.md) came, which take 17 KB.
@@ -119,6 +119,10 @@ Rust's `clamp` for numbers of 64 bits brought half a KB along, to say what is wr
 It was 589,000 before [the world could be drawn smaller than the picture and enlarged](pace.md#a-smaller-world-enlarged) (`--scale`). That takes 6.3 KB of
 machine code and 1 KB of constants, half of these the two programs that enlarge. There was room for 4 KB, so it is one step. (The table below was made before.)
 That the program chooses [by itself how much smaller](pace.md#what-chooses-the-scale) takes 5.7 KB of machine code and 0.5 KB of constants more of that step.
+
+It was 605,000 before [the ground](ground.md) could be as fine as it was surveyed, in several places at once, and was rock and snow high up. That takes
+5.3 KB, 4.2 of them machine code, and is one step: 4,000 bytes for more than one place, 700 for cells of 3 m, 400 for what the ground is made of. (What makes
+such ground out of surveys is not in the program.)
 
 What its machine code consists of, in bytes:
 

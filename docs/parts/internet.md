@@ -66,7 +66,7 @@ words of this page, and below them are "leave it off" and TURN ON, which takes a
 
 ### What it costs
 
-In bytes of the library for a phone, on 2026-12-26:
+In bytes of the library for a phone, in release 0.2.0:
 
 | | the library |
 |---|---:|

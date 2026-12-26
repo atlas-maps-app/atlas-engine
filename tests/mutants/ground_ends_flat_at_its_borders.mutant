@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground a_piece_knows_how_high_it_is_beyond_its_borders
 --- find
-*beyond = pieces[same].side(side ^ 1, 1, n);
+let [there, border] = [1, 0].map(
 --- replace
-*beyond = pieces[same].side(side ^ 1, 0, n);
+let [there, border] = [0, 0].map(
 --- end

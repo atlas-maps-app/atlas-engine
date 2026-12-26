@@ -1,0 +1,8 @@
+# The feet of walls stand a tenth of a cell outside of a piece, and of its ball.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground --lib a_ball_has_the_walls_of_its_piece
+--- find
+let feet = corners(OUT / CELLS as f64);
+--- replace
+let feet = corners(0.0 * OUT);
+--- end

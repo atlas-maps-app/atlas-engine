@@ -1,0 +1,8 @@
+# Whoever does not say what stands in a cell without a height is taken to mean -9999.
+file: crates/atlas_gate/src/tiff/survey.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+let Some(nothing) = nothing else { return refuse(all.end, Why::Missing) };
+--- replace
+let nothing = nothing.unwrap_or(-9999.0);
+--- end

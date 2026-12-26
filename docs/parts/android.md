@@ -420,10 +420,10 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,796 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 675,064 |
+| `lib/arm64-v8a/libatlas_android.so` | 680,256 |
 | `res/` and `resources.arsc`: [the icon](#the-icon) | 6,060 |
-| gaps, the directory, the signature | 18,568 |
-| all of it (budget: 10,287,000, of which the library 676,000) | 10,286,359 |
+| gaps, the directory, the signature | 21,568 |
+| all of it (budget: 10,295,000, of which the library 682,000) | 10,294,551 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -442,12 +442,14 @@ which takes 1,040. Both got 6,000 and 4,000 more when the world could be [smalle
 6,100 on a Mac. That [names stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
 can ask yet: it is refused, and a number out of a file says more of itself than before.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
-library begins at a multiple of that.
+library begins at a multiple of that. And the budgets were 676,000 and 10,287,000 until that ground could be
+[as fine as it was surveyed](ground.md#more-than-one-place), in several places at once, and [was rock and snow](ground.md#what-it-is-made-of) high up:
+5,192 here, and 5,300 on a Mac. For all of it that is two steps of 4,096, because the signature begins at a multiple of that.
 
 Nothing is compressed, because Android maps the library and the maps from where they are. For that
 the library begins at a multiple of 16 KB, and so does each of its parts: since Android 15 there
 are phones with
-[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 52,592
+[pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 62,688
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
 
@@ -536,8 +538,8 @@ installed](https://developer.android.com/guide/topics/permissions/overview#norma
 | its version, which Android's page about the program shows | the number alone | with `-internet` at its end |
 | what it asks Android for | nothing | `android.permission.INTERNET`, and nothing else |
 | connections that are not secret | nobody has any | forbidden (`android:usesCleartextTraffic="false"`) |
-| its library | 675,064 bytes | 758,064 |
-| all of it | 10,286,359 bytes | 10,372,375 |
+| its library | 680,256 bytes | 763,272 |
+| all of it | 10,294,551 bytes | 10,376,471 |
 
 - **Each goes over the other** if somebody changes their mind, for both have the same number and the same key. What the program
   has kept stays then. So whoever has turned the switch on, goes to the package for everybody and comes back finds it turned on.

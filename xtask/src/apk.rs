@@ -155,7 +155,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         match *name {
             "--library" => library = Some(PathBuf::from(value)),
             "--out" => out = Some(PathBuf::from(value)),
-            "--finer" => more = finer(Path::new(value))?,
+            "--finer" => more.extend(another(finer(Path::new(value))?, more.len() / 2)),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -192,6 +192,12 @@ fn finer(file: &Path) -> Result<Vec<File>, String> {
     let heights = atlas_gate::Heights::new(&bytes, bytes.len() as u64, 64 << 20).map_err(|refused| wrong(&refused))?;
     let notice = heights.notice().ok_or_else(|| wrong(&"not the heights of a part of the Earth"))?;
     Ok(vec![(FINER_NOTICE.to_string(), format!("{notice}\n").into_bytes()), (FINER.to_string(), bytes)])
+}
+
+/// The same beside so many others: `finer2` and `finer2.txt` for the second. The program looks for them in this order.
+fn another(files: Vec<File>, others: usize) -> impl Iterator<Item = File> {
+    let number = if others == 0 { String::new() } else { (others + 1).to_string() };
+    files.into_iter().map(move |(name, bytes)| (name.replacen(FINER, &format!("{FINER}{number}"), 1), bytes))
 }
 
 /// What stands behind the name of each package that a release has for phones.
@@ -744,6 +750,25 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
         let whole = finer(&root.join("assets/ground.heights")).expect_err("the whole Earth");
         assert!(whole.contains("not the heights of a part of the Earth"), "{whole}");
         assert!(finer(&root.join("LICENSE")).is_err());
+    }
+
+    /// More than one of them can be in a package. The program looks for them by their numbers, and beside each is whose it is.
+    #[test]
+    fn several_finer_files_are_in_a_package() {
+        let work = folder("several finer");
+        let mut more = Vec::new();
+        for (n, whose) in ["one", "two", "three"].into_iter().enumerate() {
+            let first = [80.0 + 5.0 * n as f64, 20.0];
+            let flat = atlas_assembler::Cutout { first, per_degree: [60, 60], columns: 31, heights: vec![10.0; 31 * 31] };
+            let (bytes, _) = atlas_assembler::heights_of_a_part(&flat, &mut |_| Ok(10.0), [4, 5], 1.0, whose).unwrap();
+            let file = work.join(format!("{whose}.heights"));
+            write(&file, &bytes).unwrap();
+            let others = more.len() / 2;
+            more.extend(another(finer(&file).unwrap(), others));
+            assert!(more[2 * n].1 == format!("{whose}\n").into_bytes() && more[2 * n + 1].1 == bytes, "{whose}");
+        }
+        let names: Vec<&str> = more.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["assets/finer.txt", "assets/finer", "assets/finer2.txt", "assets/finer2", "assets/finer3.txt", "assets/finer3"]);
     }
 
     /// What follows `SMALL` in a library that says of itself what the debug package's does, from the commit `0123abcd`.

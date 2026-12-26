@@ -1,5 +1,6 @@
 //! Heights of the ground out of GeoTIFF files, the kind in which NOAA gives away ETOPO 2022 and the
-//! European Union the Copernicus DEM; and what covers it, as ESA gives away WorldCover ([`Classes`]).
+//! European Union the Copernicus DEM; and what covers it, as ESA gives away WorldCover ([`Classes`]). Surveys in metres
+//! ([`Survey`]) and the height of the sea without tides ([`Geoid`]) are of the same kind, too.
 //!
 //! Such a file is a picture with one number in each of its cells: a height in metres, a 32-bit
 //! float. It is cut into square tiles that are packed one by one. A file may be far larger than
@@ -27,17 +28,32 @@
 //!
 //! WorldCover's files are the same but for what is in a cell: one byte, the number of a class, as it is, without a
 //! predictor. They have a table of colours besides, which is passed over.
+//!
+//! A survey is as swisstopo writes swissALTI3D and the Polar Geospatial Center the mosaic of ArcticDEM: its cells are so many metres
+//! wide in a plane ([`Plane`]), it is packed as LZW, and it says which number stands in a cell that has no height. The second is a file
+//! for more than 4 GB, in which places have 64 bits.
 
+use crate::lzw;
 use crate::reader::Reader;
 use crate::{DENSEST, Refused, Why, zlib};
 use alloc::vec::Vec;
 use atlas_geo::{cover, heights};
 #[cfg(not(test))] // std has its own
 use atlas_math::Float as _;
-use core::ops::Range;
+use core::ops::{Range, RangeInclusive};
+
+mod survey;
+pub use survey::{Plane, Survey, Surveyed};
 
 /// No ground is lower or higher than that, in metres.
-const POSSIBLE: core::ops::RangeInclusive<f32> = *heights::POSSIBLE.start() as f32..=*heights::POSSIBLE.end() as f32;
+const POSSIBLE: RangeInclusive<f32> = *heights::POSSIBLE.start() as f32..=*heights::POSSIBLE.end() as f32;
+
+/// Nor is the geoid. (It is [between 106 m below the ellipsoid and 85 m above it](https://en.wikipedia.org/wiki/Geoid).)
+const GEOID_POSSIBLE: RangeInclusive<f32> = -110.0..=90.0;
+
+/// What heights may be over, by its number in the list of the EPSG: the geoid EGM2008; and the ellipsoid of WGS84, over which the geoid is.
+const EGM2008: u16 = 3855;
+const WGS84: u16 = 4979;
 
 // What has to be said about a picture.
 const COLUMNS: u16 = 256;
@@ -46,11 +62,13 @@ const TILE_COLUMNS: u16 = 322;
 const TILE_ROWS: u16 = 323;
 const TILES_AT: u16 = 324;
 const TILE_BYTES: u16 = 325;
-/// How large a cell is, in degrees.
+/// What has to be done to its bytes to pack them well. 1 is nothing, 3 is for floats.
+const PREDICTOR: u16 = 317;
+/// How large a cell is, in degrees or metres.
 const SCALE: u16 = 33_550;
 /// Which place of the picture is where on the Earth.
 const TIE: u16 = 33_922;
-/// What these degrees are.
+/// What these degrees are, or metres.
 const KEYS: u16 = 34_735;
 /// What stands in a cell without a height, if the picture may have such.
 const NOTHING: u16 = 42_113;
@@ -59,6 +77,8 @@ const NOTES: u16 = 42_112;
 /// What is in these if they say how a number becomes a height in metres: by what it has to be
 /// multiplied, what has to be added, or which unit it has.
 const ROLE: &[u8] = b"role";
+/// The one that says what is so anyway.
+const METRES: &[u8] = b"role=\"unittype\">metre<";
 const NOT_AS_THEY_ARE: Why = Why::Unsupported("numbers that are not the heights themselves");
 /// What a further picture is. 1 is a smaller copy of the first.
 const COPY: u16 = 254;
@@ -66,27 +86,74 @@ const COPY: u16 = 254;
 const USED: [u16; 11] = [COLUMNS, ROWS, TILE_COLUMNS, TILE_ROWS, TILES_AT, TILE_BYTES, SCALE, TIE, KEYS, NOTES, NOTHING];
 
 /// Tags that can have one value only, and what is wrong if they have another one.
-type Fixed = [(u16, u32, Why); 6];
-const HEIGHTS: Fixed = [
-    (258, 32, NO_FLOATS),
-    DEFLATE,
-    (277, 1, MORE_THAN_ONE),
-    (284, 1, MORE_THAN_ONE),
-    (317, 3, Why::Unsupported("another predictor than the one for floats")),
-    (339, 3, NO_FLOATS),
-];
-const CLASSES: Fixed = [
-    (258, 8, NO_BYTES),
-    DEFLATE,
-    (277, 1, MORE_THAN_ONE),
-    (284, 1, MORE_THAN_ONE),
-    (317, 1, Why::Unsupported("classes that are told by the one before")),
-    (339, 1, NO_BYTES),
-];
+type Fixed = &'static [(u16, u32, Why)];
 const DEFLATE: (u16, u32, Why) = (259, 8, Why::Unsupported("another compression than DEFLATE"));
 const MORE_THAN_ONE: Why = Why::Unsupported("more than one number in a cell");
 const NO_FLOATS: Why = Why::Unsupported("heights that are not 32-bit floats");
 const NO_BYTES: Why = Why::Unsupported("classes that are not one byte each");
+const FOR_FLOATS: (u16, u32, Why) = (PREDICTOR, 3, Why::Unsupported("another predictor than the one for floats"));
+
+/// What has to be so in all pictures of a kind.
+struct Kind {
+    fixed: Fixed,
+    /// Tags that may be there besides.
+    others: &'static [u16],
+    /// Bytes of a cell.
+    cell: u64,
+    /// What may be said in the notes about the numbers in the cells.
+    roles: &'static [&'static [u8]],
+    /// The most bytes that one in the file can stand for, and how many a tile of so many has there at most if whoever packed it was not
+    /// careless.
+    densest: u64,
+    packed: fn(u64) -> u64,
+    /// Whether it may be a file for more than 4 GB.
+    large: bool,
+}
+
+const HEIGHTS: Kind = Kind {
+    fixed: &[(258, 32, NO_FLOATS), DEFLATE, (277, 1, MORE_THAN_ONE), (284, 1, MORE_THAN_ONE), FOR_FLOATS, (339, 3, NO_FLOATS)],
+    others: &[],
+    cell: 4,
+    roles: &[],
+    densest: DENSEST,
+    packed: |bytes| bytes.saturating_add(bytes / 100 + 100),
+    large: false,
+};
+const CLASSES: Kind = Kind {
+    fixed: &[
+        (258, 8, NO_BYTES),
+        DEFLATE,
+        (277, 1, MORE_THAN_ONE),
+        (284, 1, MORE_THAN_ONE),
+        (PREDICTOR, 1, Why::Unsupported("classes that are told by the one before")),
+        (339, 1, NO_BYTES),
+    ],
+    others: &[COLOURS],
+    cell: 1,
+    ..HEIGHTS
+};
+const GEOID: Kind = Kind {
+    // (Its numbers stand plane by plane, of which there is one.)
+    fixed: &[(258, 32, NO_FLOATS), DEFLATE, (277, 1, MORE_THAN_ONE), (284, 2, MORE_THAN_ONE), FOR_FLOATS, (339, 3, NO_FLOATS)],
+    roles: &[METRES, b"role=\"description\">geoid_undulation<"],
+    ..HEIGHTS
+};
+const SURVEY: Kind = Kind {
+    fixed: &[
+        (258, 32, NO_FLOATS),
+        (259, 5, Why::Unsupported("another compression than LZW")),
+        (277, 1, MORE_THAN_ONE),
+        (284, 1, MORE_THAN_ONE),
+        (339, 3, NO_FLOATS),
+    ],
+    others: &[PREDICTOR],
+    roles: &[METRES],
+    densest: lzw::DENSEST,
+    // (No byte takes more than 12 bits.)
+    packed: |bytes| bytes.saturating_add(bytes / 2 + 100),
+    large: true,
+    ..HEIGHTS
+};
 /// The colours in which a program should show the classes.
 const COLOURS: u16 = 320;
 
@@ -99,13 +166,25 @@ const TEXT: u16 = 2;
 const U16: u16 = 3;
 const U32: u16 = 4;
 const F64: u16 = 12;
+/// Only in a file for more than 4 GB.
+const U64: u16 = 16;
+
+/// How many bytes a number of a kind has.
+const fn long(kind: u16) -> usize {
+    match kind {
+        TEXT => 1,
+        U16 => 2,
+        U32 => 4,
+        _ => 8,
+    }
+}
 
 /// What a file says about one thing: so many numbers of a kind.
 #[derive(Clone, Copy)]
 struct Entry {
     tag: u16,
     kind: u16,
-    count: u32,
+    count: u64,
     /// Where it is in the file, and where its numbers are.
     at: usize,
     numbers: usize,
@@ -119,63 +198,75 @@ struct Directory<'a> {
     head: &'a [u8],
     /// What is wrong if something is behind that.
     short: Why,
+    /// Whether places and counts have 64 bits.
+    large: bool,
     entries: [Entry; MOST],
     count: usize,
     /// Behind the last of them.
     end: usize,
     /// Where the next one is, or 0.
-    next: u32,
+    next: usize,
+}
+
+/// A place in a file, or how much there is of something. (What is too large is beyond the end of every file.)
+fn place(r: &mut Reader<'_>, large: bool) -> Result<usize, Refused> {
+    Ok(usize::try_from(if large { r.u64()? } else { r.u32()?.into() }).unwrap_or(usize::MAX))
 }
 
 impl<'a> Directory<'a> {
-    /// The first one in a file of `size` bytes, whose beginning is `head`.
-    fn first(head: &'a [u8], size: u64) -> Result<Self, Refused> {
+    /// The first one in a file of `size` bytes, whose beginning is `head`. It may be one for more than 4 GB if `large` says so.
+    fn first(head: &'a [u8], size: u64, large: bool) -> Result<Self, Refused> {
         let refuse = |at: usize, why: Why| Err(Refused { at, why });
         // The file may be whole all the same.
         let elsewhere = Why::Unsupported("a picture that is not described at the beginning of its file");
         let short = if (head.len() as u64) < size { elsewhere } else { Why::Truncated };
         let mut r = Reader { input: head, at: 0, short };
-        match r.bytes(4)? {
-            b"II*\0" => {}
+        let large = match r.bytes(4)? {
+            b"II*\0" => false,
+            b"II+\0" if large => {
+                if r.bytes(4)? != [8, 0, 0, 0] {
+                    return refuse(4, Why::Malformed("places in the file of another size than 8 bytes"));
+                }
+                true
+            }
             [b'M', b'M', ..] => return refuse(0, Why::Unsupported("numbers whose highest byte is first")),
             b"II+\0" => return refuse(0, Why::Unsupported("a file for more than 4 GB")),
             _ => return refuse(0, Why::Malformed("something else than a TIFF file")),
-        }
-        let at = r.u32()?;
-        Self::read(head, short, at)
+        };
+        let at = place(&mut r, large)?;
+        Self::read(head, short, large, at)
     }
 
     /// The one that stands at a place.
-    fn read(head: &'a [u8], short: Why, at: u32) -> Result<Self, Refused> {
+    fn read(head: &'a [u8], short: Why, large: bool, at: usize) -> Result<Self, Refused> {
         let refuse = |at: usize, why: Why| Err(Refused { at, why });
-        let mut r = Reader { input: head, at: at as usize, short };
-        let count = usize::from(r.u16()?);
+        let mut r = Reader { input: head, at, short };
+        let count = if large { place(&mut r, true)? } else { usize::from(r.u16()?) };
         let nothing = Entry { tag: 0, kind: 0, count: 0, at: r.at, numbers: r.at };
-        let mut all = Self { head, short, entries: [nothing; MOST], count, end: 0, next: 0 };
+        let mut all = Self { head, short, large, entries: [nothing; MOST], count, end: 0, next: 0 };
         if count > MOST {
-            return refuse(r.at - 2, Why::Unsupported("more tags than are known here"));
+            return refuse(at, Why::Unsupported("more tags than are known here"));
         }
         let mut before = 0;
         for entry in &mut all.entries[..count] {
             let at = r.at;
-            let (tag, kind, count) = (r.u16()?, r.u16()?, r.u32()?);
+            let (tag, kind) = (r.u16()?, r.u16()?);
+            let count = if large { r.u64()? } else { r.u32()?.into() };
             if tag <= before {
                 return refuse(at, Why::Malformed("tags that are not in order"));
             }
             before = tag;
-            let long: u64 = match kind {
-                TEXT => 1,
-                U16 => 2,
-                U32 => 4,
-                F64 => 8,
-                _ => return refuse(at + 2, Why::Unsupported("another kind of number")),
-            };
-            // Up to four bytes stand here, more of them somewhere else.
-            let numbers = if long * u64::from(count) <= 4 { r.at } else { r.u32()? as usize };
-            r.at = at + 12;
+            if !(matches!(kind, TEXT | U16 | U32 | F64) || large && kind == U64) {
+                return refuse(at + 2, Why::Unsupported("another kind of number"));
+            }
+            // Up to four bytes stand here, or eight; more of them somewhere else.
+            let (here, room) = (r.at, if large { 8 } else { 4 });
+            let elsewhere = (long(kind) as u64).saturating_mul(count) > room;
+            let numbers = if elsewhere { place(&mut r, large)? } else { here };
+            r.at = here + room as usize;
             *entry = Entry { tag, kind, count, at, numbers };
         }
-        all.next = r.u32()?;
+        all.next = place(&mut r, large)?;
         all.end = r.at;
         Ok(all)
     }
@@ -190,19 +281,29 @@ impl<'a> Directory<'a> {
         if entry.kind != kind {
             return Err(Refused { at: entry.at + 2, why: Why::Unsupported("another kind of number") });
         }
-        if u64::from(entry.count) != count {
+        if entry.count != count {
             return Err(Refused { at: entry.at + 4, why: Why::Malformed("another count of numbers than there should be") });
         }
         // It is no more than there are bytes, or there are not enough of them.
-        let long = match kind {
-            TEXT => 1,
-            U16 => 2,
-            U32 => 4,
-            _ => 8,
-        };
         let mut r = Reader { input: self.head, at: entry.numbers, short: self.short };
-        Ok((entry, r.bytes((count as usize).saturating_mul(long))?))
+        Ok((entry, r.bytes(usize::try_from(count).unwrap_or(usize::MAX).saturating_mul(long(kind)))?))
     }
+
+    /// Whole numbers of a tag, each in so many bytes: 4, or 8 in a file for more than 4 GB that has them so.
+    fn places(&self, tag: u16, count: u64) -> Result<(Entry, &'a [u8], usize), Refused> {
+        let kind = if self.large && self.entry(tag).is_some_and(|entry| entry.kind == U64) { U64 } else { U32 };
+        let (entry, bytes) = self.numbers(tag, kind, count)?;
+        Ok((entry, bytes, long(kind)))
+    }
+}
+
+/// How a picture is cut into tiles, and where these are in the file.
+struct Cut<P> {
+    columns: u32,
+    rows: u32,
+    side: u32,
+    nothing: Option<f32>,
+    parts: Vec<P>,
 }
 
 /// Where the tiles of a picture of heights are in its file, and where its cells are on the Earth.
@@ -250,71 +351,15 @@ impl Picture {
     /// `limit` is the most memory that it may take to know where the tiles are, to hold one of them
     /// as it is in the file, and to unpack it.
     pub fn new(head: &[u8], size: u64, limit: usize) -> Result<Self, Refused> {
-        Self::of(head, size, limit, &HEIGHTS, 4, &[])
+        Self::of(head, size, limit, &HEIGHTS, EGM2008)
     }
 
-    /// The same for a picture with so many bytes in a cell, in which these tags have these values, and the `others` may be.
-    fn of(head: &[u8], size: u64, limit: usize, fixed: &Fixed, cell: u64, others: &[u16]) -> Result<Self, Refused> {
-        let refuse = |at: usize, why: Why| Err(Refused { at, why });
-        let all = Directory::first(head, size)?;
-        for entry in &all.entries[..all.count] {
-            let known = [&USED[..], &PASSED_OVER, others].iter().any(|tags| tags.contains(&entry.tag));
-            let known = known || fixed.iter().any(|fixed| fixed.0 == entry.tag);
-            if !known {
-                return refuse(entry.at, Why::Unsupported("a tag that is not known here"));
-            }
-        }
-        for (tag, value, why) in *fixed {
-            let (at, number) = all.whole(tag)?;
-            if number != value {
-                return refuse(at, why);
-            }
-        }
-        let [(at, columns), (_, rows), (tile_at, side), (_, tile_rows)] =
-            [all.whole(COLUMNS)?, all.whole(ROWS)?, all.whole(TILE_COLUMNS)?, all.whole(TILE_ROWS)?];
-        if columns == 0 || rows == 0 {
-            return refuse(at, Why::Malformed("a picture without cells"));
-        }
-        if side == 0 || side % 16 != 0 || side != tile_rows {
-            return refuse(tile_at, Why::Unsupported("tiles that are not square"));
-        }
-        // What one tile takes, unpacked, and at most in the file if whoever packed it was not
-        // careless.
-        let unpacked = (cell * u64::from(side)).saturating_mul(u64::from(side));
-        let packed = unpacked.saturating_add(unpacked / 100 + 100);
-        let tiles = u64::from(columns.div_ceil(side)) * u64::from(rows.div_ceil(side));
-        let memory = (8 * tiles).saturating_add(unpacked.saturating_mul(2)).saturating_add(packed);
-        if memory > limit as u64 {
-            return refuse(tile_at, Why::TooLarge);
-        }
-        // They are in the file, so no number asks for more memory than there is of that.
-        let (_, places) = all.numbers(TILES_AT, U32, tiles)?;
-        let (listed, sizes) = all.numbers(TILE_BYTES, U32, tiles)?;
-        let mut parts = Vec::with_capacity(tiles as usize);
-        let number = |bytes: &[u8]| u32::from_le_bytes(bytes.try_into().unwrap_or_default());
-        for (i, (place, long)) in places.chunks_exact(4).zip(sizes.chunks_exact(4)).enumerate() {
-            let (place, long) = (number(place), number(long));
-            // Nor does one ask for memory to unpack what cannot be in so few bytes.
-            if u64::from(long) * DENSEST < unpacked || u64::from(long) > packed {
-                return refuse(listed.numbers + 4 * i, Why::Unsupported("a tile of a size that it should not have"));
-            }
-            if u64::from(place) + u64::from(long) > size {
-                return refuse(usize::try_from(size).unwrap_or(usize::MAX), Why::Truncated);
-            }
-            parts.push((place, long));
-        }
-        if let Some(entry) = all.entry(NOTES) {
-            let (_, notes) = all.numbers(NOTES, TEXT, entry.count.into())?;
-            if notes.windows(ROLE.len()).any(|part| part == ROLE) {
-                return refuse(entry.numbers, NOT_AS_THEY_ARE);
-            }
-        }
-        all.only_copies_follow()?;
-        let nothing = match all.entry(NOTHING) {
-            Some(entry) => Some(all.decimal(entry)?),
-            None => None,
-        };
-        let (per_degree, first) = all.on_the_earth(columns, rows)?;
+    /// The same for another kind of picture. What is said about heights has to be `over`.
+    fn of(head: &[u8], size: u64, limit: usize, kind: &Kind, over: u16) -> Result<Self, Refused> {
+        let all = Directory::first(head, size, kind.large)?;
+        // (Places in such a file have 32 bits.)
+        let Cut { columns, rows, side, nothing, parts } = all.cut(size, limit, kind, |at, long| (at as u32, long as u32))?;
+        let (per_degree, first) = all.on_the_earth(columns, rows, over)?;
         Ok(Self { columns, rows, side, per_degree, first, nothing, parts })
     }
 
@@ -346,40 +391,77 @@ impl Picture {
         [lon + f64::from(column) / f64::from(self.per_degree[0]), lat - f64::from(row) / f64::from(self.per_degree[1])]
     }
 
-    /// Where the first cell of a tile is in the picture, and how many columns and rows of it are. The last tile of a row
-    /// and those of the last row reach beyond.
-    fn place(&self, tile: usize) -> ([u32; 2], [u32; 2]) {
-        let across = self.columns.div_ceil(self.side) as usize;
-        let at = [(tile % across) as u32 * self.side, (tile / across) as u32 * self.side];
-        (at, [(self.columns - at[0]).min(self.side), (self.rows - at[1]).min(self.side)])
-    }
-
-    /// All bytes of a tile that has so many in a cell.
-    fn unpacked(&self, tile: usize, bytes: &[u8], cell: usize, room: &mut Vec<u8>) -> Result<(), Refused> {
-        let at = self.parts[tile].0 as usize;
-        let long = cell * self.side as usize * self.side as usize;
-        // Exactly: on its own a list becomes twice as long if it was a little too short.
-        room.reserve_exact(long.saturating_sub(room.len()));
-        room.resize(long, 0);
-        let written = zlib(bytes, room).map_err(|refused| Refused { at: at.saturating_add(refused.at), ..refused })?;
-        if written != long { Err(Refused { at, why: Why::Malformed("a tile of another size than it says") }) } else { Ok(()) }
-    }
-
     /// Unpacks a tile, of which `bytes` are those that [`Picture::range`] says. Every height is
     /// one that ground can have. Panics if there is no such tile.
     ///
     /// Memory is reserved in `room`, if it has not as much already.
     pub fn read<'r>(&self, tile: usize, bytes: &[u8], room: &'r mut Room) -> Result<Cells<'r>, Refused> {
+        self.read_within(&POSSIBLE, tile, bytes, room)
+    }
+
+    /// The same if other heights are possible.
+    fn read_within<'r>(&self, possible: &RangeInclusive<f32>, tile: usize, bytes: &[u8], room: &'r mut Room) -> Result<Cells<'r>, Refused> {
         let at = self.parts[tile].0 as usize;
         let refuse = |why: Why| Err(Refused { at, why });
-        let side = self.side as usize;
-        room.heights.reserve_exact((side * side).saturating_sub(room.heights.len()));
-        room.heights.resize(side * side, 0.0);
-        self.unpacked(tile, bytes, 4, &mut room.bytes)?;
+        let ([column, row], size) = in_the_picture(tile, [self.columns, self.rows], self.side);
+        let heights = room.floats(self.side as usize, size, true, |room| unpacked(at, bytes, zlib, room))?;
+        let nothing = |height: &f32| Some(*height) == self.nothing;
+        let wrong = |height: &&f32| !possible.contains(*height) || nothing(height);
+        if let Some(height) = heights.iter().find(wrong) {
+            return refuse(match height {
+                height if nothing(height) => Why::Unsupported("a cell without a height"),
+                height if height.is_finite() => Why::Malformed("a height that no ground has"),
+                _ => Why::Malformed("a height that is no number"),
+            });
+        }
+        Ok(Cells { column, row, columns: size[0], heights })
+    }
+}
+
+/// Where the first cell of a tile is in a picture of so many columns and rows, and how many columns and rows of it are. The last tile of
+/// a row and those of the last row reach beyond.
+fn in_the_picture(tile: usize, [columns, rows]: [u32; 2], side: u32) -> ([u32; 2], [u32; 2]) {
+    let across = columns.div_ceil(side) as usize;
+    let at = [(tile % across) as u32 * side, (tile / across) as u32 * side];
+    (at, [(columns - at[0]).min(side), (rows - at[1]).min(side)])
+}
+
+/// Makes room for so many numbers.
+fn enough<T: Copy>(room: &mut Vec<T>, long: usize, nothing: T) {
+    // Exactly: on its own a list becomes twice as long if it was a little too short.
+    room.reserve_exact(long.saturating_sub(room.len()));
+    room.resize(long, nothing);
+}
+
+/// All bytes of a tile that stands at a place in the file. It has to have as many as there is room for.
+fn unpacked(at: usize, bytes: &[u8], unpack: fn(&[u8], &mut [u8]) -> Result<usize, Refused>, room: &mut [u8]) -> Result<(), Refused> {
+    let long = room.len();
+    let written = unpack(bytes, room).map_err(|refused| Refused { at: at.saturating_add(refused.at), ..refused })?;
+    if written != long { Err(Refused { at, why: Why::Malformed("a tile of another size than it says") }) } else { Ok(()) }
+}
+
+impl Room {
+    /// The numbers of a tile that has so many along a side, as far as the picture reaches: `size` is how many columns and rows of it are.
+    /// Its bytes may be `predicted`, as TIFF's third technical note has it.
+    fn floats(
+        &mut self,
+        side: usize,
+        [columns, rows]: [u32; 2],
+        predicted: bool,
+        unpack: impl FnOnce(&mut [u8]) -> Result<(), Refused>,
+    ) -> Result<&[f32], Refused> {
+        enough(&mut self.heights, side * side, 0.0);
+        enough(&mut self.bytes, 4 * side * side, 0);
+        unpack(&mut self.bytes)?;
         // What is beyond the picture is nobody's height.
-        let ([column, row], [columns, rows]) = self.place(tile);
-        let heights = &mut room.heights[..columns as usize * rows as usize];
-        for (bytes, heights) in room.bytes.chunks_exact_mut(4 * side).zip(heights.chunks_exact_mut(columns as usize)) {
+        let heights = &mut self.heights[..columns as usize * rows as usize];
+        for (bytes, heights) in self.bytes.chunks_exact_mut(4 * side).zip(heights.chunks_exact_mut(columns as usize)) {
+            if !predicted {
+                for (bytes, height) in bytes.chunks_exact(4).zip(heights) {
+                    *height = f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                }
+                continue;
+            }
             // Each byte is what has to be added to the one before it in its row.
             let mut byte = 0u8;
             for next in &mut *bytes {
@@ -393,16 +475,29 @@ impl Picture {
                 *height = f32::from_bits(u32::from_be_bytes([a[i], b[i], c[i], d[i]]));
             }
         }
-        let nothing = |height: &f32| Some(*height) == self.nothing;
-        let wrong = |height: &&f32| !POSSIBLE.contains(*height) || nothing(height);
-        if let Some(height) = heights.iter().find(wrong) {
-            return refuse(match height {
-                height if nothing(height) => Why::Unsupported("a cell without a height"),
-                height if height.is_finite() => Why::Malformed("a height that no ground has"),
-                _ => Why::Malformed("a height that is no number"),
-            });
-        }
-        Ok(Cells { column, row, columns, heights })
+        Ok(heights)
+    }
+}
+
+/// How high the geoid EGM2008 is over the ellipsoid of WGS84, all over the Earth. That is what a height over the ellipsoid has to be made
+/// less by, to be one over the geoid. PROJ gives away such a file, made of what the American NGA has published.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Geoid(Picture);
+
+impl Geoid {
+    /// As [`Picture::new`].
+    pub fn new(head: &[u8], size: u64, limit: usize) -> Result<Self, Refused> {
+        Picture::of(head, size, limit, &GEOID, WGS84).map(Self)
+    }
+
+    /// Where its tiles are, and its cells on the Earth.
+    pub fn picture(&self) -> &Picture {
+        &self.0
+    }
+
+    /// As [`Picture::read`]. No height is one that the geoid does not have anywhere.
+    pub fn read<'r>(&self, tile: usize, bytes: &[u8], room: &'r mut Room) -> Result<Cells<'r>, Refused> {
+        self.0.read_within(&GEOID_POSSIBLE, tile, bytes, room)
     }
 }
 
@@ -413,7 +508,7 @@ pub struct Classes(Picture);
 impl Classes {
     /// As [`Picture::new`].
     pub fn new(head: &[u8], size: u64, limit: usize) -> Result<Self, Refused> {
-        Picture::of(head, size, limit, &CLASSES, 1, &[COLOURS]).map(Self)
+        Picture::of(head, size, limit, &CLASSES, EGM2008).map(Self)
     }
 
     /// Where its tiles are, and its cells on the Earth.
@@ -428,9 +523,10 @@ impl Classes {
     /// Memory is reserved for it in `room`, and none if that has as much already.
     pub fn read<'r>(&self, tile: usize, bytes: &[u8], room: &'r mut Vec<u8>) -> Result<&'r [u8], Refused> {
         let at = self.0.parts[tile].0 as usize;
-        self.0.unpacked(tile, bytes, 1, room)?;
         let side = self.0.side as usize;
-        let (_, [columns, rows]) = self.0.place(tile);
+        enough(room, side * side, 0);
+        unpacked(at, bytes, zlib, room)?;
+        let (_, [columns, rows]) = in_the_picture(tile, [self.0.columns, self.0.rows], self.0.side);
         let [columns, rows] = [columns, rows].map(|cells| cells as usize);
         for row in 0..rows {
             for column in 0..columns {
@@ -465,16 +561,84 @@ fn meant_by(number: u8) -> Option<u8> {
 }
 
 impl Directory<'_> {
+    /// Where the tiles are, of which `part` makes what is kept: where it begins, and how many bytes it has. All that is said of the
+    /// picture has been looked at then, but for where it is on the Earth.
+    fn cut<P>(&self, size: u64, limit: usize, kind: &Kind, part: fn(u64, u64) -> P) -> Result<Cut<P>, Refused> {
+        let refuse = |at: usize, why: Why| Err(Refused { at, why });
+        for entry in &self.entries[..self.count] {
+            let known = [&USED[..], &PASSED_OVER, kind.others].iter().any(|tags| tags.contains(&entry.tag));
+            let known = known || kind.fixed.iter().any(|fixed| fixed.0 == entry.tag);
+            if !known {
+                return refuse(entry.at, Why::Unsupported("a tag that is not known here"));
+            }
+        }
+        for (tag, value, why) in kind.fixed {
+            let (at, number) = self.whole(*tag)?;
+            if number != *value {
+                return refuse(at, *why);
+            }
+        }
+        let [(at, columns), (_, rows), (tile_at, side), (_, tile_rows)] =
+            [self.whole(COLUMNS)?, self.whole(ROWS)?, self.whole(TILE_COLUMNS)?, self.whole(TILE_ROWS)?];
+        if columns == 0 || rows == 0 {
+            return refuse(at, Why::Malformed("a picture without cells"));
+        }
+        if side == 0 || side % 16 != 0 || side != tile_rows {
+            return refuse(tile_at, Why::Unsupported("tiles that are not square"));
+        }
+        // What one tile takes, unpacked, and at most in the file if whoever packed it was not
+        // careless.
+        let unpacked = (kind.cell * u64::from(side)).saturating_mul(u64::from(side));
+        let packed = (kind.packed)(unpacked);
+        let tiles = u64::from(columns.div_ceil(side)) * u64::from(rows.div_ceil(side));
+        let memory = (size_of::<P>() as u64 * tiles).saturating_add(unpacked.saturating_mul(2)).saturating_add(packed);
+        if memory > limit as u64 {
+            return refuse(tile_at, Why::TooLarge);
+        }
+        // They are in the file, so no number asks for more memory than there is of that.
+        let (_, places, of_place) = self.places(TILES_AT, tiles)?;
+        let (listed, sizes, of_size) = self.places(TILE_BYTES, tiles)?;
+        let mut parts = Vec::with_capacity(tiles as usize);
+        let number = |bytes: &[u8]| bytes.iter().rev().fold(0, |number, byte| number << 8 | u64::from(*byte));
+        for (i, (place, long)) in places.chunks_exact(of_place).zip(sizes.chunks_exact(of_size)).enumerate() {
+            let (place, long) = (number(place), number(long));
+            // Nor does one ask for memory to unpack what cannot be in so few bytes.
+            if long.saturating_mul(kind.densest) < unpacked || long > packed {
+                return refuse(listed.numbers + of_size * i, Why::Unsupported("a tile of a size that it should not have"));
+            }
+            if place.saturating_add(long) > size {
+                return refuse(usize::try_from(size).unwrap_or(usize::MAX), Why::Truncated);
+            }
+            parts.push(part(place, long));
+        }
+        if let Some(entry) = self.entry(NOTES) {
+            let (_, notes) = self.numbers(NOTES, TEXT, entry.count)?;
+            let known = kind.roles.iter().filter(|role| notes.windows(role.len()).any(|part| part == **role)).count();
+            if notes.windows(ROLE.len()).filter(|part| *part == ROLE).count() != known {
+                return refuse(entry.numbers, NOT_AS_THEY_ARE);
+            }
+        }
+        self.only_copies_follow()?;
+        let nothing = match self.entry(NOTHING) {
+            Some(entry) => Some(self.decimal(entry)?),
+            None => None,
+        };
+        Ok(Cut { columns, rows, side, nothing, parts })
+    }
+
     /// Sees to it that every further picture says that it is a smaller copy of this one. What else is in
     /// them is not looked at. (Another one could be a mask, which says which cells have no height.)
     fn only_copies_follow(&self) -> Result<(), Refused> {
         let (mut end, mut next) = (self.end, self.next);
         while next != 0 {
             // Each stands behind the one before, so there is a last one.
-            if (next as usize) < end {
-                return Err(Refused { at: end - 4, why: Why::Unsupported("pictures that are not described one after the other") });
+            if next < end {
+                return Err(Refused {
+                    at: end - if self.large { 8 } else { 4 },
+                    why: Why::Unsupported("pictures that are not described one after the other"),
+                });
             }
-            let further = Directory::read(self.head, self.short, next)?;
+            let further = Directory::read(self.head, self.short, self.large, next)?;
             let (at, what) = further.whole(COPY)?;
             if what != 1 {
                 return Err(Refused { at, why: Why::Unsupported("a further picture that is no smaller copy") });
@@ -504,22 +668,37 @@ impl Directory<'_> {
 
     /// A number that is written as a text.
     fn decimal(&self, entry: Entry) -> Result<f32, Refused> {
-        let (_, text) = self.numbers(entry.tag, TEXT, u64::from(entry.count))?;
+        let (_, text) = self.numbers(entry.tag, TEXT, entry.count)?;
         let text = text.strip_suffix(b"\0").and_then(|text| core::str::from_utf8(text).ok());
         let number = text.filter(|text| text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'.' | b'-')));
         let number = number.and_then(|text| text.parse().ok());
         number.ok_or(Refused { at: entry.numbers, why: Why::Unsupported("a mark for nothing that is no number") })
     }
 
-    /// Cells in a degree, and where the first of so many is ([`Picture::first`]).
-    fn on_the_earth(&self, columns: u32, rows: u32) -> Result<([u32; 2], [i32; 2]), Refused> {
-        let refuse = |at: usize, why: Why| Err(Refused { at, why });
-        let area = self.keys()?;
+    /// How large a cell is, and where that stands.
+    fn scale(&self) -> Result<(usize, [f64; 2]), Refused> {
         let (at, scale) = self.floats::<3>(SCALE)?;
         // By the third one the numbers in the cells have to be multiplied. Without a height it is 0.
         if ![0.0, 1.0].contains(&scale[2]) {
-            return refuse(at + 16, NOT_AS_THEY_ARE);
+            return Err(Refused { at: at + 16, why: NOT_AS_THEY_ARE });
         }
+        Ok((at, [scale[0], scale[1]]))
+    }
+
+    /// Where the first cell is, and where in the file it is tied to that.
+    fn tie(&self) -> Result<(usize, [f64; 2]), Refused> {
+        let (at, [column, row, layer, east, north, height]) = self.floats::<6>(TIE)?;
+        if [column, row, layer, height] != [0.0; 4] {
+            return Err(Refused { at, why: Why::Unsupported("a picture that is not tied to the Earth at its first corner") });
+        }
+        Ok((at, [east, north]))
+    }
+
+    /// Cells in a degree, and where the first of so many is ([`Picture::first`]). What is said about heights has to be `over`.
+    fn on_the_earth(&self, columns: u32, rows: u32, over: u16) -> Result<([u32; 2], [i32; 2]), Refused> {
+        let refuse = |at: usize, why: Why| Err(Refused { at, why });
+        let (area, _) = self.keys(Some(over))?;
+        let (at, scale) = self.scale()?;
         let mut per_degree = [0; 2];
         for (per_degree, scale) in per_degree.iter_mut().zip(scale) {
             let whole = (1.0 / scale).round();
@@ -529,10 +708,7 @@ impl Directory<'_> {
             }
             *per_degree = whole as u32;
         }
-        let (at, [column, row, layer, lon, lat, height]) = self.floats::<6>(TIE)?;
-        if [column, row, layer, height] != [0.0; 4] {
-            return refuse(at, Why::Unsupported("a picture that is not tied to the Earth at its first corner"));
-        }
+        let (at, [lon, lat]) = self.tie()?;
         // Where the picture's first corner is, or the centre of the first cell, in halves of one.
         let mut first = [0; 2];
         for (axis, degrees) in [lon, lat].into_iter().enumerate() {
@@ -556,12 +732,12 @@ impl Directory<'_> {
         Ok((per_degree, first))
     }
 
-    /// Sees to it that places are longitude and latitude on WGS84, and heights metres over the
-    /// geoid of 2008, if anything is said about them. Returns whether what is tied to a place is a
-    /// corner of a cell, whose height is that of its area. Else it is the centre.
-    fn keys(&self) -> Result<bool, Refused> {
+    /// Sees to it that places are longitude and latitude on WGS84, and heights metres over what they should be `over`, if anything is
+    /// said about them. If nothing may be said about heights places have to be metres in a plane that is known. Returns whether what is
+    /// tied to a place is a corner of a cell, whose height is that of its area. Else it is the centre. And which plane it is.
+    fn keys(&self, over: Option<u16>) -> Result<(bool, Option<Plane>), Refused> {
         let count = self.entry(KEYS).map_or(0, |entry| entry.count);
-        let (entry, bytes) = self.numbers(KEYS, U16, u64::from(count))?;
+        let (entry, bytes) = self.numbers(KEYS, U16, count)?;
         let mut keys = bytes.chunks_exact(8).map(|key| {
             let mut numbers = [0; 4];
             for (number, bytes) in numbers.iter_mut().zip(key.chunks_exact(2)) {
@@ -570,10 +746,17 @@ impl Directory<'_> {
             numbers
         });
         let head = keys.next();
-        if !head.is_some_and(|[version, revision, _, keys]| [version, revision] == [1, 1] && u32::from(keys) * 4 + 4 == count) {
+        if !head.is_some_and(|[version, revision, _, keys]| [version, revision] == [1, 1] && u64::from(keys) * 4 + 4 == count) {
             return Err(Refused { at: entry.numbers, why: Why::Malformed("keys that are none") });
         }
-        let (mut before, mut area, mut seen) = (0, false, 0);
+        let in_degrees = over.is_some();
+        let other = Why::Unsupported(if in_degrees {
+            "places that are not degrees on WGS84, or heights that are not metres over EGM2008"
+        } else {
+            "places that are not metres in a plane that is known here, or heights that are not those of whole cells"
+        });
+        let needed: &[u16] = if in_degrees { &[1024, 1025, 2048] } else { &[1024, 1025, 3072, 3076] };
+        let (mut before, mut area, mut plane, mut seen) = (0, false, None, 0);
         for (i, [key, elsewhere, _, value]) in keys.enumerate() {
             let refuse = |why: Why| Err(Refused { at: entry.numbers + 8 * (i + 1), why });
             if key <= before {
@@ -581,29 +764,35 @@ impl Directory<'_> {
             }
             before = key;
             let right = match key {
-                // Degrees.
+                // Metres, or degrees.
+                1024 if !in_degrees => value == 1,
                 1024 => value == 2,
                 1025 => {
                     area = value == 1;
-                    value == 1 || value == 2
+                    value == 1 || value == 2 && in_degrees
                 }
                 // WGS84.
-                2048 => value == 4326,
+                2048 if in_degrees => value == 4326,
                 2054 => value == 9102,
+                3072 if !in_degrees => {
+                    plane = Plane::of(value);
+                    plane.is_some()
+                }
+                3076 if !in_degrees => value == 9001,
                 // EGM2008, and with that metres.
-                4096 => value == 3855,
+                4096 if in_degrees => Some(value) == over,
                 // What the first two are called, and the axes of the ellipsoid, which follow from it.
                 1026 | 2049 | 2057 | 2059 => continue,
                 _ => return refuse(Why::Unsupported("a key that is not known here")),
             };
             if !right || elsewhere != 0 {
-                return refuse(Why::Unsupported("places that are not degrees on WGS84, or heights that are not metres over EGM2008"));
+                return refuse(other);
             }
-            seen += u32::from(matches!(key, 1024 | 1025 | 2048));
+            seen += usize::from(needed.contains(&key));
         }
-        if seen != 3 {
+        if seen != needed.len() {
             return Err(Refused { at: entry.numbers, why: Why::Missing });
         }
-        Ok(area)
+        Ok((area, plane))
     }
 }
