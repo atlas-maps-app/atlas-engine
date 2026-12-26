@@ -250,11 +250,10 @@ pub fn letter(c: char) -> u32 {
     }
 }
 
-/// How much of the picture the panel's ground hides, of 255.
-const HIDES: u8 = 244;
-
+/// What stands on the page itself. It hides all of the picture: names of the map are as white as what is written here, and a twentieth of
+/// them was still enough to be in the way of whoever reads it. (That is what it let through until 2026-12-25.)
 pub const fn plain(ink: Color) -> Look {
-    Look { ink, ground: Color::Ground, hides: HIDES }
+    Look { ink, ground: Color::Ground, hides: 255 }
 }
 
 /// What is written on a button.

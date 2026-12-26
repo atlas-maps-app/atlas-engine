@@ -22,12 +22,12 @@ use std::{env, fmt};
 /// 10,230,000 until all low land was land, which takes 6,984 in the heights, and 16,384 here: the library begins at a multiple of that.
 /// These were 640,000 and 10,250,000 until fingers held the ground and the camera stayed above it, which takes 11,592. And they were
 /// 656,000 and 10,262,000 until northern lights came out of their image without a table of the air as well, and on some GPUs from
-/// everywhere. That takes 928, which was 8 less than there was room for in the library, and in the package it was one step more.)
+/// everywhere. That takes 1,040, which was 104 more than there was room for in the library, and in the package it was one step more.)
 pub const LARGEST_LIBRARY: usize = 660_000;
 pub const LARGEST_PACKAGE: usize = 10_270_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
-/// them, which take 130,920, and the names of its functions, which take 262,824. The rest is for what is still to come.
+/// them, which take 131,336, and the names of its functions, which take 263,128. The rest is for what is still to come.
 pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
 pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 

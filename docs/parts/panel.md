@@ -27,7 +27,8 @@ out from how Android lays them. No phone with three buttons has shown it yet.)
 Letters have as many pixels to a dot as the display has to a point, rounded: 9 points wide and 18 high on a phone with 2.6. If
 36 characters and 18 rows do not fit they are smaller, down to half of that. Every button is at least 48 points high. What has
 no room on a page is reached by moving it with a finger, and a small triangle on the right says that there is more. On phones
-as long as those of today all of it fits but the log; on one of 16 to 9 pages have to be moved.
+as long as those of today all of it fits but the log; on one of 16 to 9 pages have to be moved. Nothing of the map is
+seen through it: its names are as white as what is written here.
 
 | page | what is on it |
 |---|---|
@@ -247,7 +248,5 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   without a word.
 - "GPU memory" is without the pictures of the window: at 1080 × 2340 that is 10 MB more for each, and there are three or four.
 - A mark does not say that the GPU could not make the table of the air ("fast air" is – then). On a desk the picture has it.
-- Where light is stored without a curve (`--output linear`, which no phone does by itself) the ground hides less of a bright day: what is read first stands out by 3.7 to 1 over ice, and
-  what is dim by 1.8.
 - On a desk the feature `debug` has no use, and wakes the program every 0.3 seconds once something has moved. Nobody is given such a program.
 - With the surface on, the switches of what lies on the land go on saying ●, for they are on, though nothing of it is drawn.

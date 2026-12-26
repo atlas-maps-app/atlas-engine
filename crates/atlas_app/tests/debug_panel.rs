@@ -71,7 +71,8 @@ fn all_places() -> impl Iterator<Item = Place> {
 }
 
 /// On every page, wherever the panel is and however far that is moved: what is on a button is all there, buttons do not lie over each
-/// other nor over any text, and each is as high as a finger needs. And every page can be moved until all of it was seen.
+/// other nor over any text, and each is as high as a finger needs. Nothing of the map is seen through it. And every page can be moved until
+/// all of it was seen.
 #[test]
 fn nothing_on_a_page_is_cut_off_or_covered() {
     let labels = |page: Page| -> Vec<&str> {
@@ -97,6 +98,7 @@ fn nothing_on_a_page_is_cut_off_or_covered() {
             loop {
                 panel.write(place, &facts());
                 let rows = text(&panel, place);
+                assert!(panel.sheet.drawn[..(place.rows * place.columns) as usize].iter().all(|word| word >> 16 & 0xff == 255), "{page:?}");
                 missing.retain(|label| !rows.iter().any(|row| row.contains(label)));
                 assert!(!rows.iter().any(|row| row.contains("to 360")), "north is 0: {rows:#?}");
                 assert!(PAGES.iter().all(|(name, _)| rows[..place.button as usize].iter().any(|row| row.contains(name))), "{rows:#?}");

@@ -3589,6 +3589,7 @@ crates/atlas_android/tests/debug_panel.rs::e2e_on_android_the_image_of_the_light
 crates/atlas_android/tests/debug_panel.rs::e2e_on_android_the_same_picture_is_the_same_twice @ 4a076923cc12728d
 crates/atlas_android/tests/program.rs::e2e_on_android_measuring_goes_on_whatever_happens @ ad135b1b8cfb3248
 crates/atlas_app/tests/debug_panel.rs::northern_lights_are_on_show_where_they_are_looked_at @ 842ff8efce050645
+crates/atlas_app/tests/debug_panel.rs::nothing_on_a_page_is_cut_off_or_covered @ 8f9c6053371a09a3
 crates/atlas_android/tests/debug_panel.rs::<helpers> @ aeabca86d9736c17
 crates/atlas_android/tests/program.rs::<helpers> @ b51bb13490a7930e
 crates/atlas_app/tests/debug_panel.rs::<helpers> @ 0bd7313a0c29c026
