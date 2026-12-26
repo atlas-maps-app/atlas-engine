@@ -1,0 +1,8 @@
+# The options of a mark draw the world with all pixels, though it had fewer in the picture on show.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_mark_knows_how_large_the_world_was
+--- find
+    if app.scale_on_show < 1.0 {
+--- replace
+    if app.scale_on_show < 0.0 {
+--- end

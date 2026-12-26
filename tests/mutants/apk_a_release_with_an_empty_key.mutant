@@ -1,8 +1,0 @@
-# The secret is not there, and its file is empty. The release is made all the same.
-file: xtask/src/apk.rs
-killed-by: -p xtask a_release_has_the_key_that_lasts_or_there_is_none
---- find
-about.is_file() && about.len() > 0
---- replace
-about.is_file()
---- end

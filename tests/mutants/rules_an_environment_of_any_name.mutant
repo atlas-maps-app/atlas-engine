@@ -1,8 +1,0 @@
-# The name of an environment is taken for one that is only for show. So nobody sees it if the key comes out of another one.
-file: tests/e2e/tests/rules.rs
-killed-by: -p e2e --test rules e2e_workflow_check_knows_what_is_foreign
---- find
-!at(&keys).ends_with("environment name") && name.chars()
---- replace
-name.chars()
---- end

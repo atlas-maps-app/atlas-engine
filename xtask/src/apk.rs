@@ -36,7 +36,6 @@ use crate::icon::{self, Drawing};
 use crate::{cargo, find_in_ndk, sdk_roots};
 use atlas_window::ndk::OLDEST;
 use check::Found;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -176,7 +175,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
 
 /// The SHA-256 of a file, by the program with which others compare it (`docs/RELEASES.md`).
 fn sum(file: &Path) -> Result<String, String> {
-    let mut asking = told_nothing(Command::new(if cfg!(target_os = "linux") { "sha256sum" } else { "shasum" }));
+    let mut asking = if cfg!(target_os = "linux") { Command::new("sha256sum") } else { Command::new("shasum") };
     if !cfg!(target_os = "linux") {
         asking.args(["-a", "256"]);
     }
@@ -204,19 +203,12 @@ fn released(root: &Path) -> [(&'static str, Kind); 3] {
     [(everybody, Kind::FOR_EVERYBODY), (internet, Kind { internet: true, debug: None }), (debug, Kind { internet: false, debug: commit })]
 }
 
-/// For `release`: all of these, made and looked at. What stands behind the name of each, where it is, and what there is to say about it. Without the key
-/// that every release is signed with there are none, unless `any_key` says that they are for a trial.
-pub fn for_a_release(root: &Path, any_key: bool) -> Result<Vec<(&'static str, PathBuf, Found)>, String> {
-    let ours = lasting(any_key, |name| env::var_os(name))?;
+/// For `release`: all of these, made and looked at. What stands behind the name of each, where it is, and what there is to say about it.
+pub fn for_a_release(root: &Path) -> Result<Vec<(&'static str, PathBuf, Found)>, String> {
     let tools = Tools::find()?;
     let made = released(root).into_iter().map(|(name, kind)| {
         let library = build(root, &tools, &kind)?;
-        let work = kind.work(root);
-        // (The debug package has the key that everybody has.)
-        let (package, found) = match ours.as_ref().filter(|_| kind.debug.is_none()) {
-            Some(key) => make_signed(&kind, root, &tools, &library, &work, &[], key)?,
-            None => make_one(&kind, root, &tools, &library, &work, &[])?,
-        };
+        let (package, found) = make_one(&kind, root, &tools, &library, &kind.work(root), &[])?;
         Ok((name, package, found))
     });
     made.collect()
@@ -224,7 +216,7 @@ pub fn for_a_release(root: &Path, any_key: bool) -> Result<Vec<(&'static str, Pa
 
 /// For `ci`: the packages that would be given to others.
 pub fn ci(root: &Path) -> Result<String, String> {
-    let made = for_a_release(root, true)?;
+    let made = for_a_release(root)?;
     Ok(made.iter().map(|(name, _, found)| format!("atlas{name}.apk {found}")).collect::<Vec<_>>().join("; "))
 }
 
@@ -272,11 +264,11 @@ impl Tools {
     }
 
     fn ndk(&self, name: &str) -> Command {
-        told_nothing(Command::new(self.ndk.join(name)))
+        Command::new(self.ndk.join(name))
     }
 
     fn build(&self, name: &str) -> Command {
-        told_nothing(Command::new(self.build.join(name)))
+        Command::new(self.build.join(name))
     }
 }
 
@@ -301,7 +293,7 @@ pub fn run(command: &mut Command) -> Result<String, String> {
 
 /// A program that comes with Java.
 pub fn java(name: &str) -> Command {
-    told_nothing(Command::new(env::var_os("JAVA_HOME").map_or(name.into(), |java| Path::new(&java).join("bin").join(name))))
+    Command::new(env::var_os("JAVA_HOME").map_or(name.into(), |java| Path::new(&java).join("bin").join(name)))
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
@@ -324,7 +316,7 @@ fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
 
 /// The command for that. It says all that counts, for the NDK on the machine that makes a release is another one than the one here.
 fn linking(root: &Path, tools: &Tools, kind: &Kind) -> Command {
-    let mut linking = told_nothing(cargo(root));
+    let mut linking = cargo(root);
     linking.env("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", tools.ndk.join(format!("aarch64-linux-android{OLDEST}-clang")));
     linking.args(["rustc", "--release", "-p", "atlas_android", "--lib", "--crate-type", "cdylib"]);
     if kind.internet {
@@ -366,22 +358,8 @@ fn make_with(root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[Fil
     make_one(&Kind::FOR_EVERYBODY, root, tools, linked, work, more)
 }
 
-/// The same for each of them, signed with the key that is there or made for it.
+/// The same for each of them. (The debug package keeps the names of its functions, so that Android's own report has them.)
 fn make_one(kind: &Kind, root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[File]) -> Result<(PathBuf, Found), String> {
-    make_folder(work)?;
-    make_signed(kind, root, tools, linked, work, more, &key(kind, root, work)?)
-}
-
-/// And with any key. (The debug package keeps the names of its functions, so that Android's own report has them.)
-fn make_signed(
-    kind: &Kind,
-    root: &Path,
-    tools: &Tools,
-    linked: &Path,
-    work: &Path,
-    more: &[File],
-    key: &Key,
-) -> Result<(PathBuf, Found), String> {
     let (parts, symbols, package) = (work.join("parts"), work.join(kind.symbols()), work.join(kind.file(!more.is_empty())));
     make_folder(&parts)?;
     make_folder(&symbols)?;
@@ -392,11 +370,8 @@ fn make_signed(
     let mut files = contents(root, compiled(tools, &kind.manifest(), &kind.icon(), &parts)?, read(&library)?)?;
     // (The library is the last one.)
     files.splice(files.len() - 1..files.len() - 1, more.iter().cloned());
-    let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, key)?;
+    let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key(kind, root, work)?)?;
     let found = check::package_of(kind, root, tools, &signed, &parts, more)?;
-    if let Some(whose) = &key.whose {
-        check::is_signed_by(tools, &signed, whose)?;
-    }
     fs::rename(&signed, &package).map_err(|e| format!("apk: {}: {e}", package.display()))?;
     fs::remove_dir_all(&parts).map_err(|e| format!("apk: {}: {e}", parts.display()))?;
     Ok((package, found))
@@ -481,88 +456,46 @@ fn aligned(tools: &Tools, archive: &[u8], parts: &Path) -> Result<PathBuf, Strin
     Ok(aligned)
 }
 
-/// What opens the keys that are worth nothing. So it is no secret.
+/// What keeps the key. It is no secret, because the key is worth nothing.
 const PASSWORD: &str = "atlas-atlas";
-
-/// The key that every release is signed with is not in this repository. Its owner has made it, and only the workflow that makes releases gets it
-/// (`docs/RELEASES.md`). That says in these two in which file it is, and what opens it.
-const LASTING: [&str; 2] = ["ATLAS_KEY", "ATLAS_KEY_PASSWORD"];
-/// The SHA-256 of its certificate, as `apksigner verify --print-certs` prints it. A phone takes a newer Atlas in the place of an older one only if
-/// both are signed with this key. So this never changes, and what is signed with another one is no release.
-const OURS: &str = "764c7599c118832815f3df2376e884f42c23c9075daf42f1eb559f05fab4620b";
 
 /// What a package is signed with.
 struct Key {
     file: PathBuf,
-    /// What opens it.
-    password: OsString,
-    /// The SHA-256 of its certificate, if that is known beforehand.
-    whose: Option<String>,
+    /// What opens it, in the words of `apksigner`: `pass:` and the password itself, or `env:` and where that is.
+    opens: String,
 }
 
-/// The key that every release is signed with, by the word of whoever makes one. For a trial there is none.
-fn lasting(any_key: bool, said: impl Fn(&str) -> Option<OsString>) -> Result<Option<Key>, String> {
-    if any_key {
-        return Ok(None);
-    }
-    let [file, password] = LASTING.map(|name| said(name).filter(|word| !word.is_empty()));
-    let file = file.map(PathBuf::from).filter(|file| fs::metadata(file).is_ok_and(|about| about.is_file() && about.len() > 0));
-    match (file, password) {
-        (Some(file), Some(password)) => Ok(Some(Key { file, password, whose: Some(OURS.into()) })),
-        _ => Err(format!(
-            "apk: the key that every release is signed with is not here. {} has to say in which file it is, and {} what opens it. \
-             (For a trial there is --any-key. No phone takes what that makes for a newer Atlas.)",
-            LASTING[0], LASTING[1]
-        )),
-    }
-}
-
-/// None of the programs that are started here is told what opens that key, but for the one that signs.
-fn told_nothing(mut command: Command) -> Command {
-    for name in LASTING {
-        command.env_remove(name);
-    }
-    command
-}
-
-/// The key of a package that is not for a release. Android wants a signature so that a program on a phone can only be replaced by whoever made it.
-/// The debug package's is the same everywhere (`debug::KEY`), also in a release. That of the others says nothing about who made them: it is made
-/// when there is none, and is where everything may be deleted at any time (`target`). With internet and without it is one key, so that each of the
-/// two can take the place of the other.
+/// The key that a package is signed with. Which one it is, and what opens it, is said here and nowhere else. Android wants a signature so that a
+/// program on a phone can only be replaced by whoever made it. The debug package's is the same everywhere (`debug::KEY`). That of the others
+/// says nothing about who made them: it is made when there is none, and is where everything may be deleted at any time (`target`). With
+/// internet and without it is one key, so that each of the two can take the place of the other.
 fn key(kind: &Kind, root: &Path, work: &Path) -> Result<Key, String> {
-    let password = OsString::from(PASSWORD);
+    let opens = format!("pass:{PASSWORD}");
     if kind.debug.is_some() {
-        return Ok(Key { file: root.join(debug::KEY), password, whose: Some(debug::PUBLIC.into()) });
+        return Ok(Key { file: root.join(debug::KEY), opens });
     }
     let file = work.join("key.p12");
     if !file.is_file() {
-        // (As long as the one that every release is signed with, so that a package is as large here as it is for others. With half of that it would have
-        // 4,096 bytes less.)
         let mut making = java("keytool");
-        making.args(["-genkeypair", "-alias", "atlas", "-keyalg", "RSA", "-keysize", "4096", "-validity", "10000"]);
+        making.args(["-genkeypair", "-alias", "atlas", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000"]);
         run(making.args(["-dname", "CN=Atlas", "-storetype", "PKCS12", "-storepass", PASSWORD, "-keystore"]).arg(&file))?;
     }
-    Ok(Key { file, password, whose: None })
+    Ok(Key { file, opens })
 }
 
 /// The same package, signed.
 fn signed(tools: &Tools, package: &Path, key: &Key) -> Result<PathBuf, String> {
     let signed = package.with_file_name("signed.apk");
-    run(signing(tools, key).arg("--out").args([&signed, package]))?;
-    Ok(signed)
-}
-
-/// The command for that, but for where it writes what.
-fn signing(tools: &Tools, key: &Key) -> Command {
     let mut signing = tools.build("apksigner");
     // The first way to sign is for Android before 7 and puts files into the package, and the fourth puts
     // one next to it.
     signing.args(["sign", "--v1-signing-enabled", "false", "--v4-signing-enabled", "false"]);
     // (Else it would put the files somewhere else once more.)
     signing.args(["--alignment-preserved", "true"]);
-    // (What stands in a command can be read by every program on the machine.)
-    signing.args(["--ks-pass", &format!("env:{}", LASTING[1]), "--ks"]).arg(&key.file).env(LASTING[1], &key.password);
-    signing
+    signing.args(["--ks-pass", &key.opens, "--ks"]).arg(&key.file);
+    run(signing.arg("--out").args([&signed, package]))?;
+    Ok(signed)
 }
 
 #[cfg(test)]
@@ -997,81 +930,6 @@ __attribute__((used)) static void *out(void) {{ return (void *){function}; }}
             let [ring, leg, bar, hole, above] = [[10, 54], [31, 64], [54, 59], [54, 45], [54, 5]].map(there);
             assert_eq!([ring, leg, bar, hole, above], [255, 255, 255, 0, 0]);
         }
-    }
-
-    /// Without the key that every release is signed with there is none, and with another one neither: a phone would never take the next release for a newer
-    /// one of these. (That the right one will do cannot be tried here. It is asked for in the same way as the one of the debug package.)
-    #[test]
-    fn a_release_has_the_key_that_lasts_or_there_is_none() {
-        assert!(
-            OURS.len() == 64 && OURS.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) && OURS != debug::PUBLIC,
-            "{OURS}"
-        );
-        let Some(tools) = tools() else { return };
-        let (root, work) = (crate::root(), folder("lasting"));
-        let [file, empty] = ["somebody else's.p12", "empty.p12"].map(|name| work.join(name));
-        let password = "a \"password\" of 1 $kind";
-        let mut making = java("keytool");
-        making.args(["-genkeypair", "-alias", "atlas", "-keyalg", "RSA", "-keysize", "2048", "-dname", "CN=Atlas", "-storetype", "PKCS12"]);
-        run(making.args(["-storepass", password, "-keystore"]).arg(&file)).unwrap();
-        write(&empty, b"").unwrap();
-        // (As it is where a secret is not there, or its name is misspelt.)
-        let said = |file: Option<&Path>, password: Option<&str>| {
-            lasting(false, |name| match LASTING.iter().position(|known| *known == name)? {
-                0 => file.map(|file| file.as_os_str().to_owned()),
-                _ => password.map(OsString::from),
-            })
-        };
-        for (file, password) in [
-            (None, None),
-            (Some(&file), None),
-            (Some(&file), Some("")),
-            (None, Some(password)),
-            (Some(&empty), Some(password)),
-            (Some(&work), Some(password)),
-        ] {
-            let why = said(file.map(PathBuf::as_path), password).err().unwrap_or_else(|| panic!("{file:?} and {password:?} will do"));
-            assert!(why.contains("the key that every release is signed with is not here. ATLAS_KEY has to say"), "{why}");
-        }
-
-        let theirs = said(Some(&file), Some(password)).unwrap().unwrap();
-        let library = linked(&tools, &work, OLDEST, "", &[]);
-        let made = |key: &Key| make_signed(&Kind::FOR_EVERYBODY, &root, &tools, &library, &work, &[], key).map(|(package, _)| package);
-        let why = made(&theirs).unwrap_err();
-        assert!(why.contains("it is signed with the key ") && why.contains(&format!(", and not with {OURS}")), "{why}");
-        // Where it is the one that is asked for it will do, and where it does not open nothing is made.
-        let its_own = why.split("the key ").nth(1).and_then(|rest| rest.split(',').next()).unwrap().to_string();
-        let package = made(&Key { whose: Some(its_own.clone()), ..said(Some(&file), Some(password)).unwrap().unwrap() }).unwrap();
-        assert!(signer(&tools, &package).ends_with(&its_own));
-        assert!(made(&said(Some(&file), Some("another")).unwrap().unwrap()).unwrap_err().contains("apksigner"));
-        // For a trial there is none, also where the right one is.
-        assert!(lasting(true, |_| Some(file.clone().into())).unwrap().is_none());
-    }
-
-    /// What opens that key is told to the program that signs, and to no other one that is started on the way there.
-    #[test]
-    fn only_the_program_that_signs_is_told_what_opens_the_key() {
-        let Some(tools) = tools() else { return };
-        // `None` for a name that is not even looked at: then whatever is started knows it.
-        let told =
-            |command: &Command| LASTING.map(|name| command.get_envs().find(|(known, _)| *known == name).map(|(_, value)| value.is_some()));
-        for command in
-            [linking(&crate::root(), &tools, &Kind::FOR_EVERYBODY), tools.ndk("llvm-strip"), tools.build("aapt2"), java("keytool")]
-        {
-            assert_eq!(told(&command), [Some(false); 2], "{command:?}");
-        }
-        // Whatever else is started for a package is written down here, and goes through that, too. (These files say `Command::new` in no other way.)
-        for file in ["apk.rs", "apk/check.rs", "apk/debug.rs", "apk/internet.rs"] {
-            let text = fs::read_to_string(crate::root().join("xtask/src").join(file)).unwrap();
-            let lines = text.split("#[cfg(test)]").next().unwrap().lines();
-            let started: Vec<_> = lines.filter(|line| line.contains("Command::new(") || line.contains("cargo(")).collect();
-            assert!(started.iter().all(|line| line.contains("told_nothing(")), "{file}: {started:?}");
-            assert!(file != "apk.rs" || started.len() == 5, "{started:?}");
-        }
-        let key = Key { file: "a".into(), password: "one".into(), whose: None };
-        let signs = signing(&tools, &key);
-        assert_eq!(told(&signs), [Some(false), Some(true)]);
-        assert!(!signs.get_args().any(|word| word.to_string_lossy().contains("one")), "it stands in the command: {signs:?}");
     }
 
     /// Each of the three has a budget of its own, for its library and for all of it. What may be more in the one with internet stands here a second time:

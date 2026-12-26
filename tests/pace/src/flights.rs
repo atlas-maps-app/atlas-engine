@@ -202,6 +202,39 @@ fn along(path: impl Fn(f64) -> Camera) -> impl FnMut(f64, &mut Camera) -> bool {
     }
 }
 
+fn from(lat: f64, lon: f64, height: f64, heading: f64, pitch: f64) -> Camera {
+    // 35 degrees across, as a phone is held.
+    let fov_y = 2.0 * (17.5f64.to_radians().tan() * 2400.0 / 1080.0).atan();
+    Camera::from_geodetic(Geodetic::from_degrees(lat, lon, height), heading.to_radians(), pitch.to_radians(), 0.0, fov_y)
+}
+
+/// Movements, and how long nothing moves after each, in moments. A tap moves the map for a fifteenth of a second.
+const TOUCHES: [(u32, u32); 8] = [(30, 12), (30, 12), (4, 12), (4, 12), (60, 30), (45, 12), (90, 60), (30, 200)];
+
+/// Over Europe with a finger that is on the screen and off it again: with rests of a fifth of a second, which are too short for a picture at rest,
+/// of half a second and one, and of more than three. It is none of [`flights`], so what these come to is what it was without it.
+pub fn restless(further_north: f64, brighter: f32) -> Flight {
+    let path = |s: f64| from(52.0 + further_north, 15.0 + 4.0 * s, 4.0e6, 10.0 * s, -90.0);
+    let round = TOUCHES.iter().map(|(moves, rests)| moves + rests).sum::<u32>();
+    let mut flown = 0.0;
+    fly("short rests", 40, (DAY, brighter), path(0.0), move |now, camera| {
+        let mut moment = (now * MOMENTS).round() as u32 % round;
+        let mut touches = TOUCHES.iter();
+        let moves = loop {
+            let (moves, rests) = touches.next().expect("less than all of them");
+            if moment < moves + rests {
+                break moment < *moves;
+            }
+            moment -= moves + rests;
+        };
+        if moves {
+            flown += 1.0 / MOMENTS;
+            *camera = path(flown);
+        }
+        moves
+    })
+}
+
 /// All flights, the last two for special purposes: a phone that lies on a table, and ten minutes in
 /// which it gets hot.
 pub fn flights() -> Vec<Flight> {
@@ -213,12 +246,7 @@ pub fn flights() -> Vec<Flight> {
 pub fn nudged(further_north: f64, brighter: f32) -> Vec<Flight> {
     use Motion::*;
     let (day, night) = ((DAY, brighter), (NIGHT, brighter));
-    // 35 degrees across, as a phone is held.
-    let fov_y = 2.0 * (17.5f64.to_radians().tan() * 2400.0 / 1080.0).atan();
-    let at = |lat: f64, lon: f64, height: f64, heading: f64, pitch: f64| {
-        let place = Geodetic::from_degrees(lat + further_north, lon, height);
-        Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, fov_y)
-    };
+    let at = |lat: f64, lon: f64, height: f64, heading: f64, pitch: f64| from(lat + further_north, lon, height, heading, pitch);
     // Over a place, slowly turning.
     let over = |name, time, [lat, lon, height, pitch]: [f64; 4]| {
         let path = move |s: f64| at(lat, lon + 1.0e-6 * height * s, height, 10.0 * s, pitch);

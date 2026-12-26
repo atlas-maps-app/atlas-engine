@@ -1,0 +1,8 @@
+# What the log says of the last minute is what there was in the last hour, in some of its seconds.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_minute_later_nobody_was_late
+--- find
+        self.0.iter().filter(|(second, _)| now < second + 60)
+--- replace
+        self.0.iter().filter(|(second, _)| now < second + 3600)
+--- end

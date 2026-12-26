@@ -108,7 +108,8 @@ seconds for one that hangs, and stop it. What a part costs is measured with the 
 [enlarged](pace.md#a-smaller-world-enlarged): 81 %, 49 % and 25 % of the pixels. Beside the line without a name they say what
 each pixel costs, and what a picture costs without any. They are there where the four qualities are [one
 program](pace.md#what-a-tier-still-says), in the place of three of them: over Europe, over Finland and under northern lights, with the air out of a table. All
-lines together have to be over within a minute. With `--scale` it is that size alone, in every quality.
+lines together have to be over within a minute. With `--scale` it is that size alone, in every quality. Where the GPU cannot enlarge
+a picture they are left out, and the log says so.
 
 If programs were made on the way, a picture stood still for that, and `longest` says for how long.
 What can be done about it depends on how much of that is `made in`, and only a phone can say so
@@ -190,7 +191,7 @@ phones with little of it do every day, and an activity is made anew when somethi
 does not name. For people the program has never been away. So the flight goes on where it was.
 
 What the flight itself has changed is kept: where the camera is and which way it looks, how far keys
-have moved the time, and to what they have fixed the exposure, the parts and the quality. That is 88
+have moved the time, and to what they have fixed the exposure, the parts, the quality and [how large the world is drawn](pace.md#what-chooses-the-scale). That is 92
 bytes (`atlas_gate::Flight`). In every round of its loop the program leaves them with the window
 (`Window::keep`), so they are there whenever the system asks (`onSaveInstanceState`), whatever the
 program is doing, and nobody waits for it. The system keeps them, and hands them to the next activity.
@@ -204,7 +205,8 @@ for again. Nothing else goes on: the ground does not glide any further, and eyes
 
 **A newer package that is installed over an older one** gets what that one has left. What somebody has
 switched stays as it is, and a part that is new is as at every start: it was not on when that was left, but nobody
-has switched it off. So the flight also says which parts there were. (Until 2026-12-25 it did not. What such a
+has switched it off. So the flight also says which parts there were. (A version with more to say, such as how large the world is drawn, says it at the
+end, and reads what those before it have left.) (Until 2026-12-25 it did not. What such a
 version has left is not taken up, and all of it begins once as at the first start.)
 
 ## The size of the window
@@ -270,12 +272,11 @@ a Mali-G72 going from 30 to 60 frames per second with the third.
 lists. Frames are shown in turn (`FIFO`), one for each refresh of the display. The one way to put
 a window over others that Android offers is `INHERIT`; every pixel is opaque.
 
-**At most 1080 pixels across.** Where the screen has more along its shorter side, the picture has 1080, and as many
-fewer along the other: 1080 x 2340 for a window of 1440 x 3120. That is 44 % less for the GPU. Android enlarges it,
-like the pictures of the old drivers below, and most displays can do that without the GPU. A point stays
-as large as it was on the glass, and so do lines, names, the choice of tiles and the way that a finger goes. The option
-`--high-density` has every pixel drawn. (The first real phone has 1440 x 3120 at 120 Hz. An older package drew them
-all, and its GPU took 20 ms wherever ground filled the screen. What it takes now nobody has measured yet.)
+**Every pixel of the window is drawn**, however many there are: 1440 x 3120 on the first real phone. While something moves the engine may draw the
+world smaller than the picture and enlarge it, as far as this GPU would be late for all pixels. Names have all of them also then, and at rest
+everything has ([pace](pace.md#what-chooses-the-scale)). `--scale 1` never draws it smaller, and a number from 0.5 on always as much.
+(Until 2026-12-25 a picture had no more than 1080 pixels across, and the display enlarged it, unless `--high-density` was given. That option
+is still understood. It asks for what there is anyway.)
 
 **Old drivers of PowerVR's** (before 1.386.1368) show garbage if an image is not so many times 32 pixels
 wide, and hardly a phone's display is. They get the next narrower ones that are, and lower ones in the
@@ -318,6 +319,10 @@ the display. With each event Android says when it was. Without a new one, when t
 program looked. It does so, too, if what Android says has not come yet or was more than two seconds ago, for that cannot be right.
 It is more than the model says, also if all is as reckoned: that ends when the display takes a picture, and by Android's
 own account the glass shows it one or two refreshes later. And the first line of a movement may still speak of a picture from before it.
+
+The log of Atlas Debug has one number more in these lines, where the scale goes by itself. `3 late for no reason` are the pictures of the last minute that came
+half a refresh late or more though the GPU says that it had been done in time, and the program had. Something else was busy then, or [what the GPU or the system says is
+not so](pace.md#what-it-does-not-see).
 
 **A finger that lies still may go on at any time.** As long as one does nothing better is drawn, and nothing at all if
 nothing changes: the best picture comes 0.3 s after it has left. In that log the finger lay still for a moment 150 times in
@@ -415,10 +420,10 @@ than that.) What is in it:
 | `AndroidManifest.xml` | 2,796 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
-| `lib/arm64-v8a/libatlas_android.so` | 666,216 |
+| `lib/arm64-v8a/libatlas_android.so` | 673,416 |
 | `res/` and `resources.arsc`: [the icon](#the-icon) | 6,060 |
-| gaps, the directory, the signature | 19,224 |
-| all of it (budget: 10,279,000, of which the library 667,000) | 10,278,167 |
+| gaps, the directory, the signature | 15,128 |
+| all of it (budget: 10,283,000, of which the library 675,000) | 10,281,908 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -432,8 +437,9 @@ levels for a part of the Earth take 20,320 more, and 18,800 on a Mac. Asking a p
 640,000 since then. The slopes of its corners take 2,840 of them. Both budgets were 656,000 and
 10,262,000 once [fingers held that ground and the camera stayed above it](ground.md#the-camera), which takes 11,592 here and 4,700 on a Mac. They were 660,000
 and 10,270,000 once [northern lights came out of their image](aurora.md#out-of-an-image) without a table of the air as well, and on some GPUs from everywhere,
-which takes 1,040. They have 7,000 and 4,000 more since the world may be [smaller than the picture](pace.md#a-smaller-world-enlarged): that takes
-9,752 here, and 7,300 on a Mac. That [names stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
+which takes 1,040. Both got 6,000 and 4,000 more when the world could be [smaller than the picture](pace.md#a-smaller-world-enlarged): that takes
+9,080 here, and 7,300 on a Mac. And as much again when the program [chose by itself how much smaller](pace.md#what-chooses-the-scale), which takes 6,016 here and
+6,100 on a Mac. That [names stand on it](names.md) takes 1,600 more. And the option that asks [how strong the northern lights are](ask.md) takes 2,208, although no phone
 can ask yet: it is refused, and a number out of a file says more of itself than before.
 All of it was 10,230,000 until [all low land was land](heights.md): that takes 6,984 in the heights, and 16,384 here, for the
 library begins at a multiple of that.
@@ -499,8 +505,7 @@ lost and nothing else: the flight goes on where it was ([above](#where-it-was)).
 
 **The key** that it is signed with is made when there is none (`target/apk/key.p12`), and is worth
 nothing. A phone takes a package in the place of another only if both have the same key. If it is
-gone, the program has to be removed from the phone first. That holds as well for going from a release to a package that you have made, and back:
-releases are signed with [a key that lasts](../RELEASES.md#the-key-of-androids-packages), which is not in here.
+gone, the program has to be removed from the phone first.
 
 **It is read back** before it gets its name, with the tools of the SDK and the gate
 ([gate](gate.md)). There may be nothing in it but the files above; those of the repository are
@@ -531,7 +536,7 @@ installed](https://developer.android.com/guide/topics/permissions/overview#norma
 | what it asks Android for | nothing | `android.permission.INTERNET`, and nothing else |
 | connections that are not secret | nobody has any | forbidden (`android:usesCleartextTraffic="false"`) |
 | its library | 666,216 bytes | 762,864 |
-| all of it | 10,278,167 bytes | 10,376,471 |
+| all of it | 10,274,071 bytes | 10,372,375 |
 
 - **Each goes over the other** if somebody changes their mind, for both have the same number and the same key. What the program
   has kept stays then. So whoever has turned the switch on, goes to the package for everybody and comes back finds it turned on.
@@ -748,11 +753,8 @@ files passed as well (once, in December 2026).
   phone that may be long enough for Android to ask whether the program should be ended.
 - A mouse is a finger while its button is down. Its wheel does nothing.
 - One activity has one window. Presentations on a second display are not known to it.
-- 1080 pixels across are a number for all phones, and for tablets: one with 1600 x 2560 pixels gets 1080 x 1728, and a phone that
-  unfolds to 1840 x 2208 gets 1080 x 1296, where names get soft. How many a GPU can fill in time depends on the phone, and
-  should be measured there ([roadmap](../ROADMAP.md), 2e). On a screen with more, names and thin lines are a little
-  less sharp. And if a display cannot enlarge a picture by itself, Android does it with the GPU, which costs a part of
-  what was saved.
+- What chooses how large the world is drawn in flight has been tried on phones that are only computed ([pace](pace.md#what-chooses-the-scale)), and on no real
+  one. `measure it` has lines with a smaller world, for the first log that can say more.
 - Frames follow the display and nothing else. The system's hints about heat are not used, and neither are those about when to
   begin a picture (`Choreographer`): the program reckons that by itself. On Android 10 it does not, for there it does not know
   how long a refresh is.

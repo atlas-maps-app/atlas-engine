@@ -1,0 +1,8 @@
+# Once the world is small it stays so for as long as something moves.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale all_pixels_come_back_when_the_gpu_does
+--- find
+            self.scale = (self.scale * (RISE * passed).exp()).min(to);
+--- replace
+            self.scale = self.scale.min(to);
+--- end

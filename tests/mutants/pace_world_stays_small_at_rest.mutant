@@ -1,0 +1,8 @@
+# What was drawn smaller while it moved stays on show as it is.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --lib a_smaller_world_is_drawn_anew_when_it_rests
+--- find
+        && (old.scale == new.scale || new.in_motion)
+--- replace
+        && (old.scale == new.scale || old.in_motion)
+--- end

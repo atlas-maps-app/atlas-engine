@@ -1,0 +1,8 @@
+# When a window has changed its size the times that come next are taken for those of the frames before, which were read already.
+file: crates/atlas_engine/src/on_the_way.rs
+killed-by: -p e2e --test unusual e2e_a_time_comes_back_with_what_was_noted_of_its_frame
+--- find
+        if stats.presents == 0 || stats.swapchain_recreations > 0 {
+--- replace
+        if stats.presents == 0 {
+--- end

@@ -1,8 +1,0 @@
-# What opens the key stands in the command that signs, where every program on the machine can read it.
-file: xtask/src/apk.rs
-killed-by: -p xtask only_the_program_that_signs_is_told_what_opens_the_key
---- find
-&format!("env:{}", LASTING[1])
---- replace
-&format!("pass:{}", key.password.to_string_lossy())
---- end

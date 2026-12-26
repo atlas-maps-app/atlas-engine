@@ -42,6 +42,8 @@ fn facts(size: (u32, u32), state: State<'static>) -> Facts<'static> {
         wanted: Features::ALL,
         has_table: true,
         exposure_by_itself: true,
+        fixed_scale: None,
+        enlarges: true,
         bytes: 1,
         heat: None,
         look: Look { lat: 0.0, lon: 0.0, height: 1e7, heading: 0.0, pitch: -90.0, roll: 0.0 },

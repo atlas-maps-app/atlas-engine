@@ -23,6 +23,7 @@ use alloc::{format, vec::Vec};
 use atlas_camera::Camera;
 use atlas_frame::Features;
 use atlas_frame::panel::{CELL, Color, Look as Letters, glyph};
+use atlas_frame::scale::{SMALLEST, share, world};
 use atlas_globe::MAX_TIER;
 use atlas_measure::FrameStats;
 use atlas_sys::{Float, Instant};
@@ -184,7 +185,7 @@ impl Panel {
 
 /// Does what a button is for. What is switched by that is in the log: two pictures that somebody compares may differ in nothing else.
 pub(super) fn act(app: &mut App, what: What) {
-    let before = (app.features, app.fixed_tier);
+    let before = (app.features, app.fixed_tier, app.fixed_scale, app.fixed_exposure.is_some());
     does(app, what);
     let mut text = String::new();
     for (name, _, part) in SWITCHES {
@@ -198,6 +199,12 @@ pub(super) fn act(app: &mut App, what: What) {
             Some(tier) => write!(text, ", quality {}", tier + 1),
             None => write!(text, ", quality by itself"),
         };
+    }
+    if app.fixed_scale != before.2 {
+        let _ = write!(text, ", full res {}", if app.fixed_scale == Some(1.0) { "on" } else { "off" });
+    }
+    if app.fixed_exposure.is_some() != before.3 {
+        let _ = write!(text, ", exposure {}", if before.3 { "by itself" } else { "fixed" });
     }
     if let Some(text) = text.strip_prefix(", ") {
         say(format_args!("switched: {text}"));
@@ -217,6 +224,9 @@ fn does(app: &mut App, what: What) {
         What::Page(page) => {
             // (Whoever is there already wants to see its beginning, or the newest line.)
             (panel.page, panel.sheet.moved) = (page, 0);
+        }
+        What::Key(Key::Digit5) if !app.enlarges => {
+            panel.regrets(format_args!("full res: always, for the GPU could not make what enlarges a smaller world"))
         }
         What::Key(key) => switch(app, key),
         What::Surface => {
@@ -451,10 +461,13 @@ fn state(app: &App) -> String {
             let _ = write!(text, ", seen after {:.0} ms", after.as_secs_f64() * 1.0e3);
         }
         let (triangles, draws) = less_the_panel(&numbers.last);
-        let _ = write!(text, ", quality {}, {triangles} triangles in {draws} draws", numbers.tier + 1);
+        let _ = write!(text, ", quality {}, world at {:.2}", numbers.tier + 1, numbers.share);
+        let _ = write!(text, ", {triangles} triangles in {draws} draws");
     }
     let by = if app.fixed_tier.is_some() { "fixed" } else { "by itself" };
     let _ = write!(text, "; on show quality {} {by}, {} x {} at {}", on_show + 1, size.0, size.1, app.density());
+    let by = if app.fixed_scale.is_some() { "fixed" } else { "by itself" };
+    let _ = write!(text, ", world at {:.2} {by}", app.scale_on_show);
     text += &lights(app.panel.has_lights, app.frame.aurora.map(|image| image.size));
     let _ = write!(text, ", {} bytes of the GPU, heat {}", app.engine.gpu_stats().live_bytes, app.window.heat().unwrap_or("not told"));
     let (p, q) = (app.camera.pos, app.camera.orient);
@@ -468,6 +481,9 @@ fn again(app: &App) -> String {
     let mut text = format!("--size {width}x{height} --density {} --lat {lat} --lon {lon} --alt {above}", app.density());
     let _ = write!(text, " --heading {heading} --pitch {pitch} --roll {roll} --fov {}", app.camera.fov_y.to_degrees());
     let _ = write!(text, " --time {} --exposure {} --tier {}", app.time, app.exposure(), app.panel.on_show);
+    if app.scale_on_show < 1.0 {
+        let _ = write!(text, " --scale {}", app.frame.scale);
+    }
     for (part, word) in OPTIONS {
         if !app.features.contains(part) {
             let _ = write!(text, " {word}");
@@ -620,7 +636,7 @@ pub(super) fn counts(app: &mut App, scene: &Scene, before: Option<&Scene>, movin
     (app.panel.on_show, app.panel.has_lights) = (scene.tier, scene.features.contains(Features::AURORA));
     if moving {
         let (tier, after, interval) = (scene.tier, app.engine.seen_after(), 1.0 / app.window.refresh_rate());
-        app.panel.numbers.picture(&stats, tier, after, Instant::now(), interval);
+        app.panel.numbers.picture(&stats, (tier, app.scale_on_show), after, Instant::now(), interval);
         return stats;
     }
     app.panel.numbers.another();
@@ -650,6 +666,8 @@ pub(super) fn look(app: &mut App, moving: bool) {
         wanted: app.wanted,
         has_table,
         exposure_by_itself: app.fixed_exposure.is_none(),
+        fixed_scale: app.fixed_scale,
+        enlarges: app.enlarges,
         bytes: engine.gpu_stats().live_bytes,
         heat: window.heat(),
         look: Look::of(&app.camera),
@@ -669,6 +687,10 @@ pub struct Facts<'a> {
     pub wanted: Features,
     pub has_table: bool,
     pub exposure_by_itself: bool,
+    /// With how much of the picture's width and height the world is drawn, if that is fixed. (By itself it has as many pixels as the GPU does in
+    /// time while something moves.) And whether this GPU can enlarge a smaller one at all.
+    pub fixed_scale: Option<f32>,
+    pub enlarges: bool,
     pub bytes: u64,
     pub heat: Option<&'a str>,
     pub look: Look,
@@ -707,7 +729,7 @@ impl Panel {
                     #[cfg(feature = "internet")]
                     Page::Parts if self.asks => before_it_is_on(&mut paper),
                     Page::Parts => parts(&mut paper, &self.numbers, &sum, facts, self.refused, &self.said),
-                    Page::Do | Page::Log => what_to_do(&mut paper, &self.said, self.may_crash),
+                    Page::Do | Page::Log => what_to_do(&mut paper, facts, &self.said, self.may_crash),
                 }
                 farthest = paper.wanted.saturating_sub(paper.seen());
                 paper.more(up > 0, up < farthest);
@@ -769,7 +791,12 @@ const IN_TIME: u32 = 2;
 fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>) {
     // (What it was then: a display that nobody touches may have become slower.)
     let interval = if sum.pictures > 0 { numbers.interval } else { facts.interval };
-    let (color, sentence) = why(sum, interval, numbers.tier, facts.fixed_tier.is_some());
+    // (Fewer pixels of the world are one more step down, as long as there is one. Its sides are whole steps, so the least that there is can be a little
+    // more than a half.)
+    let size = [facts.size.0, facts.size.1];
+    let least = world(size, SMALLEST).map_or(1.0, |world| share(size, world));
+    let is_least = !facts.enlarges || facts.fixed_scale.is_some() || numbers.share <= least;
+    let (color, sentence) = why(sum, interval, numbers.tier + u8::from(!is_least), facts.fixed_tier.is_some());
     // As large as can be read from afar: how many there are, and what one takes the GPU.
     let mut line = Line::of(format_args!("at rest"));
     if sum.tells {
@@ -834,7 +861,13 @@ fn now_page(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'
         None if has_moved => row(paper, at, "quality", format_args!("{} of {}, by itself", numbers.tier + 1, MAX_TIER + 1)),
         None => row(paper, at, "quality", format_args!("by itself")),
     }
-    row(paper, at, "picture", format_args!("{} × {}, {:.0} a second", facts.size.0, facts.size.1, 1.0 / facts.interval));
+    // (Names have all pixels in any case. The world may have fewer while something moves.)
+    let ((width, height), hertz) = (facts.size, 1.0 / facts.interval);
+    if has_moved && numbers.share < 1.0 {
+        row(paper, at, "picture", format_args!("{width} × {height}, world {:.0}%, {hertz:.0}/s", 100.0 * numbers.share));
+    } else {
+        row(paper, at, "picture", format_args!("{width} × {height}, {hertz:.0} a second"));
+    }
     if has_moved {
         let (triangles, draws) = less_the_panel(last);
         row(paper, at, "triangles", format_args!("{triangles} in {draws} draws"));
@@ -917,16 +950,12 @@ fn parts(paper: &mut Pages<'_>, numbers: &Numbers, sum: &Sum, facts: &Facts<'_>,
         _ => !facts.features.contains(part) && (refused.contains(part) || facts.wanted.contains(part)),
     };
     let switches = SWITCHES.into_iter().map(|(name, what, part)| (name, what, facts.features.contains(part), is_missing(part)));
-    let exposure = ("exposure", What::Key(Key::X), facts.exposure_by_itself, false);
-    let switches = switches.chain([exposure]);
+    let full = ("full res", What::Key(Key::Digit5), facts.fixed_scale == Some(1.0), !facts.enlarges);
+    let switches = switches.chain([full]);
     #[cfg(feature = "internet")]
     let switches = switches.chain([("internet", What::Internet, facts.internet.0.on, false)]);
     for ((name, what, is_on, is_missing), nth) in switches.zip(0..) {
-        let (sign, color) = match (is_on, is_missing) {
-            (_, true) => ('–', Color::Button),
-            (true, _) => ('●', Color::ButtonOn),
-            _ => ('○', Color::Button),
-        };
+        let (sign, color) = if is_missing { ('–', Color::Button) } else { on_or_off(is_on) };
         let (left, down) = (nth % in_a_row * wide, at + nth / in_a_row * high);
         // (The last one in a row has what is left of it.)
         let wide = if nth % in_a_row + 1 == in_a_row { across - left } else { wide };
@@ -974,7 +1003,12 @@ fn before_it_is_on(paper: &mut Pages<'_>) {
     paper.button([half, at], across - half, "TURN ON", Color::ButtonOn, What::TurnOn);
 }
 
-fn what_to_do(paper: &mut Pages<'_>, said: &(Color, Line), may_crash: bool) {
+/// The sign of a switch, and its colour.
+fn on_or_off(is_on: bool) -> (char, Color) {
+    if is_on { ('●', Color::ButtonOn) } else { ('○', Color::Button) }
+}
+
+fn what_to_do(paper: &mut Pages<'_>, facts: &Facts<'_>, said: &(Color, Line), may_crash: bool) {
     let (across, high) = (paper.across(), paper.button_rows());
     let half = across / 2;
     let mut at = above(paper, 6 * high);
@@ -997,7 +1031,11 @@ fn what_to_do(paper: &mut Pages<'_>, said: &(Color, Line), may_crash: bool) {
     paper.button([2 * wide, at + high], across - 2 * wide, "home", Color::Button, What::Home);
     at += 2 * high;
     let (text, color) = if may_crash { ("AGAIN: CRASH NOW", Color::Danger) } else { ("crash on purpose", Color::Button) };
-    paper.button([0, at], across, text, color, What::Crash);
+    // (Side by side both have room on every phone but for one word: with the largest letters that people can choose the switch is as short as those in PARTS.)
+    let left = half.min(across.saturating_sub(18));
+    paper.button([left, at], across - left, text, color, What::Crash);
+    let ((sign, color), name) = (on_or_off(facts.exposure_by_itself), if left < 16 { "exposure" } else { "exposure auto" });
+    paper.button([0, at], left, Line::of(format_args!("{sign}{name}")).text(), color, What::Key(Key::X));
 }
 
 /// The last lines of the log, moved down by so many rows. How far that is now, and how far it could be: what has come since

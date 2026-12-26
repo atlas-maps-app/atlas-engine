@@ -11,8 +11,8 @@ it back afterwards. (A Samsung may refuse as long as its **Auto Blocker** is on:
   has turned that on in it.
 - The one that ends in `-debug.apk` is Atlas Debug, for whoever wants to find out what goes wrong. It is a program of its own beside the other one.
 
-**An older Atlas is there already?** From 0.2.0 on a newer one simply goes over it, and it goes on where you were. But 0.1.0, and one that you have built
-yourself, have to be removed first, as any other app: their key is another one, and the phone refuses to put a new one in their place.
+**An older Atlas is there already?** If the phone refuses to put the new one in its place, the two have different keys. Then remove the old one first, as any
+other app. (What it has remembered goes with it: where you were, and what was switched.)
 
 All that follows is for whoever wants to help, and holds for the first two.
 

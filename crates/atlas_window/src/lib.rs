@@ -87,7 +87,7 @@ pub struct WindowConfig<'a> {
     /// Size of the content in points (a point is one or more pixels).
     pub width: u32,
     pub height: u32,
-    /// Draw every pixel of a high-density display: not one per point on a desk, and not at most 1080 across on a phone.
+    /// Draw every pixel of a high-density display, and not one per point. (On a desk. On a phone every pixel is drawn in any case.)
     pub high_density: bool,
     /// Come to the front and take the keyboard. Off for tests, which should
     /// not interrupt whoever is using the machine.

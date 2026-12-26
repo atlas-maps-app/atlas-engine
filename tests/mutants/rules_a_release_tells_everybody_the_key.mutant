@@ -1,9 +1,0 @@
-# The job that starts the most foreign programs is told what opens the key.
-file: .github/workflows/release.yml
-killed-by: -p e2e --test rules e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place
---- find
-      ATLAS_VK_LIB: ${{ matrix.driver }}
---- replace
-      ATLAS_VK_LIB: ${{ matrix.driver }}
-      ATLAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
---- end

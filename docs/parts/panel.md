@@ -32,10 +32,10 @@ seen through it: its names are as white as what is written here.
 
 | page | what is on it |
 |---|---|
-| NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
-| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. "Fast air" is the table that the air comes out of, and "fast sky" the image that northern lights come out of ([without it](aurora.md#out-of-an-image) every pixel works them out). Quality by itself or fixed. In a package that has the internet as well, a switch for that: off with one tap, and before it is on [the panel says what that is](internet.md#what-it-is-made-of). Over them what a picture takes now, so that everybody sees what a part costs |
+| NOW | How many pictures a second, in large letters, what the GPU takes for one, and **one sentence that says why it lags** (see below). What the GPU took for the last pictures as a graph: the lower two thirds are the time that the display leaves for one, and a picture that came late is orange. "At rest" stands beside it once the movement is over. Then the numbers, with a dash where there is nothing to say yet: GPU and CPU (usual and worst of the last second), how long after a finger a picture is seen, quality, the picture's size, how much of its width and height [the world in it](pace.md) had if that was less than all, and how many the display shows in a second, triangles and draws, GPU memory, heat, the camera, the commit |
+| PARTS | A switch for each part of the picture, which does what [its key](app.md) does. ● is on, ○ off, and – is not there: a tap says why, mostly in the words of the log. "Fast air" is the table that the air comes out of, and "fast sky" the image that northern lights come out of ([without it](aurora.md#out-of-an-image) every pixel works them out). "Full res" is off by itself: then the world has [as many pixels as the GPU does in time](pace.md) while something moves, and all of them at rest. On, it always has all. Quality by itself or fixed. In a package that has the internet as well, a switch for that: off with one tap, and before it is on [the panel says what that is](internet.md#what-it-is-made-of). Over them what a picture takes now, so that everybody sees what a part costs |
 | LOG | The last 200 lines, moved with a finger. What comes meanwhile does not move what somebody reads |
-| DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was, and [whether the GPU draws right](#the-same-picture-twice)), five places to go to, home, and a crash on purpose, which takes two taps in a row |
+| DO | MARK THIS MOMENT, save and share [the log](debug.md), measure (as `--measure`, then back to where it was, and [whether the GPU draws right](#the-same-picture-twice)), five places to go to, home, the exposure by itself or fixed, and a crash on purpose, which takes two taps in a row |
 
 **A mark** is two lines in the log, for the moment in which something looks wrong. The first has all of the page with the
 numbers, the camera to all digits, and whether the northern lights in the picture come out of an image of so many texels or every
@@ -68,7 +68,7 @@ The first of these that is so, from what the pictures of the last second took. "
 | As fast as the display | at least 93 of a hundred pictures that the display could show, and no more than one in twenty late |
 | As fast as the finger | most pictures had to wait for the finger to move, and no more than one in twenty was late: some displays show more pictures in a second than the glass feels movements |
 | Slow: the driver made programs | the driver made some in this second |
-| Slow: too much for the GPU | usually more than 85 % of the time for a picture (another wording if quality is fixed, or the least) |
+| Slow: too much for the GPU | usually more than 85 % of the time for a picture (another wording if quality is fixed, or if it is the least and the world cannot have fewer pixels either) |
 | Slow: the program, not the GPU | the CPU usually takes more than half of that time |
 | Uneven: the GPU (or the program), at times | the worst one takes more than the time for a picture |
 | Slow: neither GPU nor program | what is left: the system, the display, heat |
@@ -99,6 +99,8 @@ it by itself, as the last thing that measuring does (`fly/measure/twice.rs`):
 - Each place of `--measure` is drawn twice with the same camera, time and exposure, and both pictures are read back and compared, byte
   by byte: with everything that is on, without the table of the air, without air, and without each part that is left out there for the
   times. All of that in the quality 1 and 4, or in the one that `--tier` says. That is 44 pictures, twice.
+- The world has all pixels in them, also with `--scale`. In one more, of Europe in the least quality, it is [drawn at 0.7 and enlarged](pace.md): that
+  is a program as well. If the GPU cannot do that there is no line for it.
 - There is one place more, **northern lights from afar**: 12,000 km up, over the middle of the night, where each pixel works them
   out. (PowerVR's GPUs have the image from there as well.) Nothing of the day is in sight, nor its last glow. The eyes would be
   used to that, and the lights would be too dark to be seen.
@@ -110,14 +112,14 @@ The log has a line for each, and one for all of them:
 Europe no names in tier 1: the same twice
 northern lights from afar in tier 4: 1304722 of 2527200 pixels differ, first at 12, 0
 ...
-1 of 42 pictures did not come out the same twice, first northern lights from afar in tier 4: this GPU or its driver draws them wrongly
+1 of 43 pictures did not come out the same twice, first northern lights from afar in tier 4: this GPU or its driver draws them wrongly
 ```
 
 or "every picture came out the same twice". Where a pixel is goes by the image as it was drawn: if the display is turned, so is that. The
 panel says it in one sentence when it is back, and [a log that is handed on](debug.md#what-was-marked) has the last line at its beginning if
 something was wrong.
 
-Those are 42 of the 44. **The two of "aurora no lights image" do not count**, for nobody has northern lights without their image near
+Those are 43 of the 45. **The two of "aurora no lights image" do not count**, for nobody has northern lights without their image near
 them who has not switched it off. A PowerVR draws noise then, and here it is asked to, on purpose. If it was called wrong for that each time, nobody would
 believe it any more. Where they differ they have a line of their own, also at the beginning of a log that is handed on, and the panel says
 nothing of it:
@@ -221,6 +223,8 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_panel
   (`vulkan_trace::answers::misread`): the log says which pictures those are and where the pixel is, also on a display that is
   turned. At both places with northern lights a picture with them and one without them differ, in the same light, with
   an image for them and without.
+- Which of them have a smaller world is read out of what Vulkan is told: one, and all others are as large as the display, with `--scale 0.7`. On a GPU that
+  cannot enlarge it the log has a line for each of the others, and none for that one.
 - A PowerVR that is wrong where each pixel works out northern lights near them, and nowhere else, is not called wrong. The log has the line about that.
 - The page after a failed start is read in the same way, out of the memory that it was painted into, and Vulkan is not called once
   while it is there. A crash later on brings none.

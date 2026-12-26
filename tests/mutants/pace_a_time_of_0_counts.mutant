@@ -3,7 +3,7 @@
 file: tests/pace/src/today.rs
 killed-by: -p pace --test today a_gpu_that_says_no_times
 --- find
-            if says > 0.0 {
+        if says > 0.0 && moving {
 --- replace
-            if says >= 0.0 {
+        if says >= 0.0 && moving {
 --- end

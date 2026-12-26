@@ -99,12 +99,11 @@ const SIZE: [usize; 2] = [640, 400];
 /// place by night 2,183, the meadow 47, and a black picture one.
 const COLOURS: usize = 5_000;
 
-/// `release [--program FILE] [--out DIRECTORY]`, or `release --phone [--any-key] [--out DIRECTORY]`
+/// `release [--phone] [--program FILE] [--out DIRECTORY]`
 pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
-    let (phone, any_key, options) = match options {
-        ["--phone", "--any-key", rest @ ..] => (true, true, rest),
-        ["--phone", rest @ ..] => (true, false, rest),
-        all => (false, false, all),
+    let (phone, options) = match options {
+        ["--phone", rest @ ..] => (true, rest),
+        all => (false, all),
     };
     let (mut program, mut out) = (None, root.join("target/release-files"));
     for pair in options.chunks(2) {
@@ -118,13 +117,10 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     make_folder(&out)?;
     if phone {
         // (All or none: no release has two of them.)
-        for (name, made, found) in apk::for_a_release(root, any_key)? {
+        for (name, made, found) in apk::for_a_release(root)? {
             let package = out.join(called(name));
             write(&package, &read(&made)?)?;
             println!("release: {}: {found}", package.display());
-        }
-        if any_key {
-            println!("release: these are for a trial. The key was made here, and no phone takes one of them for a newer Atlas");
         }
         return Ok(());
     }
@@ -505,7 +501,6 @@ mod tests {
             (&["--out"][..], "--out needs a value"),
             (&["--driver", "x"], "unknown option --driver"),
             (&["--phone", "--program", "x"], "unknown option --program"),
-            (&["--any-key", "--phone", "x"], "unknown option --any-key"),
         ] {
             assert_eq!(command(&crate::root(), options).unwrap_err(), why);
         }

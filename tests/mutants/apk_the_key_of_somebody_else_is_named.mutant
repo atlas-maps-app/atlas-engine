@@ -1,8 +1,0 @@
-# The key is another one, and the package gets its name all the same.
-file: xtask/src/apk/check.rs
-killed-by: -p xtask a_release_has_the_key_that_lasts_or_there_is_none
---- find
-signers.iter().any(|signer| *signer != certificate)
---- replace
-signers.iter().all(|signer| signer.is_empty())
---- end

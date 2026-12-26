@@ -1,0 +1,8 @@
+# The one with a smaller world has all pixels, and the log says that a smaller world came out right.
+file: crates/atlas_app/src/fly/measure/twice.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_one_of_them_has_a_smaller_world
+--- find
+let (what, scale) = SMALLER[1];
+--- replace
+let (what, scale) = (SMALLER[1].0, 1.0);
+--- end

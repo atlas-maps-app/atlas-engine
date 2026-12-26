@@ -1,0 +1,8 @@
+# Once a display has been slower than it was said to be it counts as that for ever.
+file: crates/atlas_frame/src/pace.rs
+killed-by: -p pace --test scale a_display_that_is_slower_than_it_is_said_to_be_is_found_out
+--- find
+(refreshes, now + MINUTE)
+--- replace
+(refreshes, f64::INFINITY)
+--- end
