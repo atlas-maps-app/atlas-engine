@@ -1,0 +1,8 @@
+# That the phone lets this program ask nobody is not said.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_a_phone_may_let_nobody_out
+--- find
+            } else if self.is_a(thrown, &NOT_ALLOWED) {
+--- replace
+            } else if thrown.is_null() {
+--- end

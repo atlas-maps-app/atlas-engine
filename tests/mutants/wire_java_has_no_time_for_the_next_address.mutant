@@ -1,0 +1,8 @@
+# The first address gets all of the time.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_every_address_has_its_turn
+--- find
+errand.left(count - n + 1)
+--- replace
+errand.left(1)
+--- end

@@ -13,6 +13,10 @@
 //!   known one, in this process only: the system's list of authorities stays as it is. It writes down what it did,
 //!   whether the system may ask others about the certificate at that moment, and which threads the program starts. So the
 //!   program can be the one that ships, without a word in it that is for tests.
+//!
+//! On a phone it is Java that has the connection. A program that is built for that can ask by the Java of this machine
+//! ([`Fenced::by_java`]), behind the same fence. Java is told of our authority and of the server's address by options that every Java
+//! has, and the library in between leads it to the right port.
 
 use crate::source::artefacts;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -175,15 +179,17 @@ unsafe extern "C" fn hears(file: i32, message: Any, how: i32) -> isize {
     unsafe { recvmsg(file, message, how) }
 }
 /// With NEAR_OPEN the fence has a hole, or is none. Then nobody gets out all the same: whoever begins a connection comes to a port of this
-/// machine.
+/// machine. With NEAR_JAVA whoever wants to talk to the one for HTTPS here, and nowhere else, comes to that port as well.
 unsafe extern "C" fn begins(file: i32, to: *const u8, length: u32) -> i32 {
     // (How long an address is, and its kind: 2 for the internet, 30 for the newer one. Others are of this machine.)
     let kind = unsafe { *to.add(1) };
-    if std::env::var_os("NEAR_OPEN").is_none() || ![2, 30].contains(&kind) {
+    let there = if [2, 30].contains(&kind) { unsafe { std::slice::from_raw_parts(to, 8) } } else { &[] };
+    let of_java = kind == 2 && there[2..] == [1, 187, 127, 0, 0, 1] && std::env::var_os("NEAR_JAVA").is_some();
+    if there.is_empty() || !of_java && std::env::var_os("NEAR_OPEN").is_none() {
         return unsafe { connect(file, to, length) };
     }
-    let there = unsafe { std::slice::from_raw_parts(to, 8) };
-    said(format!("kept from {:?} {}", &there[4..], u16::from_be_bytes([there[2], there[3]])));
+    let what = if of_java { "led from" } else { "kept from" };
+    said(format!("{what} {:?} {}", &there[4..], u16::from_be_bytes([there[2], there[3]])));
     let port = std::env::var("NEAR_PORT").expect("NEAR_PORT").parse::<u16>().expect("a port").to_be_bytes();
     let here = [16, 2, port[0], port[1], 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0u8];
     unsafe { connect(file, here.as_ptr(), 16) }
@@ -523,6 +529,8 @@ pub struct Near {
     pub serves: bool,
     /// Where somebody waits to be asked about certificates, and how often that was.
     asked_about: Arc<AtomicU32>,
+    /// The Java of this machine, if somebody has looked for it: the library that has all of it.
+    java: OnceLock<Option<PathBuf>>,
 }
 
 fn openssl(folder: &Path, arguments: &str) {
@@ -630,7 +638,7 @@ impl Near {
         let look = server(&folder, Shows::Right, "look").output().expect("start the server");
         let serves = look.status.success();
         assert!(serves || look.status.code() == Some(3), "the server: {}", text(&look));
-        Self { folder, between, serves, asked_about }
+        Self { folder, between, serves, asked_about, java: OnceLock::new() }
     }
 
     /// How often somebody was asked about a certificate until now.
@@ -642,8 +650,53 @@ impl Near {
     pub fn fenced(&self, port: u16) -> Fenced<'_> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let said = self.folder.join(format!("said-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
-        Fenced { near: self, fence: FENCE, port, to: "127.0.0.1", known: true, alone: false, variables: Vec::new(), said }
+        Fenced { near: self, fence: FENCE, port, to: "127.0.0.1", known: true, alone: false, java: None, variables: Vec::new(), said }
     }
+
+    /// The library with the Java of this machine, whose place the Java itself knows, and a list of its kind that has our authority in it.
+    fn java(&self) -> Option<&Path> {
+        let look = || {
+            let of_java = |name: &str| {
+                let folder = std::env::var_os("JAVA_HOME").map(|home| Path::new(&home).join("bin"));
+                Command::new(folder.map_or(name.into(), |folder| folder.join(name)))
+            };
+            let says =
+                of_java("java").args(["-XshowSettings:properties", "-version"]).output().ok().filter(|says| says.status.success())?;
+            let home = String::from_utf8_lossy(&says.stderr)
+                .lines()
+                .find_map(|line| Some(line.trim().strip_prefix("java.home = ")?.to_string()))?;
+            let mut list = of_java("keytool");
+            list.current_dir(&self.folder)
+                .args("-importcert -noprompt -alias ca -file ca.pem -keystore trusted -storepass testtest".split(' '));
+            let made = list.output().expect("start keytool");
+            assert!(made.status.success(), "keytool: {}", text(&made));
+            Some(Path::new(&home).join("lib/server/libjvm.dylib"))
+        };
+        self.java.get_or_init(look).as_deref()
+    }
+}
+
+/// Whether there is a Java here that can ask the servers of a test, and a Mac, which has those and the fence around them. If not, that
+/// is said, as by [`serves`].
+pub fn has_java(what: &str) -> bool {
+    let is_a_mac = cfg!(target_os = "macos");
+    let there = is_a_mac && near().java().is_some();
+    if !there {
+        let lacks = if is_a_mac { "a Java (JAVA_HOME)" } else { "a Mac" };
+        let _ = writeln!(std::io::stderr(), "NOT LOOKED AT, for that takes {lacks}: {what}");
+    }
+    there && serves(what)
+}
+
+/// A Java in this process, if there is to be one: for a program that asks by it, as it does on a phone. [`Fenced::by_java`] says which
+/// one, and what it is to know.
+#[cfg(feature = "internet")]
+pub fn java() -> Option<atlas_sys::java::Machine> {
+    let text = |name: &str| std::env::var(name).ok().map(|text| std::ffi::CString::new(text).expect("a text"));
+    let (library, options) = (text("NEAR_JAVA")?, std::env::var("NEAR_OPTIONS").expect("NEAR_OPTIONS"));
+    let options: Vec<_> = options.lines().map(|option| std::ffi::CString::new(option).expect("an option")).collect();
+    let options: Vec<_> = options.iter().map(|option| option.as_c_str()).collect();
+    Some(atlas_sys::java::begin(&library, &options).unwrap_or_else(|why| panic!("Java does not begin: {why}")))
 }
 
 /// A program behind the fence.
@@ -654,6 +707,8 @@ pub struct Fenced<'a> {
     to: &'static str,
     known: bool,
     alone: bool,
+    /// The options for a Java, if it is to ask by one.
+    java: Option<Vec<String>>,
     variables: Vec<(&'static str, String)>,
     said: PathBuf,
 }
@@ -674,6 +729,11 @@ impl Fenced<'_> {
     /// Nothing is put in between. Whoever asks somebody then does not get any further than to the fence.
     pub fn alone(self) -> Self {
         Self { alone: true, ..self }
+    }
+    /// It asks by the Java of this machine, with these options as well. Java is told to be strict with whoever calls it, and where the
+    /// server is: at the address that this one is led [`to`](Self::to), or nowhere if there is none.
+    pub fn by_java(self, options: &[String]) -> Self {
+        Self { java: Some(options.to_vec()), ..self }
     }
     pub fn env(mut self, name: &'static str, value: &str) -> Self {
         self.variables.push((name, value.to_string()));
@@ -698,6 +758,29 @@ impl Fenced<'_> {
         set("NEAR_PORT", &self.port.to_string());
         if self.known {
             set("NEAR_ROOT", &self.near.folder.join("ca.der"));
+        }
+        if let Some(options) = &self.java {
+            let place = self.said.with_extension("hosts");
+            std::fs::write(&place, if self.to.is_empty() { String::new() } else { format!("{} {HOST}\n", self.to) }).expect("write a file");
+            let folder = self.near.folder.display();
+            let mut all = vec![
+                "-Xcheck:jni".to_string(),
+                // (It begins sooner so, and leaves no files elsewhere.)
+                "-XX:TieredStopAtLevel=1".to_string(),
+                "-XX:-UsePerfData".to_string(),
+                format!("-XX:ErrorFile={folder}/failed-%p"),
+                "-Djava.net.preferIPv4Stack=true".to_string(),
+                format!("-Djdk.net.hosts.file={}", place.display()),
+            ];
+            if self.known {
+                all.extend([
+                    format!("-Djavax.net.ssl.trustStore={folder}/trusted"),
+                    "-Djavax.net.ssl.trustStorePassword=testtest".to_string(),
+                ]);
+            }
+            all.extend_from_slice(options);
+            set("NEAR_JAVA", &self.near.java().expect("a Java"));
+            set("NEAR_OPTIONS", &all.join("\n"));
         }
         self.variables.iter().for_each(|(name, value)| set(name, value));
         run.arg(program);
@@ -802,6 +885,30 @@ impl Server {
             while let Ok(count @ 1..) = line.read(&mut some) {
                 seen(&|seen| seen.from.extend_from_slice(&some[..count]));
             }
+        })
+    }
+
+    /// One whose greeting never ends: there is always one more byte of it.
+    pub fn slow() -> Self {
+        Self::with(|line, seen| {
+            let gone = AtomicBool::new(false);
+            std::thread::scope(|all| {
+                all.spawn(|| {
+                    // (It says that the first thing is as long as such a thing can be.)
+                    for byte in [22, 3, 3, 0x40, 0, 2, 0, 0x3f, 0xfc, 3, 3].into_iter().chain(std::iter::repeat(7)) {
+                        if gone.load(Ordering::SeqCst) || (&line).write_all(&[byte]).is_err() {
+                            break;
+                        }
+                        seen(&|seen| seen.to.push(byte));
+                        sleep(Duration::from_millis(50));
+                    }
+                });
+                let mut some = [0; 4096];
+                while let Ok(count @ 1..) = (&line).read(&mut some) {
+                    seen(&|seen| seen.from.extend_from_slice(&some[..count]));
+                }
+                gone.store(true, Ordering::SeqCst);
+            });
         })
     }
 

@@ -1,0 +1,8 @@
+# If Java refuses to close a connection, nobody tells it once more.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_java_may_refuse_every_step
+--- find
+        let _ = (0..2).any(
+--- replace
+        let _ = (0..1).any(
+--- end

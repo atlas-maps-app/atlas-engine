@@ -1,11 +1,11 @@
 # What the program may ask of others (`atlas_gate::ask`, `atlas_live`)
 
-**The program sends nothing to anybody, unless somebody has said `--live kp`.** Then it asks one server
-how strong the northern lights are, eight times a day if all goes well and never more than 24 times (but for [a clock that somebody
-keeps setting](#when-it-asks-atlas_live)), and that is all. This part says what it sends:
-every request that there will ever be, word for word. `atlas --requests` prints the same. So far only
-a Mac has the connection that this takes. Elsewhere the program says so, and on Android it does not
-even ask the system for the permission.
+**The program sends nothing to anybody, unless somebody has said `--live kp`.** Then it asks one server how strong the
+northern lights are, eight times a day if all goes well and never more than 24 times (but for [a clock that somebody
+keeps setting](#when-it-asks-atlas_live)), and that is all. This part says what it sends: every request that there will
+ever be, word for word. `atlas --requests` prints the same. A Mac has the connection that this takes, and so has [a
+phone](#on-a-phone-java), but only in a program that is built with the feature `internet`. No package is yet. Without
+that the program says that it has none, and on Android it does not even ask the system for the permission.
 
 - **A request is a place in a list.** An `Ask` is a number of 16 bits, and its text follows from
   that number alone. Whatever number it is, its text is one of the list's: a test tries all 65,536.
@@ -71,13 +71,12 @@ If it asks:
   are asked in turn, up to the ones who keep the names of `gfz.de`. That is at each attempt, also if
   nobody is reached after it or there is no such name any more: at most 24 times in 24 hours, and in the
   long run twelve times a day, for as long as the program is used, should that name be given up one day.
-- **Nobody is asked about the server's certificate**, neither whether it was taken back nor for a part
-  that the server did not send. Whoever is asked, mostly the one who issued it, would learn that this
-  machine wants to talk to its owner. So the system is told not to
-  (`SecTrustSetNetworkFetchAllowed`), and the tests look whether it still knows that at the moment
-  when it judges. The price: a certificate that was taken back may be taken for a good one until the
-  list has it that the system fetches for itself, for all programs and whether this one runs or not.
-  For Android nobody has looked yet.
+- **Nobody is asked about the server's certificate**, neither whether it was taken back nor for a part that the server
+  did not send. Whoever is asked, mostly the one who issued it, would learn that this machine wants to talk to its
+  owner. So the system is told not to (`SecTrustSetNetworkFetchAllowed`), and the tests look whether it still knows that
+  at the moment when it judges. The price: a certificate that was taken back may be taken for a good one until the list
+  has it that the system fetches for itself, for all programs and whether this one runs or not. Android asks nobody
+  either, [if the package forbids one thing](#what-android-does-otherwise).
 - **A mark that comes back** would be a ticket with which a connection can go on from an earlier one
   (TLS has that to be faster): the server knows by it who has asked before, whatever address they
   have by now. There is none here: every connection begins from nothing.
@@ -85,11 +84,11 @@ If it asks:
 
 ## The connection
 
-`Https` in `crates/atlas_live/src/wire.rs` is the only place in the program from which something is sent
-to somebody. It gets an `Ask`, and hands the name of the server and the text to
-[`atlas_sys::https`](sys.md#a-question-by-https). `rules.rs` holds that nobody else calls this,
-that what is handed over comes from the `Ask`, and that nobody else has the system's functions for a
-connection. So far only a Mac has one. What `Wire` in `crates/atlas_live/src/lib.rs` promises, and
+`Https` in `crates/atlas_live/src/wire.rs` is the only place in the program from which something is sent to somebody. It
+gets an `Ask`, and hands the name of the server and the text to [`atlas_sys::https`](sys.md#a-question-by-https).
+`rules.rs` holds that nobody else calls this, that what is handed over comes from the `Ask`, and that nobody else has
+the system's functions for a connection. That is the one of a Mac. [On a phone](#on-a-phone-java) it is
+`atlas_sys::java::https`, and all of this holds as well. What `Wire` in `crates/atlas_live/src/lib.rs` promises, and
 what looks at it (`tests/e2e/tests/wire.rs`):
 
 | what is promised | how it is seen |
@@ -125,6 +124,99 @@ so that nothing gets out there either.) The program itself knows nothing of this
 
 What is said openly at the beginning of a connection has the name of the server in it, and whoever knows
 how Apple's library greets can tell that this is a Mac.
+
+### On a phone: Java
+
+Only Java has a connection by HTTPS on Android, and there is none in any of our programs. So it is asked for one through
+the functions that it has for [those that are not written in it](sys.md#java):
+`crates/atlas_sys/src/java/connection.rs`. All of this is behind the feature `internet`, and without it not a word of it
+is in the program.
+
+**It is a socket, and nothing above one.** What programs for Android use mostly
+([`HttpsURLConnection`](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection)) adds lines of its
+own, one of them with the kind of phone, goes wherever an answer sends it, and keeps the connection for the next
+question. To a socket one hands the 151 bytes, and these go out. What is said to Java, and what would be so if it were
+not:
+
+| said for each question | without it |
+|---|---|
+| `SSLContext.getInstance("TLS")`, and `init` with nothing of ours | the one that all of a program share [goes on from an earlier connection](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android10-release/common/src/main/java/org/conscrypt/ClientSessionContext.java). A new one knows of none, and [asks for no ticket](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android10-release/common/src/main/java/org/conscrypt/NativeSsl.java) |
+| `setEndpointIdentificationAlgorithm("HTTPS")` | **a good certificate is good for any name.** Who has one for a server of their own could be this one |
+| `setProtocols`: TLS 1.3 and 1.2 | Android 10 would speak 1.1 and 1.0 as well |
+| `new Socket(Proxy.NO_PROXY)` | it goes by whatever proxy Java was told of, and that one learns whom it is for |
+| `getAllByName`, and then no more than four addresses, each for a part of the time | there is no limit for the first, and none for how many there are |
+
+**There is a limit for all of it together, and Java has none.** To learn the address of a server may take as long as it
+likes, and [in the middle of a handshake it begins to count
+anew](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/android10-release/common/src/jni/main/cpp/conscrypt/native_crypto.cc)
+with every piece that comes: a server that sends a byte now and then would keep it for as long as it wants. So there are
+two threads. One does what may take long (`atlas-asks`). The other one, which has asked, sleeps beside it until there is
+an answer, or the time is over, or nobody wants to know any more. Then it ends what Java waits for, and goes. The first
+one hears the end, closes everything, and ends as well. Should Java refuse to end it, there is a limit for a server that
+says nothing, a second longer than all the rest.
+
+**It ends that by `shutdownInput`, and not by `close`.** On its way to a server a socket can be closed by another
+thread. After that something else is on top of it, for what is secret, and neither of the two is closed by the one who
+goes:
+
+- The one below: the one on top writes to it by its number, and by then the next file of the program may have that.
+- The one on top: it has things to say to the server before it closes, and locks that whoever waits in it may have
+  ([Android's](https://android.googlesource.com/platform/external/conscrypt/+/refs/heads/main/common/src/main/java/org/conscrypt/ConscryptEngineSocket.java)
+  as well as [the one of a Mac's
+  Java](https://github.com/openjdk/jdk17u/blob/master/src/java.base/share/classes/sun/security/ssl/SSLSocketImpl.java)).
+  How long that takes is up to whoever has made it, and another version has another one. The Java 17 of the Mac that
+  tests this is quick: in 40 tries, with servers that said nothing, or a byte now and then, the one who asked was back
+  within 100 ms, as he is without that. On an Android nobody has tried it, and nobody has promised it.
+
+So Java is told that nothing more is to be heard from the one below. That takes no time and leaves the number as it is,
+and whoever waits for the server hears that there is nothing more. If somebody changes this back a test notices it:
+`e2e_internet_whoever_goes_waits_for_nobody`, on the phone that is played, which lets nobody close what another thread
+is in. A clock beside a real Java does not notice it, since that one is quick. (The bugs that are planted for that:
+`wire_java_closes_what_is_below` and `wire_java_closes_what_is_on_top`.)
+
+**The question waits for a word.** The one who has asked gives it, once the server has shown who it is and if somebody
+still wants to know. So "nothing was sent" is true whenever it is said.
+
+What of it is tried, and where:
+
+- **By a phone that is played** (`crates/atlas_window/tests/internet.rs`), with a Java that is as strict as Android is
+  when it looks for mistakes, and that does what Android does: a good certificate is good for any name there, and the
+  versions are those of Android 10. It refuses each of the 95 steps of a question once, by throwing something, by giving
+  nothing, and by throwing something again when it is asked what that was. Every time there is a reason and no answer,
+  "nothing was sent" is said only if that is so, the connection is closed, and everything that was got is given back.
+  The one who asks goes while Java waits for the address, for the server, for its certificate or for its answer, or just
+  when all is ready: he is told at once, and the other thread ends as well. No other thread closes a socket that
+  somebody uses.
+- **By a real Java** (`tests/e2e/tests/internet_wire.rs`), the one of the machine that tests, begun in the program that
+  asks and told to be strict with it (`-Xcheck:jni`). The servers are [those from above](#the-connection), and so is the
+  fence. All rows of the table are looked at again, but for the last four. That Java is told of our authority and of the
+  server's address by options that every Java has. What is sent openly names the server, has no ticket, no key and no
+  session from before, and nothing that is sent early. A proxy that this Java is told of hears nothing. Without a Mac,
+  or without a Java on it, the tests say what nobody has looked at.
+- `xtask abi` compares each class, each method and what it takes and gives with [those of
+  Android](debug.md#without-any-java-of-our-own), and `rules.rs` holds which ones there are, and what of ours is handed
+  to them: the name of the server, and the text.
+
+#### What Android does otherwise
+
+These are from its sources, for no phone has asked anybody yet.
+
+- **A proxy that the phone was told of is not used.** On a Mac it is. Where nobody gets out without one, there is no
+  answer.
+- **An authority that the owner of the phone has added is not believed.** Programs for Android 7 and later [believe only
+  those that came with it](https://developer.android.com/privacy-and-security/security-config), unless they say
+  otherwise.
+- **About the certificate** nobody is asked as a rule. A server may show what its authority said of it lately, and
+  Android wants to see that. If it is no good, Android 10 to 13 [look for a list of those that were taken
+  back](https://android.googlesource.com/platform/libcore/+/refs/heads/android10-release/ojluni/src/main/java/sun/security/provider/certpath/RevocationChecker.java),
+  at an address that is in the certificate, and without anything being secret on that way. A package that has this
+  connection has to forbid connections of that kind to all of its program (`android:usesCleartextTraffic="false"`), and
+  then nobody is asked there either.
+- **Whoever sees the first bytes** can tell that this is an Android, from the way in which its library
+  ([Conscrypt](https://github.com/google/conscrypt)) greets. Neither the phone nor the program is named.
+- **The program may be kept from the internet** by the phone or by its owner. Java says that by throwing something else,
+  and so does the program: `this phone does not let the program ask anybody`. Whether there is no connection or no such
+  name Java does not say.
 
 ## On show: `atlas --live kp`
 
@@ -323,6 +415,8 @@ wrong with this program, and could write to those who make it instead of shuttin
   file, no memory, and the picture is the one from before.
 - **Switched on: one thread** of ours, which sleeps, and those that the system makes for itself while there is a
   connection. A picture takes nothing more: it looks at one number, and nothing is allocated.
+- **For a phone**: the library is larger by 49,968 bytes with the feature `internet`, and without it nothing of this is
+  in there. While a question is on its way there is one thread more, with 1 MB for its stack.
 - **`atlas` is larger by 36 KB with `--live`**, whether it is used or not: its file grows in steps of 16 KB. 21,200
   bytes of it are machine code. What for is in [app.md](app.md#how-large-it-is).
 - **For the requests and `--kp` it has 6,600 bytes of machine code more with it**, and 1,500 of constants and texts. Its
@@ -378,6 +472,9 @@ library that compares words in any case (2 KB, to be fast with long texts), save
   wrong with the disk, and also if only single calls fail or the lock is taken away; 8.2 a day with a good server;
   and about 3 a day if the disk forgets something every few days, since each time costs a day.
 - `crates/atlas_live/tests/live.rs`: the thread, with a server that hangs.
+- `crates/atlas_window/tests/internet.rs` and `tests/e2e/tests/internet_wire.rs`: [a phone's
+  connection](#on-a-phone-java). They are built apart from all others, for they need the feature: `cargo test -p
+  atlas_window --features internet --test internet` and `cargo test -p e2e --features internet --test internet_wire`.
 - `crates/atlas_app/tests/live.rs`: the option, in the program that ships, with [servers on this
   machine](#the-connection): the whole way from the question to the picture, which is the one of
   `--aurora` with the same number; what is said; what is on the disk, and who may read it; that the
@@ -396,6 +493,9 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
 
 - The one who asks and the one who answers in the tests are both the system's. If it does something wrong in the
   same way on both sides, no test here sees it. What is looked at is on the line between them.
+- **No phone has asked anybody.** What Android's Java does is taken from its sources, and what a real one does from one
+  that is not Android's: another library makes its connections secret. It would be seen on a phone, and nowhere before,
+  if Android did something else there than it says.
 - **One real answer has been seen, and no more.** It had a number everywhere, so how a missing one is
   written is still not known: [GFZ's description](https://kp.gfz.de/app/format/json.txt) does not say
   it, and [the text files](https://kp.gfz.de/app/format/Kp_ap.txt) have -1. (`-1` and `null` are let
@@ -426,7 +526,7 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
   point in it that is not the name of a file of the program's own. A name that is put together out
   of pieces, or written as numbers, or an address of IPv6, is not found. Who wants to hide one can.
   What the program could do with it is in another list: the functions of the system that it has.
-- That a proxy is used if the user has told the system of one is not tested, since that is a setting of the
+- That a proxy is used on a Mac if the user has told the system of one is not tested, since that is a setting of the
   whole machine. It is the system that does it, and nothing here says otherwise.
 - Should the system have been told of a proxy that listens on this very machine, it would be inside of the
   tests' fence, and hear from two of them of an address that belongs to nobody and of a name that nobody has.

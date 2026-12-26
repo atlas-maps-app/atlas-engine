@@ -47,7 +47,7 @@ fn unanswered(why: &str) -> Came {
 /// Whether there is a connection here. If not, it has to say so.
 fn connects() -> bool {
     if !CONNECTS {
-        let came = Https.carry(Ask::kp(MOMENT).unwrap(), &mut [0; 100], 1, &|| true);
+        let came = Https::default().carry(Ask::kp(MOMENT).unwrap(), &mut [0; 100], 1, &|| true);
         assert_eq!(came, Err(Nothing::Unsent("this system has no connection yet")));
     }
     CONNECTS

@@ -1,10 +1,11 @@
 //! Why the program has ended before: what Android remembers of it, from version 11 on.
 
 use super::super::*;
-use super::java::{Java, number, thing};
+use super::java::Java;
 use super::kept::at;
 use crate::ndk::debug::SIGKILL;
 use crate::ndk::java::*;
+use atlas_sys::java::{number, thing};
 
 /// Android's reasons, in words. Its own for them are in its documentation
 /// (https://developer.android.com/reference/android/app/ApplicationExitInfo).

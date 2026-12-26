@@ -6,8 +6,7 @@
 name: planted bugs
 
 on:
-  push:
-    branches: [linux]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -16,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5]
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: debug_a_file_ends_without_a_word,debug_a_file_has_no_end,debug_a_full_file_has_no_room_for_a_crash,debug_a_full_file_takes_no_mark,debug_a_full_phone_is_told_so_for_ever,debug_a_log_is_full_of_where_it_was,debug_a_mark_in_the_middle_is_left_out,debug_a_mark_is_told_by_other_words,debug_marks_take_the_room_of_a_crash,debug_marks_that_are_left_out_without_a_word,debug_nobody_knows_when_a_mark_was_set,debug_only_the_marks_of_this_start,debug_switches_are_left_out,debug_the_middle_says_nothing_of_marks,debug_the_oldest_marks_win,debug_titles_fill_the_file,harness_ci_does_without_what_ships,internet_a_button_as_large_as_the_debug_ones,internet_a_look_turns_it_on,internet_a_number_that_nobody_has_made,internet_a_switch_that_does_nothing,internet_a_taken_finger_turns_it_on,internet_asks_without_lights,internet_blue_without_lights,internet_nobody_can_turn_it_off,internet_tests_of_a_package_are_forgotten,internet_the_address_of_the_licence_is_cut,internet_the_bar_takes_what_is_to_be_known,internet_the_debug_panel_tells_a_usual_number,internet_the_large_button_moves,internet_the_page_is_always_new,internet_the_page_lies_under_the_bar,internet_the_usual_number_is_from_now,internet_what_is_seen_is_below_the_button,panel_a_mark_knows_no_image_of_the_lights,panel_a_mark_sees_lights_everywhere,panel_any_switch_brings_the_land_back,panel_button_is_beside_its_place,panel_buttons_for_a_pen,panel_covers_the_map,panel_draws_for_a_finger_that_lies_still,panel_finger_moves_the_map_too,panel_forgets_the_bar_of_a_tablet,panel_forgets_what_was_switched,panel_hides_the_mountains,panel_is_drawn_while_it_measures,panel_lies_under_the_bar,panel_long_last_words_are_cut,panel_looks_where_the_mountains_were,panel_marks_forget_the_finer_ground,panel_measures_and_goes_on_without_the_display,panel_mountains_are_flat,panel_never_lets_the_picture_rest,panel_page_lies_under_the_bar,panel_page_of_large_letters_is_cut,panel_presses_also_beside_it,panel_presses_what_a_finger_came_to,panel_presses_with_a_taken_finger,panel_promises_a_peak,panel_quick_taps_do_nothing,panel_reads_both_colours,panel_says_the_opposite_of_the_exposure,panel_stays_where_there_is_no_room,panel_switches_without_a_word,panel_takes_fingers_of_the_map,panel_words_are_cut,rules_a_debug_package_goes_online_by_itself,xtask_validates_nothing_of_the_debug_package
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +31,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/5
+        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16

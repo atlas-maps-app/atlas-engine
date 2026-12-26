@@ -95,8 +95,8 @@ cargo test -p atlas_android --features debug,e2e/debug --test debug_ground --tes
 ```
 
 What this package asks of Android beyond what every one does is declared in `ndk/debug.rs` and compared with the NDK's
-headers like all the rest ([android](android.md#sources)), and what it asks Java for in `ndk/java.rs`
-([below](#without-any-java-of-our-own)). In tests `stand_in/debug.rs` and `stand_in/java.rs` play both.
+headers like all the rest ([android](android.md#sources)), what it asks Java for in `ndk/java.rs`
+([below](#without-any-java-of-our-own)), and how Java is asked at all in [`atlas_sys`](sys.md#java). In tests `stand_in/debug.rs` and `stand_in/java.rs` play both.
 
 ## The last lines
 

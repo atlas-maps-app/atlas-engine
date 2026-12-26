@@ -64,6 +64,11 @@ pub use stays::{TOUCH_SCREENS, log, log_error};
 #[cfg(target_os = "android")]
 pub use android::{Shipped, TOUCH_SCREENS, Window, log, log_error};
 
+#[cfg(all(feature = "internet", any(target_os = "android", feature = "stand-in")))]
+pub use android::{folder, java};
+#[cfg(all(feature = "internet", not(any(target_os = "android", feature = "stand-in"))))]
+pub use stays::{folder, java};
+
 #[cfg(feature = "debug")]
 pub mod debug;
 
