@@ -1,0 +1,9 @@
+# What was made of a picture stays when the rest of it cannot be made.
+file: crates/atlas_gpu/src/picture.rs
+killed-by: -p e2e --test scaled e2e_whoever_cannot_enlarge_draws_as_before
+--- find
+            unsafe { self.destroy_picture(out) };
+            return Err(e);
+--- replace
+            return Err(e);
+--- end

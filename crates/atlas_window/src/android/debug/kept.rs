@@ -3,6 +3,7 @@
 
 use super::super::*;
 use super::crash::{CRASHED, Crash};
+use super::marked::{MARKS, is_mark};
 use super::starts::{self, Start};
 use super::system_log::Asked;
 use crate::debug::COMMIT;
@@ -12,10 +13,10 @@ use core::sync::atomic::{AtomicPtr, Ordering};
 
 /// So many starts are kept, the one that is on now among them, and so many bytes of all together.
 pub(super) const STARTS: usize = 8;
-const ALL: u64 = 4 << 20;
-/// Of these so many are for one start. The last of them are only for what is said of a crash, and what is said again and again
-/// ends earlier than all else: then the rest is for what happens.
-const ONE: usize = 1 << 20;
+const ALL: u64 = (4 << 20) + MARKS as u64;
+/// Of these so many are for one start. The last of them are only for what is said of a crash, and those before it for what somebody
+/// marks. What is said again and again ends earlier than all else: then the rest is for what happens.
+pub(super) const ONE: usize = (1 << 20) + MARKS;
 const FOR_A_CRASH: usize = 8 << 10;
 const FOR_NEWS: usize = 256 << 10;
 
@@ -35,12 +36,13 @@ pub(super) struct Kept {
 struct State {
     /// How many bytes the file has.
     long: usize,
-    /// No more comes: of what is said again and again, and of anything. The file says so.
-    ended: [bool; 2],
+    /// No more comes: of what is said again and again, of what happens, and of marks. The file says so.
+    ended: [bool; 3],
 }
 
 const NEARLY_FULL: &[u8] = b"-- This file is nearly full. What is said again and again while something moves is left out from here on.";
-const FULL: &[u8] = b"-- This file is full. Nothing more is in here, unless the program crashes.";
+const FULL: &[u8] = b"-- This file is full. Nothing more is in here but marks, unless the program crashes.";
+const NO_MORE_MARKS: &[u8] = b"-- There is no room for another mark in this file.";
 
 static KEPT: AtomicPtr<Kept> = AtomicPtr::new(null_mut());
 
@@ -138,7 +140,7 @@ fn make_a_file(folder: &Path, ahead: i64, first: &str) -> Result<Box<Kept>, atla
     // (It is there if a start was cut off just here.)
     let _ = remove_file(&new);
     let file = Growing::new(&new)?;
-    let state = atlas_sys::Shared::new(State { long: 0, ended: [false; 2] });
+    let state = atlas_sys::Shared::new(State { long: 0, ended: [false; 3] });
     let (asked, start) = (atlas_sys::Shared::new(Asked::default()), atlas_sys::Shared::new(Start::default()));
     let kept = Box::new(Kept { file, ahead, state, crash: Crash::new(), folder: folder.clone(), asked, start });
     let line = kept.text(false, first.as_bytes());
@@ -222,18 +224,25 @@ pub(crate) fn keep(line: &[u8], wrong: bool, in_passing: bool) {
         kept.start.lock().was_wrong = true;
     }
     let mut state = kept.state.lock();
-    let kind = usize::from(!in_passing);
+    // What ends, what is kept free for others then, and what is said of that.
+    let (kind, free, words) = if in_passing {
+        (0, FOR_NEWS + MARKS, NEARLY_FULL)
+    } else if is_mark(line) {
+        (2, 0, NO_MORE_MARKS)
+    } else {
+        (1, MARKS, FULL)
+    };
     if state.ended[kind] {
         return;
     }
     let mut text = kept.text(wrong, line);
-    if state.long + text.long > ONE - FOR_A_CRASH - if in_passing { FOR_NEWS } else { 0 } {
+    if state.long + text.long > ONE - FOR_A_CRASH - free {
         state.ended[kind] = true;
-        text = kept.text(false, if in_passing { NEARLY_FULL } else { FULL });
+        text = kept.text(false, words);
     }
     state.long += text.long;
     let Err(why) = kept.file.add(&text.bytes[..text.long]) else { return };
-    state.ended = [true; 2];
+    state.ended = [true; 3];
     drop(state);
     note(format_args!("the log is not kept any more: {why}"));
 }

@@ -46,7 +46,8 @@ unchanged; which of the two an engine does is fixed when it is created
   pair up differently and the semaphore was signalled while the display could
   still be waiting for it. No picture shows this on a CPU driver.)
 - **One render pass**, final layout `PRESENT_SRC_KHR`, shared by all swapchain
-  images and by every pipeline, so a resize never recompiles a pipeline.
+  images and by every pipeline, so a resize never recompiles a pipeline. (A world that is drawn
+  smaller has a pass before it, to [an image of its own](pace.md#a-smaller-world-enlarged).)
 - **Rebuild** on `resize` and on `VK_ERROR_OUT_OF_DATE_KHR`: wait for the
   frames in flight, pass the old swapchain as `oldSwapchain`, destroy it. Any
   number of requests between two frames costs one rebuild. The size is known

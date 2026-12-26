@@ -103,6 +103,11 @@ impl GroundLayer {
         self.counts
     }
 
+    /// The two images, for a pass that draws somewhere else ([`WorldLayer`]).
+    pub fn images(&self) -> [&Image; 2] {
+        [&self.depth, &self.ways]
+    }
+
     /// Makes the two images, and connects them with those of the target: all, or after an error none. `views` are live,
     /// of images of this size and of the format the pass was made for. There was no size before
     /// ([`release`](Self::release)).

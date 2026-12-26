@@ -1,0 +1,8 @@
+# While something moves the program says where it is. Twice a second that is more than all the rest of a log.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_the_log_is_not_full_of_where_it_was
+--- find
+if app.window.is_handheld() && seconds < 2.0 {
+--- replace
+if app.window.is_handheld() && seconds < 0.2 {
+--- end

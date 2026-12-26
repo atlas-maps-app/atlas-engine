@@ -9,6 +9,7 @@
 pub mod atmosphere_reference;
 pub mod aurora_reference;
 pub mod buildings;
+pub mod enlarging;
 pub mod eye;
 pub mod failing;
 pub mod ground;
@@ -20,7 +21,7 @@ pub mod names;
 pub mod near;
 pub mod northern_lights;
 pub mod osm;
-#[cfg(feature = "debug")]
+#[cfg(feature = "panel")]
 pub mod panel;
 /// The programs of the panel, which the engine has with its feature alone: what holds for every program holds for these too.
 #[path = "../../../crates/atlas_engine/src/panel/shaders_gen.rs"]
@@ -201,7 +202,7 @@ pub fn light_of(half: [u8; 2]) -> f32 {
 
 /// Whether the driver takes the lesser one of two half floats for light between them: it is asked
 /// once, by a picture of its own.
-fn cuts_light() -> bool {
+pub fn cuts_light() -> bool {
     static CUTS: OnceLock<bool> = OnceLock::new();
     *CUTS.get_or_init(|| {
         let [less, more] = [0x3c00, 0x3c01];

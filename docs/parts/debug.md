@@ -60,10 +60,10 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 655,064 | 1,030,712 |
-| of that: the log, the panel, and the page after a start that has failed | | 119,349 |
-| of that: the names of its functions | | 256,299 |
-| all of it | 10,261,428 | 10,638,260 |
+| the library | 655,064 | 1,040,272 |
+| of that: the log, the panel, and the page after a start that has failed | | 125,408 |
+| of that: the names of its functions | | 259,800 |
+| all of it | 10,261,428 | 10,646,452 |
 | budget for the library and for all of it | 656,000 and 10,262,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
@@ -102,8 +102,8 @@ headers like all the rest ([android](android.md#sources)), and what it asks Java
 
 `debug::lines` hands over the last lines of the log, each with its number, and `debug::newest` says the number of the
 newest: a panel looks there before each picture and draws anew only if it is another one. They are those that go to the
-system's log, whoever writes them, word for word. One kind is left out: while something moves the program says twice a
-second where the camera is and how quick the pictures are. The panel shows the same, and after two minutes there would
+system's log, whoever writes them, word for word. One kind is left out: while something moves the program says every two
+seconds where the camera is and how quick the pictures are. The panel shows the same, and after a few minutes there would
 be nothing else.
 
 The newest 200 are there, or fewer if these are more than 32 KB. The memory for them, 35 KB, is asked for once. A line
@@ -126,10 +126,11 @@ something is wrong:
 - **Another activity goes on with the file.** Android ends an activity and begins another one in the same process when
   the language changes, for instance. That is no start of the program.
 - **There is an end to all of it.** Eight starts are kept, and 4 MB of all together. One of them has 1 MB: what is said
-  again and again while something moves ends 256 KB before the rest does, and the last 8 KB are for a crash alone. The
-  file says when one of the two ends. (While something moves that is 100 bytes twice a second, so it takes more than an
-  hour.) The oldest files go. Beside them there is what the system's log had of the last crash (below), 1,500 lines at
-  most.
+  again and again while something moves ends 256 KB before the rest does, and the last 8 KB are for a crash alone. Between
+  the two there are 16 KB more, [for marks](#what-was-marked) and nothing else, about twenty of them. The file says when
+  one of the three ends. (While something moves that is 100 bytes every two seconds, so it takes four hours. Until
+  2026-12-25 it was twice a second, and seven of ten lines in the first log that somebody has handed on.) The oldest files
+  go. Beside them there is what the system's log had of the last crash (below), 1,500 lines at most.
 - **A phone that is full loses no log.** The old files move on only once there is something in the new one. If nothing
   can be written this start has none, and the system's log says why. (Without a file there is no page either
   [after a start that has failed](#after-a-start-that-has-not-gone-well), neither in this one nor because of it.)
@@ -286,6 +287,8 @@ What was last comes first in the file, for that is what one looks for:
 |---|---|
 | what this is, and what is in it and what not, for whoever hands it on; when it was written, and by which commit | |
 | what the program says of itself and of the GPU | 16 KB |
+| what was marked, in any of the last eight starts | 16 KB |
+| what went wrong in them, and which programs the GPU was to make | 16 KB |
 | the last eight times that it has ended | |
 | this start | 384 KB |
 | what the system's log has of it now, which is asked for that | 192 KB |
@@ -294,6 +297,22 @@ What was last comes first in the file, for that is what one looks for:
 
 All of it is a megabyte at most, so that it fits into a mail. Of a piece that is longer the beginning is there and the
 end, in whole lines, and between them a line that says how many bytes are left out.
+
+### What was marked
+
+**What somebody has marked is always in the file that they hand on.** A mark is set in the moment in which something looks
+wrong, and that is the middle of a long log, far from its beginning and from its end. The first log that came from a phone
+had lost both of its marks like that. So the lines of all marks are looked for in the files of all eight starts, each
+file from its end to its beginning, and stand before all else, below the first line of their start: that says which program it
+was, and on which day. What is left out in the middle of a start says that no mark is among it.
+
+- **What somebody has switched on the panel stands among them** (`switched: air off`): two marks may differ in nothing else.
+- **They are told by their words** (`mark 1: ...`), as [the panel](panel.md) says them. So nothing is kept twice, and a new
+  package finds the marks that an old one has written. The test that has somebody press the buttons on a phone that is played
+  compares the two.
+- **The newest win.** Where there are more than 16 KB of them a line says that older ones are left out.
+- **What goes wrong again and again takes no room from them.** Errors, the loss of the surface, a crash, and each program
+  that the GPU's driver was to make have 16 KB of their own.
 
 **There is only what one can see in it.** What the system says, a driver or Java goes through
 [`atlas_gate::plain`](gate.md): letters, digits and signs of ASCII and Latin-1. For everything else stands a `?`, so

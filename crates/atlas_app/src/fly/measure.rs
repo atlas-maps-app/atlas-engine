@@ -82,6 +82,10 @@ const WITHOUT: [(usize, &str, &[Features]); 7] = [
     (3, "no stars", &[Features::STARS]),
 ];
 
+/// How much smaller the world is drawn as well, and enlarged (docs/parts/pace.md). Beside the line with all pixels these say what every
+/// pixel costs, and what a picture costs without any.
+const SMALLER: [(&str, f32); 3] = [("world at 0.9", 0.9), ("world at 0.7", 0.7), ("world at 0.5", 0.5)];
+
 /// Seconds at a place that do not count, in which programs are made and the GPU finds its pace, and
 /// those that do. If somebody has said how many pictures should count (`--frames`), there is no
 /// need for either.
@@ -104,6 +108,13 @@ impl Place {
         let place = Geodetic::from_degrees(self.lat, self.lon + 1.0e-6 * self.height * seconds, self.height);
         Camera::from_geodetic(place, (self.heading + 10.0 * seconds).to_radians(), self.pitch.to_radians(), 0.0, fov_y)
     }
+
+    /// The first of them, but so far past it to the left and down, in radians.
+    #[cfg(feature = "debug")]
+    pub fn past(&self, [left, down]: [f64; 2], fov_y: f64) -> Camera {
+        let place = Geodetic::from_degrees(self.lat, self.lon, self.height);
+        Camera::from_geodetic(place, self.heading.to_radians() - left, self.pitch.to_radians() - down, 0.0, fov_y)
+    }
 }
 
 /// A line of the log.
@@ -116,6 +127,8 @@ struct Case {
     pieces: Option<usize>,
     /// Whether it is also counted what is behind them.
     counts: bool,
+    /// At how much of its width and height the world is drawn ([`Frame::scale`](atlas_frame::Frame::scale)).
+    scale: f32,
 }
 
 /// All that is measured, in its order. `parts` are on. With `--tier` it is that tier alone. Nothing is counted if the GPU cannot.
@@ -126,24 +139,38 @@ fn cases(args: &Args, mut parts: Features, can_count: bool) -> Vec<Case> {
     }
     let best = if args.tier_given { args.tier.min(MAX_TIER) } else { MAX_TIER };
     let tiers = if args.tier_given { best..=best } else { 0..=best };
-    let as_seen = |place| tiers.clone().map(move |tier| Case { place, what: "", tier, parts, pieces: None, counts: false });
+    let scale = args.scale;
+    let as_seen = |place| tiers.clone().map(move |tier| Case { place, what: "", tier, parts, pieces: None, counts: false, scale });
+    // (Not if somebody has said how large it is.)
+    let smaller = |place| {
+        let these = SMALLER.iter().filter(move |_| scale == 1.0);
+        these.map(move |(what, scale)| Case { place, what, tier: best, parts, pieces: None, counts: false, scale: *scale })
+    };
     if parts.contains(Features::GROUND) {
         let others = ON_THE_GROUND.iter().filter(|(.., counts)| can_count || !counts).map(|(what, missing, pieces, counts)| {
             let parts = missing.iter().fold(parts, |parts, part| parts.without(*part));
-            Case { place: MOUNTAINS, what, tier: best, parts, pieces: *pieces, counts: *counts }
+            Case { place: MOUNTAINS, what, tier: best, parts, pieces: *pieces, counts: *counts, scale }
         });
-        let again = Case { place: MOUNTAINS, what: "again", tier: best, parts, pieces: None, counts: false };
-        return as_seen(MOUNTAINS).chain(others).chain([again]).collect();
+        let again = Case { place: MOUNTAINS, what: "again", tier: best, parts, pieces: None, counts: false, scale };
+        return as_seen(MOUNTAINS).chain(others).chain(smaller(MOUNTAINS)).chain([again]).collect();
     }
-    let everywhere = PLACES[..4].iter().flat_map(as_seen);
+    // Where the air comes out of a table all tiers are one program, but from so far away that every pixel works out its own northern
+    // lights. There a line for each would be the same one four times. Smaller worlds are in the place of three of them, for all lines
+    // together have to be over within a minute.
+    let has_table = parts.contains(Features::ATMOSPHERE.with(Features::AIR_TABLE));
+    let everywhere = PLACES[..4].iter().enumerate().flat_map(|(n, place)| {
+        let is_one = n > 0 && has_table && scale == 1.0;
+        let (all, one) = (as_seen(place).filter(move |case| !is_one || case.tier == best), smaller(place).filter(move |_| is_one));
+        all.chain(one)
+    });
     let without = WITHOUT.iter().map(|(place, what, missing)| {
         let parts = missing.iter().fold(parts, |parts, part| parts.without(*part));
-        Case { place: &PLACES[*place], what, tier: best, parts, pieces: None, counts: false }
+        Case { place: &PLACES[*place], what, tier: best, parts, pieces: None, counts: false, scale }
     });
     // (What is not there cannot be left out.)
     let mut cases: Vec<Case> = everywhere.chain(without.filter(|case| case.parts != parts)).collect();
     // The first one once more: a phone that gets warm gets slower.
-    cases.push(Case { place: &PLACES[0], what: "again", tier: best, parts, pieces: None, counts: false });
+    cases.push(Case { place: &PLACES[0], what: "again", tier: best, parts, pieces: None, counts: false, scale });
     cases
 }
 
@@ -208,6 +235,9 @@ pub fn everything(app: &mut App) -> Result<(), String> {
     let can_count = app.features.contains(Features::GROUND) && can_count(app)?;
     let (begin, cases) = (Instant::now(), cases(app.args, app.features, can_count));
     say(format_args!("measures how many milliseconds a picture takes, in twice {} lines, and ends by itself", cases.len()));
+    if app.frame.scale < 1.0 {
+        say(format_args!("the world is drawn at {} of the picture's width and height, and enlarged", app.frame.scale));
+    }
     // Of each place, as well as it is measured: as far as pictures do not take too long.
     let mut best = [MAX_TIER; PLACES.len()];
     for vsync in [true, false] {
@@ -273,6 +303,7 @@ fn fly_over(app: &mut App, case: &Case) -> Result<Option<Costs>, String> {
     if case.parts.contains(Features::GROUND) {
         app.engine.count_behind_ground(case.counts).map_err(|e| e.to_string())?;
     }
+    app.frame.scale = case.scale;
     let (mut costs, mut last) = (Costs::default(), Instant::now());
     // How long this takes already. (If all of the program stands still for a while, that does not count.)
     let (mut takes_already, mut round) = (Duration::ZERO, Instant::now());
@@ -371,7 +402,8 @@ mod tests {
             costs.count(&FrameStats { gpu_ns, cpu_build_ns, cpu_record_ns, ..FrameStats::default() }, Duration::from_micros(16_670 * n));
         }
         costs.made = Made { programs: 23, time: 1_234_000_000, longest: 456_000_000 };
-        let line = costs.line(&Case { place: &PLACES[2], what: "no air", tier: 3, parts: Features::ALL, pieces: None, counts: false });
+        let line =
+            costs.line(&Case { place: &PLACES[2], what: "no air", tier: 3, parts: Features::ALL, pieces: None, counts: false, scale: 1.0 });
         assert_eq!(line.split_at(22).0.trim_end(), "Finland no air");
         let mut from = 22;
         for (word, number) in [

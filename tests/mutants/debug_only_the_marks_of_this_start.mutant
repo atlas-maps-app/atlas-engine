@@ -1,0 +1,9 @@
+# Whoever sees that something is wrong may start the program again before they hand on the log. The marks of the starts before are in there,
+# too.
+file: crates/atlas_window/src/android/debug/marked.rs
+killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_has_whatever_was_marked
+--- find
+for start in 0..STARTS {
+--- replace
+for start in 0..1 {
+--- end

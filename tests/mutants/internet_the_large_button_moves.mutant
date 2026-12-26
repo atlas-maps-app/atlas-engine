@@ -1,0 +1,8 @@
+# The large button is somewhere else once it was pressed, and a second tap in the same place does something else.
+file: crates/atlas_app/src/fly/internet/page.rs
+killed-by: -p atlas_app --features internet,e2e/internet --test internet_page everything_has_its_place
+--- find
+let all = [state, &State { on: true, ..FULL }, &State { on: false, ..FULL }];
+--- replace
+let all = [state; 3];
+--- end

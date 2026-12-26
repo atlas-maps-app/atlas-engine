@@ -37,7 +37,7 @@ const WHOLE_FILE: &str = "";
 
 /// What the layer rightly says about a test, and why it stays: the file, the test, the message.
 /// Each of them has to come: a run without them would show that nobody is watching.
-const EXPECTED: [(&str, &str, &str, &str); 19] = [
+const EXPECTED: [(&str, &str, &str, &str); 20] = [
     ("crates/atlas_android/tests/program.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
     ("tests/e2e/tests/debug_panel_turned.rs", WHOLE_FILE, OTHER_FORMAT, PLAYED),
@@ -52,6 +52,7 @@ const EXPECTED: [(&str, &str, &str, &str); 19] = [
     ("tests/e2e/tests/names_life.rs", "e2e_names_without_land_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/relief_life.rs", "e2e_relief_moves_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/stars_life.rs", "e2e_stars_move_to_a_surface_of_another_format", OTHER_FORMAT, MOVES),
+    ("tests/e2e/tests/scaled.rs", "e2e_an_enlarged_world_lives_through_everything", OTHER_FORMAT, MOVES),
     ("tests/e2e/tests/commands.rs", "e2e_a_surface_gets_the_colour_space_it_was_chosen_for", OTHER_FORMAT, OFFERED),
     (
         "tests/e2e/tests/commands.rs",
@@ -165,9 +166,10 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     Err(format!("validate: {}", broken.join("\nvalidate: ")))
 }
 
-/// What cargo is asked for: the tests of these crates, and in a call of their own those of the debug package, as in `ci`.
-fn calls() -> [Vec<&'static str>; 2] {
-    [PACKAGES.iter().flat_map(|package| ["-p", package]).collect(), super::debug_tests()]
+/// What cargo is asked for: the tests of these crates, and in calls of their own those that are built apart, as in `ci`.
+fn calls() -> Vec<Vec<&'static str>> {
+    let all = PACKAGES.iter().flat_map(|package| ["-p", package]).collect();
+    [vec![all], super::apart_tests().into()].concat()
 }
 
 /// Runs the tests of a file: all at once, or each by itself if something is expected of one of

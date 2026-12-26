@@ -137,7 +137,8 @@ nor any air. Until 2026-12-25 it came only with the table, and so there was none
 - **It is the same at every tier**, in motion and at rest. Nothing changes when a finger lets go, and for
   a whole flight there is one program for a picture with northern lights, and one that fills the image.
 - **It is there where it is of use.** Where a pixel is wider than 9 km at the farthest curtains two of
-  them are too wide for a texel, and every pixel works out its own aurora. A picture that is a radian
+  them are too wide for a texel, and every pixel works out its own aurora. (A pixel of the picture: whether there is an
+  image does not change when [the world is drawn smaller](pace.md#a-smaller-world-enlarged) and enlarged.) A picture that is a radian
   high and has 2,340 rows, as on a phone, has the image up to 14,500 km, one with 1,080 rows up to 4,300
   km, and one with 385 up to 390 km. Without an aurora in the picture, or with
   the part off, there is no image either, no pass and no command, and the program does not know of it.
@@ -283,7 +284,11 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
 - **Out of an image**: one pass, one draw of 3 vertices and 80 bytes more per picture
   (`e2e_an_image_of_the_aurora_costs_what_it_says`). The image has room for a texel for 2 x 2 pixels,
   of 8 bytes: 5 MB for a picture of 1080 x 2340. It is made with the first aurora in sight, and goes when
-  the picture gets another size. A frame allocates nothing. If there is no memory for it a picture comes all
+  the picture gets another size. A frame allocates nothing. When [the world is drawn smaller](pace.md#a-smaller-world-enlarged) the
+  image stays as large as the picture needs it, and only as much of it is drawn on as the smaller world needs
+  (`e2e_a_smaller_world_has_its_northern_lights_out_of_the_same_image`). If it went by the world, every other scale would make
+  another image, in the middle of a flight. At half the width and height a quarter of it would do: of the 5 MB 3.8 are not
+  touched then. If there is no memory for it a picture comes all
   the same, and every pixel works out its own (`e2e_an_image_of_the_aurora_that_fails_anywhere_leaves_nothing_behind`).
 - **Without**: no pass, no draw, no texture, no memory of its own, no byte more per frame. Kp
   and time share the one float of the 80-byte block that was unused
@@ -295,7 +300,7 @@ truth than any one of them (`e2e_grain_of_the_aurora_averages_out_as_the_camera_
   637 alone, 1,273 with everything else on (713 without it). What fills the image has 631, and a picture
   that reads it 24 more than one without an aurora.
 - Numbers that it keeps at a time, per `e2e_no_program_keeps_more_than_a_phone_has_room_for`:
-  54 alone, 56 with everything else on, 54 in what fills the image, and 34 in what reads it with everything else on.
+  54 alone, 56 with everything else on, 54 in what fills the image, and 32 in what reads it with everything else on.
 - Up to 3 µs per frame on the CPU, to find out whether it would show (below).
 
 ## When it is drawn

@@ -1,0 +1,8 @@
+# Whether the northern lights come out of an image or every pixel works out its own is the first question if they look wrong.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_a_mark_says_where_the_lights_come_from
+--- find
+app.frame.aurora.map(|image| image.size)
+--- replace
+None
+--- end

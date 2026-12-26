@@ -1,0 +1,11 @@
+# With the surface on, a tap on any switch has the land drawn as well.
+file: crates/atlas_app/src/fly/panel.rs
+killed-by: -p atlas_android --features debug,e2e/debug --test debug_panel e2e_on_android_every_switch_works_over_the_surface
+--- find
+    if app.features != before.0 {
+--- replace
+    if app.wanted.contains(Features::LAND) && !app.features.contains(Features::LAND) {
+        app.features = app.features.with(Features::LAND);
+    }
+    if app.features != before.0 {
+--- end

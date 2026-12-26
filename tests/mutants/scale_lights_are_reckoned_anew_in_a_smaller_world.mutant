@@ -1,0 +1,9 @@
+# In a smaller world a pixel is wider, and so its northern lights do not come out of their image any more: every pixel works them
+# out by another program. That takes several times as long, just when there is no time.
+file: crates/atlas_globe/src/aurora.rs
+killed-by: -p atlas_globe --lib a_smaller_world_has_an_image_where_the_picture_has
+--- find
+        (pixel * share <= WIDEST).then_some(grid)
+--- replace
+        (pixel <= WIDEST).then_some(grid)
+--- end

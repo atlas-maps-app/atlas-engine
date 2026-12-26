@@ -5,6 +5,7 @@
 //! program, whatever the driver does (rule 6).
 #![forbid(unsafe_code)]
 
+use atlas_engine::shaders_gen::{ENLARGE_FRAG, ENLARGE_VERT};
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
@@ -1596,74 +1597,113 @@ fn e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken() {
     }
 }
 
-/// What only the debug package for phones has (docs/parts/debug.md) is behind the features `debug` and `panel`. Who wants
-/// it has to name it to cargo: no package asks another one for it, not even for its tests, for cargo unites the features of all
-/// that it builds in one. These features alone hand it on. Its tests are in files whose names begin with `debug`, each of
-/// which cargo leaves out without the feature, and xtask knows every package that has some.
+/// What only the debug package for phones has (docs/parts/debug.md) is behind the feature `debug`, what only the packages with internet have
+/// (docs/parts/internet.md) behind `internet`, and what both have behind `panel`. Who wants it has to name it to cargo: no package asks another
+/// one for it, not even for its tests, for cargo unites the features of all that it builds in one. These features alone hand it on, and
+/// neither of the first two the other. Its tests are in files whose names begin with `debug` or `internet`, or with `both` for what is only
+/// there with both. Each of them cargo leaves out without the features, and xtask knows every package that has some.
 #[test]
 fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
-    const NAMES: [&str; 2] = ["debug", "panel"];
-    /// Whether one of a list of features is one of these, of this package or of another one.
-    fn asks(list: Option<&Toml>) -> bool {
-        let one = |name: &Toml| matches!(name, Toml::String(name) if NAMES.contains(&name.rsplit('/').next().unwrap()));
-        matches!(list, Some(Toml::Array(all)) if all.iter().any(one))
+    const NAMES: [&str; 3] = ["debug", "internet", "panel"];
+    /// Which of these is in a list of features, of this package or of another one.
+    fn asked(list: Option<&Toml>) -> BTreeSet<&'static str> {
+        let Some(Toml::Array(all)) = list else { return BTreeSet::new() };
+        let is_one = |name: &Toml, of: &str| matches!(name, Toml::String(name) if name.rsplit('/').next().unwrap() == of);
+        NAMES.into_iter().filter(|of| all.iter().any(|name| is_one(name, of))).collect()
+    }
+    /// Whether a feature with this name may switch that one on.
+    fn hands_on(name: &str, on: &str) -> bool {
+        NAMES.contains(&name) && (on == name || on == "panel")
     }
     /// What switches it on.
     fn switches(manifest: &Table) -> Vec<String> {
         let dependencies = dependencies(manifest).into_iter();
-        let dependencies = dependencies.filter(|(_, _, value)| matches!(value, Toml::Table(entry) if asks(entry.get("features"))));
+        let dependencies =
+            dependencies.filter(|(_, _, value)| matches!(value, Toml::Table(entry) if !asked(entry.get("features")).is_empty()));
         let mut out: Vec<String> = dependencies.map(|(section, name, _)| format!("[{section}] {name}")).collect();
         if let Some(Toml::Table(features)) = manifest.get("features") {
-            let others = features.iter().filter(|(name, on)| !NAMES.contains(&&***name) && asks(Some(on)));
+            let others = features.iter().filter(|(name, on)| asked(Some(on)).iter().any(|on| !hands_on(name, on)));
             out.extend(others.map(|(name, _)| format!("[features] {name}")));
         }
         out
     }
-    /// The test files that are left out without it.
-    fn left_out(manifest: &Table) -> BTreeSet<String> {
-        let Some(Toml::Array(tests)) = manifest.get("test") else { return BTreeSet::new() };
+    /// The test files that are left out without some of it, and without which.
+    fn left_out(manifest: &Table) -> BTreeMap<String, BTreeSet<&'static str>> {
+        let Some(Toml::Array(tests)) = manifest.get("test") else { return BTreeMap::new() };
         let tables = tests.iter().filter_map(|test| if let Toml::Table(test) = test { Some(test) } else { None });
-        let left_out = tables.filter(|test| asks(test.get("required-features")));
-        left_out.map(|test| if let Some(Toml::String(name)) = test.get("name") { name.clone() } else { "?".into() }).collect()
+        let named = tables.map(|test| {
+            let name = if let Some(Toml::String(name)) = test.get("name") { name.clone() } else { "?".into() };
+            (name, asked(test.get("required-features")))
+        });
+        named.filter(|(_, without)| !without.is_empty()).collect()
+    }
+    /// Without which a test file has to be left out that has this name.
+    fn by_name(name: &str) -> BTreeSet<&'static str> {
+        let begins = |with: &str| name.starts_with(with);
+        BTreeSet::from_iter(match () {
+            _ if begins("both") => vec!["debug", "internet"],
+            _ if begins("internet") => vec!["internet"],
+            _ if begins("debug") => vec!["debug"],
+            _ => vec![],
+        })
     }
     // The check itself first.
     let found = |text: &str| switches(&parse_toml(text).unwrap());
     assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"b\", \"debug\"] }"), ["[dependencies] a"]);
+    assert_eq!(found("[dependencies]\na = { path = \"a\", features = [\"internet\"] }"), ["[dependencies] a"]);
     assert_eq!(found("[dev-dependencies.a]\nworkspace = true\nfeatures = [\"panel\"]"), ["[dev-dependencies] a"]);
     assert_eq!(found("[features]\ndefault = [\"debug\"]\nb = [\"a?/panel\"]"), ["[features] b", "[features] default"]);
     assert_eq!(found("[features]\ndefault = [\"b\"]\nb = [\"debugger\"]\ndebug = [\"a/debug\", \"panel\"]\npanel = []"), [""; 0]);
+    assert_eq!(found("[features]\ndefault = [\"a/internet\"]\ninternet = [\"a/internet\", \"panel\"]"), ["[features] default"]);
+    let crossed = "[features]\ndebug = [\"internet\"]\ninternet = [\"a/debug\"]\npanel = [\"internet\"]";
+    assert_eq!(found(crossed), ["[features] debug", "[features] internet", "[features] panel"]);
     let two = "[[test]]\nname = \"debug_a\"\nrequired-features = [\"debug\"]\n[[test]]\nname = \"b\"\nrequired-features = [\"c\"]";
-    assert_eq!(left_out(&parse_toml(two).unwrap()), BTreeSet::from(["debug_a".to_string()]));
+    assert_eq!(left_out(&parse_toml(two).unwrap()), BTreeMap::from([("debug_a".to_string(), by_name("debug_a"))]));
+    let both = "[[test]]\nname = \"both_a\"\nrequired-features = [\"internet\", \"debug\"]";
+    assert_eq!(left_out(&parse_toml(both).unwrap()), BTreeMap::from([("both_a".to_string(), by_name("both_a"))]));
 
     let root = root();
     let all = files(&root, &|_| true);
-    let (mut offer, mut tested) = (BTreeSet::new(), BTreeSet::new());
+    let mut offer: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut tested = offer.clone();
     for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
         let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         assert_eq!(switches(&manifest), [""; 0], "{file}");
         let folder = format!("{}/tests/", parent(file));
-        let there = all.iter().filter_map(|f| f.strip_prefix(&folder)?.strip_suffix(".rs")).filter(|name| name.starts_with("debug"));
-        let there: BTreeSet<String> = there.map(str::to_string).collect();
-        assert_eq!(left_out(&manifest), there, "{file}: test files that are left out without the feature, and those called `debug...`");
+        let there = all.iter().filter_map(|f| f.strip_prefix(&folder)?.strip_suffix(".rs")).filter(|name| !by_name(name).is_empty());
+        let there: BTreeMap<String, BTreeSet<&str>> = there.map(|name| (name.to_string(), by_name(name))).collect();
+        assert_eq!(
+            left_out(&manifest),
+            there,
+            "{file}: test files left out without a feature, and those called `debug...`, `internet...` and `both...`"
+        );
         let name = parent(file).rsplit('/').next().unwrap().to_string();
-        if !there.is_empty() {
-            tested.insert(name.clone());
+        for feature in there.values().flatten() {
+            tested.entry(feature).or_default().insert(name.clone());
         }
-        if matches!(manifest.get("features"), Some(Toml::Table(features)) if features.contains_key("debug")) {
-            offer.insert(name);
+        if let Some(Toml::Table(features)) = manifest.get("features") {
+            for feature in ["debug", "internet"].into_iter().filter(|feature| features.contains_key(*feature)) {
+                offer.entry(feature).or_default().insert(name.clone());
+            }
         }
     }
     let runner = read(&root, "xtask/src/main.rs");
     let tokens = lex(&runner).unwrap();
-    let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is("DEBUG")).expect("xtask has this list");
-    let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
-    let words: Vec<&str> = tokens[open + 1..group_end(&tokens, open).unwrap() - 1].iter().map(|t| t.text.trim_matches('"')).collect();
-    let words: Vec<&str> = words.into_iter().filter(|word| *word != ",").collect();
-    let known: BTreeSet<String> = words.windows(2).filter(|two| two[0] == "-p").map(|two| two[1].to_string()).collect();
-    assert_eq!(known, offer, "the packages with a feature `debug`, and those that xtask knows");
-    let features: BTreeSet<String> = words.last().unwrap().split(',').map(str::to_string).collect();
-    assert_eq!(features, offer.iter().map(|name| format!("{name}/debug")).collect());
-    assert!(!tested.is_empty() && tested.is_subset(&offer), "{tested:?} have tests of it, and {offer:?} have it");
+    for files in ["\"debug*\"", "\"internet*\"", "\"both*\""] {
+        assert!(tokens.iter().any(|t| t.text == files), "xtask runs no test files called {files}");
+    }
+    for (feature, list) in [("debug", "DEBUG"), ("internet", "INTERNET")] {
+        let (offer, tested) = (&offer[feature], &tested[feature]);
+        let list = (1..tokens.len()).find(|&i| tokens[i - 1].is("const") && tokens[i].is(list)).expect("xtask has this list");
+        let open = (list..tokens.len()).find(|&i| tokens[i].is("=")).unwrap() + 1;
+        let words: Vec<&str> = tokens[open + 1..group_end(&tokens, open).unwrap() - 1].iter().map(|t| t.text.trim_matches('"')).collect();
+        let words: Vec<&str> = words.into_iter().filter(|word| *word != ",").collect();
+        let known: BTreeSet<String> = words.windows(2).filter(|two| two[0] == "-p").map(|two| two[1].to_string()).collect();
+        assert_eq!(&known, offer, "the packages with a feature `{feature}`, and those that xtask knows");
+        let features: BTreeSet<String> = words.last().unwrap().split(',').map(str::to_string).collect();
+        assert_eq!(features, offer.iter().map(|name| format!("{name}/{feature}")).collect());
+        assert!(!tested.is_empty() && tested.is_subset(offer), "{tested:?} have tests of `{feature}`, and {offer:?} have it");
+    }
 }
 
 #[test]
@@ -2570,7 +2610,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 21] = [
+    let programs: [(&str, &[u32], usize); 23] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2582,6 +2622,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("enlarge.vert", &ENLARGE_VERT, 0),
+        ("enlarge.frag", &ENLARGE_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
         ("wall.vert", &WALL_VERT, 0),
@@ -2827,10 +2869,11 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
 
 /// The same for the two programs that there are with an image of the aurora
 /// (`docs/parts/aurora.md`, "Out of an image"): what fills it has the code of the aurora and
-/// nothing else, and what reads it has so much more than the same without an aurora.
+/// nothing else, and what reads it has so much more than the same without an aurora. (One more than until 2026-12-25: it asks the
+/// image how large it is, for that has room for the picture, and a world that is drawn smaller fills a corner of it.)
 const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
     (Features::AURORA, 2, 631, 2),
-    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 289, 0),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 290, 0),
     (
         Features::ALL
             .with(Features::AIR_TABLE)
@@ -2844,7 +2887,7 @@ const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
             .with(Features::RELIEF)
             .with(Features::ROADS),
         1,
-        814,
+        815,
         2,
     ),
 ];
