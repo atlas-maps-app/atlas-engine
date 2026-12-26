@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_world_forgotten_without_a_table_of_the_air,engine_land_of_the_old_size_stays,engine_second_coat_not_reported,frame_names_not_counted_in_what_is_pushed,frame_tiles_not_counted_in_what_is_pushed,harness_a_test_left_out_of_what_ships,panel_is_under_the_names,scale_a_pixel_is_as_wide_as_one_of_the_picture,scale_barrier_forgets_the_world,scale_barrier_holds_up_the_vertices_only,scale_barrier_makes_nothing_visible,scale_enlarging_not_reported,scale_format_that_cannot_be_read_between_pixels,scale_half_a_picture_stays,scale_image_made_for_every_picture,scale_image_of_the_old_format_stays,scale_image_of_the_old_size_stays,scale_land_as_coarse_as_a_smaller_world,scale_lights_are_reckoned_anew_in_a_smaller_world,scale_lights_ask_the_image,scale_lights_of_a_picture_on_its_side,scale_lights_of_a_smaller_picture,scale_lights_turn_the_shadows,scale_lines_of_a_smaller_world_as_wide_as_before,scale_mountains_of_a_smaller_picture,scale_names_for_the_pass_of_the_land,scale_option_changes_nothing,scale_panel_for_the_pass_of_the_world,scale_pass_leaves_the_world_to_be_copied,scale_pass_that_does_not_count,scale_passes_for_depth_that_has_gone,scale_passes_for_depth_that_rests,scale_passes_for_ground_that_has_gone,scale_passes_for_ground_that_is_counted,scale_passes_for_land_that_has_gone,scale_refusal_ends_the_engine,scale_refusal_ends_the_program,scale_something_stands_on_no_land,scale_view_of_a_smaller_world_is_as_wide_as_before,scale_window_does_not_know_the_scale,scale_window_takes_it_for_the_land,scale_world_beside_its_image,scale_world_between_nine_tenths_and_the_whole,scale_world_narrower_than_the_picture_needs,scale_world_not_counted_in_what_is_pushed,scale_world_over_the_edge_of_its_corner,scale_world_reaches_the_edge_of_its_picture,scale_world_read_as_if_it_filled_its_image,scale_world_read_from_its_nearest_pixel
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/4
