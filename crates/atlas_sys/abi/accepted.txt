@@ -42,7 +42,6 @@ _Static_assert((long long)(EINTR) == 4, "");
 _Static_assert((long long)(EIO) == 5, "");
 _Static_assert((long long)(EBADF) == 9, "");
 _Static_assert((long long)(EINVAL) == 22, "");
-_Static_assert((long long)(ENOSPC) == 28, "");
 _Static_assert((long long)(EPIPE) == 32, "");
 int (*const p_strerror_r)(int, char *, size_t) = strerror_r;
 void * (*const p_malloc)(size_t) = malloc;

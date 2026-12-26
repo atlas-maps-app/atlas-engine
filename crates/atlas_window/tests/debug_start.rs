@@ -522,8 +522,7 @@ fn e2e_debug_a_page_is_painted_by_hand() {
     assert_eq!(page(&phone, 1, (1280, 720)), count + 1, "the system has asked for one more");
     activity.leave();
     activity.come_back(Shape::new(1440, 3120, 0));
-    // (1080 x 2340 until 2026-12-25, when a program drew no more pixels across. Now it draws every one, and so does the page.)
-    page(&phone, 1, (1440, 3120));
+    page(&phone, 1, (1080, 2340));
     assert_eq!(has_window(), None);
     activity.end();
     assert_eq!(told.recv_timeout(TOO_LONG), Ok(Ok(true)));

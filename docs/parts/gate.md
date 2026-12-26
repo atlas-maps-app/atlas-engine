@@ -46,7 +46,7 @@ Cover::ground(tile, above)                  -> Result<Option<Ground::{All(class)
 Cover::read(tile, bytes, above, &mut room, &mut unpacked) -> Result<&atlas_geo::cover::Cells, Refused>
 names(file, limit)          -> Result<atlas_geo::names::Names, Refused>
 letters(file, limit)        -> Result<atlas_text::Letters, Refused>
-flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, known, tier, scale }, Refused>
+flight(bytes, parts, tiers) -> Result<Flight { pos, orient, moved, exposure, parts, known, tier }, Refused>
 star_list(file)             -> Result<Vec<atlas_geo::stars::Star>, Refused>
 stars(file, limit)          -> Result<atlas_geo::stars::Stars, Refused>
 world(head)                 -> Result<World { bytes, layers }, Refused>
@@ -154,12 +154,12 @@ asked for is not in it).
   the name fills a picture, and a text of 1 to 63 bytes each, and `Letters` with samples of how far
   it is to the edge of the ink. A letter that nobody would see is refused, but for the space, which
   has to have nothing. They are described in `names.rs` and `letters.rs` there.
-- **Where a flight has come to**: 92 bytes that the program itself has written, and that a phone's
+- **Where a flight has come to**: 88 bytes that the program itself has written, and that a phone's
   system has kept for it ([android.md](android.md#where-it-was)). It has a mark, a version, no more and
   no less than its length, and what comes out is a view that somebody can have come to: between 10,001 m
   below the ground and a million kilometres above it, with a direction of unit length to 1 in 10 to the
   power of 12, a moved time and an exposure within what the options allow, parts and a tier that there
-  are, and a world as large as the picture, half as wide and high, or in between. There is one way to write each, so nothing in it has to be put right: what is let in is what was
+  are. There is one way to write each, so nothing in it has to be put right: what is let in is what was
   written, to the last bit. It also says which parts the program had that wrote it, for a newer one may read it.
   What only a program has that is newer than the reader is left out. It is described in `flight.rs`.
 - **A list of stars**, the one that [ours](stars.md) are made from: a line of text for each, with six

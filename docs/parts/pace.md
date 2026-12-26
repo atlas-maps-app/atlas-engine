@@ -14,10 +14,6 @@ It is a crate of tests. Nothing that ships depends on it: it has no byte in the 
 
 ## What today's controller does
 
-(It chose tiers alone, on every phone and every desk, until 2026-12-25. Since then a window in which something moves has [another
-one](#what-chooses-the-scale), that says how many pixels there are, too. This one still chooses the tier over a camera at rest, and where somebody has said how
-large the world is.)
-
 Eight flights, nearly six minutes together, each three times with other chance: over the whole globe,
 Europe, Finland and an aurora, down from 17,000 km and up again, turning at the height of an
 aeroplane, twenty strokes of a finger with rests between them, and around the Earth over both poles.
@@ -241,11 +237,10 @@ stay if the governor looked twice in every refresh. On the real flights the stro
 The table takes 0.3 s in a debug build, and most of that are the views of the ten flights. All tests of
 the crate together take 3 s of processor time. In the program: nothing.
 
-## What is left to mend
+## What the next step has to mend
 
 - **Room that nobody sees.** The strong phone could draw better pictures, and does not learn it: its
-  governor slows it down until tier 0 keeps it busy. (With all of the globe in sight it is tier 1.) For the size of the world that is mended: its controller
-  [pushes](#what-chooses-the-scale) now and then. Tiers are not tried like that.
+  governor slows it down until tier 0 keeps it busy. (With all of the globe in sight it is tier 1.)
 - **Rest at tier 3.** On the weak phone such a picture takes 0.4 s. It is in the way of a movement that
   begins meanwhile, and on a table the GPU works for a seventh of the time. (Now that the air comes out of a table there is
   such a picture under northern lights only.)
@@ -266,8 +261,9 @@ are with northern lights, since these come [out of an image](aurora.md#out-of-an
   there is an image. But it costs no more than the one in motion, and these pictures come 15 times a second anyway.
 
 The phones above are reckoned with the march, for that is what a tier is about. With the table a pixel computes 226
-numbers for its air at every tier, instead of 1,231 to 7,147, and reads three texels. What is left to choose is how many pixels
-there are, and [another controller](#what-chooses-the-scale) does that.
+numbers for its air at every tier, instead of 1,231 to 7,147, and reads three texels. What the controller should choose
+next is how many pixels there are: the next step of the [frame builder](frame.md), and of this crate. Until then it stays
+as it is.
 
 ## A smaller world, enlarged
 
@@ -275,10 +271,9 @@ On a weak phone what helps is to draw fewer pixels. So the world may be drawn sm
 and a second pass enlarges it. Names are drawn after that, as large and as sharp as ever: they are what people read.
 
 `Frame::scale` is the wish, from 0.5 to 1 of the width and the height, and `Frame::world` what came of it when the frame was built
-([`scale`](../../crates/atlas_frame/src/scale.rs)). A window chooses it by itself while something moves ([below](#what-chooses-the-scale)), or
-somebody says it: `atlas --scale 0.7`, on every system. Pictures without a window have all pixels unless somebody does. At the scale of 1 a frame
-is as it was before: with the same commands to the driver, and with no image, sampler, pass or program of all this
-(`e2e_a_world_that_is_not_enlarged_costs_nothing`).
+([`scale`](../../crates/atlas_frame/src/scale.rs)). For now somebody has to say it: `atlas --scale 0.7`, on every system. Nothing
+chooses it by itself yet, so **every program that nobody told otherwise draws as before**: with the same commands to the driver, and with no
+image, sampler, pass or program of all this (`e2e_a_world_that_is_not_enlarged_costs_nothing`).
 
 **What is where.** The image is as large as the picture, and each world is drawn in its upper left corner. The world's
 sides are multiples of 16 pixels. So another scale makes no object, writes no descriptor and allocates nothing, however often it changes
@@ -339,7 +334,6 @@ Vulkan promises such reading for all formats that the engine draws to but `A2R10
 | what | at the scale of 1 | enlarged | held by |
 |---|---:|---:|---|
 | memory of the GPU | 0 | 4 bytes for each pixel of the picture: 10.4 MB for 1080 x 2400, 18.0 MB for 1440 x 3120, 4.6 MB for 720 x 1600. 8 bytes in a linear target | `e2e_an_enlarged_world_costs_what_it_says` |
-| the same after 600 frames in a row with all pixels, some ten seconds of flight | 0 | the image has gone, with the passes that draw to it. The program stays, and four objects that read the image | `e2e_the_image_of_the_world_goes_when_nobody_enlarges` |
 | Vulkan objects | 0 | 8, the program that enlarges and the image's memory among them, and 2 for each kind of pass that a frame has needed | the same |
 | programs | 0 | 1, and the ones for names and for the panel in a pass without land, unless they are there | the same |
 | a frame: passes, draws, bytes of push constants | as before | 1, 1 and 16 more | the same |
@@ -353,12 +347,8 @@ Vulkan promises such reading for all formats that the engine draws to but `A2R10
 
 - A phone that this is for has not drawn with it. What the second pass costs there is a guess: a GPU that draws in tiles has to write
   the world to memory and to fetch it back, which it need not do for a picture of one pass.
-- The image is made for the first frame that wants it, and with it up to three programs. In the middle of a movement that would be a hitch. So a window
-  that chooses the scale by itself has them made right before its first picture, also where none will ever be enlarged. That one comes so much later, and the
-  line in a phone's log that says when it came counts these programs with the others. The first smaller picture of a movement makes a pass and a framebuffer all the same, for
-  each kind of pass that it needs. How long a phone takes for these two is not known.
-- That image goes when all pixels were drawn for long, and is made anew when they do not fit any more, in the middle of a movement. No program is. How long
-  a phone takes for these 10 to 18 MB is not known, and so it stays ten times as long as [those of depth](depth.md#what-exists-when).
+- The image is made for the first frame that wants it, and with it two programs. In the middle of a movement that would be a hitch. Whoever lets a
+  controller choose the scale has to make it before.
 - Enlarging mixes the numbers that a display gets, and not light. Between a bright pixel and a dark one that is a little too dark. Mixing light would take
   four reads and a curve for each. (In a linear target it is light.)
 - On an ordinary screen a line of one pixel stays one pixel of the world, which is up to two of the picture: no line is drawn narrower than that. (Which lines there are does not go by it.) On a phone, where it
@@ -374,151 +364,6 @@ Vulkan promises such reading for all formats that the engine draws to but `A2R10
 - The world of a small picture may be no smaller: below 336 pixels a step of 16 can be more than the tenth that it saves. Then it is
   drawn as large as the picture.
 
-## What chooses the scale
-
-[`atlas_frame::pace::Pace`](../../crates/atlas_frame/src/pace.rs) does, for every window in which nobody has said it: `--scale auto`, or nothing at all.
-`--scale 1` draws all pixels always, a number below that always so many, and the key 5 changes between all of them and as many as fit. (What
-somebody has chosen stays so [when Android has ended the program](android.md#where-it-was), and when a newer package is installed.) **Only while
-something moves**, and for 0.3 s after that. At rest every pixel is drawn, by the best tier, as before. An aurora over a camera
-at rest has 1/15 s for each picture, and all pixels. (A finger that lies still on the screen may go on at any time, so the picture stays as it is until 0.3 s
-after that has left, with the tier that it had and as many pixels. Under northern lights, which move by themselves, it has all pixels as soon as the finger
-pauses, and fewer again when it goes on.) Land that has just come, light and shadow that get finer, and eyes that get used to the dark count as something that
-moves: the world stays as small as it was until 0.3 s after the last of them.
-
-The key 5 draws nothing by itself when all is at rest: with all pixels that picture is the same. So what enlarges is made with the next picture then, which may
-be the first of a movement. That is so only for who has begun with `--scale 1`: else it was made before the first picture of all.
-
-A phone draws every pixel of its window. Until 2026-12-25 it drew no more than 1080 across, and the display enlarged that, with names, at rest and in
-motion, whether the GPU was quick or not.
-
-**What it learns** is one number: how much the GPU does in a second. A picture of so many pixels at such a tier took so long, and that makes
-the size of the next one. It wants the GPU busy for 88 % of the time, for that is what the rule wants that sets the clock of most: with less the clock goes
-down, and nobody ever sees that there was room for more ([governors](#governors)).
-
-- **Down** quickly, by no more than 6 % of the width from one picture to the next, also when a tier changes. **Up** slowly: from half to all pixels across in
-  3 s, and in 1.2 s where the clock has just gone up. What is seen is a scale that glides (`no_scale_leaps`). Three things are no glide. After a rest a movement
-  begins with the scale that fits. A GPU that says no times has steps, see below. And between 0.9 and 1 nothing is drawn.
-- **It pushes** where not all pixels fit, but more than the fewest do: for 0.3 s the GPU gets 3 % more of the width to do than it should. For the rule that sets the clock is
-  content with a GPU that has just enough to do, at whichever clock that is, and nobody would ever see that there is a higher one. If it does no more in a
-  second then, this is all there is. The controller forgets that bit by bit, and pushes again after ten seconds. A push does not bring back all pixels: the
-  step to those from nine tenths is a quarter more to do. They come back when they fit without one. So nothing goes to and fro there, whatever the second
-  pass costs (`a_dear_second_pass_makes_nothing_swing`).
-- **Where even the fewest pixels take a little more than a refresh** every other picture takes two. So the GPU is busy for about 71 % of the time, and the rule
-  leaves its clock where it is, though with a higher one it might do far more. The push above changes nothing there, for the fewest pixels are more to do than that
-  already. So once the world is as small as it gets the GPU gets as many pixels for 0.3 s as fill two refreshes. The world glides there, by 6 % a picture. If the clock comes up,
-  the scale goes on from there. Then this may be done again after 4 s, and if it was of no use after 4, 8, 16 s and so on up to 64. (Until 2026-12-26 it was not
-  done, and models of phones that are a little slower or quicker than *weak* had half the width for two minutes in a row and more, and 40 pictures a second, though they could show 58 at 0.7.
-  Now it is three seconds in a row at the most in those flights: `no_gpu_is_caught_at_a_low_clock`.)
-- **A GPU for which the fewest pixels are too many at its highest clock, too,** keeps the fewest. All pixels would be sharper, and far fewer pictures: half as quick
-  as *weak* it shows 40 a second over Europe, and 15 with all pixels (`a_gpu_that_is_too_slow_for_the_fewest_pixels_has_these`). Where they are just about right at the highest clock,
-  what is tried helps each time and not for long. There the world gets sharper and coarser again every four or five seconds.
-- **After a rest** the clock is low and climbs. The scale of the first pictures is the one that fits what the GPU did in the first picture after the rests before,
-  whichever time went by until that was known. A slower one is believed at once, and of a quicker one half. All pixels are drawn
-  for up to 0.3 s if three quarters of the width fit, for the picture at rest has them, and a clock that has come up may well do them, too.
-- **A rest of 0.2 s is one like any other.** (From 0.15 s without a picture on it is one.) So after it the scale is again what fitted the first picture after
-  the last rests, and not what the movement before had. Rests in a row mostly are of one kind, and then that is right: with a clock that
-  is still up as many pixels as in flight, and after long rests fewer. When short ones follow on long ones the first is
-  as coarse as after a long one, once, and the next is halfway to what would fit. When a long one follows on short ones its first pictures are too large, and
-  late, once (`the_first_pictures_after_a_rest_go_by_those_after_the_rests_before`).
-- **The very first picture says nothing.** It may wait for much that no other waits for. Nor does one for which a program was made, and what a
-  picture from before a rest took says nothing about after it.
-- **A GPU that says how long it took is believed.** If pictures come late all the same it has another reason, and fewer pixels would not help: something
-  else keeps the processor busy, or the display is slower than it was said to be. (Until 2026-12-25 such a picture was taken for a proof that the GPU says too little.
-  Then the world got small when something else was busy for a moment, and stayed small for good.)
-- **A display that is slower than the system says** is found out when 26 of 32 pictures take the same whole number of refreshes, two to five, and their mean is
-  that number to within 4 %, though the GPU would have been done after the first or is not even busy with the fewest pixels. Then a picture has so much time, for a minute.
-  After that it is found out anew, and as soon as pictures come quicker nothing of it is left. The system is asked how often the display shows a picture before each picture on
-  a phone, and once a second on a desk, where a window may be dragged to another display.
-- **A driver that says no times** gets four steps in the place of a glide: all pixels, then 0.85, 0.7 and 0.5 of the width. As long as nothing is late it keeps all of them, and the
-  tier that it began with. If 8 % of the time of 32 pictures is lost it goes a step down, and after 4 s in which none is a step up. That fewer pixels help is a guess
-  there, for lost time may have any reason. So it is a trial that can fail: if with the fewest still more than half as much is lost as before, all pixels come back at once, and lost
-  time says nothing for 8 s. When it fails again that is 16 s, and so on up to 64.
-- **Tiers** are left to [the controller that was there](frame.md#adaptive-quality-controller), which hears whether this one fits. A better one is tried after
-  it would have fitted with all pixels for two seconds, or at once if twice its work would: light and shadow come to the ground with 85 pictures, and a quick
-  GPU has a better tier after them. A tier that somebody has fixed stays, and only the scale changes. Where all tiers are one program, as by day with the
-  air out of a table, a better one costs nothing. So the best one is there after two seconds, also where the rule for tiers alone would stay at the lowest.
-
-What it does on the phones of this page, as the program is now: with the air out of a table, and so 672 instructions for a pixel by day. Two of them are real as far
-as [their logs](../PHONES.md#what-the-first-phone-said) say anything: their displays, their five images, and what their GPUs do in a second, reckoned from how
-long pictures took of which it is known what was in them. The rest of them is guessed as for the others. `cargo run -q -p pace --release` prints this, and a test
-holds the two against each other. **It is a model**, and none of it has been seen on a phone:
-
-| phone | pixels | pictures a second | late | longest | delay | scale | swings a minute | GPU busy | the tenth minute | with short rests |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| weak, small | all | 56.7 | 6 % | 183 ms | 45 ms | 1 |  | 77 % | 53.0 | 7 % late |
-| weak, small | by itself | 58.6 | 2 % | 200 ms | 44 ms | 0.83 | 9.2 | 75 % | 59.0 at 0.90 | 10 % late at 0.56 |
-| weak | all | 37.8 | 55 % | 217 ms | 56 ms | 1 |  | 87 % | 27.3 | 81 % late |
-| weak | by itself | 57.3 | 5 % | 200 ms | 44 ms | 0.69 | 14.5 | 79 % | 58.4 at 0.60 | 11 % late at 0.54 |
-| example | all | 47.1 | 26 % | 200 ms | 52 ms | 1 |  | 78 % | 40.1 | 52 % late |
-| example | by itself | 58.4 | 2 % | 183 ms | 43 ms | 0.79 | 11.0 | 78 % | 59.5 at 0.80 | 27 % late at 0.57 |
-| middle | all | 86.4 | 4 % | 167 ms | 32 ms | 1 |  | 72 % | 89.3 | 9 % late |
-| middle | by itself | 87.7 | 2 % | 167 ms | 31 ms | 0.90 | 6.7 | 74 % | 89.2 at 0.90 | 8 % late at 0.74 |
-| strong | all | 117.2 | 1 % | 167 ms | 28 ms | 1 |  | 46 % | 117.8 | 1 % late |
-| strong | by itself | 116.9 | 1 % | 158 ms | 28 ms | 1.00 | 2.0 | 45 % | 117.8 | 1 % late at 1.00 |
-| Mali-G710 | 1080 across | 118.0 | 1 % | 158 ms | 25 ms | 1 |  | 75 % | 119.4 | 10 % late |
-| Mali-G710 | all | 115.2 | 3 % | 167 ms | 25 ms | 1 |  | 86 % | 93.1 | 10 % late |
-| Mali-G710 | by itself | 118.9 | 1 % | 167 ms | 25 ms | 0.81 | 8.8 | 78 % | 119.4 at 0.81 | 1 % late at 0.55 |
-| PowerVR DXT-48 | 1080 across | 117.9 | 1 % | 167 ms | 25 ms | 1 |  | 60 % | 118.2 | 0 % late |
-| PowerVR DXT-48 | all | 118.7 | 1 % | 158 ms | 25 ms | 1 |  | 71 % | 118.9 | 3 % late |
-| PowerVR DXT-48 | by itself | 117.3 | 1 % | 158 ms | 25 ms | 0.99 | 2.5 | 70 % | 118.9 | 4 % late at 1.00 |
-| example, says 0 | all | 47.3 | 26 % | 183 ms | 66 ms | 1 |  | 78 % | 40.1 | 52 % late |
-| example, says 0 | by itself | 57.6 | 4 % | 167 ms | 56 ms | 0.65 | 13.1 | 71 % | 59.2 at 0.50 | 32 % late at 0.81 |
-| example, says a third | all | 46.9 | 26 % | 217 ms | 64 ms | 1 |  | 78 % | 40.1 | 52 % late |
-| example, says a third | by itself | 46.9 | 25 % | 200 ms | 63 ms | 1.00 | 0.2 | 77 % | 40.1 | 52 % late |
-
-- *Pixels*: *1080 across* is what a phone drew until 2026-12-25, for the two that have more. *All*: every pixel, always (`--scale 1`). *By itself*: this.
-- *Scale* is that of the width and of the height, on average, and only while something moves. *Swings*: how often in a minute it has gone one way by a tenth and then turns.
-  These flights have a movement that begins every four seconds, and a new one begins with another scale than a rest: 13 of them.
-- *Delay*: from reading the input to where it is seen.
-- *The tenth minute* of a flight without a rest, when the phone is hot, and at which scale.
-- *With short rests*: how much is late, and at which scale, in 40 s over Europe with a finger that is on the screen and off it again: five rests of 0.2 s, one of half a second, one of a whole one
-  and one of more than three, again and again. It is not in the other columns. The first pictures after a rest are most of what is late there: as the clock falls and climbs within half a second, what fitted after one rest
-  does not always fit after the next one.
-
-**Heat.** After ten minutes without a rest the model of the Mali-G710 with all pixels has 93 pictures a second, for the heat holds its clock down. With the
-scale by itself it has 119 at 0.81, as many as with 1080 across. What gives way in the heat is the size of the world, and not the number of the pictures. How a
-real phone gets rid of its heat is not known here, and a flight of ten minutes on one would say it.
-
-**How far down.** Half the width and the height is a quarter of the pixels. Looked at on 2026-12-25 at 1, 0.9, 0.7 and 0.5, as pictures of 1440 x 3120 at 560 to
-an inch: Switzerland by day from 1,500 km and low over the Alps, northern lights from 400 km and from 9,000 km. Names are the same in all of them. At 0.9 no difference
-was seen. At 0.5 borders, coasts and rivers are where they were and as wide, with edges that are softer by about a pixel. The narrowest rivers get
-paler, and the grid's lines wider. From 9,000 km the northern lights have faint ribs across them at 0.7 and hardly any at 0.5. Why has not been
-looked into. (A texel of their image has two pixels of the smaller world there, so it is wider than in the picture.)
-All of that was seen side by side and enlarged. A half is taken to be enough for a picture that moves and is there for 8 ms, and to be the end: below
-it names would stand sharp over a map that is not. These were pictures in files: what an eye makes of one that moves, gets
-softer and is sharp again on a phone, nobody has seen yet.
-
-**On a desk** the picture itself still has one pixel for each point, also on a display that has two or more, unless `--high-density` is given
-([window](window.md)). With the scale by itself it could have all of them there, too. That was tried on 2026-12-25 on a Mac with two pixels to a point, on the
-program of before this. The tests that open a window compare its pictures with ones that have a pixel for each point. Of the first 20 of them 14 failed that
-pass without it, 11 of these in `window.rs`; then the trial was ended. They also draw on a GPU made of software, which would have four times as much to do. So it takes three things: an option that asks for one pixel
-for each point, that option in the 15 places where tests of `atlas_app` start a window, and other words for `e2e_window_draws_lines_as_wide_as_its_display_is_dense`,
-which holds what is there without an option. None of it has been done.
-
-### What it does not see
-
-- **A GPU that says too short times is not found out.** It gets all pixels, or too many of them, and is late. The model of the example that says a third of its times has 46.9
-  pictures a second and 25 % of them late, as with all pixels. Before 2026-12-25 the controller took lost time for a proof, and it had 57.5 and 3 %. That was given up,
-  for the same proof was found on phones that say what is so whenever something else was busy, and nobody could tell one from the other. That some GPUs say 0 is known, and 0 counts as no
-  time. Various Android devices are said to report suspiciously little, too, when they are asked inside of a render pass ([times of 0](../DRIVERS.md#known-of-phones-drivers)). This engine asks
-  outside, and no log of a phone that is known here shows such a GPU. The log of Atlas Debug says how many pictures of the last minute came late though GPU and program say that they were
-  quick (`12 late for no reason`). If that is much on a phone in every flight, it is one of these, or its display is slower than the system says.
-- **A GPU that says 10 to 20 % too little can be worse off than with all pixels.** When 26 of 32 pictures take two refreshes that counts as a slower display, and then there is more to
-  do. The model of the example that says 0.85 of its times has 47.1 pictures a second and 27 % late. While lost time was a proof it had 57.1 and 4 %. The one in the middle that says 0.8 has 78.6 and 13 %, and
-  86.4 and 4 % with all pixels. It is the same where the system's own drawing takes 1.5 ms or more of the GPU for each of 120 pictures a second: then there are 60.
-- **A GPU without times that is too slow gets all pixels back now and again.** What is lost with the fewest is held against what was lost at first, and that may have been over an easier view. Where all pixels
-  take 1.8 refreshes and then 4.2, there are 12 pictures a second and not 30 for 11 to 13 s, again and again: for 16 to 20 % of five minutes. In the flights of this page it
-  is 0.5 % of the time, and 9 s at the longest.
-- **Android 10 on a display of 90 Hz** is believed to say 60 (read, not seen). A GPU with times that takes 12 to 20 ms for all pixels has 45 pictures a second there at 0.86 to 1. While lost time was a proof it had 90 at 0.63 to 0.83.
-- **A driver whose times do not get shorter with fewer pixels**, because it counts the wait for the display, has the fewest pixels soon and for good. That there is one is not known.
-- **Pictures that take more than 0.15 s each** all count as the first after a rest. So no tier changes there, and a GPU that would need 0.1 s at the lowest tier stays at
-  0.2 s if it began with a better one. Phones begin with the lowest one.
-- **Short rests stay the hardest.** The model of the example has 27 % of its pictures late there at 0.57 of the width, and 52 % with all pixels. In a rest of 0.2 s its clock falls to
-  the lowest, 0.28 of the highest. A quarter of the pixels then takes nine tenths of the time that all of them take at the highest, which is more than a sixtieth of a second. So every other
-  picture is late, and that alone does not bring the clock up, however often its rule looks: it takes more to do, as said above, and that is tried no more than once in four seconds.
-- **A slower display costs pixels until it is found out**, and that is up to a second or two in every minute. On the models that are told 120 pictures a second and show 60 the
-  scale is up to 0.1 less than on those that are told what is so.
-
 ## Known flaws
 
 - It is a model. The GPU's clocks, the heat and the hiccups are guesses, and a real GPU has caches, tiles
@@ -529,5 +374,5 @@ which holds what is there without an option. None of it has been done.
   0.1 s, so there the flight itself slows down.
 - An aurora over a camera at rest, which has a controller of its own, is not in it. Nor is the time that
   Android itself needs to bring a picture to the glass.
-- What the program does is said twice, in `fly.rs` and here. The tests that compare them know
-  some of its lines and an order, not what they mean.
+- What the program does is said twice, in `fly.rs` and here. The test that compares them knows
+  twenty-one lines and an order, not what they mean.

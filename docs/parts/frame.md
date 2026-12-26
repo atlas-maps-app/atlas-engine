@@ -38,7 +38,7 @@ trusted:
   (`e2e_a_frame_with_relief_that_does_not_fit_is_refused`).
 
 - `Frame::scale` is the wish for a world that is drawn smaller than the picture and
-  [enlarged](pace.md#a-smaller-world-enlarged), and stays from frame to frame. In a window [`pace::Pace`](pace.md#what-chooses-the-scale) says it. `Frame::world` is the size that came of it. The engine
+  [enlarged](pace.md#a-smaller-world-enlarged), and stays from frame to frame. `Frame::world` is the size that came of it. The engine
   refuses one that has no room in its image (`e2e_a_world_without_room_is_refused`).
 
 - `Features`: which parts are on. `ALL` is the foundation (atmosphere and
@@ -228,17 +228,16 @@ from tier 3 down to 1 for ever with milestone 2, to tier 2 and no further now.
   costs: a hand-built frame may hold thirty-two packets of 8192 x 128
   samples. `build_frame` never asks for more than one packet of 32.
 - The adaptive controller steers the quality tier of `atlas --window` by GPU
-  time (`docs/parts/window.md`), so far on the CPU driver only. While something moves
-  [`pace::Pace`](pace.md#what-chooses-the-scale) does, which says how large the world is drawn, too, and leaves the tiers to
-  this one: it hears no time then, but whether this tier fits.
+  time (`docs/parts/window.md`), so far on the CPU driver only. Resolution
+  scaling is not an axis yet.
 - The controller must not be fed the interval between presented frames: with
   vsync that is never below 1 T, so there is never headroom and quality never
   rises (simulated: tier 0 for ever where tier 2 fits). It needs the time spent
   working on the frame.
 - **With the air out of a table a tier says nothing any more**, but how many samples northern lights get where a pixel sees more
   than 9 km of them: from nearer by they come [out of an image](aurora.md#out-of-an-image). The
-  controller goes on choosing, and nothing changes: not the picture, nor what it costs
-  ([pace](pace.md#what-a-tier-still-says)). What gives way is the size of the world.
+  controller goes on choosing, and nothing changes: not the picture, nor what it costs. What it needs is
+  another thing to choose ([pace](pace.md#what-a-tier-still-says)).
 - **Without the table every tier change is a visible step in brightness.** In SDR over the day
   side, 0 to 1 changes 52 to 78 % of the lit channels by 2 or more codes (mean +1.5 to +2.0,
   at most 38), 1 to 2 changes 1 to 5 % (at most 14), 2 to 3 hardly any. A try that

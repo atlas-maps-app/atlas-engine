@@ -42,7 +42,7 @@ of the same files. So what it measures is what the other one would. What is not 
 | its version | `0.1.0` | `0.1.0-debug-0123abcd`: from which commit it is |
 | its number for Android | a larger one for each version | always 1 |
 | the names of its functions | in a file beside it | in its library |
-| its key | of the machine that has made it | [in this repository](../../xtask/src/apk/public-key-proves-nothing.txt) |
+| its key | in a release [one that lasts](../RELEASES.md#the-key-of-androids-packages), else of the machine that has made it | [in this repository](../../xtask/src/apk/public-key-proves-nothing.txt) |
 
 - **Both can be on one phone.** For Android they are two programs, each with files of its own.
 - **Each debug package takes the place of any other**, and the logs stay. For that Android wants [the same
@@ -66,16 +66,15 @@ of the same files. So what it measures is what the other one would. What is not 
 
 | bytes | for everybody | the debug package |
 |---|---|---|
-| the library | 674,648 | 1,081,704 |
+| the library | 666,216 | 1,066,080 |
 | of that: the log, the panel, and the page after a start that has failed | | 132,432 |
 | of that: the names of its functions | | 267,432 |
-| all of it | 10,282,263 | 10,691,863 |
-| budget for the library and for all of it | 676,000 and 10,283,000 | 1,100,000 and 10,710,000 |
+| all of it | 10,278,167 | 10,675,479 |
+| budget for the library and for all of it | 667,000 and 10,279,000 | 1,100,000 and 10,710,000 |
 
 It is read back like the other one, against [a manifest of its own](../../xtask/src/apk/manifest_debug.txt). In its
 library there have to be some words that only the log has, and in the one for everybody there may be none of them.
-`xtask ci` makes and checks both and the one [with internet](android.md#the-one-that-can-use-the-internet), and so does `xtask release --phone` for a release, with
-nothing in it that belongs to somebody else: `--finer` is for a phone of one's own.
+`xtask ci` makes and checks both and the one [with internet](android.md#the-one-that-can-use-the-internet), and so does `xtask release --phone` for a release.
 
 ## Off means absent
 
@@ -138,11 +137,9 @@ something is wrong:
   one of the three ends. (While something moves that is 100 bytes every two seconds, so it takes four hours. Until
   2026-12-25 it was twice a second, and seven of ten lines in the first log that somebody has handed on.) The oldest files
   go. Beside them there is what the system's log had of the last crash (below), 1,500 lines at most.
-- **On a phone that is full the oldest log makes room for the new one.** The old files move on only once there is
-  something in the new one. If the phone is full the oldest of the eight goes first, as it does at every start in any
-  case, and it is tried once more. If that was not room enough no other one goes: then this start has no log, and the
-  system's log says why. (Without a file there is no page either [after a start that has
-  failed](#after-a-start-that-has-not-gone-well), neither in this one nor because of it.)
+- **A phone that is full loses no log.** The old files move on only once there is something in the new one. If nothing
+  can be written this start has none, and the system's log says why. (Without a file there is no page either
+  [after a start that has failed](#after-a-start-that-has-not-gone-well), neither in this one nor because of it.)
 - **A line asks for no memory.** If the phone gets full while the program runs, the log says so once, and the program
   goes on.
 

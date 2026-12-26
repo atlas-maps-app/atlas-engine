@@ -1,8 +1,0 @@
-# A picture that is late since the GPU took too long counts as one that was late for no reason, and the log blames the display.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_picture_that_is_late_for_no_reason_is_counted
---- find
-        interval > 1.5 * said && gpu < 0.97 * said
---- replace
-        interval > 1.5 * said
---- end

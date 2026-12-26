@@ -149,7 +149,6 @@ pub struct Painted {
 
 pub(super) struct Things {
     pub folder: Option<PathBuf>,
-    pub room: Option<u64>,
     pub long_enough: Option<Duration>,
     /// The last picture that was painted by hand, and for how many more there is no memory.
     painted: Option<Painted>,
@@ -195,7 +194,6 @@ impl Things {
         };
         Self {
             folder,
-            room: None,
             long_enough: None,
             painted: None,
             no_canvas: 0,
@@ -259,15 +257,6 @@ pub fn crash(crash: &Crash) {
 /// [`Model::long_enough`](super::Model::long_enough)
 pub fn long_enough() -> Option<Duration> {
     android().things().debug.long_enough
-}
-
-/// Whether there is room on this phone for all that is in the program's folder by now: [`Model::room`](super::Model::room).
-pub fn has_room() -> Result<(), atlas_sys::Error> {
-    let android = android();
-    let things = android.things();
-    let files = things.debug.folder.iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flatten();
-    let there: u64 = files.filter_map(|file| file.ok()?.metadata().ok()).map(|about| about.len()).sum();
-    if things.debug.room.is_some_and(|room| there > room) { Err(atlas_sys::Error::NO_ROOM) } else { Ok(()) }
 }
 
 /// The file in which this phone says what is where in memory.

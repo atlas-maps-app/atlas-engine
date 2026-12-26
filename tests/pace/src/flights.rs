@@ -202,57 +202,6 @@ fn along(path: impl Fn(f64) -> Camera) -> impl FnMut(f64, &mut Camera) -> bool {
     }
 }
 
-fn from(lat: f64, lon: f64, height: f64, heading: f64, pitch: f64) -> Camera {
-    // 35 degrees across, as a phone is held.
-    let fov_y = 2.0 * (17.5f64.to_radians().tan() * 2400.0 / 1080.0).atan();
-    Camera::from_geodetic(Geodetic::from_degrees(lat, lon, height), heading.to_radians(), pitch.to_radians(), 0.0, fov_y)
-}
-
-/// Where three of the flights begin: latitude, longitude, height, and how far the camera looks up.
-const THE_GLOBE: [f64; 4] = [20.0, 10.0, 1.7e7, -90.0];
-const EUROPE: [f64; 4] = [52.0, 15.0, 4.0e6, -90.0];
-const FINLAND: [f64; 4] = [60.2, 22.0, 2.0e4, -20.0];
-
-/// Movements, and how long nothing moves after each, in moments. A tap moves the map for a fifteenth of a second.
-const TOUCHES: [(u32, u32); 8] = [(30, 12), (30, 12), (4, 12), (4, 12), (60, 30), (45, 12), (90, 60), (30, 200)];
-
-/// Over Europe with a finger that is on the screen and off it again: with rests of a fifth of a second, which are too short for a picture at rest,
-/// of half a second and one, and of more than three. It is none of [`flights`], so what these come to is what it was without it.
-pub fn restless(further_north: f64, brighter: f32) -> Flight {
-    let path = |s: f64| from(52.0 + further_north, 15.0 + 4.0 * s, 4.0e6, 10.0 * s, -90.0);
-    let round = TOUCHES.iter().map(|(moves, rests)| moves + rests).sum::<u32>();
-    let mut flown = 0.0;
-    fly("short rests", 40, (DAY, brighter), path(0.0), move |now, camera| {
-        let mut moment = (now * MOMENTS).round() as u32 % round;
-        let mut touches = TOUCHES.iter();
-        let moves = loop {
-            let (moves, rests) = touches.next().expect("less than all of them");
-            if moment < moves + rests {
-                break moment < *moves;
-            }
-            moment -= moves + rests;
-        };
-        if moves {
-            flown += 1.0 / MOMENTS;
-            *camera = path(flown);
-        }
-        moves
-    })
-}
-
-/// The way of the first three of [`flights`], for so many seconds: long enough to see whether a phone gets out of what it once is in. None of
-/// these is in a table.
-pub fn long(name: &'static str, seconds: u32, further_north: f64, brighter: f32) -> Flight {
-    let [lat, lon, height, pitch] = match name {
-        "the globe" => THE_GLOBE,
-        "Europe" => EUROPE,
-        "Finland" => FINLAND,
-        _ => unreachable!("no such flight: {name}"),
-    };
-    let path = move |s: f64| from(lat + further_north, lon + 1.0e-6 * height * s, height, 10.0 * s, pitch);
-    fly(name, seconds, (DAY, brighter), path(0.0), along(path))
-}
-
 /// All flights, the last two for special purposes: a phone that lies on a table, and ten minutes in
 /// which it gets hot.
 pub fn flights() -> Vec<Flight> {
@@ -264,7 +213,12 @@ pub fn flights() -> Vec<Flight> {
 pub fn nudged(further_north: f64, brighter: f32) -> Vec<Flight> {
     use Motion::*;
     let (day, night) = ((DAY, brighter), (NIGHT, brighter));
-    let at = |lat: f64, lon: f64, height: f64, heading: f64, pitch: f64| from(lat + further_north, lon, height, heading, pitch);
+    // 35 degrees across, as a phone is held.
+    let fov_y = 2.0 * (17.5f64.to_radians().tan() * 2400.0 / 1080.0).atan();
+    let at = |lat: f64, lon: f64, height: f64, heading: f64, pitch: f64| {
+        let place = Geodetic::from_degrees(lat + further_north, lon, height);
+        Camera::from_geodetic(place, heading.to_radians(), pitch.to_radians(), 0.0, fov_y)
+    };
     // Over a place, slowly turning.
     let over = |name, time, [lat, lon, height, pitch]: [f64; 4]| {
         let path = move |s: f64| at(lat, lon + 1.0e-6 * height * s, height, 10.0 * s, pitch);
@@ -299,9 +253,9 @@ pub fn nudged(further_north: f64, brighter: f32) -> Vec<Flight> {
         at(lat, 5.0 + 0.05 * s, height, 90.0 + 20.0 * (s * 0.05).sin(), -20.0)
     };
     vec![
-        over("the globe", day, THE_GLOBE),
-        over("Europe", day, EUROPE),
-        over("Finland", day, FINLAND),
+        over("the globe", day, [20.0, 10.0, 1.7e7, -90.0]),
+        over("Europe", day, [52.0, 15.0, 4.0e6, -90.0]),
+        over("Finland", day, [60.2, 22.0, 2.0e4, -20.0]),
         over("an aurora", night, [60.0, 20.0, 4.0e5, -15.0]),
         fly("down and up", 40, day, at(47.0, 11.0, 1.7e7, 0.0, -90.0), by_hand(&descent, &[])),
         fly("turning", 30, day, at(47.0, 11.0, 1.1e4, 0.0, -5.0), by_hand(&turning, &[])),

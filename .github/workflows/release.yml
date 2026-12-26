@@ -3,7 +3,8 @@
 # which `tests.yml` has passed there. `docs/RELEASES.md` says how, and what is in a release.
 #
 # What makes the programs may do nothing to the repository. The last job may add a release. It
-# makes nothing itself, and starts no program of this repository. `tests/e2e/tests/rules.rs` holds this file to that.
+# makes nothing itself, and starts no program of this repository. And one step has the key that Android's packages
+# are signed with, in a job that may do nothing else. `tests/e2e/tests/rules.rs` holds this file to that.
 name: release
 
 on:
@@ -62,7 +63,7 @@ jobs:
           sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers
           dpkg-query --show mesa-vulkan-drivers
       - name: Make the archive and try it
-        run: cargo run -q -p xtask -- release --out files
+        run: cargo run --locked -q -p xtask -- release --out files
       - name: Keep it for the last job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -74,6 +75,10 @@ jobs:
     needs: ready
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Here is the key. The settings of the repository give it to nothing but `main`.
+    environment:
+      name: release
+      deployment: false
     steps:
       - name: Fetch the commit
         run: |
@@ -83,8 +88,27 @@ jobs:
           rustc --version
       - name: Fetch what Rust needs for phones
         run: rustup target add aarch64-linux-android
-      - name: Make the three packages and read them back
-        run: cargo run -q -p xtask -- release --phone --out files
+      - name: Build what makes them before the key is here
+        run: cargo build --locked -q -p xtask
+      - name: Make the three packages and sign them and read them back
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ATLAS_KEY: ${{ runner.temp }}/key.p12
+          ATLAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          (umask 077; printf %s "$ANDROID_KEY" | base64 -d > "$ATLAS_KEY")
+          unset ANDROID_KEY
+          target/debug/xtask release --phone --out files
+          rm "$ATLAS_KEY"
+      - name: See whose key they have when ours is gone again
+        run: |
+          ours="$(sed -n 's/^    \([0-9a-f]\{64\}\)$/\1/p' docs/RELEASES.md)"
+          test -n "$ours" || { echo "docs/RELEASES.md does not say whose key it is"; exit 1; }
+          for signer in "$ANDROID_HOME"/build-tools/*/apksigner; do :; done
+          for file in files/*-android-arm64.apk files/*-android-arm64-internet.apk; do
+            theirs="$("$signer" verify --print-certs "$file" | sed -n 's/^.* certificate SHA-256 digest: //p' | sort -u)"
+            test "$theirs" = "$ours" || { echo "$file is signed with the key $theirs"; exit 1; }
+          done
       - name: Keep it for the last job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

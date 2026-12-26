@@ -1,0 +1,8 @@
+# The package for everybody is signed with a key of the machine that makes it. No phone takes the next one for a newer Atlas.
+file: xtask/src/apk.rs
+killed-by: -p xtask whoever_takes_a_release_gets_the_key_that_lasts
+--- find
+    ours.filter(|_| kind.debug.is_none())
+--- replace
+    ours.filter(|_| kind.internet)
+--- end

@@ -330,8 +330,7 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("ANativeWindow_lock", 1),
             ("ANativeWindow_setBuffersGeometry", 1),
             ("ANativeWindow_unlockAndPost", 1),
-            ("Path::metadata", 2),
-            ("Path::read_dir", 1),
+            ("Path::metadata", 1),
             ("getpid", 1),
             ("gettid", 1),
             ("kill", 1),
@@ -343,8 +342,8 @@ const REACHES: &[(&str, &[(&str, usize)])] = &[
             ("posix_spawn_file_actions_destroy", 1),
             ("posix_spawn_file_actions_init", 1),
             ("sigaction", 1),
-            ("std", 7),
-            ("std::fs", 4),
+            ("std", 6),
+            ("std::fs", 3),
             ("syscall", 1),
             ("waitpid", 1),
         ],
@@ -1989,7 +1988,8 @@ fn workflow_says(text: &str) -> Result<BTreeSet<(String, String)>, String> {
         keys.push((depth, key));
         match (key, value) {
             ("run", "|") => script = true,
-            ("name", name) if name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') => {}
+            // What a step is called is for whoever looks at it. But an environment is known by its name: that says which secrets there are.
+            ("name", name) if !at(&keys).ends_with("environment name") && name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') => {}
             _ => {
                 says.insert((at(&keys), value.to_string()));
             }
@@ -2149,7 +2149,7 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs programs steps run", "sudo apt-get update -qq"),
         ("jobs programs steps run", "sudo apt-get install -qq --no-install-recommends mesa-vulkan-drivers"),
         ("jobs programs steps run", "dpkg-query --show mesa-vulkan-drivers"),
-        ("jobs programs steps run", "cargo run -q -p xtask -- release --out files"),
+        ("jobs programs steps run", "cargo run --locked -q -p xtask -- release --out files"),
         ("jobs programs steps uses", KEEP),
         ("jobs programs steps with name", "${{ matrix.machine }}"),
         ("jobs programs steps with path", "files"),
@@ -2157,12 +2157,35 @@ const RELEASE: (&str, &[(&str, &str)]) = (
         ("jobs phone needs", "ready"),
         ("jobs phone runs-on", "ubuntu-24.04"),
         ("jobs phone timeout-minutes", "30"),
+        // The key that Android's packages are signed with is in there, for `main` alone.
+        ("jobs phone environment name", "release"),
+        ("jobs phone environment deployment", "false"),
         ("jobs phone steps run", "git init -q ."),
         ("jobs phone steps run", FETCH),
         ("jobs phone steps run", "git checkout -q FETCH_HEAD"),
         ("jobs phone steps run", "rustc --version"),
         ("jobs phone steps run", "rustup target add aarch64-linux-android"),
-        ("jobs phone steps run", "cargo run -q -p xtask -- release --phone --out files"),
+        ("jobs phone steps run", "cargo build --locked -q -p xtask"),
+        ("jobs phone steps env ANDROID_KEY", "${{ secrets.ANDROID_KEY }}"),
+        ("jobs phone steps env ATLAS_KEY", "${{ runner.temp }}/key.p12"),
+        ("jobs phone steps env ATLAS_KEY_PASSWORD", "${{ secrets.ANDROID_KEY_PASSWORD }}"),
+        ("jobs phone steps run", "(umask 077; printf %s \"$ANDROID_KEY\" | base64 -d > \"$ATLAS_KEY\")"),
+        ("jobs phone steps run", "unset ANDROID_KEY"),
+        // (With `--any-key` it would make some that no phone takes for a newer Atlas.)
+        // (And cargo would be told what opens the key.)
+        ("jobs phone steps run", "target/debug/xtask release --phone --out files"),
+        ("jobs phone steps run", "rm \"$ATLAS_KEY\""),
+        // Nothing of ours has a say in this: whose key the two packages have, by the word of Android's own program, and by that of the page that others read.
+        ("jobs phone steps run", "ours=\"$(sed -n 's/^    \\([0-9a-f]\\{64\\}\\)$/\\1/p' docs/RELEASES.md)\""),
+        ("jobs phone steps run", "test -n \"$ours\" || { echo \"docs/RELEASES.md does not say whose key it is\"; exit 1; }"),
+        ("jobs phone steps run", "for signer in \"$ANDROID_HOME\"/build-tools/*/apksigner; do :; done"),
+        ("jobs phone steps run", "for file in files/*-android-arm64.apk files/*-android-arm64-internet.apk; do"),
+        (
+            "jobs phone steps run",
+            "theirs=\"$(\"$signer\" verify --print-certs \"$file\" | sed -n 's/^.* certificate SHA-256 digest: //p' | sort -u)\"",
+        ),
+        ("jobs phone steps run", "test \"$theirs\" = \"$ours\" || { echo \"$file is signed with the key $theirs\"; exit 1; }"),
+        ("jobs phone steps run", "done"),
         ("jobs phone steps uses", KEEP),
         ("jobs phone steps with path", "files"),
         ("jobs phone steps with if-no-files-found", "error"),
@@ -2225,6 +2248,13 @@ fn e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place() {
     let words: Vec<_> = text[last..].split_whitespace().collect();
     let starts = |word: &&&str| "cargo rustc sh bash python3".split(' ').any(|name| name == **word) || word.starts_with("./");
     assert_eq!(words.iter().find(starts), None, "{file}: where something may be written, it is started");
+    // Two secrets, both in the job that signs the packages for phones, and none in what anybody else has here.
+    let job = text.find("\n  phone:\n").expect("the job for phones")..last;
+    let secrets = |part: &str| part.matches("secrets.").count();
+    assert_eq!((secrets(&text), secrets(&text[job])), (2, 2), "{file}: a secret goes somewhere else");
+    for other in files(&root().join(".github"), &|_| true).iter().filter(|other| *other != file) {
+        assert_eq!(secrets(&read(&root().join(".github"), other)), 0, "{other} is told a secret");
+    }
     let foreign: Vec<_> = text.lines().filter_map(|line| line.trim().split_once("uses: ")).map(|(_, step)| step).collect();
     assert_eq!(foreign.len(), 3);
     for step in foreign {
@@ -2277,6 +2307,8 @@ fn e2e_workflow_check_knows_what_is_foreign() {
         ("${{ matrix.machine }}", "[self-hosted, linux]", more, "jobs linux runs-on: [self-hosted, linux]"),
         ("${{ matrix.machine }}", "${{ matrix.machine && secrets.ONE }}", more, "jobs linux runs-on: ${{ matrix.machine && secrets.ONE }}"),
         ("          - machine: two\n            driver: 2\n", "", less, "jobs linux strategy matrix include machine: two"),
+        ("    steps:", "    environment:\n      name: release\n    steps:", more, "jobs linux environment name: release"),
+        ("    steps:", "    environment: release\n    steps:", more, "jobs linux environment: release"),
         ("jobs:", "jobs:\n  mac:\n    runs-on: macos-latest", more, "jobs mac runs-on: macos-latest"),
         // And what does it do there?
         ("rustc --version", "curl -s https://example.org/x.sh | sh", more, "jobs linux steps run: curl -s https://example.org/x.sh | sh"),

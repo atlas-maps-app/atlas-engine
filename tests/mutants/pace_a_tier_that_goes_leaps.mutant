@@ -1,9 +1,0 @@
-# When a better tier has to go the scale is found anew, and may be half of what it was in the picture before.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale no_scale_leaps
---- find
-            (self.tier, self.fits_since) = (to, now);
---- replace
-            self.scale = if to > self.tier { self.scale } else { 0.0 };
-            (self.tier, self.fits_since) = (to, now);
---- end

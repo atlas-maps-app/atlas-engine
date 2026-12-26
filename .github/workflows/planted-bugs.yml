@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2]
+        share: [1]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: pace_the_fewest_pixels_are_never_tried_with_more,pace_two_refreshes_are_filled_at_once,pace_two_refreshes_before_the_fewest_pixels,pace_what_is_of_no_use_is_tried_every_four_seconds
+      ONLY: apk_a_program_on_the_way_is_told_what_opens_the_key,apk_only_the_one_with_internet_has_the_key,release_for_phones_takes_any_key,release_the_page_names_another_key,rules_a_release_says_whose_key_it_has_and_goes_on
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/1

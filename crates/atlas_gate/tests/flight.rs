@@ -36,34 +36,29 @@ fn read(bytes: &[u8]) -> Result<Flight, Refused> {
     flight(bytes, PARTS, TIERS)
 }
 
-/// What the description says of these numbers, as a program with these parts leaves them, and of a world whose size goes by itself. (Version 1
-/// ended with the tier, and what it left let a newer program go on without its newest part. Version 2 ended with the parts that there were.)
-fn written(long: [f64; 8], exposure: f32, short: [u32; 2]) -> Vec<u8> {
-    written_at(long, exposure, short, 0.0)
-}
-
-fn written_at(long: [f64; 8], exposure: f32, [parts, tier]: [u32; 2], scale: f32) -> Vec<u8> {
-    let mut out = b"FLIGHT\0\x03".to_vec();
+/// What the description says of these numbers, as a program with these parts leaves them. (Of version 2, which also says which parts
+/// there were. Version 1 ended with the tier, and what it left let a newer program go on without its newest part.)
+fn written(long: [f64; 8], exposure: f32, [parts, tier]: [u32; 2]) -> Vec<u8> {
+    let mut out = b"FLIGHT\0\x02".to_vec();
     long.iter().for_each(|number| out.extend(number.to_le_bytes()));
     out.extend(exposure.to_le_bytes());
     out.extend(parts.to_le_bytes());
     out.extend(tier.to_le_bytes());
     out.extend(PARTS.to_le_bytes());
-    out.extend(scale.to_le_bytes());
     out
 }
 
 /// The same, left by a program that had other parts.
 fn of_a_program_with(parts: u32, bytes: &[u8]) -> Vec<u8> {
-    [&bytes[..84], &parts.to_le_bytes(), &bytes[88..]].concat()
+    [&bytes[..84], &parts.to_le_bytes()].concat()
 }
 
 /// All of it, to the last bit.
 fn bits(flight: &Flight) -> Vec<u64> {
-    let Flight { pos: DVec3 { x, y, z }, orient, moved, exposure, parts, known, tier, scale } = *flight;
+    let Flight { pos: DVec3 { x, y, z }, orient, moved, exposure, parts, known, tier } = *flight;
     let long = [x, y, z, orient.x, orient.y, orient.z, orient.w, moved].map(f64::to_bits);
-    let fixed = [exposure, scale].map(|fixed| fixed.map_or(u64::MAX, |number| u64::from(number.to_bits())));
-    long.into_iter().chain(fixed).chain([tier.map_or(u64::MAX, u64::from), u64::from(parts), u64::from(known)]).collect()
+    let short = [exposure.map_or(u64::MAX, |e| u64::from(e.to_bits())), tier.map_or(u64::MAX, u64::from)];
+    long.into_iter().chain(short).chain([parts, known].map(u64::from)).collect()
 }
 
 fn square(q: DQuat) -> f64 {
@@ -86,13 +81,11 @@ fn e2e_a_flight_goes_on_where_it_was() {
             parts: r.next() as u32 & PARTS,
             known: PARTS,
             tier: Some((r.next() % 5) as u8).filter(|tier| *tier < TIERS),
-            scale: (r.next() % 2 == 0).then_some(r.range(0.5, 1.0) as f32),
         };
         let bytes = flight.bytes();
         let (DVec3 { x, y, z }, q) = (flight.pos, flight.orient);
         let last = [flight.parts, flight.tier.map_or(0, |tier| u32::from(tier) + 1)];
-        let long = [x, y, z, q.x, q.y, q.z, q.w, flight.moved];
-        let want = written_at(long, flight.exposure.unwrap_or(0.0), last, flight.scale.unwrap_or(0.0));
+        let want = written([x, y, z, q.x, q.y, q.z, q.w, flight.moved], flight.exposure.unwrap_or(0.0), last);
         assert_eq!(bytes[..], want, "{flight:?}");
         let back = read(&bytes).unwrap_or_else(|refused| panic!("{refused}: {flight:?}"));
         assert_eq!(bits(&back), bits(&flight));
@@ -154,11 +147,7 @@ fn e2e_every_broken_rule_of_a_flight_is_named() {
     assert_eq!((good.len(), flight.bytes()[..].to_vec()), (FLIGHT, good.clone()));
     assert_eq!((flight.exposure, flight.parts, flight.known, flight.tier), (Some(2.5), PARTS, PARTS, Some(TIERS - 1)));
     let free = read(&written(long, 0.0, [0, 0])).expect("nothing is fixed");
-    assert_eq!((free.exposure, free.parts, free.tier, free.scale), (None, 0, None, None));
-    // As large as the options allow, both ends with them.
-    for scale in [0.5, 0.75, 1.0] {
-        assert_eq!(read(&written_at(long, exposure, short, scale)).map(|flight| flight.scale), Ok(Some(scale)));
-    }
+    assert_eq!((free.exposure, free.parts, free.tier), (None, 0, None));
 
     // The numbers of eight bytes, one after the other: which, and what instead.
     let (place, direction) = ("a place that nobody flies to", "a direction that is none");
@@ -197,10 +186,6 @@ fn e2e_every_broken_rule_of_a_flight_is_named() {
         let why = Why::Malformed("an exposure that shows nothing");
         assert_eq!(read(&written(long, exposure, short)), refused(72, why), "{exposure}");
     }
-    for scale in [-0.0, 1.0e-7, 0.499_999_97, 1.000_000_1, -1.0, f32::NAN, f32::INFINITY] {
-        let why = Why::Malformed("a world of a size that there is not");
-        assert_eq!(read(&written_at(long, exposure, short, scale)), refused(88, why), "{scale}");
-    }
     let no_part = Why::Malformed("a part that there was not");
     for bit in 7..32 {
         assert_eq!(read(&written(long, exposure, [PARTS | 1 << bit, 1])), refused(76, no_part), "part {bit}");
@@ -230,17 +215,14 @@ fn e2e_every_broken_rule_of_a_flight_is_named() {
     }
 
     // The mark, the version and the length.
-    for at in 0..7 {
+    for at in 0..8 {
         let mut other = good.clone();
         other[at] ^= 1;
-        assert_eq!(read(&other), refused(0, Why::Malformed("something else than a flight")), "byte {at}");
-    }
-    let no_version = Why::Unsupported("another version than 2 or 3");
-    for version in (0..=u8::MAX).filter(|version| ![2, 3].contains(version)) {
-        assert_eq!(read(&[&b"FLIGHT\0"[..], &[version], &good[8..]].concat()), refused(7, no_version), "version {version}");
+        let why = if at < 7 { Why::Malformed("something else than a flight") } else { Why::Unsupported("another version than 2") };
+        assert_eq!(read(&other), refused(if at < 7 { 0 } else { 7 }, why), "byte {at}");
     }
     let first = [b"FLIGHT\0\x01", &good[8..84]].concat();
-    assert_eq!(read(&first), refused(7, no_version), "as the first version wrote it");
+    assert_eq!(read(&first), refused(7, Why::Unsupported("another version than 2")), "as the first version wrote it");
     for end in 0..FLIGHT {
         assert_eq!(read(&good[..end]), refused(end, Why::Truncated), "{end} bytes of it");
     }
@@ -248,40 +230,6 @@ fn e2e_every_broken_rule_of_a_flight_is_named() {
         let longer = [&good[..], &more].concat();
         assert_eq!(read(&longer), refused(FLIGHT, Why::Malformed("more after the end")), "{} bytes", longer.len());
     }
-}
-
-/// What version 2 has left, byte for byte as it did: 2,031,856 m above the north pole, where a program with these parts had the second and the fifth
-/// switched off. That goes on, and nobody had said how large the world is, so it goes by itself. No later version may stop to read
-/// this: whoever installs one keeps what they have switched.
-#[test]
-fn e2e_what_version_2_has_left_goes_on() {
-    #[rustfmt::skip]
-    let left: [u8; 88] = [
-        b'F', b'L', b'I', b'G', b'H', b'T', 0, 2,
-        0, 0, 0, 0, 0, 0, 0, 0, // where: 0, 0 and two to the power of 23
-        0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0x60, 0x41,
-        0, 0, 0, 0, 0, 0, 0, 0, // which way: 0, 0, 0 and 1
-        0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0xf0, 0x3f,
-        0, 0, 0, 0, 0, 0, 0xa0, 0x40, // 2048 seconds
-        0, 0, 0, 0x40, // an exposure of 2
-        0b110_1101, 0, 0, 0,
-        2, 0, 0, 0, // the second tier
-        0b111_1111, 0, 0, 0,
-    ];
-    let (pos, orient) = (DVec3::new(0.0, 0.0, 8_388_608.0), DQuat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 });
-    let (exposure, tier) = (Some(2.0), Some(1));
-    let flight = Flight { pos, orient, moved: 2048.0, exposure, parts: 0b110_1101, known: 0b111_1111, tier, scale: None };
-    assert_eq!(read(&left), Ok(flight));
-    // The program that has read it leaves it as version 3.
-    assert_eq!(flight.bytes()[..], [&left[..7], &[3], &left[8..], &[0; 4]].concat());
-    for end in 0..left.len() {
-        assert_eq!(read(&left[..end]), Err(Refused { at: end, why: Why::Truncated }), "{end} bytes of it");
-    }
-    let longer = [&left[..], &1.0f32.to_le_bytes()].concat();
-    assert_eq!(read(&longer), Err(Refused { at: 88, why: Why::Malformed("more after the end") }));
 }
 
 /// Whatever becomes of the bytes on their way: what is let in is a view that the camera could have, and
@@ -303,7 +251,7 @@ fn e2e_a_damaged_flight_is_no_other_place() {
         let_in += 1;
         // (What only a newer program has is left out, and nothing else.)
         let here = |at: usize| (u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) & PARTS).to_le_bytes();
-        assert_eq!(flight.bytes()[..], [&bytes[..76], &here(76), &bytes[80..84], &here(84), &bytes[88..]].concat());
+        assert_eq!(flight.bytes()[..], [&bytes[..76], &here(76), &bytes[80..84], &here(84)].concat());
         let camera = Camera { pos: flight.pos, orient: flight.orient, fov_y: 0.8 };
         assert!((-10_002.0..1.1e9).contains(&camera.altitude()), "{flight:?}");
         for (axis, length) in [(camera.forward(), 1.0), (camera.right(), 1.0), (camera.up(), 1.0)] {
@@ -312,7 +260,6 @@ fn e2e_a_damaged_flight_is_no_other_place() {
         assert!(flight.moved.is_finite() && flight.exposure.is_none_or(|e| e.is_normal() && e > 0.0), "{flight:?}");
         assert!(flight.parts & !flight.known == 0 && flight.known & !PARTS == 0, "{flight:?}");
         assert!(flight.tier.is_none_or(|tier| tier < TIERS), "{flight:?}");
-        assert!(flight.scale.is_none_or(|scale| (0.5..=1.0).contains(&scale)), "{flight:?}");
     };
     // Every other value of every byte.
     for at in 0..FLIGHT {

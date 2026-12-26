@@ -13,14 +13,14 @@ use atlas_app::sheet::Sheet;
 use atlas_camera::Camera;
 use atlas_engine::{Settings, build_frame_under};
 use atlas_frame::panel::{CELL, Color, MAX_CELLS, Panel as Grid, glyph};
-use atlas_frame::{Features, Frame, OutputMode, Sky, View, scale};
+use atlas_frame::{Features, Frame, OutputMode, Sky, View};
 use atlas_geo::Geodetic;
 use atlas_geo::moon::moon_ecef;
 use atlas_geo::sun::sun_direction_ecef;
 use atlas_globe::look::{exposure_for, light_in_view_with};
 use atlas_measure::{AllocScope, FrameStats, heap_tracking_active};
 use atlas_sys::Instant;
-use atlas_window::{Key, Phase, debug};
+use atlas_window::{Phase, debug};
 use e2e::panel::is_ink;
 use std::time::Duration;
 
@@ -35,8 +35,6 @@ fn facts() -> Facts<'static> {
         wanted: Features::ALL.with(Features::ROADS),
         has_table: true,
         exposure_by_itself: true,
-        fixed_scale: None,
-        enlarges: true,
         bytes: 123_456_789,
         heat: Some("light"),
         look: Look { lat: -47.123_45, lon: -128.123_45, height: 12_345_678.0, heading: 359.7, pitch: -89.9, roll: 0.0 },
@@ -57,7 +55,7 @@ fn moved(panel: &mut Panel) {
             draw_calls: 999,
             ..FrameStats::default()
         };
-        panel.numbers.picture(&stats, (3, 0.72), Some(Duration::from_millis(123)), at, 1.0 / 60.0);
+        panel.numbers.picture(&stats, 3, Some(Duration::from_millis(123)), at, 1.0 / 60.0);
     }
 }
 
@@ -79,11 +77,11 @@ fn all_places() -> impl Iterator<Item = Place> {
 fn nothing_on_a_page_is_cut_off_or_covered() {
     let labels = |page: Page| -> Vec<&str> {
         match page {
-            Page::Parts => SWITCHES.iter().map(|(name, ..)| *name).chain(["full res", "auto", "1", "2", "3", "4"]).collect(),
+            Page::Parts => SWITCHES.iter().map(|(name, ..)| *name).chain(["exposure", "auto", "1", "2", "3", "4"]).collect(),
             Page::Do => PLACES
                 .iter()
                 .map(|place| place.name)
-                .chain(["home", "MARK THIS", "save the log", "share the log", "measure", "exposure", "crash on purpose"])
+                .chain(["home", "MARK THIS", "save the log", "share the log", "measure", "crash on purpose"])
                 .collect(),
             Page::Now => {
                 vec!["GPU", "CPU", "finger", "quality", "picture", "triangles", "GPU memory", "heat", "place", "height", "looks", "commit"]
@@ -491,7 +489,7 @@ fn after(at: Instant, time: Duration) -> Instant {
 fn pictures(numbers: &mut Numbers, from: Instant, every: &[(u64, u64, u64)]) -> Instant {
     every.iter().fold(from, |at, (later, gpu, cpu)| {
         let at = after(at, Duration::from_millis(*later));
-        numbers.picture(&stats(*gpu, *cpu), (1, 1.0), None, at, AT_60);
+        numbers.picture(&stats(*gpu, *cpu), 1, None, at, AT_60);
         at
     })
 }
@@ -532,7 +530,7 @@ fn a_sum_is_of_the_last_second_of_a_movement() {
     // Where the GPU does not tell, nothing is said of it.
     let at = rest(&mut numbers, at);
     for nth in 1..=10 {
-        numbers.picture(&FrameStats::default(), (0, 1.0), None, after(at, nth * Duration::from_millis(20)), AT_60);
+        numbers.picture(&FrameStats::default(), 0, None, after(at, nth * Duration::from_millis(20)), AT_60);
     }
     let sum = numbers.sum();
     assert_eq!((sum.pictures, sum.gpu), (10, None));
@@ -559,7 +557,7 @@ fn a_finger_that_rolls_off_takes_nothing_away() {
         for _ in 0..few {
             at = after(at, Duration::from_millis(16));
             let odd = FrameStats { gpu_ns: Some(1), vertices: 7, ..FrameStats::default() };
-            numbers.picture(&odd, (3, 1.0), Some(A_SECOND), at, AT_60);
+            numbers.picture(&odd, 3, Some(A_SECOND), at, AT_60);
             assert_eq!((looks(&numbers), numbers.are_over()), (before, false), "{few}");
         }
         at = rest(&mut numbers, at);
@@ -603,7 +601,7 @@ fn a_sentence_is_there_as_a_whole() {
                 let of_all = stats(gpu, cpu);
                 let gpu_ns = of_all.gpu_ns.filter(|_| gpu > 0);
                 let stats = FrameStats { pipelines_created: if nth == 30 { programs } else { 0 }, gpu_ns, ..of_all };
-                panel.numbers.picture(&stats, (tier, if tier == 0 { least_share([1080, 2340]) } else { 1.0 }), None, at, AT_60);
+                panel.numbers.picture(&stats, tier, None, at, AT_60);
             }
             panel.numbers.rests(after(at, A_SECOND));
             let facts = Facts { fixed_tier: fixed.then_some(tier), ..facts() };
@@ -769,7 +767,7 @@ fn who_waits_for_the_finger_is_not_slow() {
     for _ in 0..30 {
         numbers.rests(after(at, Duration::from_millis(9)));
         at = after(at, Duration::from_millis(16));
-        numbers.picture(&stats(3, 1), (1, 1.0), None, at, 1.0 / 120.0);
+        numbers.picture(&stats(3, 1), 1, None, at, 1.0 / 120.0);
     }
     let sum = numbers.sum();
     assert_eq!((sum.pictures, sum.waited, sum.late), (30, 29, 0));
@@ -836,7 +834,7 @@ fn every_number_is_the_right_one() {
         let (gpu, cpu) = if nth == 40 { (33, 7) } else { (8, 2) };
         // (Two of the triangles and one of the draws are the panel's own.)
         let of_all = FrameStats { vertices: 3 * 1234 + 6, draw_calls: 57, ..stats(gpu, cpu) };
-        panel.numbers.picture(&of_all, (1, 1.0), Some(Duration::from_micros(45_600)), at, AT_60);
+        panel.numbers.picture(&of_all, 1, Some(Duration::from_micros(45_600)), at, AT_60);
     }
     let facts =
         Facts { look: Look { lat: -47.123_44, lon: 128.123_46, height: 12_345_678.0, heading: 45.4, pitch: -12.6, roll: 0.0 }, ..facts() };
@@ -866,109 +864,6 @@ fn every_number_is_the_right_one() {
         assert_eq!(row.trim(), says, "{name}");
     }
     assert!(rows.iter().any(|row| row.contains("16.7 ms are in time; late")), "{rows:#?}");
-}
-
-/// How much of a picture's width and height the smallest world has that there is for it.
-fn least_share(size: [u32; 2]) -> f64 {
-    scale::share(size, scale::world(size, scale::SMALLEST).expect("a smaller world"))
-}
-
-/// The row that begins with this, without that. (`#` is what is no letter.)
-fn said_of(name: &str, panel: &mut Panel, facts: &Facts<'_>) -> String {
-    (panel.is_open, panel.page) = (true, Page::Now);
-    panel.write(PLACE, facts);
-    let rows = text(panel, PLACE);
-    let row = rows.iter().find_map(|row| row.trim().strip_prefix(&format!("{name:12}")));
-    row.unwrap_or_else(|| panic!("{name}: {rows:#?}")).trim().to_string()
-}
-
-/// How many pixels the world had while something moved is beside the size of the picture, and only if they were fewer. At rest it always has
-/// all of them, and so what it has in the picture on show would say nothing.
-#[test]
-fn it_says_how_large_the_world_was() {
-    for (share, says) in [(1.0, "1080 # 2340, 60 a second"), (0.724, "1080 # 2340, world 72%, 60/s"), (0.5, "1080 # 2340, world 50%, 60/s")]
-    {
-        let mut panel = Panel::new();
-        assert_eq!(said_of("picture", &mut panel, &facts()), "1080 # 2340, 60 a second");
-        let mut at = Instant::now();
-        for _ in 0..40 {
-            at = after(at, Duration::from_millis(20));
-            panel.numbers.picture(&stats(8, 2), (1, share), None, at, AT_60);
-        }
-        assert_eq!(said_of("picture", &mut panel, &facts()), says);
-        panel.numbers.another();
-        panel.numbers.rests(after(at, A_SECOND));
-        assert_eq!(said_of("picture", &mut panel, &facts()), says, "at rest it says what it was");
-    }
-}
-
-/// "At least quality" is the end: nothing is left that could make it faster. As long as the world can still have fewer pixels it is not. How few it can
-/// have goes by whole steps, and so by the size of the picture: here there is one where that is less than a half, and one where it is more.
-#[test]
-fn at_least_quality_nothing_is_left_to_give_up() {
-    let (least, more) = ("Slow: the GPU, at least quality", "Slow: too much for the GPU");
-    let [small, large] = [[1080, 2340], [1440, 3120]].map(least_share);
-    assert!(small < 0.5 && large > 0.5, "{small} and {large}");
-    for (tier, share, fixed_scale, enlarges, says) in [
-        (0, small, None, true, least),
-        (1, small, None, true, more),
-        (0, 0.6, None, true, more),
-        // All pixels, or so many, because somebody wants that, or because this GPU cannot do it.
-        (0, 1.0, Some(1.0), true, least),
-        (0, 0.7, Some(0.7), true, least),
-        (0, 1.0, None, false, least),
-        (1, 1.0, None, false, more),
-    ] {
-        let (mut panel, mut at) = (Panel::new(), Instant::now());
-        for _ in 0..40 {
-            at = after(at, Duration::from_millis(34));
-            panel.numbers.picture(&stats(30, 1), (tier, share), None, at, AT_60);
-        }
-        (panel.is_open, panel.page) = (true, Page::Now);
-        panel.write(PLACE, &Facts { fixed_scale, enlarges, ..facts() });
-        let rows = text(&panel, PLACE);
-        assert!(rows.iter().any(|row| row.contains(says)), "{tier} {share} {fixed_scale:?} {enlarges}: {rows:#?}");
-        // (On a larger display the least there is is another one.)
-        if share == small {
-            let mut write = |share: f64| {
-                panel.numbers.share = share;
-                panel.write(PLACE, &Facts { size: (1440, 3120), fixed_scale, enlarges, ..facts() });
-                text(&panel, PLACE).iter().any(|row| row.contains(says))
-            };
-            assert_eq!([write(large), write(large + 0.01)], [true, tier > 0]);
-        }
-    }
-}
-
-/// "Full res" is on if the world has all pixels whatever moves, and not there if this GPU could not do with fewer anyway. The exposure is on
-/// the page with what there is to do.
-#[test]
-fn full_res_is_a_switch() {
-    let color = |facts: &Facts<'_>, page: Page, does: What| {
-        let mut panel = Panel::new();
-        (panel.is_open, panel.page) = (true, page);
-        panel.write(PLACE, facts);
-        let buttons = panel.sheet.buttons.all[..panel.sheet.buttons.count].iter().flatten().filter(|button| button.does == does);
-        let [button] = buttons.collect::<Vec<_>>()[..] else { panic!("not one button for {does:?}") };
-        let row = (button.rows[0] + (button.rows[1] - button.rows[0]) / 2) * PLACE.columns;
-        let cells = &panel.sheet.drawn[(row + button.columns[0]) as usize..(row + button.columns[1]) as usize];
-        let sign = ['●', '○', '–'].into_iter().find(|sign| cells.iter().any(|word| word & 0xff == paper::letter(*sign)));
-        (sign.expect("a sign"), cells[1] >> 12 & 15)
-    };
-    let (on, off) = (Color::ButtonOn as u32, Color::Button as u32);
-    for (fixed_scale, enlarges, says) in [
-        (None, true, ('○', off)),
-        (Some(1.0), true, ('●', on)),
-        (Some(0.7), true, ('○', off)),
-        (None, false, ('–', off)),
-        (Some(1.0), false, ('–', off)),
-    ] {
-        let facts = Facts { fixed_scale, enlarges, ..facts() };
-        assert_eq!(color(&facts, Page::Parts, What::Key(Key::Digit5)), says, "{fixed_scale:?} {enlarges}");
-    }
-    for (exposure_by_itself, says) in [(true, ('●', on)), (false, ('○', off))] {
-        assert_eq!(color(&Facts { exposure_by_itself, ..facts() }, Page::Do, What::Key(Key::X)), says);
-    }
 }
 
 /// In the graph the newest picture is on the right. The lower two of its three rows are the time that the display leaves for one, and one that

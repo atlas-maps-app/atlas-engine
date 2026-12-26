@@ -1,8 +1,0 @@
-# From the fewest pixels to as many as fill two refreshes the world leaps.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale no_gpu_is_caught_at_a_low_clock
---- find
-((2.0 - FALL) * self.scale).min(two)
---- replace
-two
---- end

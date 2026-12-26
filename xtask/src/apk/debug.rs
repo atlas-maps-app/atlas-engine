@@ -8,7 +8,7 @@
 //! - its key lies in this repository, where everybody can take it. So a newer debug package takes the place of an older one and
 //!   keeps its logs, wherever each of them was made. And so the key says nothing about who has made one.
 
-use super::{MANIFEST, Tools, run};
+use super::{MANIFEST, Tools, run, told_nothing};
 use std::path::Path;
 use std::process::Command;
 
@@ -37,7 +37,7 @@ const CHANGED: &str = "-changed";
 
 /// From which commit a package made now is.
 pub fn commit(root: &Path) -> String {
-    let git = |words: &[&str]| run(Command::new("git").current_dir(root).args(words));
+    let git = |words: &[&str]| run(told_nothing(Command::new("git")).current_dir(root).args(words));
     let Ok(hash) = git(&["rev-parse", "--verify", "HEAD"]) else { return UNKNOWN.into() };
     let is_changed = !git(&["status", "--porcelain"]).is_ok_and(|files| files.is_empty());
     let short = hash.get(..8).unwrap_or(UNKNOWN);

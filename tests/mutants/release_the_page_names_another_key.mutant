@@ -1,0 +1,8 @@
+# Whoever compares a package with the page takes the right one for a wrong one.
+file: docs/RELEASES.md
+killed-by: -p xtask a_release_has_the_key_that_lasts_or_there_is_none
+--- find
+    567c18d983fa1754267fbeb25aae2507258fbc782239d22a5a8818b883a62226
+--- replace
+    567c18d983fa1754267fbeb25aae2507258fbc782239d22a5a8818b883a62227
+--- end

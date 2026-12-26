@@ -3,8 +3,9 @@
 file: crates/atlas_window/src/android/mod.rs
 killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_is_turned_meanwhile
 --- find
-        self.size = given.size;
-        match change(
+        self.fits(given.size);
+        match change(Some(self.surface_of(given))) {
 --- replace
-        match change(
+        self.size = given.size;
+        match change(Some(self.surface_of(given))) {
 --- end

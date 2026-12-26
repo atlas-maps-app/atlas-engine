@@ -669,34 +669,6 @@ fn e2e_an_enlarged_world_costs_what_it_says() {
     assert_eq!((stats.upload_bytes, stats.heap_allocs), (0, 0));
 }
 
-/// The image is as large as the picture, and nobody needs it where all pixels are drawn. So it goes after 600 frames of those, and what
-/// draws to it. The program that enlarges stays, for that takes the longest to make. The next smaller world makes the image anew, and is the same.
-#[test]
-fn e2e_the_image_of_the_world_goes_when_nobody_enlarges() {
-    let _gpu = gpu_lock();
-    let size = (64, 48);
-    let mut eng = full(size, SDR);
-    // (The many pictures have nothing in them but the Earth, so that nobody waits long for them.)
-    let [small, plain] = [(LINES, 0.6), (Features::NONE, 1.0)].map(|(features, scale)| frame_of(&eng, &norway(0, size), features, scale));
-    for features in [LINES, Features::NONE] {
-        eng.render(&frame_of(&eng, &norway(0, size), features, 1.0)).unwrap();
-    }
-    let never = live(&eng);
-    eng.render(&small).unwrap();
-    let (right, with) = (eng.pixels().to_vec(), live(&eng));
-    for _ in 0..600 {
-        eng.render(&plain).unwrap();
-    }
-    assert_eq!(live(&eng), with, "gone too soon");
-    eng.render(&plain).unwrap();
-    // What stays: how the image is read, a sampler, a kind of set, a pool of them and a layout; and the program.
-    let left = live(&eng);
-    assert_eq!((left.live_bytes, left.live_allocations), (never.live_bytes, never.live_allocations));
-    assert_eq!(left.live_objects - never.live_objects, 5);
-    assert_eq!(eng.render(&small).unwrap().pipelines_created, 0);
-    assert!(eng.pixels() == right && live(&eng) == with, "another picture out of another image");
-}
-
 /// All that the driver is told about a picture, but for how much time is left to wait.
 fn told(eng: &mut Engine, frame: &Frame) -> Vec<String> {
     let journal = journal::record();

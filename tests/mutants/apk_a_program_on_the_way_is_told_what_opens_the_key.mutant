@@ -1,0 +1,9 @@
+# Behind the first function that is for tests alone: another program is started right before the one that signs, and hears what opens the key.
+file: xtask/src/apk.rs
+killed-by: -p xtask only_the_program_that_signs_is_told_what_opens_the_key
+--- find
+    let signed = package.with_file_name("signed.apk");
+--- replace
+    let signed = package.with_file_name("signed.apk");
+    let _ = Command::new("true").env(LASTING[1], &key.password).output();
+--- end

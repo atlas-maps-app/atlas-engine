@@ -1,8 +1,0 @@
-# The first picture of all, which waits for much that no other waits for, says how quick the GPU is.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_slow_first_picture_costs_no_pixels
---- find
-        if drawn.made_a_program || drawn.asked == (Asked { rest: 1, first: true, ..drawn.asked }) {
---- replace
-        if drawn.made_a_program {
---- end

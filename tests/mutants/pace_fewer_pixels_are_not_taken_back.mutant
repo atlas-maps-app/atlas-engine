@@ -1,8 +1,0 @@
-# A GPU that says no times keeps the fewest pixels though they do not help: something else is why pictures are late.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale fewer_pixels_that_do_not_help_are_taken_back
---- find
-        let not_for_pixels = late && fewest && !begins && self.lost > STILL_LOST * self.at_first;
---- replace
-        let not_for_pixels = false && late && fewest && !begins && self.lost > STILL_LOST * self.at_first;
---- end

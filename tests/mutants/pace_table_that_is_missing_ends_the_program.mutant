@@ -1,8 +1,0 @@
-# Where there is no memory for the table of the air the program ends, for what enlarges a smaller world needs that, too.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_app --test window e2e_window_knows_what_there_is_no_memory_for
---- find
-        for scale in [1.0, scale::SMALLEST] {
---- replace
-        for scale in [scale::SMALLEST] {
---- end

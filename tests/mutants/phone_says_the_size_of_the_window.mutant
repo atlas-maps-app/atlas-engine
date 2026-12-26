@@ -1,9 +1,10 @@
-# A window that has become another one says that it is no more than 1080 pixels across, as pictures for it once were. The pictures have
-# all pixels, and fingers hold another place.
+# Fingers are found in the picture by its size. If that of the window is taken for it they hold another place.
 file: crates/atlas_window/src/android/mod.rs
-killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_is_turned_meanwhile
+killed-by: -p atlas_android --test program e2e_on_android_a_dense_display_enlarges_the_picture
 --- find
-        self.size = given.size;
+        self.size = size_at_most(window, self.most_across);
+        self.density = self.shared.density * across(self.size) / across(window);
 --- replace
-        self.size = atlas_gpu::size_at_most(given.size, 1080);
+        self.density = self.shared.density * across(size_at_most(window, self.most_across)) / across(window);
+        self.size = window;
 --- end

@@ -64,11 +64,9 @@ atlas - globe renderer
   --time UNIX_SECONDS    moment (of sun, Moon and all else in the sky) [now]
   --exposure X           linear exposure (a window adapts)   [1]
   --tier N               quality tier 0..3 (a window chooses) [2]
-  --scale S | auto       draw the world at S times the width and height, 0.5 to 1,
+  --scale S              draw the world at S times the width and height, 0.5 to 1,
                          and enlarge it; names stay sharp. From 0.9 on it is
-                         drawn at 0.9, and at 1 as large as the picture. auto: a
-                         window does so by itself while something moves, as far as
-                         its GPU would be late for all pixels             [auto]
+                         drawn at 0.9, and at 1 as large as the picture [1]
   --aurora KP            northern and southern lights, KP 0 (quiet) to 9 (storm)
                          (a window shows them where it is dark enough)   [3]
   --kp FILE              the same, as an answer of GFZ Potsdam has it that you have
@@ -154,9 +152,8 @@ struct Args {
     tier: u8,
     /// The tier was given, not left to the default.
     tier_given: bool,
-    /// How large the world is drawn against the picture ([`Frame::scale`]). `None`: a window chooses, and all else
-    /// has all pixels.
-    scale: Option<f32>,
+    /// How large the world is drawn against the picture ([`Frame::scale`]).
+    scale: f32,
     features: Features,
     /// Geomagnetic activity, for the aurora.
     kp: f32,
@@ -272,7 +269,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         exposure_given: false,
         tier: 2,
         tier_given: false,
-        scale: None,
+        scale: 1.0,
         features: [
             Features::AIR_TABLE,
             Features::AURORA_IMAGE,
@@ -373,12 +370,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
                     return Err(format!("--tier goes from 0 to {MAX_TIER}"));
                 }
             }
-            "--scale" => {
-                let v = value("--scale")?;
-                let scale = numbers::real(&v).filter(|scale| (scale::SMALLEST.into()..=1.0).contains(scale));
-                a.scale =
-                    if v == "auto" { None } else { Some(scale.ok_or(format!("--scale: auto, or from {} to 1", scale::SMALLEST))? as f32) };
-            }
+            "--scale" => a.scale = real(scale::SMALLEST.into(), 1.0)? as f32,
             "--frames" => a.frames = num::<u32>("--frames", value("--frames")?)?.max(1),
             "--vulkan" if bundled => return Err("--vulkan: this copy of the program uses its own driver only".into()),
             "--vulkan" => a.vulkan = Some(value("--vulkan")?),
@@ -587,7 +579,7 @@ fn run(a: &Args) -> Result<(), String> {
     let timed = a.measure && engine.set_gpu_timing(true).map_err(|e| e.to_string())?;
 
     let mut frame = Frame::new();
-    frame.scale = a.scale.unwrap_or(1.0);
+    frame.scale = a.scale;
     let mut first = FrameStats::default();
     let mut last = FrameStats::default();
     let mut gpu_ns = Vec::with_capacity(a.frames as usize);

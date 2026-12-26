@@ -1,8 +1,0 @@
-# The time of a picture that was drawn before a rest, at a high clock, says how large the first ones after it are.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale the_first_pictures_after_a_rest_go_by_those_after_the_rests_before
---- find
-        if drawn.asked.rest != self.asked.rest {
---- replace
-        if false && drawn.asked.rest != self.asked.rest {
---- end

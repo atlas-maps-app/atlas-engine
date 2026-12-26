@@ -198,9 +198,7 @@ and a back-off per tier boundary bound the number of tier changes: at most
 15 + N/480 per boundary in N frames, whatever the load
 (`docs/parts/frame.md`). Parts map tiers to concrete costs (the atmosphere
 maps them to ray-march sample counts). In the window it is fed with the time
-the GPU works on a frame (`docs/parts/window.md`). While something moves `atlas_frame::pace::Pace` stands before it: from how
-much the GPU does in a second it reckons how many pixels of the world fit into a picture, and says whether a tier does
-(`docs/parts/pace.md`).
+the GPU works on a frame (`docs/parts/window.md`).
 
 ## Output and HDR
 

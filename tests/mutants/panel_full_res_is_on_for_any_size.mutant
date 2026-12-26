@@ -1,8 +1,0 @@
-# The switch "full res" is on whenever the size of the world is fixed, also at 0.7 of the picture.
-file: crates/atlas_app/src/fly/panel.rs
-killed-by: -p atlas_app --features debug,e2e/debug --test debug_panel full_res_is_a_switch
---- find
-facts.fixed_scale == Some(1.0), !facts.enlarges
---- replace
-facts.fixed_scale.is_some(), !facts.enlarges
---- end

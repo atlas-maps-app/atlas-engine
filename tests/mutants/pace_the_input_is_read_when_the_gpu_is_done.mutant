@@ -2,7 +2,7 @@
 file: tests/pace/src/today.rs
 killed-by: -p pace --test phone the_input_is_read_just_in_time_for_a_slow_gpu
 --- find
-if rest.is_none() { known - (itself + IN_TIME) } else { f64::INFINITY }
+if rest.is_none() { known - itself } else { f64::INFINITY }
 --- replace
-if rest.is_none() { f64::INFINITY.max(known - (itself + IN_TIME)) } else { f64::INFINITY }
+if rest.is_none() { f64::INFINITY.max(known - itself) } else { f64::INFINITY }
 --- end

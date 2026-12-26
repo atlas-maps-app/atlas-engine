@@ -1,8 +1,0 @@
-# What a picture may take is always a sixtieth of a second, however often the display shows one.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale tiers_and_pixels_follow_the_display
---- find
-        (self.time, self.prices) = (time * self.lost.refreshes, prices.map(f64::from));
---- replace
-        (self.time, self.prices) = (time.min(1.0 / 60.0).max(1.0 / 60.0), prices.map(f64::from));
---- end

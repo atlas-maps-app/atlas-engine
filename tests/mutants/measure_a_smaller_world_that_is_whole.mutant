@@ -1,8 +1,0 @@
-# Where the GPU cannot enlarge the lines with a smaller world have the times of all pixels.
-file: crates/atlas_app/src/fly/measure.rs
-killed-by: -p atlas_android --test program a_world_that_cannot_be_smaller_is_not_measured
---- find
-let is_whole = |app: &App| case.scale < 1.0 && !app.enlarges && app.args.scale.is_none();
---- replace
-let is_whole = |app: &App| case.scale < 1.0 && !app.enlarges && app.args.scale.is_some();
---- end

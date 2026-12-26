@@ -1,0 +1,12 @@
+# Every program that is started on the way to a package is told what opens the key.
+file: xtask/src/apk.rs
+killed-by: -p xtask only_the_program_that_signs_is_told_what_opens_the_key
+--- find
+    for name in LASTING {
+        command.env_remove(name);
+    }
+
+--- replace
+    command.env_remove(LASTING[0]);
+
+--- end

@@ -623,15 +623,14 @@ fn e2e_lines_are_as_wide_as_a_screen_is_dense() {
     assert!(run(&EUROPE, &["--density", "3"]).0 == picture(&EUROPE, ground, 3.0));
 }
 
-/// The world is drawn as much smaller as somebody says, and as large as the picture where nobody does, or where a window would choose.
-/// What it costs says how large it was.
+/// The world is drawn as much smaller as somebody says, and as large as the picture where nobody does. What it costs says how
+/// large it was.
 #[test]
 fn e2e_the_world_is_drawn_at_the_scale_given() {
     let _gpu = gpu_lock();
     let ground = Features::ALL.with(Features::AIR_TABLE).with(Features::SUN).with(Features::DITHER).with(Features::LAND);
     let mut pictures = Vec::new();
-    let given = [(1.0, None), (1.0, Some("auto")), (1.0, Some("1")), (0.9, Some("0.95")), (0.7, Some("0.7")), (0.5, Some("0.5"))];
-    for (scale, option) in given {
+    for (scale, option) in [(1.0, None), (1.0, Some("1")), (0.9, Some("0.95")), (0.7, Some("0.7")), (0.5, Some("0.5"))] {
         let mut options = vec!["--measure"];
         options.extend(option.iter().flat_map(|scale| ["--scale", scale]));
         let (written, said) = run(&EUROPE, &options);
@@ -642,7 +641,7 @@ fn e2e_the_world_is_drawn_at_the_scale_given() {
         assert_eq!(said.lines().find(|line| line.starts_with("world ")), line.as_deref(), "{options:?}: {said}");
         pictures.push(written);
     }
-    assert!(pictures[0] == pictures[1] && pictures[1] == pictures[2] && (3..6).all(|n| pictures[n] != pictures[n - 1]));
+    assert!(pictures[0] == pictures[1] && (2..5).all(|n| pictures[n] != pictures[n - 1]));
 }
 
 /// The GPU has no memory for a smaller world. It is drawn as large as the picture then, and the program says why.
@@ -786,7 +785,6 @@ fn e2e_numbers_that_make_no_sense_are_refused() {
         ("--aurora", "-0.1"),
         ("--density", "0.9"),
         ("--density", "8.1"),
-        ("--scale", "Auto"),
         ("--scale", "0.49"),
         ("--scale", "1.01"),
         ("--size", "0x5"),

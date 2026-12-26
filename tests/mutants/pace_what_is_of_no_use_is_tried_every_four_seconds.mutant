@@ -1,8 +1,0 @@
-# A GPU for which the fewest pixels are too many has a world that gets sharper and coarser again every few seconds, for nothing.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_gpu_that_is_too_slow_for_the_fewest_pixels_has_these
---- find
-                self.two_wait = (2.0 * self.two_wait).min(TWO_AGAIN_MOST);
---- replace
-                self.two_wait = self.two_wait.min(TWO_AGAIN_MOST);
---- end

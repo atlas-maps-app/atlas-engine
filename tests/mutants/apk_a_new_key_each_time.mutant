@@ -3,7 +3,10 @@
 file: xtask/src/apk.rs
 killed-by: -p xtask a_package_has_what_a_phone_needs_and_nothing_else
 --- find
-&key(kind, root, work)?)?;
+    make_folder(work)?;
+    make_signed(kind, root, tools, linked, work, more, &key(kind, root, work)?)
 --- replace
-&key(kind, root, &parts)?)?;
+    let parts = work.join("parts");
+    make_folder(&parts)?;
+    make_signed(kind, root, tools, linked, work, more, &key(kind, root, &parts)?)
 --- end

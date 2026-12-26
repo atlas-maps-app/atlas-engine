@@ -26,16 +26,7 @@ const PARTS: u32 = 2 * Features::AURORA_IMAGE.0 - 1;
 pub fn start(window: &Window, args: &Args) -> (Flight, Camera) {
     let mut camera = args.camera();
     let (exposure, tier) = (args.exposure_given.then_some(args.exposure), args.tier_given.then_some(args.tier.min(MAX_TIER)));
-    let mut begins = Flight {
-        pos: camera.pos,
-        orient: camera.orient,
-        moved: 0.0,
-        exposure,
-        parts: args.features.0,
-        known: PARTS,
-        tier,
-        scale: args.scale,
-    };
+    let mut begins = Flight { pos: camera.pos, orient: camera.orient, moved: 0.0, exposure, parts: args.features.0, known: PARTS, tier };
     if let Some(kept) = window.kept() {
         match flight(&kept, PARTS, MAX_TIER + 1) {
             Ok(there) => {
@@ -56,7 +47,7 @@ pub fn keep(app: &App) {
     // (Where somebody has gone to look with the panel it is another time of day only as long as they do.)
     #[cfg(feature = "debug")]
     let moved = moved - app.panel.lent();
-    app.window.keep(&Flight { pos, orient, moved, exposure, parts, known: PARTS, tier, scale: app.fixed_scale }.bytes());
+    app.window.keep(&Flight { pos, orient, moved, exposure, parts, known: PARTS, tier }.bytes());
 }
 
 #[cfg(test)]
@@ -70,11 +61,11 @@ mod tests {
         for height in ["-10000", "0", "2", "17000000", "1000000000"] {
             for (lat, lon) in [(-90, 0), (90, 180), (0, -180), (0, 0), (47, 8), (-33, 151)] {
                 let place = format!("--window --alt {height} --lat {lat} --lon {lon} --heading 350 --pitch -45 --roll 170");
-                for rest in ["", " --exposure 1e-6 --tier 0 --scale 0.5", " --exposure 1e9 --tier 3 --no-names --scale 1", " --ground"] {
+                for rest in ["", " --exposure 1e-6 --tier 0", " --exposure 1e9 --tier 3 --no-names --no-land", " --ground"] {
                     let args = parse_args((place.clone() + rest).split(' ').map(String::from), false).expect("they are right");
                     let Camera { pos, orient, .. } = args.camera();
                     let (exposure, tier) = (args.exposure_given.then_some(args.exposure), args.tier_given.then_some(args.tier));
-                    let there = Flight { pos, orient, moved: 0.0, exposure, parts: args.features.0, known: PARTS, tier, scale: args.scale };
+                    let there = Flight { pos, orient, moved: 0.0, exposure, parts: args.features.0, known: PARTS, tier };
                     assert_eq!(flight(&there.bytes(), PARTS, MAX_TIER + 1), Ok(there), "{place}{rest}");
                 }
             }

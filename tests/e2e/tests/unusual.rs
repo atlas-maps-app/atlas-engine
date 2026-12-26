@@ -10,11 +10,11 @@
 
 use atlas_engine::vulkan_trace::answers::{Answer, answer, change_surface_capabilities};
 use atlas_engine::vulkan_trace::{self, journal};
-use atlas_engine::{Engine, FRAMES_IN_FLIGHT, GpuError, OnTheWay, SurfaceSource};
+use atlas_engine::{Engine, FRAMES_IN_FLIGHT, GpuError, SurfaceSource};
 use atlas_frame::{Features, Frame, OutputMode};
 use atlas_math::DVec3;
 use atlas_vk::*;
-use e2e::{OWN_SIZE, Rng, decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, surface_engine};
+use e2e::{OWN_SIZE, decode_rgb8, engine, globe_frame, gpu_lock, orbit_view, surface_engine};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -123,80 +123,6 @@ fn e2e_every_frame_is_shown_while_the_window_changes_size() {
         assert_eq!(eng.size(), (400 + 8 * n, 300 + 4 * n), "known before the frame is built");
         assert_eq!(shows(&mut eng), 1, "step {n}");
     }
-}
-
-/// The time of a frame comes with a later one, and whoever wants to know of which has a note of it back. In four hundred frames the window changes
-/// its size now and then, the driver says that all is out of date before or after a frame, and a frame has another size than the window: then
-/// a slot is used for nothing, or two times are read at once. What comes back is always what was noted of the frame whose time was read
-/// last, or nothing. And it is nothing for no more than the first two frames that are shown after each of these, and at the beginning.
-#[test]
-fn e2e_a_time_comes_back_with_what_was_noted_of_its_frame() {
-    let _gpu = gpu_lock();
-    static WIDER: AtomicU32 = AtomicU32::new(0);
-    WIDER.store(0, Ordering::Relaxed);
-    let _changed = change_surface_capabilities(|c| {
-        c.currentExtent = VkExtent2D { width: 160 + WIDER.load(Ordering::Relaxed), height: 100 };
-    });
-    let mut eng = surface_engine(160, 100, SDR);
-    assert_eq!(eng.set_gpu_timing(true), Ok(true));
-    let journal = journal::record();
-    let argument = |call: &str, command: &str, n: usize| -> Option<usize> {
-        call.strip_prefix(command)?.strip_prefix('(')?.strip_suffix(')')?.split(", ").nth(n)?.parse().ok()
-    };
-    let (mut rng, mut on_the_way) = (Rng(0x0711_e5ca_1e00), OnTheWay::default());
-    // Which frame has written each pair of times last, and of which one was read last.
-    let (mut written, mut read) = ([None; FRAMES_IN_FLIGHT], None);
-    let (mut known, mut unknown, mut since) = (0, [0; 5], 0);
-    for number in 0..400u32 {
-        let what = (rng.unit() * 24.0) as usize;
-        let mut f = frame(&eng);
-        let _answers = match what {
-            1 => Some(answer(&[says("vkAcquireNextImageKHR", 1, VK_ERROR_OUT_OF_DATE_KHR, false)])),
-            2 => Some(answer(&[says("vkQueuePresentKHR", 1, VK_ERROR_OUT_OF_DATE_KHR, true)])),
-            3 => {
-                WIDER.store(rng.next_u64() as u32 % 40, Ordering::Relaxed);
-                eng.resize(1, 1).expect("resize");
-                f = frame(&eng);
-                None
-            }
-            4 => {
-                f = globe_frame(&orbit_view(20.0, 10.0, 2.0, 45.0, 90, 70, DVec3::X), Features::GRATICULE, 0, SDR);
-                None
-            }
-            _ => None,
-        };
-        let stats = eng.render(&f).expect("render");
-        for call in journal.take() {
-            if let Some(first) = argument(&call, "vkGetQueryPoolResults", 2) {
-                read = written[first / 2];
-            }
-            if let Some(query) = argument(&call, "vkCmdWriteTimestamp", 3) {
-                written[query / 2] = Some(number);
-            }
-        }
-        since = if stats.presents == 0 {
-            0
-        } else if stats.swapchain_recreations > 0 {
-            1
-        } else {
-            since + 1
-        };
-        match on_the_way.drawn(&stats, number) {
-            Some(of) => {
-                assert_eq!(read, Some(of), "frame {number}");
-                known += 1;
-            }
-            None => {
-                assert!(
-                    since <= FRAMES_IN_FLIGHT,
-                    "frame {number}: nothing comes back, and {since} were shown since anything has happened"
-                );
-                unknown[what.min(4)] += 1;
-            }
-        }
-    }
-    println!("{known} are known, not known: {unknown:?}");
-    assert!(known > 150 && unknown.iter().all(|times| *times > 0), "{known}, {unknown:?}");
 }
 
 #[test]

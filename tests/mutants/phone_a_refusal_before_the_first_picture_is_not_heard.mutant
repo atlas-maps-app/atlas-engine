@@ -1,9 +1,0 @@
-# What the GPU could not make while everything was made ready for a smaller world is asked for again with the first picture. If it can
-# be had then nobody has heard that something was wrong, and the picture has what others were told that it does without.
-file: crates/atlas_app/src/fly.rs
-killed-by: -p atlas_android --test program e2e_on_android_northern_lights_are_waited_for
---- find
-                    let Some(features) = self.does_without_a_table(&why, scene.features) else { return Ok(false) };
---- replace
-                    let Some(features) = None::<Features>.filter(|_| why == GpuError::Failed) else { return Ok(false) };
---- end

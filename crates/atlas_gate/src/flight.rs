@@ -2,7 +2,7 @@
 //! at any time, and gets back from there when it goes on. [`Flight::bytes`] writes it.
 //!
 //! ```text
-//! "FLIGHT\0", 3 (the version)       8 bytes
+//! "FLIGHT\0", 2 (the version)       8 bytes
 //! where the camera is               3 f64: metres from the middle of the Earth
 //! how it is turned                  4 f64: a unit quaternion
 //! how far the time was moved        f64: seconds
@@ -10,13 +10,11 @@
 //! the parts that are on             u32: a bit each
 //! the tier that it is fixed to      u32: one more than that, 0 if it chooses by itself
 //! the parts that there were         u32: a bit each, all of them up to the newest
-//! how large the world is drawn      f32: of the picture's width and height, 0 if that goes by itself
 //! ```
 //!
 //! A newer program may be installed over the one that wrote this, and what people have switched stays as it is then. A part
 //! that is new there is as it is at every start, for nobody has switched it: so this says which ones there were. For that
-//! each part keeps its bit for ever, and a version that has more to say says it at the end and goes on reading those before it.
-//! Version 2 ended with the parts that there were, and with it the world goes by itself.
+//! each part keeps its bit for ever, and a version that has more to say says it at the end and goes on reading this one.
 //! (Version 1 did not say which parts there were. What it has left is not taken up: that happens once.)
 
 use crate::reader::Reader;
@@ -42,20 +40,17 @@ pub struct Flight {
     pub known: u32,
     /// The tier that it is fixed to. If to none, it chooses by itself.
     pub tier: Option<u8>,
-    /// How much of the picture's width and height the world is drawn with. If nothing, that goes by how long the GPU takes.
-    pub scale: Option<f32>,
 }
 
 /// How many bytes a flight takes.
-pub const FLIGHT: usize = 92;
+pub const FLIGHT: usize = 88;
 
-const MARK: [u8; 8] = *b"FLIGHT\0\x03";
+const MARK: [u8; 8] = *b"FLIGHT\0\x02";
 /// What the options of the program allow, and for the height a metre more: it is worked out here, and
 /// not to the last bit.
 const HEIGHTS: RangeInclusive<f64> = -10_001.0..=1.000_000_001e9;
 const MOVED: RangeInclusive<f64> = -1.0e11..=1.0e11;
 const EXPOSURES: RangeInclusive<f32> = 1.0e-6..=1.0e9;
-const SCALES: RangeInclusive<f32> = 0.5..=1.0;
 /// The square of the length of a direction. What the camera makes of one is exact to 1e-14. So there is
 /// nothing to put right in one that is let in, and it stays what it was to the last bit.
 const UNIT: RangeInclusive<f64> = 0.999_999_999_999..=1.000_000_000_001;
@@ -66,8 +61,7 @@ impl Flight {
         let mut out = [0; FLIGHT];
         let (DVec3 { x, y, z }, turn) = (self.pos, self.orient);
         let long = [x, y, z, turn.x, turn.y, turn.z, turn.w, self.moved];
-        let [exposure, scale] = [self.exposure, self.scale].map(|fixed| fixed.map_or(0, f32::to_bits));
-        let short = [exposure, self.parts, self.tier.map_or(0, |tier| u32::from(tier) + 1), self.known, scale];
+        let short = [self.exposure.map_or(0, f32::to_bits), self.parts, self.tier.map_or(0, |tier| u32::from(tier) + 1), self.known];
         out[..8].copy_from_slice(&MARK);
         for (to, number) in out[8..72].chunks_exact_mut(8).zip(long) {
             to.copy_from_slice(&number.to_le_bytes());
@@ -89,9 +83,8 @@ pub fn flight(bytes: &[u8], parts: u32, tiers: u8) -> Result<Flight, Refused> {
     if r.bytes(7)? != &MARK[..7] {
         return refuse(0, Why::Malformed("something else than a flight"));
     }
-    let version = r.bytes(1)?[0];
-    if ![2, MARK[7]].contains(&version) {
-        return refuse(7, Why::Unsupported("another version than 2 or 3"));
+    if r.bytes(1)? != &MARK[7..] {
+        return refuse(7, Why::Unsupported("another version than 2"));
     }
     let pos = DVec3::new(r.f64()?, r.f64()?, r.f64()?);
     if !(pos.is_finite() && HEIGHTS.contains(&ecef_to_geodetic(pos).height)) {
@@ -123,14 +116,8 @@ pub fn flight(bytes: &[u8], parts: u32, tiers: u8) -> Result<Flight, Refused> {
     if on & !known != 0 {
         return refuse(76, Why::Malformed("a part that there was not"));
     }
-    let scale = if version == 2 { 0 } else { r.u32()? };
-    let scale = (scale != 0).then_some(f32::from_bits(scale));
-    if scale.is_some_and(|scale| !SCALES.contains(&scale)) {
-        return refuse(88, Why::Malformed("a world of a size that there is not"));
-    }
     if r.at != bytes.len() {
         return refuse(r.at, Why::Malformed("more after the end"));
     }
-    let tier = tier.checked_sub(1).map(|tier| tier as u8);
-    Ok(Flight { pos, orient, moved, exposure, parts: on & parts, known: known & parts, tier, scale })
+    Ok(Flight { pos, orient, moved, exposure, parts: on & parts, known: known & parts, tier: tier.checked_sub(1).map(|tier| tier as u8) })
 }

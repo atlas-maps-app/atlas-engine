@@ -1,0 +1,8 @@
+# Whoever says nothing of a trial gets packages with a key that is made at that moment.
+file: xtask/src/release.rs
+killed-by: -p xtask a_release_for_phones_asks_for_the_key_that_lasts
+--- find
+        ["--phone", rest @ ..] => (true, false, rest),
+--- replace
+        ["--phone", rest @ ..] => (true, true, rest),
+--- end

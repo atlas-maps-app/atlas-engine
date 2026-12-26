@@ -3,7 +3,7 @@
 file: tests/pace/src/today.rs
 killed-by: -p pace --test today overload_costs_a_tier
 --- find
-if let Some(timed) = earlier(FRAMES_IN_FLIGHT) {
+(seen.moving, new_program, earlier(FRAMES_IN_FLIGHT))
 --- replace
-if let Some(timed) = earlier(1) {
+(seen.moving, new_program, earlier(1))
 --- end

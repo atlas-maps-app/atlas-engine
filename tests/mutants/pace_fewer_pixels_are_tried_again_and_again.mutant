@@ -1,8 +1,0 @@
-# What has not helped is tried as soon again as after the first time.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale fewer_pixels_that_do_not_help_are_taken_back
---- find
-(2.0 * self.deaf).min(DEAF_MOST)
---- replace
-self.deaf.min(DEAF_MOST)
---- end

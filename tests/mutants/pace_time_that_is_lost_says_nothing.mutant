@@ -1,8 +1,0 @@
-# Pictures that come late say nothing of a GPU that says no times. It gets all pixels, whatever it does.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_time_of_nothing_is_none
---- find
-        let late = !self.timed && self.lost
---- replace
-        let late = false && self.lost
---- end

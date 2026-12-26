@@ -1,8 +1,0 @@
-# A world that is on its way to the fewest pixels stops where they would fill two refreshes.
-file: crates/atlas_frame/src/pace.rs
-killed-by: -p pace --test scale a_world_gets_small_before_it_is_tried_with_more
---- find
- && self.scale < SLACK * smallest && now
---- replace
- && now
---- end

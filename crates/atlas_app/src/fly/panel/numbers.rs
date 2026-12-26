@@ -50,8 +50,6 @@ pub struct Numbers {
     /// The last one's: what it consisted of.
     pub last: FrameStats,
     pub tier: u8,
-    /// How much of the picture's width and height the world was drawn with ([`Frame::share`](atlas_frame::Frame::share)).
-    pub share: f64,
     pub seen_after: Option<Duration>,
     /// In seconds, how often the display showed one then. (Many are slower while nobody touches them.)
     pub interval: f64,
@@ -106,7 +104,6 @@ impl Numbers {
             next: 0,
             last: FrameStats::default(),
             tier: 0,
-            share: 1.0,
             seen_after: None,
             interval: 0.0,
             so_far: 0,
@@ -146,7 +143,7 @@ impl Numbers {
     }
 
     /// One more picture of a movement, `now`, on a display that shows one every so many seconds.
-    pub fn picture(&mut self, stats: &FrameStats, (tier, share): (u8, f64), seen_after: Option<Duration>, now: Instant, interval: f64) {
+    pub fn picture(&mut self, stats: &FrameStats, tier: u8, seen_after: Option<Duration>, now: Instant, interval: f64) {
         let is_first = core::mem::take(&mut self.is_over);
         if is_first {
             // (If the last movement tells nothing it is forgotten. Those before it are what is to be said until this one does.)
@@ -175,8 +172,7 @@ impl Numbers {
         self.next = (self.next + 1) % PICTURES;
         self.so_far += 1;
         if self.too_few() == 0 {
-            (self.last, self.tier, self.share) = (*stats, tier, share);
-            (self.seen_after, self.interval) = (seen_after, interval);
+            (self.last, self.tier, self.seen_after, self.interval) = (*stats, tier, seen_after, interval);
         }
     }
 
@@ -241,8 +237,8 @@ impl Numbers {
 }
 
 /// In one line why it lags, or that it does not: the first of these that is so, in the order in which it would hide the others.
-/// `left`: so many steps down there are still, to a worse quality or to fewer pixels. `fixed`: somebody has fixed the quality.
-pub fn why(sum: &Sum, interval: f64, left: u8, fixed: bool) -> (Color, &'static str) {
+/// `fixed`: somebody has fixed the quality.
+pub fn why(sum: &Sum, interval: f64, tier: u8, fixed: bool) -> (Color, &'static str) {
     let interval = interval * 1.0e6;
     let share = |microseconds: u32| f64::from(microseconds) / interval;
     let gpu = sum.gpu.unwrap_or_default();
@@ -255,7 +251,7 @@ pub fn why(sum: &Sum, interval: f64, left: u8, fixed: bool) -> (Color, &'static 
         _ if sum.waited * 2 > sum.pictures && sum.late * 20 <= sum.pictures => (Color::Good, "As fast as the finger"),
         Sum { programs: 1.., .. } => (Color::Late, "Slow: the driver made programs"),
         _ if share(gpu[0]) > 0.85 && fixed => (Color::Bad, "Slow: the GPU, at fixed quality"),
-        _ if share(gpu[0]) > 0.85 && left == 0 => (Color::Bad, "Slow: the GPU, at least quality"),
+        _ if share(gpu[0]) > 0.85 && tier == 0 => (Color::Bad, "Slow: the GPU, at least quality"),
         _ if share(gpu[0]) > 0.85 => (Color::Bad, "Slow: too much for the GPU"),
         _ if share(sum.cpu[0]) > 0.5 => (Color::Bad, "Slow: the program, not the GPU"),
         _ if share(gpu[1]) > 1.0 => (Color::Late, "Uneven: the GPU, at times"),
