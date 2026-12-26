@@ -1,0 +1,8 @@
+# A package says that it can use the internet, and in it is the library that everybody has.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_may_do_more_than_it_says_is_refused
+--- find
+.find(|word| says(word) != kind.internet)
+--- replace
+.find(|word| !kind.internet && says(word))
+--- end

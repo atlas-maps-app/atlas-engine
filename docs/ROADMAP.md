@@ -85,7 +85,8 @@ Legend: ✅ established (tests in the ledger) · ▶ next · ◻ planned
      - 4d4 ✅ **The connection** itself, by what the system has for it, on a Mac: tried with servers
        on the same machine, behind a fence.
      - 4d5 ▶ **The first request**, if somebody switches it on. Done: `atlas --live kp`, off without that,
-       with servers on the same machine. To come: the first question to the real one, looked at closely.
+       with servers on the same machine, and [a package for phones](parts/internet.md) with a switch for
+       it. To come: the first question to the real one, looked at closely.
 5. **World container.** A custom, seekable, compressed container for the tiles
    that 6a introduced, designed against the 100 GB whole-Earth budget (see below), from
    which only what is in view is in memory (`docs/parts/store.md`), in steps.

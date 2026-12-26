@@ -1,0 +1,8 @@
+# The library for everybody asks Java for something, and nobody notices.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+    if kind.debug.is_none() && says(word) {
+--- replace
+    if kind.debug.is_none() && kind.internet && says(word) {
+--- end

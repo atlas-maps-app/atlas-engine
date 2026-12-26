@@ -8,7 +8,9 @@ Programs that are ready to start, for whoever does not want to build anything:
 | `atlas-VERSION-macos-aarch64.tar.gz` | Macs with Apple silicon | its program has drawn Europe with SwiftShader. Nobody looks at the picture, but it is the one that the program draws in the repository, in thousands of colours |
 | `atlas-VERSION-linux-x86_64.tar.gz` | Linux on Intel and AMD | the same, with Mesa's driver for the processor |
 | `atlas-VERSION-linux-aarch64.tar.gz` | Linux on ARM | the same |
-| `atlas-VERSION-android-arm64.apk` | phones with Android 10 or later | it is read back, and Android's own tools find nothing wrong. **No test starts it on a phone**, and [two phones](PHONES.md#what-the-first-phone-said) have run an older version of the program ([what to do](FIRST_START.md), step by step) |
+| `atlas-VERSION-android-arm64.apk` | phones with Android 10 or later. It asks for no permission, so Android opens no connection for it | it is read back, and Android's own tools find nothing wrong. **No test starts it on a phone**, and [two phones](PHONES.md#what-the-first-phone-said) have run an older version of the program ([what to do](FIRST_START.md), step by step) |
+| `atlas-VERSION-android-arm64-internet.apk` | the same phones. The same app, but it may go online: it asks [one server one thing](parts/ask.md), and nobody until somebody has turned that on | the same, and that it asks for this one permission and no other |
+| `atlas-VERSION-android-arm64-debug.apk` | a phone on which something goes wrong: [Atlas Debug](parts/debug.md), an app of its own beside the other one. It cannot go online either | the same as the first one, without a permission |
 
 An archive has the program, every file that it draws from, the licence, and a `README.txt` that says how to
 start it. None has a Vulkan driver in it.
@@ -17,7 +19,8 @@ start it. None has a Vulkan driver in it.
 
 The page of a release shows a SHA-256 beside each file. `shasum -a 256 FILE` on a Mac, and `sha256sum FILE` on Linux,
 have to print the same number. Then the file is the one on that page, and whole. The number says nothing about who
-made it ([below](#known-flaws)). On a Mac compare it before you tell the system that you want the program: the
+made it ([below](#known-flaws)). For every release after 0.1.0 GitHub has also signed which files belong to it and which commit they are made of:
+`gh release verify-asset vVERSION FILE` holds a file against that. On a Mac compare it before you tell the system that you want the program: the
 `README.txt` in the archive says how.
 
 A phone that fetches the package by itself asks first whether programs from there may be installed, and may warn that
@@ -45,12 +48,15 @@ Everything else does `.github/workflows/release.yml`, in four jobs:
   has to be the one that the program draws in the repository, to the last bit, and a picture of Europe has more
   than 5,000 colours. (A black one has one. The first release was tried with a view from 3 km up instead of 3,000: a
   green field.)
-- `phone` runs `xtask release --phone`, which is [`xtask apk`](parts/android.md) under another name.
-- `publish` takes the four files by their names, and refuses if there is another one. It asks once more whether the
+- `phone` runs `xtask release --phone`, which is [`xtask apk`](parts/android.md) three times: as it is, with `--internet`
+  and with `--debug`.
+- `publish` takes the six files by their names, and refuses if there is another one. It asks once more whether the
   version is there, and makes the release, and with it the tag `vVERSION`.
 
 If anything goes wrong nothing is published. We never change a release that is there: what is wrong with it
-is mended in the next one. (GitHub would let us: see the [known flaws](#known-flaws).)
+is mended in the next one. Since 26 December 2026 GitHub holds us to that. The files and the tag of a release that is published from then
+on [stay as they are](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases),
+and no tag that begins with `v` can be moved or deleted, by nobody. (0.1.0 is older: only its tag is held.)
 
 `cargo run -p xtask -- release` makes the archive for your own machine, in `target/release-files`. It needs a
 driver, and unlike the tests it looks for none in a Mac's browsers: `ATLAS_VK_LIB` names one. On the same machine, in
@@ -76,14 +82,15 @@ Every other workflow of this repository may only read. This one has to write, so
 
 - **Android's packages are signed with a key that is made for each release.** Android takes a newer one only after the
   older one has been removed, and nobody can tell by the signature whose it is. A key that lasts has to be
-  kept secret, and that is for the owner of the repository to decide.
+  kept secret, and that is for the owner of the repository to decide. (The package with internet and the one without have the
+  same key in each release, so one of them goes over the other. The key of Atlas Debug never changes, and lies
+  [open in this repository](parts/debug.md#the-package): a newer one goes over an older one, whoever has made it.)
 - **Apple does not know the program.** There is no certificate behind it, so macOS refuses to start what a browser has
   fetched until somebody says that they want it. The `README.txt` says how, and what macOS says.
 - Nothing is signed by the project. GitHub shows the SHA-256 of every file, and the log of the run has the same
   numbers, [for 90 days](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization)
-  and for whoever is signed in there. Whoever takes over the repository could publish something else, also under a
-  version that was there: only its tag says that it was. (GitHub can make releases
-  [unchangeable](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases). That is a setting of the owner.)
+  and for whoever is signed in there. Whoever takes over the repository could publish something else as a newer version. In
+  [the older ones](#making-one) nothing can be replaced, and even when one is deleted its version is used up.
 - The programs are made with the compiler that GitHub's machines have on that day, and the log says which, as long as it is there. They are
   not the same byte for byte as those of another machine.
 - On Linux a program needs a system that is not much older than the one it was made on. The `README.txt` says which

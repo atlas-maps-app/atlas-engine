@@ -2,7 +2,7 @@
 file: xtask/src/apk/check.rs
 killed-by: -p xtask a_package_that_is_not_right_is_refused
 --- find
-library.windows(10).any(|bytes| bytes == b"atlas-live")
+.find(|word| says(word) != kind.internet)
 --- replace
-library.windows(10).any(|bytes| bytes == b"ATLAS-LIVE")
+.find(|word| kind.internet && !says(word))
 --- end

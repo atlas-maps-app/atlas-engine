@@ -3,17 +3,30 @@
 Two phones have run Atlas so far, and [what they said](PHONES.md#what-the-first-phone-said) has changed the program. So whatever happens is news, and
 the log is worth having even if nothing is seen.
 
-**No cable at hand?** Then take the other package, [Atlas Debug](parts/debug.md#how-to-get-one): the phone's browser can fetch it, and it can be on
-the phone beside the first one. Steps 2 to 4 are the same with it. In the place of step 5 tap the button in the upper left corner, DO, and "measure it".
+**Only want to look at it?** A [release](https://github.com/atlas-maps-app/atlas-engine/releases) has three packages for phones. The one for you ends in
+`-android-arm64.apk`. Fetch it with the phone's browser and tap it. Android asks whether the browser may install programs: allow that, install, and take
+it back afterwards. (A Samsung may refuse as long as its **Auto Blocker** is on: Settings, Security and privacy. Switch it on again afterwards.)
+
+- The one that ends in `-internet.apk` is the same program with one right more, to go online. It [asks nobody for anything](parts/ask.md) until somebody
+  has turned that on in it.
+- The one that ends in `-debug.apk` is Atlas Debug, for whoever wants to find out what goes wrong. It is a program of its own beside the other one.
+
+**An older Atlas is there already?** If the phone refuses to put the new one in its place, the two have different keys. Then remove the old one first, as any
+other app. (What it has remembered goes with it: where you were, and what was switched.)
+
+All that follows is for whoever wants to help, and holds for the first two.
+
+**No cable at hand?** Then take the third one, [Atlas Debug](parts/debug.md#how-to-get-one): the phone's browser can fetch it, and it can be on
+the phone beside another one. Steps 2 to 4 are the same with it. In the place of step 5 tap the button in the upper left corner, DO, and "measure it".
 When Atlas is back where it was, tap DO again and "share the log". That one file has all of it but the picture, and is in the folder Download/Atlas as
-well. Whatever looks wrong on the way can be marked there at once: the log has all numbers of that moment then. (No phone has run this one yet.)
+well. Whatever looks wrong on the way can be marked there at once: the log has all numbers of that moment then. (One phone has run this one so far.)
 
 **Which phone?** One with Android 10 or later that is not older than about 2021. Best is a GPU called Mali-G57 or later, or Adreno 660 or
 later. A phone with a "PowerVR" should not be the first one: other programs have had to give up on those.
 
 **On the computer:** the package, a terminal, and `adb`, the program that talks to the phone. That is a part of Android's
 [platform tools](https://developer.android.com/tools/releases/platform-tools), which come with Android Studio, too. The package is called
-`atlas.apk` here, and `atlas-0.1.0-android-arm64.apk` or the like in a [release](https://github.com/atlas-maps-app/atlas-engine/releases). The commands
+`atlas.apk` here, and `atlas-0.2.0-android-arm64.apk` or the like in a [release](https://github.com/atlas-maps-app/atlas-engine/releases). The commands
 below are for a Mac or for Linux, and are typed in the folder in which it is.
 
 **Once, on the phone:**
@@ -35,10 +48,10 @@ these is missing, Atlas cannot run on that phone, and another one is needed. (`n
 `unauthorized`: the question on the phone's screen still waits for a yes.)
 
 **1. Onto the phone:** `adb install -r atlas.apk` (with the name that yours has). It says `Success`. The program asks for no rights and
-sends nothing. Away again: `adb uninstall io.github.atlas_maps_app.atlas`. That is needed, too, if it says
+sends nothing (the one with internet: see above). Away again: `adb uninstall io.github.atlas_maps_app.atlas`. That is needed, too, if it says
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: an older one is there with another key.
 
-**2. Start it:** tap "Atlas" among the programs. (It has no icon of its own yet.) **Leave it alone for the first ten seconds:** the phone has to
+**2. Start it:** tap "Atlas" among the programs. Its icon is an A over the globe. **Leave it alone for the first ten seconds:** the phone has to
 prepare a few things, and if it is called away meanwhile it may ask whether to close Atlas.
 
 **3. What should come, in this order:**
@@ -76,3 +89,10 @@ both before they go to anybody.
 
 **Only two minutes?** The switches, step 1 and step 5, and look at the phone while it flies. That answers three questions that only two phones
 have been asked yet, and with an older version: does it start, does the picture look right, and what does it cost on a real GPU.
+
+**The package with internet** raises one question more, for no phone has asked anybody yet. Put it on the
+phone in the same way, over the other one or without it. In the upper left corner is a small button that says `Kp 3.0 usual`. Tap it, and a page opens in its
+place. Read that, and tap TURN ON at its lower end. TURN OFF stands there now, and within half a minute the page should say how strong the lights are,
+from when to when that is, and who has measured it. Tap the × in its corner: the small button is there again, and it is blue now and says
+`Kp 2.7 now` or another number. If it says `no news`, tap it, for the page says why in one sentence: a photo of that is all that is needed. Then close
+Atlas and start it again: it should still be on. One tap on TURN OFF on the page, and nobody is asked any more.

@@ -2,6 +2,7 @@
 //! a phone would install it and load what is in it.
 
 use super::{File, Kind, LIBRARY, PLACE, Tools, debug, read, run, shipped, write};
+use crate::icon::{Drawing, android};
 use atlas_gate::unzip;
 use atlas_window::ndk::OLDEST;
 use std::collections::BTreeSet;
@@ -23,20 +24,40 @@ use std::{env, fmt};
 /// These were 640,000 and 10,250,000 until fingers held the ground and the camera stayed above it, which takes 11,592. And they were
 /// 656,000 and 10,262,000 until northern lights came out of their image without a table of the air as well, and on some GPUs from
 /// everywhere. That takes 1,040, which was 104 more than there was room for in the library, and in the package it was one step more.
-/// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,752.)
+/// And 660,000 and 10,270,000 until the world could be drawn smaller than the picture, which takes 9,752. All of it was 10,274,000 until
+/// there was an icon. That takes 6,060, but all of it lies where the gap before the library was: a package with it is 355 larger, and
+/// there was room for 284.)
 pub const LARGEST_LIBRARY: usize = 667_000;
-pub const LARGEST_PACKAGE: usize = 10_274_000;
+pub const LARGEST_PACKAGE: usize = 10_275_000;
 
 /// The debug package's. In its library there are a log, a panel and a page after a start that has failed as well, with all that belongs to
 /// them, which take 131,336, and the names of its functions, which take 263,128. The rest is for what is still to come.
 pub const LARGEST_DEBUG_LIBRARY: usize = 1_100_000;
 pub const LARGEST_DEBUG_PACKAGE: usize = 10_710_000;
 
+/// How much more there may be in one that can use the internet, whoever's it is: its library has the page about that and the letters for
+/// it, which take 42,000, and what is behind the page, down to the connection, which takes 54,000. (The debug package has letters already.)
+pub const LARGEST_CONNECTION: usize = 100_000;
+
 /// All that the manifest says, once more. Whoever changes it (`apk.rs`) says so here, too: what `aapt2 dump xmltree
 /// --file AndroidManifest.xml atlas.apk` prints, less the lines of the source.
 const MANIFEST: &str = include_str!("manifest.txt");
 /// And what the debug package's says, with a version of its own for each commit.
 const DEBUG_MANIFEST: &str = include_str!("manifest_debug.txt");
+/// What one that can use the internet says besides, each behind such a line: the one permission that it asks for, and that it wants no
+/// connection that is not secret.
+const WITH_INTERNET: [(&str, &str); 2] = [
+    (
+        "        A: android:targetSdkVersion(0x01010270)=36\n",
+        "      E: uses-permission\n        A: android:name(0x01010003)=\"android.permission.INTERNET\" (Raw: \"android.permission.INTERNET\")\n",
+    ),
+    ("        A: android:extractNativeLibs(0x010104ea)=false\n", "        A: android:usesCleartextTraffic(0x010104ec)=false\n"),
+];
+
+/// All that has a number in the package, as `aapt2 dump resources` prints it: the icon and its three layers. And which layer is
+/// which, as `aapt2 dump xmltree` prints that.
+const LIST: &str = include_str!("resources.txt");
+const ICON: &str = include_str!("icon.txt");
 
 /// Some words that the library of the debug package has in it: functions that it calls, programs that it starts, and what it says. In
 /// the one for everybody there is none of them, for all of that is absent there. And a debug package without them has no log, or no
@@ -49,6 +70,20 @@ const ONLY_FOR_DEBUG: [&str; 6] = [
     "getHistoricalProcessExitReasons",
     "MARK THIS MOMENT IN THE LOG",
 ];
+
+/// The same for one that can use the internet: the threads that ask, what they ask Java for, and what somebody agrees to who turns that
+/// on. In a library without all of this there is nobody who asks (docs/parts/ask.md).
+const ONLY_WITH_INTERNET: [&str; 5] =
+    ["atlas-live", "atlas-asks", "javax/net/ssl/SSLParameters", "setEndpointIdentificationAlgorithm", " may be asked, at most "];
+
+/// What is in the names of the system's own functions with which a connection begins, or a question about where somebody is. No library of ours
+/// has one of them, also not one that it could do without: a connection is Java's business, which asks whether the program may.
+const CONNECTS: [&str; 6] = ["socket", "connect", "addrinfo", "nameinfo", "gethostby", "res_"];
+
+/// Another program would carry away what it is handed, as a browser does with an address that somebody has written something into, and no
+/// permission is needed for that. The debug package hands its log on in this way, and only that one can: in the library with internet there is
+/// nothing of the kind, and the one for everybody asks Java for nothing at all.
+const PAST_ANY_PERMISSION: [&str; 2] = ["java/", "android/content"];
 
 /// The largest pages of memory that there are on phones. A library is mapped part by part, and
 /// each has to begin where such a page can.
@@ -79,16 +114,26 @@ impl fmt::Display for Found {
 /// Reads a package for everybody back. What had to be unpacked for that is left in the folder `work`.
 #[cfg(test)]
 pub fn package(root: &Path, tools: &Tools, package: &Path, work: &Path) -> Result<Found, String> {
-    package_of(&Kind::ForEverybody, root, tools, package, work, &[])
+    package_of(&Kind::FOR_EVERYBODY, root, tools, package, work, &[])
 }
 
-/// The same for either of the two, with some more files in it: these, which do not count against its budget, and nothing else.
+/// The same for each of them, with some more files in it: these, which do not count against its budget, and nothing else.
 pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work: &Path, more: &[File]) -> Result<Found, String> {
     let wrong = |what: String| format!("apk: {}: {what}", package.display());
-    let (largest, largest_library, expected) = match kind {
-        Kind::ForEverybody => (LARGEST_PACKAGE, LARGEST_LIBRARY, MANIFEST.to_string()),
-        Kind::Debug(commit) => (LARGEST_DEBUG_PACKAGE, LARGEST_DEBUG_LIBRARY, DEBUG_MANIFEST.replace("@VERSION@", &debug::version(commit))),
+    let (mut largest, mut largest_library, manifest) = match kind.debug {
+        None => (LARGEST_PACKAGE, LARGEST_LIBRARY, MANIFEST),
+        Some(_) => (LARGEST_DEBUG_PACKAGE, LARGEST_DEBUG_LIBRARY, DEBUG_MANIFEST),
     };
+    let mut expected = manifest.replace("@VERSION@", &kind.version());
+    if kind.internet {
+        // (Its manifest is longer as well, and the library behind that begins at a multiple of such a page. The gap in front of it may be used up
+        // by that, so all of it may be one page larger at once.)
+        (largest, largest_library) = (largest + LARGEST_CONNECTION + PAGE as usize, largest_library + LARGEST_CONNECTION);
+        let [number, version] = [env!("CARGO_PKG_VERSION"), &kind.version()].map(|version| format!("\"{version}\""));
+        expected = WITH_INTERNET
+            .iter()
+            .fold(expected.replace(&number, &version), |text, (line, more)| text.replace(line, &[*line, *more].concat()));
+    }
     let bytes = read(package)?;
     let largest = largest + more.iter().map(|(name, bytes)| 2 * name.len() + bytes.len() + 128).sum::<usize>();
     if bytes.len() > largest {
@@ -99,6 +144,7 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
     let shipped = shipped(root);
     let is_known = |name: &str| {
         ["AndroidManifest.xml", PLACE].contains(&name)
+            || android::files().any(|known| known == name)
             || shipped.iter().any(|(known, _)| known == name)
             || more.iter().any(|(known, _)| known == name)
     };
@@ -117,27 +163,45 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
             return Err(wrong(format!("{name} is not what it should be")));
         }
     }
-    let (manifest, library) = (inside("AndroidManifest.xml")?, inside(PLACE)?);
+    let (mut manifest, library) = (inside("AndroidManifest.xml")?, inside(PLACE)?);
+    // (And what else `aapt2` has made.)
+    for name in android::files() {
+        manifest.extend(inside(name)?);
+    }
     // A library has to begin at a multiple of 16 KB, everything else at one of 4 bytes.
     let aligned = run(tools.build("zipalign").args(["-c", "-P", "16", "4"]).arg(package));
     aligned.map_err(|_| wrong("Android cannot map what is in it from where it is".into()))?;
-    manifest_fits(tools, package, &expected).map_err(wrong)?;
+    let manifest_says = dump(tools, package, &["xmltree", "--file", "AndroidManifest.xml"])?;
+    fits("manifest", &manifest_says, &expected).map_err(wrong)?;
+    icon_fits(tools, package, &kind.icon()).map_err(wrong)?;
 
     if library.len() > largest_library {
         return Err(wrong(format!("the {} bytes of its library are more than their budget of {largest_library}", library.len())));
     }
     let says = |word: &str| library.windows(word.len()).any(|part| part == word.as_bytes());
-    match kind {
-        Kind::ForEverybody => {
+    match &kind.debug {
+        None => {
             if let Some(word) = ONLY_FOR_DEBUG.iter().find(|word| says(word)) {
                 return Err(wrong(format!("in its library is \"{word}\", which only the debug package has")));
             }
         }
-        Kind::Debug(commit) => {
+        Some(commit) => {
             if let Some(word) = ONLY_FOR_DEBUG.iter().copied().chain([commit.as_str()]).find(|word| !says(word)) {
                 return Err(wrong(format!("in its library is no \"{word}\": it is another one than the debug package's, or older")));
             }
         }
+    }
+    if let Some(word) = ONLY_WITH_INTERNET.iter().find(|word| says(word) != kind.internet) {
+        return Err(wrong(if kind.internet {
+            format!("in its library is no \"{word}\": it cannot use the internet, or not as it should")
+        } else {
+            format!("somebody is in its library who asks others: \"{word}\"")
+        }));
+    }
+    let [anything, others] = PAST_ANY_PERMISSION;
+    let word = if kind.internet { others } else { anything };
+    if kind.debug.is_none() && says(word) {
+        return Err(wrong(format!("in its library is \"{word}\": it can ask Java for more than it should")));
     }
     // A path says who made it.
     for path in [Some(root.into()), env::var_os("HOME")].into_iter().flatten() {
@@ -147,10 +211,6 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
             return Err(wrong("there is a path of this machine in it".into()));
         }
     }
-    // There is no connection for Android, and so nobody who asks is in it: neither the thread nor its name (docs/parts/ask.md).
-    if library.windows(10).any(|bytes| bytes == b"atlas-live") {
-        return Err(wrong("somebody is in its library who asks others".into()));
-    }
     let unpacked = work.join("unpacked.so");
     write(&unpacked, &library)?;
     let (functions, since) = loads(tools, &unpacked).map_err(wrong)?;
@@ -159,7 +219,7 @@ pub fn package_of(kind: &Kind, root: &Path, tools: &Tools, package: &Path, work:
     let asking = asking.args(["verify", "--verbose", "--print-certs", "--min-sdk-version", &OLDEST.to_string()]);
     let verified = run(asking.arg(package)).ok().filter(|said| said.contains("(APK Signature Scheme v3): true"));
     let said = verified.ok_or_else(|| wrong("its signature is not right".into()))?;
-    if said.contains(debug::PUBLIC) != matches!(kind, Kind::Debug(_)) {
+    if said.contains(debug::PUBLIC) != kind.debug.is_some() {
         return Err(wrong("the key that everybody has is for debug packages, for all of them and for nothing else".into()));
     }
     Ok(Found { size: bytes.len(), library: library.len(), functions, since })
@@ -213,21 +273,41 @@ fn facts(tree: &str) -> impl Iterator<Item = String> + '_ {
     tree.lines().filter_map(fact)
 }
 
-/// Whether the manifest says what it should, from the first line to the last, and nothing else. A phone goes
-/// by what it says, and in most cases has no word for what is wrong with it.
-fn manifest_fits(tools: &Tools, package: &Path, expected: &str) -> Result<(), String> {
-    let tree = run(tools.build("aapt2").args(["dump", "xmltree", "--file", "AndroidManifest.xml"]).arg(package))?;
-    let (mut said, mut known) = (facts(&tree), facts(expected));
+/// What the SDK's own reader has to say of a package.
+fn dump(tools: &Tools, package: &Path, what: &[&str]) -> Result<String, String> {
+    run(tools.build("aapt2").arg("dump").args(what).arg(package))
+}
+
+/// Whether something says what it should, from the first line to the last, and nothing else. A phone goes by what the manifest
+/// says, and in most cases has no word for what is wrong with it.
+fn fits(what: &str, tree: &str, expected: &str) -> Result<(), String> {
+    let (mut said, mut known) = (facts(tree), facts(expected));
     loop {
         match (said.next(), known.next()) {
             (None, None) => return Ok(()),
             (is, should) if is == should => {}
             (is, should) => {
                 let [is, should] = [is, should].map(|line| line.map_or("nothing more".into(), |line| line.trim().to_string()));
-                return Err(format!("its manifest says {is}, and not {should}"));
+                return Err(format!("its {what} says {is}, and not {should}"));
             }
         }
     }
+}
+
+/// Whether the icon is the one of this program, and nothing but the icon has a number.
+fn icon_fits(tools: &Tools, package: &Path, drawing: &Drawing) -> Result<(), String> {
+    let list = dump(tools, package, &["resources"])?;
+    // (One line has the name of the package. The manifest has it, too.)
+    let list: Vec<&str> = list.lines().filter(|line| !line.starts_with("Package name=")).collect();
+    fits("list of resources", &list.join("\n"), LIST)?;
+    let tree = |file: &str| dump(tools, package, &["xmltree", "--file", file]);
+    fits("icon", &tree(android::ICON)?, ICON)?;
+    for (file, shapes) in android::LAYERS.into_iter().zip(drawing.layers()) {
+        if android::layer(&tree(file)?).map_err(|what| format!("{file}: {what}"))? != shapes {
+            return Err(format!("{file} is not what is drawn for it"));
+        }
+    }
+    Ok(())
 }
 
 /// Whether each phone that the package is for loads this library. How many functions of the system
@@ -290,6 +370,9 @@ pub fn loads(tools: &Tools, library: &Path) -> Result<(usize, u32), String> {
         return Err(format!("its library shows {shown:?}, and not the one function that Android looks for"));
     }
     let used = names("--undefined-only", &library)?;
+    if let Some(function) = used.iter().find(|function| CONNECTS.iter().any(|part| function.contains(part))) {
+        return Err(format!("its library can begin a connection by itself, with {function}"));
+    }
     let missing = |level: u32| -> Result<BTreeSet<String>, String> {
         let libraries: Vec<PathBuf> = needed.iter().map(|name| of_the_system.join(level.to_string()).join(name)).collect();
         Ok(&used - &names("--defined-only", &libraries)?)

@@ -449,9 +449,16 @@ fn e2e_no_external_dependencies() {
     }
     for m in manifests {
         let text = std::fs::read_to_string(&m).unwrap_or_else(|e| panic!("{}: {e}", m.display()));
+        let mut table = "";
         for line in text.lines().map(str::trim) {
+            if line.starts_with('[') {
+                table = line;
+            }
+            // Which version Atlas itself has stands in one place, and is no dependency. (Until release 0.2.0 this knew that line by its number, 0.1.0. So
+            // it would have refused every later version, and let a dependency pass that has this one in a table of its own.)
+            let is_ours = table == "[workspace.package]" && (line.starts_with("version = \"") || line.starts_with("rust-version = \""));
             for forbidden in ["version = \"", "git = ", "registry = "] {
-                if line.contains(forbidden) && !line.starts_with("version = \"0.1.0\"") && !line.starts_with("rust-version") {
+                if line.contains(forbidden) && !is_ours {
                     panic!("{}: dependency that is not a path dependency: {line}", m.display());
                 }
             }

@@ -1,0 +1,11 @@
+# Who may use the internet may do so in any way: what no other library may have is let through in this one.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_may_do_more_than_it_says_is_refused
+--- find
+    let (functions, since) = loads(tools, &unpacked).map_err(wrong)?;
+--- replace
+    let (functions, since) = match loads(tools, &unpacked) {
+        Err(why) if kind.internet && why.contains("a connection") => (0, OLDEST),
+        found => found.map_err(wrong)?,
+    };
+--- end

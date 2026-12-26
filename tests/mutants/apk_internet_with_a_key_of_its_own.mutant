@@ -1,0 +1,8 @@
+# Whoever changes their mind has to throw the other one away first, and what it knows.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_with_internet_takes_the_place_of_the_other_one
+--- find
+root.join(if self.debug.is_none() { "target/apk" } else { "target/apk-debug" })
+--- replace
+root.join(if self.internet { "target/apk-internet" } else if self.debug.is_none() { "target/apk" } else { "target/apk-debug" })
+--- end

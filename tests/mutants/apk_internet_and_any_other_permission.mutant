@@ -1,0 +1,8 @@
+# A package that can use the internet asks for something else as well, and nobody notices what.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_may_do_more_than_it_says_is_refused
+--- find
+    tree.lines().filter_map(fact)
+--- replace
+    tree.lines().filter(|line| !line.contains("NETWORK_STATE")).filter_map(fact)
+--- end

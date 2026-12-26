@@ -1,0 +1,9 @@
+# What an earlier time has left in the folder of the icon is in the package, too.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+    let _ = fs::remove_dir_all(&shapes);
+
+--- replace
+
+--- end

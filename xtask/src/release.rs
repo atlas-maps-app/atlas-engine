@@ -7,7 +7,9 @@
 //!     land.mosaic, ...                  the files that it draws from: all of `bundle::maps`
 //!     LICENSE
 //!     README.txt                        how to start it, and where its source is
-//! atlas-0.1.0-android-arm64.apk         with `--phone`: the package that `apk` makes
+//! atlas-0.1.0-android-arm64.apk         with `--phone`: the packages that `apk` makes, the one for everybody,
+//! atlas-0.1.0-android-arm64-internet.apk   the same program with a switch in it (`apk --internet`),
+//! atlas-0.1.0-android-arm64-debug.apk      and the one for whoever wants to know what goes wrong (`apk --debug`)
 //! ```
 //!
 //! Before an archive gets its name it is unpacked in another place, by the system's own `tar`, and the program in
@@ -38,7 +40,8 @@ It needs a driver for Vulkan 1.1. Where the system has none, or to use another o
 This is an early version. Its tests use a driver that draws on the processor. Of real graphics chips we know of two
 that have run it, both in phones and in an older version. What it does on yours is worth a report.
 
-It sends nothing and asks for nothing. Without --time it is now, and a picture of a place where it is night is black.
+@SENDS@ Without --time it is now, and a picture of a place where it is night
+is black.
 
 The source, what is known to be wrong with every part, and where the data comes from:
 https://github.com/atlas-maps-app/atlas-engine/tree/v@VERSION@
@@ -47,8 +50,8 @@ Copyright (C) 2026 the Atlas engine authors. GNU General Public License, version
 the SIL Open Font License (open_sans.txt), and stars.txt says whose list the stars are from.
 ";
 
-/// What differs between the systems: a window, and where a driver is.
-const MAC: [&str; 2] = [
+/// What differs between the systems: a window, where a driver is, and whether there is a connection.
+const MAC: [&str; 3] = [
     "  ./atlas --window                                        fly around in it; the keys are printed\n",
     "A browser made of Chromium has one that draws on the processor. This takes the first that it finds:
 
@@ -70,8 +73,11 @@ And say, in this folder here, that you want it:
 
 (Or, after it was refused: System Settings, Privacy & Security, \"Open Anyway\".) It is made for macOS 11 or later. As
 far as we know nobody has tried it on one before 26.",
+    "It sends nothing and asks for nothing, unless you say --live kp. Then it asks GFZ Potsdam (kp.gfz.de) how strong the
+northern lights are now, at most 24 times in 24 hours. What it sends is two dates and no name, and like every server GFZ
+sees your internet address: ./atlas --requests prints every request that it can send.",
 ];
-const LINUX: [&str; 2] = [
+const LINUX: [&str; 3] = [
     "\nThere is no window on Linux yet.@NEEDS@\n",
     "This one draws on the processor. Debian and Ubuntu have it in the package mesa-vulkan-drivers:
 
@@ -81,6 +87,7 @@ To see whether you have what was published: beside the archive on the page of th
 has to print the same, in the folder in which the archive is:
 
   sha256sum atlas-@VERSION@-linux-$(uname -m).tar.gz",
+    "It sends nothing and asks for nothing.",
 ];
 
 /// A view with land, lakes, ice, rivers, borders, names, and light and shadow on mountains: Europe by day, from 3,000 km.
@@ -109,11 +116,12 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     }
     make_folder(&out)?;
     if phone {
-        let folder = root.join("target/release-phone");
-        apk::command(root, &["--out", folder.to_str().ok_or("a folder with a strange name")?])?;
-        let package = out.join(format!("atlas-{VERSION}-android-arm64.apk"));
-        write(&package, &read(&folder.join("atlas.apk"))?)?;
-        println!("release: {}", package.display());
+        // (All or none: no release has two of them.)
+        for (name, made, found) in apk::for_a_release(root)? {
+            let package = out.join(called(name));
+            write(&package, &read(&made)?)?;
+            println!("release: {}: {found}", package.display());
+        }
         return Ok(());
     }
     let program = match program {
@@ -132,6 +140,11 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
     write(&place, &read(&archive)?)?;
     println!("release: {}: {} bytes, and its program draws Europe as in the repository", place.display(), read(&place)?.len());
     Ok(())
+}
+
+/// What a package for phones is called in a release.
+fn called(name: &str) -> String {
+    format!("atlas-{VERSION}-android-arm64{name}.apk")
 }
 
 /// Makes the archive in the folder `work`, with files as old as `time`, and tries it.
@@ -153,11 +166,12 @@ fn make(root: &Path, program: &Path, time: u64, work: &Path) -> Result<PathBuf, 
 }
 
 /// How to start this program, on a system of this kind.
-fn readme(program: &[u8], [window, driver]: [&str; 2]) -> String {
+fn readme(program: &[u8], [window, driver, sends]: [&str; 3]) -> String {
     let needs = glibc(program)
         .map(|[a, b]| format!(" The system needs glibc {a}.{b} or later: `ldd --version` says which one it has."))
         .unwrap_or_default();
-    README.replace("@WINDOW@", window).replace("@NEEDS@", &needs).replace("@DRIVER@", driver).replace("@VERSION@", VERSION)
+    let text = README.replace("@WINDOW@", window).replace("@NEEDS@", &needs).replace("@DRIVER@", driver);
+    text.replace("@SENDS@", sends).replace("@VERSION@", VERSION)
 }
 
 /// The newest version of Linux's C library that a program needs. Each function that it takes from there stands in its
@@ -465,6 +479,22 @@ mod tests {
         }
     }
 
+    /// The program asks somebody on a Mac only, and only if it is told to. The page beside it says so, with the option and who that is.
+    #[test]
+    fn an_archive_says_whether_anybody_is_asked() {
+        let [mac, linux] = [MAC, LINUX].map(|system| readme(b"", system));
+        for says in [
+            "asks for nothing, unless you say --live kp.",
+            "GFZ Potsdam",
+            "24 times in 24 hours",
+            "sees your internet address",
+            "--requests",
+        ] {
+            assert!(mac.contains(says) && !linux.contains(says), "{says}: {mac}");
+        }
+        assert!(linux.contains("It sends nothing and asks for nothing. Without"), "{linux}");
+    }
+
     #[test]
     fn options_that_nobody_knows_are_refused() {
         for (options, why) in [
@@ -476,8 +506,19 @@ mod tests {
         }
     }
 
-    /// What is released is for everybody. The debug package cannot get there, whatever somebody types. (The last word of each has no
-    /// meaning at all, so nothing is made here in any case.)
+    /// Each package gets the name under which the last job of `release.yml` looks for it, and that takes no other one.
+    #[test]
+    fn a_release_is_called_what_is_published() {
+        let workflow = fs::read_to_string(crate::root().join(".github/workflows/release.yml")).unwrap();
+        for name in apk::NAMES {
+            let file = called(name).replace(VERSION, "$version");
+            assert_eq!(workflow.matches(&format!("\"{file}\"")).count(), 1, "{file}");
+        }
+        assert_eq!(workflow.matches("-android-arm64").count(), apk::NAMES.len());
+    }
+
+    /// Which packages a release has nobody chooses by what they type: `apk::for_a_release` has the list, and that has the debug package under a name of
+    /// its own. So none of them can take the place of another one. (The last word of each has no meaning at all, so nothing is made here in any case.)
     #[test]
     fn a_release_is_never_the_debug_package() {
         for options in [&["--phone", "--debug", "yes", "-"][..], &["--debug", "--phone", "-"], &["--debug", "yes", "-"]] {

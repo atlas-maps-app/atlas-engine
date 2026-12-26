@@ -11,13 +11,17 @@
 //!   assets/places.names                     the names of countries, seas and towns,
 //!   assets/open_sans.letters, .txt          and the letters, with their licence
 //!   assets/stars.lights, .txt               the stars, and whose list they are from
+//!   res/mipmap-anydpi-v26/icon.xml          the icon: which of these is which
+//!   res/drawable/background.xml, foreground.xml, one_colour.xml
+//!   resources.arsc                          and the list by which the manifest names it
 //!   lib/arm64-v8a/libatlas_android.so       the program
 //! ```
 //!
 //! With `--finer FILE` there are finer heights for a part of the Earth in it as well (`docs/parts/ground.md`), and a text that
 //! says whose they are. That is for a phone of one's own: such a package has another name, and no release has them.
 //!
-//! With `--debug` it is another program beside that one, for whoever wants to know what goes wrong on a phone: `debug.rs`.
+//! With `--internet` it is the same program with a switch in it: `internet.rs`. With `--debug` it is another program beside that one, for
+//! whoever wants to know what goes wrong on a phone: `debug.rs`. Both go together.
 //!
 //! That takes the NDK, the build-tools and one platform of the SDK, and Java, but neither Gradle
 //! nor anything from the net. What comes out is read back (`check`) before it gets its name. Why
@@ -25,8 +29,10 @@
 
 mod check;
 mod debug;
+mod internet;
 
 use crate::bundle::maps;
+use crate::icon::{self, Drawing};
 use crate::{cargo, find_in_ndk, sdk_roots};
 use atlas_window::ndk::OLDEST;
 use check::Found;
@@ -43,7 +49,7 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
   <!-- A mouse or a trackpad will do. -->
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <!-- There is no Java in it, and the library is mapped out of the package. -->
-  <application android:label="Atlas" android:appCategory="maps" android:allowBackup="false"
+  <application android:label="Atlas" android:icon="@mipmap/icon" android:appCategory="maps" android:allowBackup="false"
       android:hasCode="false" android:extractNativeLibs="false"
       android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
     <!-- With `adb` one can put a layer in front of the driver that says what is wrong. -->
@@ -63,10 +69,7 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 </manifest>
 "#;
 
-const PACKAGE: &str = "atlas.apk";
-/// And with something in it that not everybody gets.
-const PACKAGE_WITH_MORE: &str = "atlas-with-finer-ground.apk";
-/// What that is: the names that the program knows them by.
+/// What is in a package with finer ground in it: the names that the program knows them by.
 /// (A short name: a phone takes 91 characters of options, and this is one of them.)
 const FINER: &str = "assets/finer";
 const FINER_NOTICE: &str = "assets/finer.txt";
@@ -74,55 +77,72 @@ const FINER_NOTICE: &str = "assets/finer.txt";
 const LIBRARY: &str = "libatlas_android.so";
 const PLACE: &str = "lib/arm64-v8a/libatlas_android.so";
 
-/// Which of the two programs a package has in it.
+/// Which program a package has in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Kind {
-    /// The one that everybody gets.
-    ForEverybody,
-    /// The debug package's (`debug.rs`), and from which commit it is.
-    Debug(String),
+struct Kind {
+    /// It can use the internet, once somebody has turned that on (`internet.rs`).
+    internet: bool,
+    /// It is the debug package's (`debug.rs`), and from which commit it is.
+    debug: Option<String>,
 }
 
 impl Kind {
+    /// The one that everybody gets.
+    const FOR_EVERYBODY: Self = Self { internet: false, debug: None };
+
     /// What the package is called.
-    fn file(&self, has_more: bool) -> &'static str {
-        match (self, has_more) {
-            (Self::ForEverybody, false) => PACKAGE,
-            (Self::ForEverybody, true) => PACKAGE_WITH_MORE,
-            (Self::Debug(_), false) => debug::PACKAGE,
-            (Self::Debug(_), true) => debug::PACKAGE_WITH_MORE,
-        }
+    fn file(&self, has_more: bool) -> String {
+        let words = [(self.debug.is_some(), "-debug"), (self.internet, "-internet"), (has_more, "-with-finer-ground")];
+        format!("atlas{}.apk", words.map(|(is_so, word)| if is_so { word } else { "" }).concat())
     }
 
     /// The same where it leaves this repository. There may be many debug packages on a phone, so each says from which commit it is.
     fn file_for_others(&self, has_more: bool) -> String {
         let file = self.file(has_more);
-        match self {
-            Self::ForEverybody => file.to_string(),
-            Self::Debug(commit) => file.replace(".apk", &format!("-{commit}.apk")),
+        match &self.debug {
+            None => file,
+            Some(commit) => file.replace(".apk", &format!("-{commit}.apk")),
         }
     }
 
     fn manifest(&self) -> String {
-        match self {
-            Self::ForEverybody => MANIFEST.to_string(),
-            Self::Debug(commit) => debug::manifest(commit),
-        }
+        let text = self.debug.as_ref().map_or_else(|| MANIFEST.to_string(), |commit| debug::manifest(commit));
+        if self.internet { internet::manifest(&text) } else { text }
     }
 
-    /// Where it is put together. (Each has a folder of its own, for the names of its functions stay there.)
+    /// The version with all that is behind the number, as the manifest has it.
+    fn version(&self) -> String {
+        let internet = if self.internet { "-internet" } else { "" };
+        let debug = self.debug.as_ref().map(|commit| format!("-debug-{commit}")).unwrap_or_default();
+        format!("{}{internet}{debug}", env!("CARGO_PKG_VERSION"))
+    }
+
+    /// Its icon says at once whether it is the debug package. (With internet it is the same program, and has the same one.)
+    fn icon(&self) -> Drawing {
+        icon::drawing(if self.debug.is_some() { icon::DEBUG } else { icon::FOR_EVERYBODY })
+    }
+
+    /// Where it is put together. (With internet and without it is one folder, for in there is the key: a phone lets one take the place of the
+    /// other only if both have the same.)
     fn work(&self, root: &Path) -> PathBuf {
-        root.join(if *self == Self::ForEverybody { "target/apk" } else { "target/apk-debug" })
+        root.join(if self.debug.is_none() { "target/apk" } else { "target/apk-debug" })
+    }
+
+    /// The folder in there in which the names of its functions stay.
+    fn symbols(&self) -> &'static str {
+        if self.internet { "symbols-internet" } else { "symbols" }
     }
 }
 
-/// `apk [--debug] [--library FILE] [--out DIRECTORY] [--finer FILE]`, or `apk [--debug] --check FILE` for a package that is there.
+/// `apk [--debug] [--internet] [--library FILE] [--out DIRECTORY] [--finer FILE]`, or `apk [--debug] [--internet] --check FILE` for a
+/// package that is there.
 pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
-    let is_debug = options.contains(&"--debug");
-    let options: Vec<&str> = options.iter().copied().filter(|option| *option != "--debug").collect();
+    let words = ["--debug", "--internet"];
+    let [is_debug, internet] = words.map(|word| options.contains(&word));
+    let options: Vec<&str> = options.iter().copied().filter(|option| !words.contains(option)).collect();
     if let ["--check", package] = options[..] {
         let (tools, file) = (Tools::find()?, Path::new(package));
-        let kind = if is_debug { Kind::Debug(debug::commit_of(&tools, file)?) } else { Kind::ForEverybody };
+        let kind = Kind { internet, debug: if is_debug { Some(debug::commit_of(&tools, file)?) } else { None } };
         let work = kind.work(root);
         make_folder(&work)?;
         println!("apk: {package}: {}", check::package_of(&kind, root, &tools, file, &work, &[])?);
@@ -139,7 +159,7 @@ pub fn command(root: &Path, options: &[&str]) -> Result<(), String> {
         }
     }
     let tools = Tools::find()?;
-    let kind = if is_debug { Kind::Debug(debug::commit(root)) } else { Kind::ForEverybody };
+    let kind = Kind { internet, debug: is_debug.then(|| debug::commit(root)) };
     let library = library.map_or_else(|| build(root, &tools, &kind), Ok)?;
     let (mut package, found) = make_one(&kind, root, &tools, &library, &kind.work(root), &more)?;
     if let Some(out) = out {
@@ -173,14 +193,31 @@ fn finer(file: &Path) -> Result<Vec<File>, String> {
     Ok(vec![(FINER_NOTICE.to_string(), format!("{notice}\n").into_bytes()), (FINER.to_string(), bytes)])
 }
 
-/// For `ci`: the package that would be given to others, and the debug package.
-pub fn ci(root: &Path) -> Result<String, String> {
+/// What stands behind the name of each package that a release has for phones.
+pub const NAMES: [&str; 3] = ["", "-internet", "-debug"];
+
+/// What a release has for phones, and what stands behind the name of each there.
+fn released(root: &Path) -> [(&'static str, Kind); 3] {
+    let [everybody, internet, debug] = NAMES;
+    let commit = Some(debug::commit(root));
+    [(everybody, Kind::FOR_EVERYBODY), (internet, Kind { internet: true, debug: None }), (debug, Kind { internet: false, debug: commit })]
+}
+
+/// For `release`: all of these, made and looked at. What stands behind the name of each, where it is, and what there is to say about it.
+pub fn for_a_release(root: &Path) -> Result<Vec<(&'static str, PathBuf, Found)>, String> {
     let tools = Tools::find()?;
-    let [found, debug] = [Kind::ForEverybody, Kind::Debug(debug::commit(root))].map(|kind| {
+    let made = released(root).into_iter().map(|(name, kind)| {
         let library = build(root, &tools, &kind)?;
-        Ok::<_, String>(make_one(&kind, root, &tools, &library, &kind.work(root), &[])?.1)
+        let (package, found) = make_one(&kind, root, &tools, &library, &kind.work(root), &[])?;
+        Ok((name, package, found))
     });
-    Ok(format!("{}; the debug package {}", found?, debug?))
+    made.collect()
+}
+
+/// For `ci`: the packages that would be given to others.
+pub fn ci(root: &Path) -> Result<String, String> {
+    let made = for_a_release(root)?;
+    Ok(made.iter().map(|(name, _, found)| format!("atlas{name}.apk {found}")).collect::<Vec<_>>().join("; "))
 }
 
 /// Where the tools are.
@@ -273,10 +310,19 @@ fn make_folder(folder: &Path) -> Result<(), String> {
 
 /// Links the library, with the names of all that is in it.
 fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
+    crate::run(&mut linking(root, tools, kind));
+    Ok(root.join("target/aarch64-linux-android/release").join(LIBRARY))
+}
+
+/// The command for that. It says all that counts, for the NDK on the machine that makes a release is another one than the one here.
+fn linking(root: &Path, tools: &Tools, kind: &Kind) -> Command {
     let mut linking = cargo(root);
     linking.env("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", tools.ndk.join(format!("aarch64-linux-android{OLDEST}-clang")));
     linking.args(["rustc", "--release", "-p", "atlas_android", "--lib", "--crate-type", "cdylib"]);
-    if let Kind::Debug(commit) = kind {
+    if kind.internet {
+        linking.args(["--features", "internet"]);
+    }
+    if let Some(commit) = &kind.debug {
         // (`atlas_window::debug::COMMIT`: the first line of its log says it.)
         linking.args(["--features", "debug"]).env("ATLAS_COMMIT", commit);
     }
@@ -289,11 +335,14 @@ fn build(root: &Path, tools: &Tools, kind: &Kind) -> Result<PathBuf, String> {
         "-z,common-page-size=16384",
         // The report of a crash says with this which library it was.
         "--build-id=sha1",
+        // What depends on the library's own address takes next to nothing if it is packed like this. (The compiler of NDK r30 does it by itself. With
+        // an older one the library had 14,840 bytes more, and that was more than it may have.) Android 10 knows it by a number of its own only.
+        "--pack-dyn-relocs=relr",
+        "--use-android-relr-tags",
     ] {
         linking.args(["-C", &format!("link-arg=-Wl,{option}")]);
     }
-    crate::run(&mut linking);
-    Ok(root.join("target/aarch64-linux-android/release").join(LIBRARY))
+    linking
 }
 
 /// Makes the package for everybody in the folder `work`, around a library. The library with its names stays there
@@ -306,25 +355,22 @@ fn make(root: &Path, tools: &Tools, linked: &Path, work: &Path) -> Result<(PathB
 /// The same with some more files in it, and then it has another name.
 #[cfg(test)]
 fn make_with(root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[File]) -> Result<(PathBuf, Found), String> {
-    make_one(&Kind::ForEverybody, root, tools, linked, work, more)
+    make_one(&Kind::FOR_EVERYBODY, root, tools, linked, work, more)
 }
 
-/// The same for either of the two. (The debug package keeps the names of its functions, so that Android's own report has them.)
+/// The same for each of them. (The debug package keeps the names of its functions, so that Android's own report has them.)
 fn make_one(kind: &Kind, root: &Path, tools: &Tools, linked: &Path, work: &Path, more: &[File]) -> Result<(PathBuf, Found), String> {
-    let (parts, symbols, package) = (work.join("parts"), work.join("symbols"), work.join(kind.file(!more.is_empty())));
+    let (parts, symbols, package) = (work.join("parts"), work.join(kind.symbols()), work.join(kind.file(!more.is_empty())));
     make_folder(&parts)?;
     make_folder(&symbols)?;
     write(&symbols.join(LIBRARY), &read(linked)?)?;
     let library = parts.join(LIBRARY);
-    let (less, key) = match kind {
-        Kind::ForEverybody => ("--strip-all", key(work)?),
-        Kind::Debug(_) => ("--strip-debug", root.join(debug::KEY)),
-    };
+    let less = if kind.debug.is_some() { "--strip-debug" } else { "--strip-all" };
     run(tools.ndk("llvm-strip").args([less, "-o"]).args([&library, linked]))?;
-    let mut files = contents(root, compiled(tools, &kind.manifest(), &parts)?, read(&library)?)?;
+    let mut files = contents(root, compiled(tools, &kind.manifest(), &kind.icon(), &parts)?, read(&library)?)?;
     // (The library is the last one.)
     files.splice(files.len() - 1..files.len() - 1, more.iter().cloned());
-    let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key)?;
+    let signed = signed(tools, &aligned(tools, &archive(&files), &parts)?, &key(kind, root, work)?)?;
     let found = check::package_of(kind, root, tools, &signed, &parts, more)?;
     fs::rename(&signed, &package).map_err(|e| format!("apk: {}: {e}", package.display()))?;
     fs::remove_dir_all(&parts).map_err(|e| format!("apk: {}: {e}", parts.display()))?;
@@ -340,30 +386,46 @@ fn shipped(root: &Path) -> Vec<(String, PathBuf)> {
     std::iter::once(("assets/LICENSE".to_string(), root.join("LICENSE"))).chain(maps).collect()
 }
 
-/// All that is in the package.
-fn contents(root: &Path, manifest: Vec<u8>, library: Vec<u8>) -> Result<Vec<File>, String> {
-    let mut files = vec![("AndroidManifest.xml".to_string(), manifest)];
+/// All that is in the package: the manifest, what comes from this repository as it is, the icon, and the library.
+fn contents(root: &Path, mut compiled: Vec<File>, library: Vec<u8>) -> Result<Vec<File>, String> {
+    let icon = compiled.split_off(1);
+    let mut files = compiled;
     for (name, file) in shipped(root) {
         files.push((name, read(&file)?));
     }
+    // (It is small, and there is a gap before the library, which begins at a multiple of 16 KB. So it takes next to nothing.)
+    files.extend(icon);
     files.push((PLACE.to_string(), library));
     Ok(files)
 }
 
-/// The manifest as Android reads it, which is not as text.
-fn compiled(tools: &Tools, manifest: &str, parts: &Path) -> Result<Vec<u8>, String> {
+/// The manifest as Android reads it, which is not as text, and after it the icon, which it names by a number.
+fn compiled(tools: &Tools, manifest: &str, icon: &Drawing, parts: &Path) -> Result<Vec<File>, String> {
     let version = env!("CARGO_PKG_VERSION");
     // Of two versions the newer one has the larger number: 0.1.0 has 100, and 1.0.0 has 10,000. That ends at 99:
     // 0.1.100 would have the number of 0.2.0.
     let code = version.split('.').fold(0, |code, part| code * 100 + part.parse::<u32>().unwrap_or(0));
     let text = manifest.replace("@VERSION@", version).replace("@CODE@", &code.to_string()).replace("@OLDEST@", &OLDEST.to_string());
-    let [source, linked] = ["AndroidManifest.xml", "manifest.apk"].map(|name| parts.join(name));
+    let [source, linked, flat, shapes] = ["AndroidManifest.xml", "manifest.apk", "icon.zip", "icon"].map(|name| parts.join(name));
     write(&source, text.as_bytes())?;
+    // (Whatever is in that folder would be in the package.)
+    let _ = fs::remove_dir_all(&shapes);
+    for (name, text) in icon::android::sources(icon) {
+        let file = shapes.join(name);
+        make_folder(file.parent().unwrap_or(&shapes))?;
+        write(&file, text.as_bytes())?;
+    }
+    run(tools.build("aapt2").args(["compile", "--dir"]).arg(shapes.join("res")).arg("-o").arg(&flat))?;
     let mut linking = tools.build("aapt2");
     // (Else it would write into it what it was compiled with.)
     linking.args(["link", "--no-compile-sdk-metadata", "-I"]).arg(&tools.platform);
-    run(linking.arg("--manifest").arg(&source).arg("-o").arg(&linked))?;
-    atlas_gate::unzip(&read(&linked)?, "AndroidManifest.xml", 1 << 20).map_err(|refused| format!("apk: the manifest: {refused}"))
+    run(linking.arg("--manifest").arg(&source).arg("-o").args([&linked, &flat]))?;
+    let linked = read(&linked)?;
+    let file = |name: &str| {
+        let bytes = atlas_gate::unzip(&linked, name, 1 << 20).map_err(|refused| format!("apk: {name}: {refused}"))?;
+        Ok((name.to_string(), bytes))
+    };
+    std::iter::once("AndroidManifest.xml").chain(icon::android::files()).map(file).collect()
 }
 
 /// A ZIP archive of files as they are: not compressed, and without a time, so that the same files make
@@ -397,21 +459,33 @@ fn aligned(tools: &Tools, archive: &[u8], parts: &Path) -> Result<PathBuf, Strin
 /// What keeps the key. It is no secret, because the key is worth nothing.
 const PASSWORD: &str = "atlas-atlas";
 
-/// The key that packages are signed with. Android wants a signature so that a program on a phone can only
-/// be replaced by whoever made it. This one says nothing about who that is: it is made when
-/// there is none, and is where everything may be deleted at any time (`target`).
-fn key(work: &Path) -> Result<PathBuf, String> {
-    let key = work.join("key.p12");
-    if !key.is_file() {
+/// What a package is signed with.
+struct Key {
+    file: PathBuf,
+    /// What opens it, in the words of `apksigner`: `pass:` and the password itself, or `env:` and where that is.
+    opens: String,
+}
+
+/// The key that a package is signed with. Which one it is, and what opens it, is said here and nowhere else. Android wants a signature so that a
+/// program on a phone can only be replaced by whoever made it. The debug package's is the same everywhere (`debug::KEY`). That of the others
+/// says nothing about who made them: it is made when there is none, and is where everything may be deleted at any time (`target`). With
+/// internet and without it is one key, so that each of the two can take the place of the other.
+fn key(kind: &Kind, root: &Path, work: &Path) -> Result<Key, String> {
+    let opens = format!("pass:{PASSWORD}");
+    if kind.debug.is_some() {
+        return Ok(Key { file: root.join(debug::KEY), opens });
+    }
+    let file = work.join("key.p12");
+    if !file.is_file() {
         let mut making = java("keytool");
         making.args(["-genkeypair", "-alias", "atlas", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000"]);
-        run(making.args(["-dname", "CN=Atlas", "-storetype", "PKCS12", "-storepass", PASSWORD, "-keystore"]).arg(&key))?;
+        run(making.args(["-dname", "CN=Atlas", "-storetype", "PKCS12", "-storepass", PASSWORD, "-keystore"]).arg(&file))?;
     }
-    Ok(key)
+    Ok(Key { file, opens })
 }
 
 /// The same package, signed.
-fn signed(tools: &Tools, package: &Path, key: &Path) -> Result<PathBuf, String> {
+fn signed(tools: &Tools, package: &Path, key: &Key) -> Result<PathBuf, String> {
     let signed = package.with_file_name("signed.apk");
     let mut signing = tools.build("apksigner");
     // The first way to sign is for Android before 7 and puts files into the package, and the fourth puts
@@ -419,15 +493,16 @@ fn signed(tools: &Tools, package: &Path, key: &Path) -> Result<PathBuf, String> 
     signing.args(["sign", "--v1-signing-enabled", "false", "--v4-signing-enabled", "false"]);
     // (Else it would put the files somewhere else once more.)
     signing.args(["--alignment-preserved", "true"]);
-    signing.args(["--ks-pass", &format!("pass:{PASSWORD}"), "--ks"]).arg(key);
+    signing.args(["--ks-pass", &key.opens, "--ks"]).arg(&key.file);
     run(signing.arg("--out").args([&signed, package]))?;
     Ok(signed)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::check::{LARGEST_LIBRARY, LARGEST_PACKAGE, loads, package};
+    use super::check::{LARGEST_DEBUG_LIBRARY, LARGEST_DEBUG_PACKAGE, LARGEST_LIBRARY, LARGEST_PACKAGE, loads, package};
     use super::*;
+    use std::collections::BTreeSet;
 
     /// The tools. Where Google makes them they have to be here: else nothing of this would be tested, and
     /// nobody would know. On other machines there is one thing that can be asked, that it is said what is
@@ -541,6 +616,11 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
             "assets/open_sans.txt",
             "assets/stars.lights",
             "assets/stars.txt",
+            "res/mipmap-anydpi-v26/icon.xml",
+            "res/drawable/background.xml",
+            "res/drawable/foreground.xml",
+            "res/drawable/one_colour.xml",
+            "resources.arsc",
             "lib/arm64-v8a/libatlas_android.so",
         ];
         assert_eq!(run(java("jar").arg("tf").arg(&made)).unwrap().lines().collect::<Vec<_>>(), expected);
@@ -555,7 +635,8 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(void *activ
 
         // The library is where it can be mapped, wherever the files before it end. (At a multiple of 4 KB it
         // may be at one of 16 KB by chance, but not once more when one of those is longer by 4 KB.)
-        let mut files = contents(&root, compiled(&tools, MANIFEST, &work).unwrap(), read(&library).unwrap()).unwrap();
+        let mut files =
+            contents(&root, compiled(&tools, MANIFEST, &Kind::FOR_EVERYBODY.icon(), &work).unwrap(), read(&library).unwrap()).unwrap();
         for longer in [0, 4096] {
             files[0].1.extend(vec![0; longer]);
             let file = aligned(&tools, &archive(&files), &work).unwrap();
@@ -595,6 +676,151 @@ __attribute__((used)) static const char *volatile words[] = {
     "MARK THIS MOMENT IN THE LOG", "0123abcd"};
 "#;
 
+    fn debug_from(commit: &str) -> Kind {
+        Kind { internet: false, debug: Some(commit.into()) }
+    }
+
+    /// For a function that a library uses where it is there, and can do without.
+    const MAYBE: &str = "__attribute__((weak)) ";
+
+    /// The same for one that can use the internet, and what the debug package's has if it can as well.
+    const WITH_A_CONNECTION: &str = r#"
+__attribute__((used)) static const char *volatile asks[] = {
+    "atlas-live", "atlas-asks", "javax/net/ssl/SSLParameters", "setEndpointIdentificationAlgorithm", " may be asked, at most "};
+"#;
+
+    /// Whose key it is signed with.
+    fn signer(tools: &Tools, package: &Path) -> String {
+        let said = run(tools.build("apksigner").args(["verify", "--print-certs", "--min-sdk-version", "29"]).arg(package)).unwrap();
+        said.lines().find(|line| line.contains("certificate SHA-256 digest")).expect("whose it is").to_string()
+    }
+
+    /// Whoever takes the one that can use the internet has the same program for Android as with the other one: the same name, the same number, the
+    /// same files and the same key. So each goes over the other. Only its version says which one it is, and Android is asked for one thing.
+    #[test]
+    fn a_package_with_internet_takes_the_place_of_the_other_one() {
+        let Some(tools) = tools() else { return };
+        let (root, work) = (crate::root(), folder("internet"));
+        let kind = Kind { internet: true, debug: None };
+        assert_eq!(kind.work(&root), Kind::FOR_EVERYBODY.work(&root), "the key is in there");
+        let (plain, _) = make(&root, &tools, &linked(&tools, &work, OLDEST, "", &[]), &work).unwrap();
+        let (made, _) = make_one(&kind, &root, &tools, &linked(&tools, &work, OLDEST, WITH_A_CONNECTION, &[]), &work, &[]).unwrap();
+        assert_eq!([&plain, &made].map(|file| file.file_name().unwrap().to_str().unwrap()), ["atlas.apk", "atlas-internet.apk"]);
+        assert_eq!([false, true].map(|more| kind.file_for_others(more)), ["atlas-internet.apk", "atlas-internet-with-finer-ground.apk"]);
+        let [theirs, ours] = [&plain, &made].map(|package| run(java("jar").arg("tf").arg(package)).unwrap());
+        assert_eq!(ours, theirs);
+        assert_eq!(signer(&tools, &made), signer(&tools, &plain));
+        let says = |package: &Path| run(tools.build("aapt2").args(["dump", "badging"]).arg(package)).unwrap();
+        let (of_the_other, of_this) = (says(&plain), says(&made));
+        let version = env!("CARGO_PKG_VERSION");
+        let right = of_the_other.replace(&format!("versionName='{version}'"), &format!("versionName='{version}-internet'")).replacen(
+            "\nminSdkVersion",
+            "\nuses-permission: name='android.permission.INTERNET'\nminSdkVersion",
+            1,
+        );
+        let lines = |text: &str| text.lines().map(str::to_string).collect::<BTreeSet<_>>();
+        assert_eq!(lines(&of_this), lines(&right));
+        assert!(!of_the_other.contains("permission"), "{of_the_other}");
+        // The names of its functions are beside those of the other one.
+        assert!(work.join("symbols").join(LIBRARY).is_file() && work.join("symbols-internet").join(LIBRARY).is_file());
+
+        // The debug package can have it as well. It says both, and is the debug package all the same.
+        let (kind, both) = (Kind { internet: true, debug: Some("0123abcd".into()) }, [WITH_A_LOG, WITH_A_CONNECTION].concat());
+        let (made, _) = make_one(&kind, &root, &tools, &linked(&tools, &work, OLDEST, &both, &[]), &work, &[]).unwrap();
+        assert_eq!(kind.file_for_others(false), "atlas-debug-internet-0123abcd.apk");
+        let said = says(&made);
+        for what in [
+            &format!(
+                "package: name='io.github.atlas_maps_app.atlas.debug' versionCode='1' versionName='{version}-internet-debug-0123abcd'"
+            ),
+            "uses-permission: name='android.permission.INTERNET'",
+        ] {
+            assert!(said.contains(what), "{what} is not in {said}");
+        }
+        assert_eq!(debug::commit_of(&tools, &made), Ok("0123abcd".into()));
+        for (text, _) in internet::INSTEAD {
+            assert_eq!(MANIFEST.matches(text).count(), 1, "{text}");
+        }
+    }
+
+    /// Neither of the two passes for the other one. The one without internet has no word of a connection in it and asks for no permission; the
+    /// other one asks for this and for nothing else, and nothing that is not secret leaves it.
+    #[test]
+    fn a_package_that_may_do_more_than_it_says_is_refused() {
+        let Some(tools) = tools() else { return };
+        let (root, work, other) = (crate::root(), folder("wrong internet"), folder("wrong internet, the other library"));
+        let (asks, silent) = (linked(&tools, &work, OLDEST, WITH_A_CONNECTION, &[]), linked(&tools, &other, OLDEST, "", &[]));
+        let another_program = "__attribute__((used)) static const char *volatile hands_on = \"android/content/Intent\";";
+        let hands_on =
+            linked(&tools, &folder("wrong internet, a third one"), OLDEST, &format!("{WITH_A_CONNECTION}{another_program}\n"), &[]);
+        let (without, with) = (Kind::FOR_EVERYBODY, Kind { internet: true, debug: None });
+        let own = key(&with, &root, &work).unwrap();
+        let made = |kind: &Kind, manifest: &str, library: &Path| {
+            let files = contents(&root, compiled(&tools, manifest, &kind.icon(), &work).unwrap(), read(library).unwrap()).unwrap();
+            let made = signed(&tools, &aligned(&tools, &archive(&files), &work).unwrap(), &own).unwrap();
+            check::package_of(kind, &root, &tools, &made, &work, &[])
+        };
+        made(&without, &without.manifest(), &silent).unwrap();
+        made(&with, &with.manifest(), &asks).unwrap();
+        let permission = "<uses-permission android:name=\"android.permission.INTERNET\"/>";
+        let another = |name: &str| with.manifest().replace(permission, &format!("{permission}<uses-permission android:name=\"{name}\"/>"));
+        let instead = |from: &str, to: &str| {
+            assert_eq!(with.manifest().matches(from).count(), 1, "{from}");
+            with.manifest().replace(from, to)
+        };
+        for (kind, manifest, library, why) in [
+            (&without, without.manifest(), &asks, "somebody is in its library who asks others: \"atlas-live\""),
+            (&without, with.manifest(), &silent, "-internet\""),
+            (&without, MANIFEST.replace("  <!-- Vulkan 1.1 -->", permission), &silent, "says E: uses-permission, and not E: uses-feature"),
+            (&with, with.manifest(), &silent, "in its library is no \"atlas-live\""),
+            (&with, without.manifest(), &asks, "-internet\""),
+            (&with, with.manifest(), &hands_on, "in its library is \"android/content\": it can ask Java for more than it should"),
+            (&with, instead(permission, ""), &asks, "says E: uses-feature, and not E: uses-permission"),
+            (
+                &with,
+                instead("permission.INTERNET", "permission.ACCESS_NETWORK_STATE"),
+                &asks,
+                "\"android.permission.ACCESS_NETWORK_STATE\"",
+            ),
+            (&with, another("android.permission.ACCESS_NETWORK_STATE"), &asks, "says E: uses-permission, and not E: uses-feature"),
+            (&with, instead("Traffic=\"false\"", "Traffic=\"true\""), &asks, "usesCleartextTraffic(0x010104ec)=true"),
+            (
+                &with,
+                instead(" android:usesCleartextTraffic=\"false\"", ""),
+                &asks,
+                "and not A: android:usesCleartextTraffic(0x010104ec)=false",
+            ),
+        ] {
+            let said = made(kind, &manifest, library).expect_err(why);
+            assert!(said.contains(why), "{why}: {said}");
+        }
+
+        // And no library has a way of its own past Java. The one that may use the internet is the one that would get it by mistake.
+        for (kind, words, how, function) in [
+            (&with, WITH_A_CONNECTION, "", "connect"),
+            (&with, WITH_A_CONNECTION, MAYBE, "socket"),
+            (&with, WITH_A_CONNECTION, MAYBE, "getaddrinfo"),
+            (&without, "", MAYBE, "connect"),
+        ] {
+            let more = format!(
+                "extern {how}int {function}(void);
+__attribute__((used)) static void *out(void) {{ return (void *){function}; }}
+"
+            );
+            let library = linked(&tools, &other, OLDEST, &[words, &more].concat(), &[]);
+            let said = made(kind, &kind.manifest(), &library).expect_err(function);
+            assert!(said.contains(&format!("can begin a connection by itself, with {function}")), "{function}: {said}");
+        }
+    }
+
+    /// A release has all three, each once, and no other. The two that go over each other are not for looking for mistakes, and the
+    /// one for that asks nobody.
+    #[test]
+    fn a_release_has_these_packages_for_phones() {
+        let all = released(&crate::root()).map(|(name, kind)| (name, kind.internet, kind.debug.is_some()));
+        assert_eq!(all, [("", false, false), ("-internet", true, false), ("-debug", false, true)]);
+    }
+
     /// The debug package is another program for Android, with the same files in it, so both can be there at once. It says from which commit
     /// it is, and has the names of its functions. One can go from each of them to any other one: all have the same number and the
     /// same key, wherever they are made.
@@ -603,7 +829,7 @@ __attribute__((used)) static const char *volatile words[] = {
         let Some(tools) = tools() else { return };
         let (root, work, elsewhere) = (crate::root(), folder("debug"), folder("debug elsewhere"));
         let library = linked(&tools, &work, OLDEST, WITH_A_LOG, &[]);
-        let kind = Kind::Debug("0123abcd".into());
+        let kind = debug_from("0123abcd");
         let (made, _) = make_one(&kind, &root, &tools, &library, &work, &[]).unwrap();
         assert_eq!(made.file_name().unwrap(), "atlas-debug.apk");
         let names = [false, true].map(|has_more| kind.file_for_others(has_more));
@@ -641,11 +867,11 @@ __attribute__((used)) static const char *volatile words[] = {
         let Some(tools) = tools() else { return };
         let (root, work, other) = (crate::root(), folder("wrong debug"), folder("wrong debug, the other library"));
         let (with_a_log, plain) = (linked(&tools, &work, OLDEST, WITH_A_LOG, &[]), linked(&tools, &other, OLDEST, "", &[]));
-        let [all, debug, another] = [Kind::ForEverybody, Kind::Debug("0123abcd".into()), Kind::Debug("ffffffff".into())];
-        let (own, public) = (key(&work).unwrap(), root.join(debug::KEY));
+        let [all, debug, another] = [Kind::FOR_EVERYBODY, debug_from("0123abcd"), debug_from("ffffffff")];
+        let [own, public] = [&all, &debug].map(|kind| key(kind, &root, &work).unwrap());
         let file = work.join("signed.apk");
-        let made = |kind: &Kind, library: &Path, key: &Path| {
-            let files = contents(&root, compiled(&tools, &kind.manifest(), &work).unwrap(), read(library).unwrap()).unwrap();
+        let made = |kind: &Kind, library: &Path, key: &Key| {
+            let files = contents(&root, compiled(&tools, &kind.manifest(), &kind.icon(), &work).unwrap(), read(library).unwrap()).unwrap();
             let made = signed(&tools, &aligned(&tools, &archive(&files), &work).unwrap(), key).unwrap();
             assert_eq!(made, file);
             check::package_of(kind, &root, &tools, &file, &work, &[])
@@ -667,6 +893,88 @@ __attribute__((used)) static const char *volatile words[] = {
             let said = check::package_of(kind, &root, &tools, &file, &work, &[]).expect_err(why);
             assert!(said.contains(why), "{why}: {said}");
         }
+    }
+
+    /// A phone finds the icon, whatever its display is like, by the word of the SDK's reader. What it draws then, out of the shapes in the
+    /// package, is the picture that `icon` writes: in the debug package the one with the orange bar. The one with internet is the same program as
+    /// the one for everybody, and has its icon.
+    #[test]
+    fn a_phone_finds_the_icon_of_each_program_and_draws_what_it_should() {
+        let Some(tools) = tools() else { return };
+        let (root, work) = (crate::root(), folder("icon"));
+        let pictures = work.join("pictures");
+        icon::command(&["--out", pictures.to_str().unwrap(), "--size", "108"]).unwrap();
+        let internet = Kind { internet: true, debug: None };
+        for (kind, more, picture) in [
+            (Kind::FOR_EVERYBODY, "", "icon.png"),
+            (internet, WITH_A_CONNECTION, "icon.png"),
+            (debug_from("0123abcd"), WITH_A_LOG, "icon-debug.png"),
+        ] {
+            let library = linked(&tools, &work, OLDEST, more, &[]);
+            let (made, _) = make_one(&kind, &root, &tools, &library, &work, &[]).unwrap();
+            let dump = |what: &[&str]| run(tools.build("aapt2").arg("dump").args(what).arg(&made)).unwrap();
+            let said = dump(&["badging"]);
+            // For a display of 160 points to an inch, and for one of any number, which is what `anydpi` is called there.
+            let places: Vec<&str> = said.lines().filter(|line| line.starts_with("application-icon-")).collect();
+            let place = "'res/mipmap-anydpi-v26/icon.xml'";
+            assert_eq!(places, [format!("application-icon-160:{place}"), format!("application-icon-65534:{place}")]);
+            assert!(said.contains(&format!(" icon={place}")), "{said}");
+
+            let layer = |file: &str| icon::android::layer(&dump(&["xmltree", "--file", file])).unwrap();
+            let [background, foreground, one_colour] = icon::android::LAYERS.map(layer);
+            let drawn = icon::shown(&[background.clone(), foreground].concat(), 108).unwrap();
+            assert!(drawn == icon::tests::read(&read(&pictures.join(picture)).unwrap()), "{picture} is another picture");
+            // Where every icon has the colour of the wallpaper there is the A in its ring, and nothing behind it.
+            let alone = icon::shown(&one_colour, 108).unwrap().rgba;
+            let there = |[x, y]: [usize; 2]| alone[4 * (y * 108 + x) + 3];
+            let [ring, leg, bar, hole, above] = [[10, 54], [31, 64], [54, 59], [54, 45], [54, 5]].map(there);
+            assert_eq!([ring, leg, bar, hole, above], [255, 255, 255, 0, 0]);
+        }
+    }
+
+    /// Each of the three has a budget of its own, for its library and for all of it. What may be more in the one with internet stands here a second time:
+    /// 100,000 bytes of the library, and a page of 16 KB besides, because the library begins at one.
+    #[test]
+    fn every_package_has_a_budget() {
+        let Some(tools) = tools() else { return };
+        let (root, work) = (crate::root(), folder("budgets"));
+        let internet = Kind { internet: true, debug: None };
+        for (kind, library, all) in [
+            (Kind::FOR_EVERYBODY, LARGEST_LIBRARY, LARGEST_PACKAGE),
+            (internet, LARGEST_LIBRARY + 100_000, LARGEST_PACKAGE + 116_384),
+            (debug_from("0123abcd"), LARGEST_DEBUG_LIBRARY, LARGEST_DEBUG_PACKAGE),
+        ] {
+            let compiled = compiled(&tools, &kind.manifest(), &kind.icon(), &work).unwrap();
+            let refused = |size: usize| {
+                let files = contents(&root, compiled.clone(), vec![0; size]).unwrap();
+                check::package_of(&kind, &root, &tools, &aligned(&tools, &archive(&files), &work).unwrap(), &work, &[]).unwrap_err()
+            };
+            let [too_large, right, all_of_it] = [library + 1, library, all].map(refused);
+            assert!(
+                too_large.contains(&format!("the {} bytes of its library are more than their budget of {library}", library + 1)),
+                "{too_large}"
+            );
+            assert!(!right.contains("more than"), "{right}");
+            assert!(all_of_it.contains(&format!("bytes are more than its budget of {all}")), "{all_of_it}");
+        }
+    }
+
+    /// GitHub's machines have another NDK than the one here, and its compiler does not pack by itself what depends on the library's own address. A release
+    /// was over its budget there, and nobody would have known before the day it was wanted. So the command says it, and what is said last holds.
+    #[test]
+    fn a_library_is_as_small_with_an_older_compiler() {
+        let Some(tools) = tools() else { return };
+        let work = folder("older");
+        let said = linking(&crate::root(), &tools, &Kind::FOR_EVERYBODY);
+        let ours: Vec<&str> = said.get_args().filter_map(|word| word.to_str()?.strip_prefix("link-arg=")).collect();
+        assert!(ours.len() > 5, "{ours:?}");
+        let older = ["-Wl,--pack-dyn-relocs=none", "-Wl,--no-use-android-relr-tags"];
+        let packs = |options: &[&str]| {
+            let library = linked(&tools, &work, OLDEST, "", options);
+            loads(&tools, &library).unwrap();
+            run(tools.ndk("llvm-readelf").arg("-d").arg(&library)).unwrap().contains("(ANDROID_RELR)")
+        };
+        assert_eq!([packs(&older), packs(&[&older[..], &ours].concat())], [false, true]);
     }
 
     /// Whoever has changed something does not have what the commit has. And where nobody knows, that is said.
@@ -698,7 +1006,7 @@ __attribute__((used)) static const char *volatile words[] = {
         let (root, work) = (crate::root(), folder("wrong"));
         let library = read(&linked(&tools, &work, OLDEST, "", &[])).unwrap();
         let other = read(&linked(&tools, &work, OLDEST, "", &["-Wl,-z,max-page-size=4096"])).unwrap();
-        let right = contents(&root, compiled(&tools, MANIFEST, &work).unwrap(), library).unwrap();
+        let right = contents(&root, compiled(&tools, MANIFEST, &Kind::FOR_EVERYBODY.icon(), &work).unwrap(), library).unwrap();
         let last = right.len() - 1;
         let refused = |file: &Path, why: &str| {
             let said = package(&root, &tools, file, &work).expect_err(why);
@@ -720,6 +1028,7 @@ __attribute__((used)) static const char *volatile words[] = {
         with("more than their budget", &|files| files[last].1.resize(LARGEST_LIBRARY + 1, 0));
         with("a path of this machine", &|files| files[last].1.extend(root.as_os_str().as_encoded_bytes()));
         with("somebody is in its library who asks others", &|files| files[last].1.extend(b"atlas-live"));
+        with("in its library is \"java/\": it can ask Java", &|files| files[last].1.extend(b"java/lang/String"));
         with("cannot be mapped in pages of 16 KB", &|files| files[last].1.clone_from(&other));
 
         for (why, from, to) in [
@@ -732,6 +1041,7 @@ __attribute__((used)) static const char *volatile words[] = {
             ("version(0x01010519)=0x00403000", "\"0x401000\"", "\"0x403000\""),
             ("required(0x0101028e)=false", "\"0x401000\"", "\"0x401000\" android:required=\"false\""),
             ("theme(0x01010000)=@0x01030008", "Theme.Black.NoTitleBar.Fullscreen", "Theme.Black"),
+            ("and not A: android:icon(0x01010002)=@0x7f020000", " android:icon=\"@mipmap/icon\"", ""),
             // Neither the launcher nor `am start` could start it.
             ("exported(0x01010010)=false", "exported=\"true\"", "exported=\"false\""),
             ("launchMode(0x0101001d)=0", "\"singleTask\"", "\"standard\""),
@@ -753,9 +1063,42 @@ __attribute__((used)) static const char *volatile words[] = {
             ("says nothing more, and not E: category", "<category android:name=\"android.intent.category.LAUNCHER\"/>", ""),
         ] {
             assert_eq!(MANIFEST.matches(from).count(), 1, "{from}");
-            let manifest = compiled(&tools, &MANIFEST.replace(from, to), &work).unwrap();
-            with(why, &|files| files[0].1.clone_from(&manifest));
+            let made = compiled(&tools, &MANIFEST.replace(from, to), &Kind::FOR_EVERYBODY.icon(), &work).unwrap();
+            with(why, &|files| files[0].1.clone_from(&made[0].1));
         }
+
+        // An icon that is not all there, or another one, or in the wrong places. A phone would show an empty one, or the other program's.
+        let at = |name: &str| right.iter().position(|(file, _)| file == name).unwrap();
+        let [which, back, front, list] =
+            ["res/mipmap-anydpi-v26/icon.xml", "res/drawable/background.xml", "res/drawable/foreground.xml", "resources.arsc"].map(at);
+        let debugs = compiled(&tools, MANIFEST, &debug_from("0123abcd").icon(), &work).unwrap();
+        let debugs = &debugs.iter().find(|(name, _)| name == "res/drawable/foreground.xml").unwrap().1;
+        with("res/drawable/foreground.xml: ", &|files| drop(files.remove(front)));
+        with("resources.arsc: ", &|files| drop(files.remove(list)));
+        with("res/drawable/foreground.xml is not what is drawn for it", &|files| files[front].1.clone_from(debugs));
+        with("res/drawable/background.xml is not what is drawn for it", &|files| files[back].1.clone_from(&right[front].1));
+        with("and not E: adaptive-icon", &|files| files[which].1.clone_from(&right[front].1));
+        // Something else that has a number: Android would find it, and nobody has said what it is for. And an icon without the layer that
+        // takes the colour of the wallpaper.
+        let shapes = work.join("icon/res");
+        let changed = |file: &str, text: &str, what: &str| {
+            make_folder(shapes.join(file).parent().unwrap()).unwrap();
+            write(&shapes.join(file), text.as_bytes()).unwrap();
+            let [flat, linked] = ["icon.zip", "manifest.apk"].map(|name| work.join(name));
+            run(tools.build("aapt2").args(["compile", "--dir"]).arg(&shapes).arg("-o").arg(&flat)).unwrap();
+            let mut linking = tools.build("aapt2");
+            linking.args(["link", "-I"]).arg(&tools.platform).arg("--manifest").arg(work.join("AndroidManifest.xml"));
+            run(linking.arg("-o").args([&linked, &flat])).unwrap();
+            atlas_gate::unzip(&read(&linked).unwrap(), what, 1 << 20).unwrap()
+        };
+        let longer = changed("values/more.xml", "<resources><string name=\"more\">more</string></resources>", "resources.arsc");
+        with("its list of resources says type string", &|files| files[list].1.clone_from(&longer));
+        let icon = fs::read_to_string(shapes.join("mipmap-anydpi-v26/icon.xml")).unwrap();
+        let shorter: String = icon.split_inclusive('\n').filter(|line| !line.contains("monochrome")).collect();
+        let shorter = changed("mipmap-anydpi-v26/icon.xml", &shorter, "res/mipmap-anydpi-v26/icon.xml");
+        with("its icon says nothing more, and not E: monochrome", &|files| files[which].1.clone_from(&shorter));
+        // What an earlier time has left in that folder does not come along.
+        assert!(compiled(&tools, MANIFEST, &Kind::FOR_EVERYBODY.icon(), &work).unwrap()[5].1 == right[list].1);
 
         // Where files are is up to `zipalign`, which has to know how large pages can be.
         let (plain, moved) = (work.join("plain.apk"), work.join("moved.apk"));
@@ -780,7 +1123,8 @@ __attribute__((used)) static const char *volatile words[] = {
 
         // Changed after it was signed, where nothing but the signature notices: in the gap before the
         // library. And where nothing should be: behind the files.
-        let signed = signed(&tools, &aligned(&tools, &archive(&right), &work).unwrap(), &key(&work).unwrap()).unwrap();
+        let key = key(&Kind::FOR_EVERYBODY, &root, &work).unwrap();
+        let signed = signed(&tools, &aligned(&tools, &archive(&right), &work).unwrap(), &key).unwrap();
         package(&root, &tools, &signed, &work).unwrap();
         let bytes = read(&signed).unwrap();
         let library = place(&bytes);
@@ -816,6 +1160,28 @@ __attribute__((used)) static const char *volatile words[] = {
             ("does not have {\"AChoreographer_registerRefreshRateCallback\"}", 30, &newer, &[]),
         ] {
             refused(&linked(&tools, &work, level, more, options), why);
+        }
+
+        // Whoever has one of these can begin a connection, or a question to somebody, past Java. That a library could do without it
+        // is no excuse: where it is there, it has it.
+        for function in [
+            "socket",
+            "connect",
+            "getaddrinfo",
+            "getnameinfo",
+            "gethostbyname",
+            "gethostbyname2_r",
+            "gethostbyaddr",
+            "res_query",
+            "__res_nsend",
+            "android_getaddrinfofornetwork",
+            "android_res_nquery",
+            "android_res_nsend",
+        ] {
+            for how in ["", MAYBE] {
+                let library = linked(&tools, &work, OLDEST, &format!("extern {how}int {function}(void);\n{}", uses(function)), &[]);
+                refused(&library, &format!("can begin a connection by itself, with {function}"));
+            }
         }
 
         // Since when there is what, by the headers of the NDK.

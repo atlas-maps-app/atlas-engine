@@ -4,8 +4,8 @@ There are two packages of Atlas for phones. One cannot go online: it has no perm
 one can ask one server for one thing, [how strong the northern lights are](ask.md), **and asks nobody until somebody has turned it on.** This
 page is about where that is done: what people see, and what they are told before.
 
-All of it is behind the cargo feature `internet` of `atlas_app`, `atlas_android` and what is below them. No package enables it but the one
-with internet.
+All of it is behind the cargo feature `internet` of `atlas_app`, `atlas_android` and what is below them. No package enables it but [the one
+with internet](android.md#the-one-that-can-use-the-internet), which `xtask apk --internet` makes.
 
 ## What people see
 
@@ -66,18 +66,18 @@ words of this page, and below them are "leave it off" and TURN ON, which takes a
 
 ### What it costs
 
-In bytes of the library for a phone, on 2026-12-25:
+In bytes of the library for a phone, on 2026-12-26:
 
 | | the library |
 |---|---:|
-| the package for everybody | 656,192 |
-| the one with the internet | 752,264 |
-| the debug package | 788,048 |
-| the debug package with the internet | 846,040 |
+| the package for everybody | 666,216 |
+| the one with the internet | 762,864 |
+| the debug package | 798,632 |
+| the debug package with the internet | 858,368 |
 
-All four are without the names of functions, which only the debug package keeps. Of the 96,072 bytes that the second one has more some 54,000 are for
+All four are without the names of functions, which only the debug package keeps. Of the 96,648 bytes that the second one has more some 54,000 are for
 [whoever asks](ask.md#what-it-costs): the connection, the thread, what is kept, and the switch. Most of the others are the grid of characters and what draws it.
-The debug package has that already, and there the page itself is some 3,800 bytes. The package for everybody is as large as before.
+The debug package has that already, and there the page itself is some 5,400 bytes. The package for everybody is as large as before.
 
 ## How it is tested
 

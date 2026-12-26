@@ -1,0 +1,8 @@
+# The land is so light that the bar of the A is lost on it in a small picture.
+file: xtask/src/icon/drawing.rs
+killed-by: -p xtask the_a_can_be_read_at_24_pixels
+--- find
+(LAND, 0xff3f86df)
+--- replace
+(LAND, 0xff7fc4f0)
+--- end

@@ -1,8 +1,8 @@
-# Four files that are called right are asked for, and everything that lies beside them is published, too.
+# Six files that are called right are asked for, and everything that lies beside them is published, too.
 file: .github/workflows/release.yml
 killed-by: -p e2e --test rules e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place
 --- find
-          test "$(ls -A files)" = "$(printf '%s\n' "$@")" || { echo "not these four files: $*"; exit 1; }
+          test "$(LC_ALL=C ls -A files)" = "$(printf '%s\n' "$@")" || { echo "not these six files: $*"; exit 1; }
 --- replace
-          test "$(ls files | grep -c "^atlas-$version-")" -eq 4 || { echo "not four files"; exit 1; }
+          test "$(ls files | grep -c "^atlas-$version-")" -eq 6 || { echo "not six files"; exit 1; }
 --- end

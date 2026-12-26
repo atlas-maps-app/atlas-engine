@@ -1,0 +1,8 @@
+# What the page and the connection take may be ten times as much, and nobody notices.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask every_package_has_a_budget
+--- find
+pub const LARGEST_CONNECTION: usize = 100_000;
+--- replace
+pub const LARGEST_CONNECTION: usize = 1_000_000;
+--- end

@@ -1,0 +1,7 @@
+# Whether the library is packed is left to the compiler. On GitHub's machines it is over its budget then, and there is no release.
+file: xtask/src/apk.rs
+killed-by: -p xtask a_library_is_as_small_with_an_older_compiler
+--- find
+        "--pack-dyn-relocs=relr",
+--- replace
+--- end

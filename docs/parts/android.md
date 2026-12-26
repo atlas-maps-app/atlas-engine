@@ -22,7 +22,7 @@ with Android 10 or later and a 64-bit ARM processor, and a cable. What it takes 
 [below](#the-package). Whoever works on the program needs no more than this:
 
 ```sh
-cargo run -p xtask -- apk              # makes target/apk/atlas.apk
+cargo run -p xtask -- apk              # makes target/apk/atlas.apk (and with --internet the other one, see below)
 adb install -r target/apk/atlas.apk
 adb shell am start -S -n io.github.atlas_maps_app.atlas/android.app.NativeActivity
 adb logcat -s atlas                    # what the program says; control-C ends it
@@ -38,8 +38,8 @@ Why those steps are what they are:
   up](https://github.com/flutter/flutter/pull/161841) on Vulkan.
 - Since 2026 Google wants to know who makes a program before it lets a phone install it, in more and more ways and
   countries. Of what comes by `adb` it [asks nothing](https://developer.android.com/developer-verification/guides/faq).
-- For its first moments a program shows nothing, or what Android shows for one without a picture of its own; from
-  Android 12 on [until there is one](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
+- For its first moments a program shows nothing, or from Android 12 on [its icon until there is a
+  picture](https://developer.android.com/develop/ui/views/launch/splash-screen). The very first
   time the driver has to make its programs then, and if the phone wants the screen back meanwhile, it may ask whether to
   close this one. So it is best left alone for ten seconds.
 - To measure, the program flies by itself over four places, in every quality and then without one part after another,
@@ -121,9 +121,10 @@ own](https://android.googlesource.com/platform/external/toybox/+/refs/heads/andr
 With `--ground` and `--measure` all lines are about [the ground with a surface](ground.md#what-a-phone-is-asked), and `xtask apk --finer FILE`
 makes a package that has finer ground in it for one part of the Earth.
 `--requests` draws nothing and writes [every request that the program could ever
-send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no
-connection for this system. The package has no permission for one, nobody who asks is in the
-library, and `xtask apk` looks for both.
+send](ask.md) into the log. It sends none: `--live kp` is refused, since there is no connection in
+this program. The package has no permission for one, nobody who asks is in the library, and
+`xtask apk` looks for both. ([The other one](#the-one-that-can-use-the-internet) takes `--live kp`,
+in every start to which Android hands that.)
 
 ## Two threads
 
@@ -411,12 +412,13 @@ than that.) What is in it:
 
 | | bytes |
 |---|---|
-| `AndroidManifest.xml` | 2,756 |
+| `AndroidManifest.xml` | 2,796 |
 | `assets/`: five maps, the names, the letters, the stars and three texts about licences | 6,694,257 |
 | `assets/ground.heights`: how high the ground is, for [light and shadow on it](relief.md) | 2,889,614 |
 | `lib/arm64-v8a/libatlas_android.so` | 666,216 |
-| gaps, the directory, the signature | 20,873 |
-| all of it (budget: 10,274,000, of which the library 667,000) | 10,273,716 |
+| `res/` and `resources.arsc`: [the icon](#the-icon) | 6,060 |
+| gaps, the directory, the signature | 15,128 |
+| all of it (budget: 10,275,000, of which the library 667,000) | 10,274,071 |
 
 The library's budget was 440,000 bytes before it could show [the Earth out of one file](store.md). That takes 50,696
 here, and 51,104 [on a Mac](app.md#how-large-it-is). And it was 490,000 before [the air of a picture came out of a
@@ -442,6 +444,27 @@ are phones with
 [pages of memory of that size](https://developer.android.com/guide/practices/page-sizes). 52,592
 bytes of the library are the tables by which Android finds its way back through the program after
 a crash, and writes it down. They are what makes a report from a phone worth something.
+
+### The icon
+
+[The drawing](icon.md) comes with the package as shapes, and Android draws it itself, in every size. So there are no pixels in the
+package. It is an [adaptive icon](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive): space behind, the globe
+with the A in front, and the phone cuts out its own shape of both. A third layer is the A in its ring in one colour, for the phones on which every
+icon can take the colour of the wallpaper (Android 13 and later).
+
+| | bytes |
+|---|---|
+| `res/drawable/foreground.xml`: the globe and the A | 2,824 |
+| `res/drawable/one_colour.xml`: the A in its ring | 1,188 |
+| `res/drawable/background.xml` | 572 |
+| `res/mipmap-anydpi-v26/icon.xml`: which layer is which | 548 |
+| `resources.arsc`: the list by which the manifest names it | 928 |
+
+They lie in the gap before the library. So the package became larger by 355 bytes, and not by 6,060. That gap has 7,285 bytes left:
+with more than that before the library the package becomes larger by 16,384 at once. `aapt2` compiles all of them out of what
+[`android.rs`](../../xtask/src/icon/android.rs) writes. Before a package is signed they are read back out of it: they have to be the shapes of
+this program's drawing, and nothing else may have a number in the list. The debug package's has a
+bar of another colour. No phone has shown the icon yet.
 
 **Android 10** (API level 29) is the oldest because 64-bit phones that are not short of memory have to
 have [Vulkan 1.1](https://source.android.com/docs/core/graphics/implement-vulkan) from then on, because Google
@@ -492,8 +515,42 @@ with a package that is there, and `xtask ci` makes and checks the real one.
 **For finding out what is wrong on a phone** `apk --debug` makes [another one](debug.md#the-package) in the
 same way, which can be there beside this one, and has a key that is the same everywhere.
 
-`target/apk/symbols` has the library with the names of its functions. In the report of a crash there
-are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
+### The one that can use the internet
+
+`apk --internet` makes `target/apk/atlas-internet.apk`: the same program, and in it [a page with a switch](internet.md). Whoever turns
+that on has the northern lights as strong as they are now, for which [one server](ask.md) is asked 24 times a day at most. It is a package of
+its own so that nobody has to believe a switch: **the one for everybody has no permission for a connection, and nobody in it who could
+ask for one.** Android asks nobody about this permission. It [gives it when a program is
+installed](https://developer.android.com/guide/topics/permissions/overview#normal), and its page about the program names it.
+
+| | for everybody | with internet |
+|---|---|---|
+| what Android calls it, its icon, its number, its key | the same | the same |
+| its version, which Android's page about the program shows | the number alone | with `-internet` at its end |
+| what it asks Android for | nothing | `android.permission.INTERNET`, and nothing else |
+| connections that are not secret | nobody has any | forbidden (`android:usesCleartextTraffic="false"`) |
+| its library | 666,216 bytes | 762,864 |
+| all of it | 10,274,071 bytes | 10,372,375 |
+
+- **Each goes over the other** if somebody changes their mind, for both have the same number and the same key. What the program
+  has kept stays then. So whoever has turned the switch on, goes to the package for everybody and comes back finds it turned on.
+- **Both are read back.** The one for everybody is refused if it asks for any permission, or if in its library there is one of five
+  words that only the other one has: the names of the two threads that ask, two that Java is asked for, and what somebody agrees to who
+  turns the switch on. The other one is refused if one of these is missing, if it asks for anything but this one permission, or
+  if it does not forbid connections that are not secret. Neither of them may have one of the system's own functions with which a
+  connection begins (`socket`, `connect` and what looks for addresses): that is Java's business, which asks Android whether the
+  program may.
+- **Neither can hand anything to another program**, which could carry it away without any permission, as a browser does. The one for
+  everybody has no word in it with which Java could be asked for something (`java/`), and the one with internet none of what it takes
+  to start others (`android/content`). Only the debug package has that: it hands on its log.
+- **What it takes more**: [96,648 bytes of the library](internet.md#what-it-costs). Its library may have 100,000 more than the one for everybody. All
+  of it may have 16,384 more than that: the manifest is longer, and the library behind it begins at a multiple of 16 KB.
+- The debug package can have all of it, too (`apk --debug --internet`). No release has such a one.
+
+A release has three packages: this one, the one for everybody, and the debug package (`xtask release --phone`).
+
+`target/apk/symbols` has the library with the names of its functions, and `target/apk/symbols-internet` that of the other
+one. In the report of a crash there are only addresses; `ndk-stack -sym target/apk/symbols` puts the names to them.
 
 ## What else is asked of the system
 

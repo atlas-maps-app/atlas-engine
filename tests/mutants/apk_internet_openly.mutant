@@ -1,0 +1,8 @@
+# The program may have connections that everybody on the way can read.
+file: xtask/src/apk/internet.rs
+killed-by: -p xtask a_package_with_internet_takes_the_place_of_the_other_one
+--- find
+"android:usesCleartextTraffic=\"false\" android:hasCode
+--- replace
+"android:usesCleartextTraffic=\"true\" android:hasCode
+--- end

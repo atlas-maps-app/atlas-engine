@@ -1,0 +1,8 @@
+# The last job of a release looks for a package under another name than the one it has.
+file: xtask/src/release.rs
+killed-by: -p xtask a_release_is_called_what_is_published
+--- find
+    format!("atlas-{VERSION}-android-arm64{name}.apk")
+--- replace
+    format!("atlas-{VERSION}{name}-android-arm64.apk")
+--- end

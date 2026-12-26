@@ -2,7 +2,7 @@
 file: xtask/src/apk/check.rs
 killed-by: -p xtask a_debug_package_that_is_not_right_is_refused
 --- find
-    if said.contains(debug::PUBLIC) != matches!(kind, Kind::Debug(_)) {
+    if said.contains(debug::PUBLIC) != kind.debug.is_some() {
 --- replace
-    if !said.contains(debug::PUBLIC) && *kind != Kind::ForEverybody {
+    if !said.contains(debug::PUBLIC) && kind.debug.is_some() {
 --- end

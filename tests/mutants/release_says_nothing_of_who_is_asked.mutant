@@ -1,0 +1,8 @@
+# The page in a Mac's archive says that the program never asks anybody for anything.
+file: xtask/src/release.rs
+killed-by: -p xtask an_archive_says_whether_anybody_is_asked
+--- find
+    text.replace("@SENDS@", sends).replace("@VERSION@", VERSION)
+--- replace
+    text.replace("@SENDS@", LINUX[2].max(&sends[..0])).replace("@VERSION@", VERSION)
+--- end

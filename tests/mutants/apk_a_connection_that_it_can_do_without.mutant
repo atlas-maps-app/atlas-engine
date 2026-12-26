@@ -1,0 +1,8 @@
+# The library uses `connect` where it is there, and says that it could do without. Nobody sees that.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_library_that_some_phone_would_not_load_is_refused
+--- find
+    let used = names("--undefined-only", &library)?;
+--- replace
+    let used = &names("--undefined-only", &library)? & &names("--no-weak", &library)?;
+--- end

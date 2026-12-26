@@ -1,0 +1,8 @@
+# The package with internet can start another program and hand something to it.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_may_do_more_than_it_says_is_refused
+--- find
+    if kind.debug.is_none() && says(word) {
+--- replace
+    if kind.debug.is_none() && !kind.internet && says(word) {
+--- end

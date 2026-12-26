@@ -12,9 +12,6 @@ use super::{MANIFEST, Tools, run};
 use std::path::Path;
 use std::process::Command;
 
-pub const PACKAGE: &str = "atlas-debug.apk";
-pub const PACKAGE_WITH_MORE: &str = "atlas-debug-with-finer-ground.apk";
-
 /// (Beside it is a text that says what it is worth. Its password is the one of all keys here.)
 pub const KEY: &str = "xtask/src/apk/public-key-proves-nothing.p12";
 /// The SHA-256 of its certificate, as `apksigner verify --print-certs` prints it. A package for everybody that is signed with it
@@ -31,11 +28,6 @@ pub const INSTEAD: [(&str, &str); 4] = [
 
 pub fn manifest(commit: &str) -> String {
     INSTEAD.iter().fold(MANIFEST.to_string(), |text, (all, own)| text.replace(all, own)).replace("@COMMIT@", commit)
-}
-
-/// The version with all that is behind the number, as the manifest has it.
-pub fn version(commit: &str) -> String {
-    format!("{}-debug-{commit}", env!("CARGO_PKG_VERSION"))
 }
 
 /// What is said where nobody knows the commit: this is no repository, or there is no git.

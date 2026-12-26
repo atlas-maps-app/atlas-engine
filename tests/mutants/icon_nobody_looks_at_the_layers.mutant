@@ -1,0 +1,8 @@
+# Nobody asks whether the layers in the package are those of this program.
+file: xtask/src/apk/check.rs
+killed-by: -p xtask a_package_that_is_not_right_is_refused
+--- find
+map_err(|what| format!("{file}: {what}"))? != shapes {
+--- replace
+map_err(|what| format!("{file}: {what}"))?.is_empty() {
+--- end
