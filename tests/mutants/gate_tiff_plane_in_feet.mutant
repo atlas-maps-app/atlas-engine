@@ -1,0 +1,8 @@
+# A plane may have any unit.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+3076 if !in_degrees => value == 9001,
+--- replace
+3076 if !in_degrees => value > 0,
+--- end

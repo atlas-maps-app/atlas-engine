@@ -124,6 +124,7 @@ layout(location = 0) out vec4 o_color;
 const vec3 ALBEDO = vec3(0.020, 0.060, 0.140); // the sea and lakes, and all if there is no land
 const vec3 LAND_ALBEDO = vec3(0.130, 0.170, 0.070);
 const vec3 ICE_ALBEDO = vec3(0.700, 0.750, 0.800);
+const vec3 ROCK_ALBEDO = vec3(0.160, 0.163, 0.135);
 const vec3 BORDER_COLOR = vec3(0.900, 0.350, 0.100);
 const vec3 ROAD_COLOR = vec3(0.420, 0.400, 0.360);
 const vec3 MOTORWAY_COLOR = vec3(0.800, 0.560, 0.200);
@@ -207,6 +208,20 @@ float flatter(vec3 p) {
 }
 float altitude(vec3 p) {
     return (length(p) - 1.0) * flatter(p);
+}
+
+// What ground with a surface is made of, as far as height, steepness and latitude say it: green up to where trees end, rock above
+// that and wherever it is steep, and snow higher up. `high` is in units of a, `n` is up and `own` the way out of the ground.
+// (Where the numbers come from, and where they are wrong: docs/parts/ground.md.)
+vec3 bare_ground(float high, vec3 n, vec3 own) {
+    float metres = high * WGS84_A;
+    float level = dot(n, own); // the cosine of how steep it is: 0.985 at 10 degrees, 0.819 at 35, 0.643 at 50
+    float warm = max(1.0 - (n.z < 0.0 ? 1.3 : 1.0) * n.z * n.z, 0.0);
+    float trees = min(350.0 + (2250.0 + 4500.0 * warm) * warm, 4400.0); // here as much is rock as is green
+    float white = min(200.0 + (2500.0 + 6750.0 * warm) * warm, 4900.0);
+    float rock = max(smoothstep(trees - 350.0, trees + 350.0, metres), 1.0 - smoothstep(0.643, 0.819, level));
+    float snow = smoothstep(white - 400.0, white + 400.0, metres) * smoothstep(0.643, 0.985, level);
+    return mix(mix(LAND_ALBEDO, ROCK_ALBEDO, rock), ICE_ALBEDO, snow);
 }
 
 // There is no pow() in any program: compilers of some Adreno GPUs crash on it (docs/DRIVERS.md).
@@ -769,8 +784,8 @@ vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, floa
             // Whatever is above the ellipsoid is land.
             if (is_raised) {
                 land = 1.0;
-                albedo = LAND_ALBEDO;
-                there = density(altitude(s)).xy;
+                float high = altitude(s);
+                there = density(high).xy;
                 // It is told in the axes of the picture. (These are in unit space here, where the Earth is a ball.)
                 // It is a square that was a ball: shaders/ground.frag. (What comes out of it is not 1 long.)
                 vec2 told = subpassLoad(u_lines).xy;
@@ -781,11 +796,13 @@ vec4 picture(vec3 o, vec3 d, vec3 l, float sun_e, float dir_len, float eye, floa
                 vec3 real_size = vec3(1.0, 1.0, B_OVER_A);
                 vec3 own = away.x * normalize(pc.cam_r.xyz * real_size) - away.y * normalize(pc.cam_u.xyz * real_size)
                     + away.z * normalize(pc.cam_f.xyz * real_size);
+                own = normalize(own);
+                albedo = bare_ground(high, n, own);
                 // From close by the sun shines on slopes as they are, and from far away light is as on a map: by how wide the pixel
                 // is there.
                 float wide = (t_ground - eye) * WGS84_A * pc.cam_u.w / dir_len;
                 float real = 1.0 - smoothstep(REAL_SLOPES.x, REAL_SLOPES.y, wide);
-                up = normalize(mix(n, normalize(own), real));
+                up = normalize(mix(n, own, real));
                 shade = 1.0 - real;
             }
         }

@@ -1,0 +1,8 @@
+# ArcticDEM's heights are taken as if they were over the geoid.
+file: xtask/src/heights/surveys.rs
+killed-by: -p xtask heights::surveys::tests::a_survey_over_the_ellipsoid_needs_the_geoid
+--- find
+Plane::Arctic => &over_the_ellipsoid,
+--- replace
+Plane::Arctic => &over_the_geoid,
+--- end

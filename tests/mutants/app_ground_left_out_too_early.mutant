@@ -1,0 +1,8 @@
+# Finer ground that a GPU can just read at once is left out.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_app --lib ground::tests::finer_ground_that_a_gpu_cannot_take_is_left_out
+--- find
+finer.take_if(|_| takes > most)
+--- replace
+finer.take_if(|_| takes >= most)
+--- end

@@ -1,0 +1,8 @@
+# Bern is where it was found to be in 1938, which swisstopo's document warns of.
+file: assembler/src/planes.rs
+killed-by: -p atlas_assembler --test planes e2e_places_in_switzerland_are_where_swisstopo_says
+--- find
+46.0 + 57.0 / 60.0 + 8.66 / 3600.0
+--- replace
+46.0 + 57.0 / 60.0 + 7.89 / 3600.0
+--- end

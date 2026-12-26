@@ -1,0 +1,8 @@
+# The height of a cell is taken for that of its upper left corner, and not of its middle.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_surveys_are_in_the_heights_of_all_levels
+--- find
+let [x, y] = [x - 0.5 - across.start as f64, y - 0.5 - along.start as f64];
+--- replace
+let [x, y] = [x - across.start as f64, y - along.start as f64];
+--- end

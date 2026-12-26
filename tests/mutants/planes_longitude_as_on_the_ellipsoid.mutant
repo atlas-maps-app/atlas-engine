@@ -1,0 +1,8 @@
+# On the sphere the longitude grows no faster than on the ellipsoid.
+file: assembler/src/planes.rs
+killed-by: -p atlas_assembler --test planes e2e_places_in_switzerland_are_where_swisstopo_says
+--- find
+let (sin, cos) = (self.alpha * (place.lon - BERN[1].to_radians())).sin_cos();
+--- replace
+let (sin, cos) = (place.lon - BERN[1].to_radians()).sin_cos();
+--- end

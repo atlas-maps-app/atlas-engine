@@ -1,0 +1,14 @@
+# An average is taken only if the place itself is a survey's, and not if one beside it is.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_surveys_are_in_the_heights_of_all_levels
+--- find
+(2 * row - 1..2 * row + 2).any(|row| own[first(row)..first(row) + 3].contains(&true))
+}
+
+/// The next
+--- replace
+(2 * row..2 * row + 1).any(|row| own[first(row) + 1])
+}
+
+/// The next
+--- end

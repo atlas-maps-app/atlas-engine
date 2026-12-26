@@ -33,7 +33,7 @@ pub const CELLS: usize = 32;
 pub const SIDE: usize = CELLS + 1;
 /// Heights are kept in steps of so many metres, and counted from [`ZERO`], which is the ellipsoid. In 16 bits these reach from 1 km
 /// below it, which is as good as the bottom of the sea here, up to 15 km.
-pub const STEP: f64 = 0.25;
+pub const STEP: f64 = 0.25; // keep in sync with shaders/ground.vert
 pub const ZERO: u16 = 4096;
 /// The sea is at least so deep, in steps: 4 m. A GPU does not know to a few centimetres how far away something is that is seen from
 /// far away and flat along the ground. So a surface at the height of the water would show here and there.
@@ -56,8 +56,8 @@ pub const HIGHEST: f64 = 2_000_000.0;
 const PIXELS: f64 = 1.0;
 /// Finer pieces that change nothing by more than so many steps are left out.
 const NOTHING: f64 = 2.0;
-/// The finest level of tiles that there can be, with cells of 24 m in the middle of a face.
-const FINEST: u8 = 12;
+/// The finest level of tiles that there can be, with cells of 3 m in the middle of a face.
+const FINEST: u8 = 15;
 /// The sides of a piece in the order in which its walls are.
 const SIDES: [u8; 4] = [BELOW, ABOVE, LEFT, RIGHT];
 /// So many cells outside of a piece its walls have their feet.
@@ -97,6 +97,11 @@ impl Surface {
     /// [`WORDS`] for each piece.
     pub fn words(&self) -> &[u32] {
         &self.words
+    }
+
+    /// So many bytes a GPU has to be able to read at once for it: all of [`words`](Self::words), and behind them [`numbers`], two in a word.
+    pub fn bytes(&self) -> u64 {
+        4 * (self.words.len() + numbers().count().div_ceil(2)) as u64
     }
 
     /// Other heights have another one.
@@ -322,13 +327,13 @@ fn quarters((level, face, y, x): Which) -> [Which; 4] {
 }
 
 impl Maker {
-    /// For a globe of tiles of this level (12 at most).
+    /// For a globe of tiles of this level (15 at most).
     pub fn new(level: u8) -> Self {
         Self { level: level.min(FINEST), pieces: Vec::new() }
     }
 
     /// Adds what is above the ellipsoid of a tile, once. One of the maker's level is a part of the globe. Finer ones take the
-    /// place of a piece of the level before, where all of that is in them. A tile that is coarser, or finer than level 12, or not
+    /// place of a piece of the level before, where all of that is in them. A tile that is coarser, or finer than level 15, or not
     /// on the globe, is left out.
     pub fn add(&mut self, tile: Tile, heights: &Grid) {
         if !(self.level..=FINEST).contains(&tile.level) || tile.face >= FACES || tile.x.max(tile.y) >> tile.level != 0 {
@@ -686,9 +691,9 @@ impl Lens {
     /// [`Ground::emit`], the ground is narrowed to `f32`. All lengths are parts of the Earth's radius at the equator,
     /// and all ways are in the axes of the face, so that a step along it changes two numbers of the three.
     ///
-    /// Every place is counted from one that is under the viewer, or as close to that as the face goes: how many steps of the grid
-    /// it is from there. From that the program works out how far beside the first place it is, and never
-    /// how far it is from the centre of the Earth.
+    /// Every place is counted from one that is where the viewer is, or as close to that as the face goes, and as high as they are to the
+    /// nearest step: how many steps of the grid it is from there, and how many of heights. From that the program works out how far beside the
+    /// first place it is, and never how far it is from the centre of the Earth.
     ///
     /// `along` is how many pieces of the finest level are along a side of the face.
     fn face(&self, face: u8, along: u32) -> ([f64; 2], [u32; FACE_WORDS]) {
@@ -698,8 +703,10 @@ impl Lens {
         let steps = (along as usize * CELLS) as f64;
         let whole = [u, v].map(|at| ((at + 1.0) * 0.5 * steps).floor());
         let part = [0, 1].map(|i| ([u, v][i] + 1.0) * 0.5 * steps - whole[i]);
-        let under = metres(from_face(face, DVec3::new(u, v, 1.0)).normalize(), 0.0);
-        let offset = to_face(face, (under - self.eye) * (1.0 / WGS84_A));
+        // (Counted from the ellipsoid, a corner in front of whoever stands on a mountain would be the difference of two lengths of 4 km.)
+        let base = (ecef_to_geodetic(self.eye).height / STEP).round();
+        let first = metres(from_face(face, DVec3::new(u, v, 1.0)).normalize(), base * STEP);
+        let offset = to_face(face, (first - self.eye) * (1.0 / WGS84_A));
         let [right, down, ahead] = self.axes.map(|axis| to_face(face, axis));
         // How much shorter the Earth is along each axis of the face than at the equator.
         let squash = to_face(face, DVec3::new(1.0, 1.0, WGS84_B / WGS84_A));
@@ -707,7 +714,7 @@ impl Lens {
             [right.x, right.y, right.z, 2.0 / steps],
             [down.x, down.y, down.z, u],
             [ahead.x, ahead.y, ahead.z, v],
-            [offset.x, offset.y, offset.z, STEP / WGS84_A],
+            [offset.x, offset.y, offset.z, base],
             [squash.x.abs(), squash.y.abs(), squash.z.abs(), NEAR / WGS84_A],
         ];
         let mut words = words.iter().flatten().chain(&part).map(|word| (*word as f32).to_bits());

@@ -1,0 +1,8 @@
+# At the equator there is no snow below 9,450 m.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_the_ground_is_green_rock_and_snow_where_it_should_be
+--- find
+, 4900.0);
+--- replace
+, 9900.0);
+--- end
