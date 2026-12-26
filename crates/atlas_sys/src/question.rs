@@ -17,6 +17,9 @@ pub enum NoAnswer {
 
 use NoAnswer::{Unanswered, Unsent};
 
+/// Why nothing comes of it when nobody wants it to.
+pub(crate) const NOT_WANTED: &str = "nobody wants to know any more";
+
 /// So often it is asked whether the answer is still wanted.
 const LOOKS: Duration = Duration::from_millis(100);
 
@@ -67,7 +70,7 @@ pub(crate) fn wait_for_the_answer(
         loop {
             // (Before each look, so that nobody goes on who is not wanted any more, also if all is there at the first one.)
             if !wanted() {
-                return Err("nobody wants to know any more");
+                return Err(NOT_WANTED);
             }
             let mut happened = known.lock();
             if happened.over || so(&happened) {

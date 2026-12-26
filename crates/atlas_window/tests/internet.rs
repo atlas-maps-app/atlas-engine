@@ -220,6 +220,21 @@ fn e2e_internet_whoever_goes_waits_for_nobody() {
     }
 }
 
+/// Nobody wants to know it from the beginning: somebody has turned it off while the question was written down. Then Java is not asked for
+/// anything, above all not for the address of the server: whoever knows that would hear a name for which nobody is asked any more.
+#[test]
+fn e2e_internet_nobody_is_looked_for_whom_nobody_wants_to_ask() {
+    const TIMES: usize = 50;
+    let phone = phone(server());
+    for _ in 0..TIMES {
+        assert_eq!(ask(&phone, ROOM, LONG, || false), Err(Unsent(NOT_WANTED)));
+    }
+    // (The other thread would need a moment before it gets to that.)
+    std::thread::sleep(Duration::from_millis(200));
+    // The one who asks has said to Java who it is, which takes two steps. The other one would have begun with the same two.
+    assert_eq!((talks(&phone), phone.asked()), (vec![], 2 * TIMES));
+}
+
 /// If Java does nothing of what the one who asked tells it, the other one ends all the same, by the limit that Java has for silence.
 /// And a question that nobody waits for any more does not go out, although the server is ready in the end.
 #[test]

@@ -4,7 +4,7 @@ file: crates/atlas_sys/src/question.rs
 killed-by: -p e2e --test wire e2e_what_is_not_wanted_any_more_is_not_sent
 --- find
             if !wanted() {
-                return Err("nobody wants to know any more");
+                return Err(NOT_WANTED);
             }
             let mut happened = known.lock();
             if happened.over || so(&happened) {
@@ -17,7 +17,7 @@ killed-by: -p e2e --test wire e2e_what_is_not_wanted_any_more_is_not_sent
                 return Ok(happened);
             }
             if !wanted() {
-                return Err("nobody wants to know any more");
+                return Err(NOT_WANTED);
             }
 
 --- end

@@ -1,0 +1,9 @@
+# It is turned on and off again within a second, and the file that is locked is there. Whoever finds that and nothing else waits for a day.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_who_has_just_turned_it_on_can_take_it_back
+--- find
+            return Some(TAKES_BACK as u32);
+--- replace
+            let _ = around.alone(&self.lock);
+            return Some(TAKES_BACK as u32);
+--- end

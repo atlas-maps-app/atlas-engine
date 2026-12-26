@@ -1,5 +1,6 @@
 //! What a phone's program does besides, whose owner can turn it on and off and look at what it does (docs/parts/ask.md): it knows when
-//! somebody was asked last, and does nothing at all while nobody can see it. By a clock that the tests set, and by the thread.
+//! somebody was asked last, waits a second before it asks for the first time, and does nothing at all while nobody can see it. By a clock that
+//! the tests set, and by the thread.
 #![forbid(unsafe_code)]
 
 mod common;
@@ -11,7 +12,7 @@ use atlas_sys::{Error, Path};
 use common::{CHRISTMAS, DAY, Folder, HOUR, Random, answer, gfz, most_in_24_hours};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const KP: Source = Source::Kp;
 const OFFLINE: Nothing = Nothing::Unsent("there is no connection");
@@ -77,9 +78,11 @@ impl<F: FnMut(Ask, i64) -> Result<Vec<u8>, Nothing> + Send + 'static> Wire for S
 }
 
 impl World {
+    /// (It was turned on a second ago.)
     fn at(now: i64) -> Self {
         let world = Self::default();
         world.now.store(now, Ordering::Relaxed);
+        world.steady.store(1, Ordering::Relaxed);
         world
     }
     fn pass(&self, seconds: i64) {
@@ -149,6 +152,79 @@ fn e2e_internet_whatever_somebody_taps_24_a_day_and_the_last_is_known() {
         most = most.max(most_in_24_hours(&asked));
     }
     assert!((20..=24).contains(&most), "{most}");
+}
+
+/// Somebody has tapped, and did not mean to. For a second nobody is asked and nothing is written, and it says that it is about to ask. So
+/// whoever turns it off by then has asked nobody, and whoever turns it on again is as good as the first one. If it is too early for a question
+/// nothing of that is said.
+#[test]
+fn e2e_internet_who_has_just_turned_it_on_can_take_it_back() {
+    let (folder, world) = (Folder::new(), World::at(CHRISTMAS + 7));
+    let just_now = || world.steady.store(0, Ordering::Relaxed);
+    for _ in 0..3 {
+        just_now();
+        let mut rounds = world.start(&folder, well);
+        assert_eq!((rounds.round(&world), rounds.told().is_asking(), rounds.told().last), (Some(1), true, None));
+        assert_eq!((world.asked(), all(&folder)), (vec![], vec![]));
+        world.pass(HOUR);
+    }
+    // (If the lock had been there by then, somebody might have been asked, and a day would have to go by.)
+    just_now();
+    let mut rounds = world.start(&folder, well);
+    rounds.round(&world);
+    world.pass(1);
+    let first = world.now();
+    let wait = rounds.round(&world).expect("there is always a next time");
+    assert_eq!((world.asked(), rounds.told().answers, rounds.told().is_asking()), (vec![first], 1, false));
+
+    // It is too early for the next one.
+    just_now();
+    let mut rounds = world.start(&folder, well);
+    assert_eq!((rounds.round(&world), rounds.told().is_asking(), rounds.told().last), (Some(wait), false, Some(first)));
+    // And now it is time. But in that second another one asks, and then nobody says any more that somebody is about to.
+    world.pass(i64::from(wait));
+    just_now();
+    let mut rounds = world.start(&folder, well);
+    assert_eq!((rounds.round(&world), rounds.told().is_asking(), rounds.told().last), (Some(1), true, Some(first)));
+    world.pass(1);
+    world.start(&folder, well).round(&world);
+    let second = world.now();
+    assert_eq!(world.asked(), [first, second]);
+    assert!(rounds.round(&world) > Some(HOUR as u32));
+    assert_eq!((world.asked().len(), rounds.told().is_asking(), rounds.told().last), (2, false, Some(second)));
+
+    // Nobody can say when somebody was asked: the file is damaged, or it is of a time that is still to come. So there will be no question for a
+    // day, and it is not said that there will be one.
+    let file = std::fs::read(folder.file()).expect("it is there");
+    let damaged = [&file[..30], &[file[30] ^ 1], &file[31..]].concat();
+    let tomorrow = Kept { asked: second + DAY, again: second + DAY, used: second + DAY, ..Kept::default() }.bytes("kp");
+    for there in [damaged, tomorrow] {
+        std::fs::write(folder.file(), there).expect("write");
+        world.pass(HOUR);
+        just_now();
+        let mut rounds = world.start(&folder, well);
+        assert!(rounds.round(&world) >= Some(900));
+        assert_eq!((world.asked().len(), rounds.told().is_asking(), rounds.told().last), (2, false, None));
+    }
+}
+
+/// The same by the thread and the clock that goes on: nobody is asked before that second is over, and whoever waits for what comes of it
+/// waits for the answer.
+#[test]
+fn e2e_internet_the_thread_waits_for_a_second_too() {
+    let (folder, world) = (Folder::new(), today());
+    let (tell, told) = std::sync::mpsc::channel();
+    let begin = Instant::now();
+    let server = move |ask, now| {
+        tell.send(Instant::now()).expect("somebody wants to know");
+        well(ask, now)
+    };
+    let live = Live::start(KP, &folder.path(), Server(world, server)).expect("a thread");
+    assert!(live.settle(Duration::from_secs(100)));
+    assert_eq!((live.told().asked, live.told().answers), (1, 1), "it was said to be clear before anybody was asked");
+    // (Never less than that, however busy this machine is. So this may run beside others.)
+    let after = told.recv().expect("a question").duration_since(begin);
+    assert!(after >= Duration::from_secs(1), "somebody was asked after {after:?}");
 }
 
 /// Nobody may be asked for a whole day, in which it would be time to all along. So nobody is, and nothing is looked at on the disk nor

@@ -58,9 +58,9 @@ If it asks:
 
 - **Who is asked** sees the internet address of whoever asks, when, and from the way in which the
   connection is made roughly which system that is. Every program that asks for something shows this.
-- **The hours at which a machine is on**, to the one who is asked, as long as its address stays the
-  same: there are eight questions a day while the program runs, or a few more, and none while it
-  does not.
+- **The hours at which a machine is on**, to the one who is asked, as long as its address stays the same: there are
+  eight questions a day while the program runs, or a few more, and none while it does not. From a phone it is more
+  than that: the hours at which somebody looks at Atlas, for it asks at no others.
 - **The day** says something of a machine whose clock is wrong by days, or by minutes around
   midnight: its requests are not like those of the others, and can be told apart as long as the
   clock stays wrong. From a clock that is right a server learns nothing that its own does not say.
@@ -101,6 +101,7 @@ what looks at it (`tests/e2e/tests/wire.rs`):
 | nobody leads it elsewhere | "it has moved to this address" comes back as it is, and nobody comes to that address; nor to a proxy that the environment names |
 | one time for all of it | a server that says nothing at all, one that says nothing after the question, and one that sends a byte now and then |
 | whoever does not want to know any more waits for nobody | it ends, and the line is closed |
+| whom nobody wants to ask any more nobody looks for | it is so before the question has begun: the system does not even hear the server's name |
 | what is not wanted any more is not sent | whoever asks is held up until the server is there, and by then nobody wants to know: it gets no question |
 | an answer that breaks off is none | what came is handed on, and the gate says that it is not whole |
 | whether the server may have the question | it has it, and then the line fails in six ways that otherwise mean that there is no connection |
@@ -183,13 +184,14 @@ What of it is tried, and where:
 
 - **By a phone that is played** (`crates/atlas_window/tests/internet.rs`), with a Java that is as strict as Android is
   when it looks for mistakes, and that does what Android does: a good certificate is good for any name there, and the
-  versions are those of Android 10. It refuses each of the 95 steps of a question once, by throwing something, by giving
-  nothing, and by throwing something again when it is asked what that was. Every time there is a reason and no answer, at
-  once and not when the time is over, "nothing was sent" is said only if that is so, the connection is closed, and
-  everything that was got is given back. An answer is told before the connection is closed, however long that takes.
-  The one who asks goes while Java waits for the address, for the server, for its certificate or for its answer, or just
-  when all is ready: he is told at once, and the other thread ends as well. No other thread closes a socket that
-  somebody uses.
+  versions are those of Android 10. It refuses each of the 95 steps of a question once, by throwing something, by
+  giving nothing, and by throwing something again when it is asked what that was. Every time there is a reason and no
+  answer, at once and not when the time is over, "nothing was sent" is said only if that is so, the connection is
+  closed, and everything that was got is given back. An answer is told before the connection is closed, however long
+  that takes. The one who asks goes while Java waits for the address, for the server, for its certificate or for its
+  answer, or just when all is ready: he is told at once, and the other thread ends as well. If nobody wants to know it
+  when it begins there is no other thread, and Java is asked for nothing, above all not for the server's address. No
+  other thread closes a socket that somebody uses.
 - **By a real Java** (`tests/e2e/tests/internet_wire.rs`), the one of the machine that tests, begun in the program that
   asks and told to be strict with it (`-Xcheck:jni`): if it says anything by itself, the test fails. The servers are
   [those from above](#the-connection), and so is the fence. The rows of the table are looked at again, but for four.
@@ -277,9 +279,14 @@ Whoever has a program with the feature `internet` has turned nothing on by that.
 tapped a switch in it.** What people see there, and what they are told before, is [a page of its own](internet.md). What
 is behind it is `Lights` in `crates/atlas_app/src/live.rs`:
 
-- **On** (`turn(true)`): somebody may be asked from the next picture on. That is kept, and every later start goes by it.
-- **Off** (`turn(false)`): nobody is asked any more, and a question that is on its way is given up at once: what was not
-  sent yet is not sent. The next picture has the lights as strong as usual again. That is kept as well.
+- **On** (`turn(true)`): somebody may be asked from the next picture on, and **not before a second has gone by**.
+  Until then nothing is written down either, so a tap by mistake can be taken back, and nobody was asked. (It says all
+  that time that somebody is asked just now, and not for how much longer it can be taken back.) That it is on is kept,
+  and every later start goes by it.
+- **Off** (`turn(false)`): nobody is asked any more, and a question that is on its way is given up at once: what was
+  not sent yet is not sent. If it had not begun yet, nobody is looked for either: that is looked at before the disk
+  is, right before the question is written down, and once more before Java hears of it. The next picture has the
+  lights as strong as usual again. That is kept as well.
 - **`state()`** says all that there is to see of it: whether it is on, whether the lights are, whether a question is on
   its way, the number with its hours, when somebody was asked last, and in a few words what is wrong. It reads no file,
   waits for nobody and takes no memory, so a page may look at it for each picture.
@@ -298,22 +305,28 @@ from somewhere else, means off. **A newer package goes by what an older one has 
 same. Should one ask somebody else, for something else, or more often, then nobody has agreed to that, and it begins
 with off again. (The days are those of the very first question. They are not what somebody agrees to, but in this way
 one text says all of it.) To turn it off takes the file away. That needs no room, so it can be done on a phone that is
-full. Either way the disk knows of it when the tap has been dealt with, so what was chosen before does not come back if
-the battery gives out a moment later. `--live kp` is good for one start here as well, and nothing remembers it.
+full. Either way the disk knows of it when the tap has been dealt with, so what was chosen before does not come back
+if the battery gives out a moment later. (`--live kp` turns it on here as well, for that start: the program does not
+remember it. [Android does](android.md#what-else-is-asked-of-the-system). It hands over the options that somebody has
+typed with `adb` to every start, until others are typed or the phone is started anew. So after TURN OFF the next start
+is on again.)
 
 **If it is on and nobody will be asked, it is said why**: there is no folder for what has to be kept, or it takes
-nothing; there is no thread; the moment that is shown is far away (`--time`). If only what somebody has chosen could not
-be kept, it holds until the program ends, and that is said with the reason. After "off" the next start finds that it is
-on, since nothing there says otherwise. **All the same it asks nobody as long as that folder takes nothing**, for before
-anybody is asked that has to be written down in there. While it is off nothing else can be wrong but this.
+nothing; there is no thread; the moment that is shown is far away (`--time`). (If it could not even be kept that it is
+on, only that is said, and why. Nobody is asked then either, for the same reason.) If only what somebody has chosen
+could not be kept, it holds until the program ends, and that is said with the reason. After "off" the next start finds
+that it is on, since nothing there says otherwise. **All the same it asks nobody as long as that folder takes
+nothing**, for before anybody is asked that has to be written down in there. While it is off nothing else can be wrong
+but this.
 
 **A program that measures itself asks nobody** (`--measure`), whatever somebody has tapped: it has no page that says
 whose a number is, and two measurements would not be of the same picture. Whoever wants that types `--live kp` beside
 it.
 
-**Tapping brings nobody more questions.** What counts is who was asked, and not who has tapped: that stands on the disk,
-and goes on whether it is on or off. Off and on again it is as if [the program had been started
-anew](#when-it-asks-atlas_live).
+**Tapping brings nobody more questions.** What counts is who was asked, and not who has tapped: that stands on the
+disk, and goes on whether it is on or off. Off and on again it is as if [the program had been started
+anew](#when-it-asks-atlas_live). (The debug package is another application, with a folder and a day of its own. Built
+with the internet as well, and turned on in both, there are 24 for each of the two.)
 
 **No question begins while the program is not on show**, that is, while it has no window, or before `onStart` and after
 `onStop`. Whoever puts the phone away does not expect it to ask anybody, and nobody sees the lights then. The thread
@@ -350,10 +363,10 @@ opening the address above in a browser:
 Whoever starts it brings something that carries a request (`Wire`): the program
 [the connection](#the-connection), and tests a function.
 
-- **Once it is switched on, and then whenever three hours are over.** Each number is for three hours.
-  It is asked for a quarter of an hour after they are over at the earliest and an hour after at the
-  latest, by chance, so that those who have the program do not all ask at the same minute. That is
-  eight times a day.
+- **Once it is switched on (on a phone [a second later](#on-a-phone-a-switch)), and then whenever three hours are
+  over.** Each number is for three hours. It is asked for a quarter of an hour after they are over at the earliest and
+  an hour after at the latest, by chance, so that those who have the program do not all ask at the same minute. That
+  is eight times a day.
 - **A number may be there before its three hours are over.** In the first real answer one was: at
   08:29 in UTC it had one for the hours from 06:00 to 09:00. That is one answer, and whether it is
   always so is not known. Such a number is shown at once, and is asked for again when its hours are
@@ -385,13 +398,14 @@ Whoever starts it brings something that carries a request (`Wire`): the program
   takes it back after. (Once it came back if nobody had been reached. Whether that was so rested on the
   number of an error, and with some of them the server had the question.)
 - **An answer has 30 seconds**, and may have 4,096 bytes of content and 8,192 before that.
-- **That it asks is written to the disk before it asks**, as if it had failed already. So a program
-  that is started again and again, or that ends each time in the middle of asking, asks no more
-  often than one that runs. **If the disk does not take it, nobody is asked.** If it takes that and
-  not the answer, the answer is shown. Then nobody is asked again as long as the disk takes nothing. If it was only that
-  one time, somebody is asked again after a quarter of an hour, for the disk knows of no answer, and that counts like
-  every question. If the machine goes to sleep after it is written down, also while the server is looked for, the
-  question does not go out when it wakes up: what was written down is too old by then. It is asked soon after.
+- **That it asks is written to the disk before it asks**, as if it had failed already. So a program that is started
+  again and again, or that ends each time in the middle of asking, asks no more often than one that runs. **If the
+  disk does not take it, nobody is asked.** If it takes that and not the answer, the answer is shown. Then nobody is
+  asked again as long as the disk takes nothing. If it was only that one time, somebody is asked again after a quarter
+  of an hour, for the disk knows of no answer, and that counts like every question. Nor is it written down if nobody
+  wants to know any more by then. If the machine goes to sleep after it is written down, also while the server is
+  looked for, the question does not go out when it wakes up: what was written down is too old by then. It is asked
+  soon after.
 - **If the disk has forgotten when somebody was asked, a day goes by without a question.** Whoever looks and finds
   the file gone, damaged, older than what he remembers, or newer and without what he remembers, writes that
   down at once, under the lock and after looking once more. It holds for him and for all other copies of the
@@ -401,8 +415,8 @@ Whoever starts it brings something that carries a request (`Wire`): the program
   program looks again within five minutes.
 - **The very first start** is told from one that finds the file gone by `kp.lock`: whoever asks makes that first, and
   nobody takes it away. If it was not there, nobody was ever asked. (If two copies are started for the first time at
-  the same moment, or if the first one ends before it has written anything, or the disk does not take what it writes, that
-  costs a day as well.)
+  the same moment, or if the first one ends or is switched off between the two, or the disk does not take what it
+  writes, that costs a day as well.)
 - **If the program runs twice, one of them asks** at a time, and the others see on the disk what
   came of it. All copies together ask no more often than one, but for a clock that somebody keeps setting.
 - **A clock that was set back** makes nobody ask: what the disk says still holds. If the clock then
@@ -468,15 +482,16 @@ nothing about the user or what they looked at.
 
 ### How it is switched off
 
-On a Mac it is off unless somebody says `--live kp`, each time that the program starts: no file, no variable and nothing
-that is left of an earlier start switches it on. (On a phone [somebody taps](#on-a-phone-a-switch), and that is kept.)
-Off, there is no thread, no connection and no file, nobody is asked, not even for the address of the server, and not one
-of the system's libraries more is loaded than for a program that has a window (which brings those for a connection
-along). `crates/atlas_app/tests/live.rs` looks at all of that. In a window the key `N` switches it off with the lights.
-Whoever switches it off while a question is on its way does not wait for it, and its answer is thrown away. The two
-files stay, and may be deleted: if both are, and no copy of the program runs, it does not know any more when it asked,
-and asks at once when it is started the next time with this option. So whoever deletes them before each start has it ask
-each time. (Whoever deletes only `kp.kept` has it wait for a day.)
+On a Mac it is off unless somebody says `--live kp`, each time that the program starts: no file, no variable and
+nothing that is left of an earlier start switches it on. (On a phone [somebody taps](#on-a-phone-a-switch), and that
+is kept.) Off, there is no thread, no connection and no file, nobody is asked, not even for the address of the server,
+and not one of the system's libraries more is loaded than for a program that has a window (which brings those for a
+connection along). `crates/atlas_app/tests/live.rs` looks at all of that. In a window the key `N` switches it off with
+the lights. Whoever switches it off while a question is on its way does not wait for it, and its answer is thrown
+away. If it was not on its way yet nobody hears of it. The two files stay, and may be deleted: if both are, and no
+copy of the program runs, it does not know any more when it asked, and asks at once when it is started the next time
+with this option. So whoever deletes them before each start has it ask each time. (Whoever deletes only `kp.kept` has
+it wait for a day.)
 
 ## What was decided before the first question
 
@@ -535,17 +550,16 @@ library that compares words in any case (2 KB, to be fast with long texts), save
   for a file against the one for its number, who has measured it, and what is said of files that are wrong.
 - `crates/atlas_gate/tests/kp.rs` and `http.rs`: [the readers](gate.md#how-it-is-judged) of what
   comes back. One answer in there has the form of the first real one.
-- `crates/atlas_live/tests/rounds.rs`: when it asks, by a clock that the test sets, with servers
-  that are functions. A year in which all goes well (eight questions a day, and the number that is
-  shown is the right one); the same with servers that have a number early, always or now and then
-  (eight a day as well, and how old what is shown may be at most); 100 days in which a server does
-  whatever it likes and two copies of the program end and start at any time; 100 days in which the
-  clock is set back and forth; 200 starts in two hours; how long it waits after each kind of answer,
-  with a new start each time; six copies that look at the same moment, a hundred times; answers that
-  are late, for another day, or without a number; no connection for three days, or now and then, and how
-  often it is tried then; a program that ends in the middle of every second question; disks that keep
-  nothing, or not the answer; files that are damaged, gone, or old ones again; two first starts at once;
-  a machine that sleeps between writing down and asking.
+- `crates/atlas_live/tests/rounds.rs`: when it asks, by a clock that the test sets, with servers that are functions. A
+  year in which all goes well (eight questions a day, and the number that is shown is the right one); the same with
+  servers that have a number early, always or now and then (eight a day as well, and how old what is shown may be at
+  most); 100 days in which a server does whatever it likes and two copies of the program end and start at any time;
+  100 days in which the clock is set back and forth; 200 starts in two hours; how long it waits after each kind of
+  answer, with a new start each time; six copies that look at the same moment, a hundred times; answers that are late,
+  for another day, or without a number; no connection for three days, or now and then, and how often it is tried then;
+  a program that ends in the middle of every second question, and one that is switched off before it has begun, after
+  each look at the disk, and while it writes; disks that keep nothing, or not the answer; files that are damaged,
+  gone, or old ones again; two first starts at once; a machine that sleeps between writing down and asking.
 - `crates/atlas_live/tests/copies.rs`: up to four copies that start and end at any moment, also in the middle of
   what they do with the disk, in worlds of 20 days, with a server that does whatever it likes. The
   disk is one of the test's own. Single calls to it fail, or all of them for hours; what is kept is taken away,
@@ -562,16 +576,18 @@ library that compares words in any case (2 KB, to be fast with long texts), save
   they need the feature: `cargo test -p atlas_window --features internet --test internet` and `cargo test -p e2e
   --features internet --test internet_wire`.
 - `crates/atlas_app/tests/internet_switch.rs`: [the switch](#on-a-phone-a-switch), on the phone that is played, with a
-  program that is nothing but the lights: nobody is asked and nothing is written until somebody turns it on; eleven
-  other things in the place of `kp.on`, and it is off; five ways of not being on show, with and without an earlier
-  question; a question that is on its way when the program leaves, and when somebody turns it off, and fifty taps after
-  that; a day that is used up; a disk that takes nothing, in this start and in the next; no folder, with a `HOME` that
-  nobody may touch; a program that measures itself; an option for one start; that looking at it takes no memory. (`cargo
-  test -p atlas_app --features internet,stand-in --test internet_switch`)
+  program that is nothing but the lights: nobody is asked and nothing is written until somebody turns it on, nor if
+  they turn it off within a second; eleven other things in the place of `kp.on`, and it is off; five ways of not being
+  on show, with and without an earlier question; a question that is on its way when the program leaves, and when
+  somebody turns it off, and fifty taps after that; a day that is used up; a disk that takes nothing, in this start
+  and in the next; no folder, with a `HOME` that nobody may touch; a program that measures itself; an option for one
+  start; that looking at it takes no memory. (`cargo test -p atlas_app --features internet,stand-in --test
+  internet_switch`)
 - `crates/atlas_live/tests/internet_rounds.rs`: the same for whoever asks, by a clock that the test sets. In twelve
-  worlds of 20 days somebody taps, leaves and comes back at any time, and servers do what they like: 24 questions in 24
-  hours at most, and when the last one was is said right all the time. A day on which nobody sees the program: the disk
-  is not touched once.
+  worlds of 20 days somebody taps, leaves and comes back at any time, and servers do what they like: 24 questions in
+  24 hours at most, and when the last one was is said right all the time. A day on which nobody sees the program: the
+  disk is not touched once. The second in which a tap can be taken back, also by the thread and the clock that goes
+  on.
 - `crates/atlas_android/tests/internet_lights.rs`: the whole program with this feature on that phone. It draws and asks
   nobody; once it was turned on in an earlier start it asks once, and has the number from the disk in the next one; and
   all of it with one finger.
@@ -622,6 +638,15 @@ Planted bugs: `tests/mutants/ask_*`, `gate_kp_*`, `gate_http_*`, `gate_kept_*`, 
   glides in does so in steps of a tenth. Each makes the lights 6 % brighter or fainter, and moves the edge of the
   oval by 23 km at midnight.
 - On a Mac the program does not remember that somebody has switched it on. It has to be said each time.
+- **Somebody may switch it off just while the question is written down**, which takes some thousandths of a second.
+  Nobody is asked then, nor looked for. But two hours of the day are used up, and from then on the page says that
+  somebody was asked at that time.
+- "It asks when a new number is due", says the page of a phone, and now and then that is not so. If the disk has
+  forgotten when somebody was asked, a day goes by first, and after an answer that nobody can read six hours to 30
+  days. While an older number still counts nothing there says that, or in the second case nothing does once the
+  program was started anew.
+- If a phone keeps that it is on, and cannot say that it will last (its folder cannot be synced), the page says that
+  it is not kept. All the same the next start may find it on.
 - On a phone somebody may turn it off just when nothing can be kept. The page says so, and as long as it stays like that
   nobody is asked. If the folder takes something again before the next start, and nobody has tapped once more, that
   start asks.

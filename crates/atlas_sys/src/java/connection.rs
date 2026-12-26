@@ -11,7 +11,7 @@
 use super::names::*;
 use super::*;
 use crate::file::with_an_end;
-use crate::question::{Happened, NoAnswer, wait_for_the_answer};
+use crate::question::{Happened, NOT_WANTED, NoAnswer, wait_for_the_answer};
 use crate::thread::{Shared, Thread};
 use crate::time::Instant;
 use NoAnswer::Unsent;
@@ -60,6 +60,10 @@ pub fn https(
         orders: Shared::new(Orders { go: false, gone: false, open: None, is_there: false }),
     };
     let (theirs, errand) = (line.clone(), Errand { host, text: text.to_vec(), begin, limit });
+    // (The other thread begins with a question to whoever knows the addresses, and nobody can end that any more.)
+    if !wanted() {
+        return Err(Unsent(NOT_WANTED));
+    }
     Thread::start(THREAD, STACK, move || theirs.go_there(machine, &errand)).map_err(|_| Unsent("there is no thread for it"))?;
     let result = wait_for_the_answer(&line.happened, room, (begin, limit), wanted, &|| line.order(|orders| orders.go = true), &|_| {});
     line.leave(&java);

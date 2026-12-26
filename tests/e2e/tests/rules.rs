@@ -1665,7 +1665,8 @@ fn e2e_what_runs_after_a_crash_asks_for_nothing_that_may_be_taken() {
 /// (docs/parts/internet.md) behind `internet`, and what both have behind `panel`. Who wants it has to name it to cargo: no package asks another
 /// one for it, not even for its tests, for cargo unites the features of all that it builds in one. These features alone hand it on, and
 /// neither of the first two the other. Its tests are in files whose names begin with `debug` or `internet`, or with `both` for what is only
-/// there with both. Each of them cargo leaves out without the features, and xtask knows every package that has some.
+/// there with both. Each of them cargo leaves out without the features, and xtask knows every package that has some, and what else they need:
+/// without that cargo leaves them out as well, and says nothing.
 #[test]
 fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
     const NAMES: [&str; 3] = ["debug", "internet", "panel"];
@@ -1701,6 +1702,17 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         });
         named.filter(|(_, without)| !without.is_empty()).collect()
     }
+    /// What else the test files need that are left out without this one.
+    fn besides(manifest: &Table, feature: &str) -> BTreeSet<String> {
+        let Some(Toml::Array(tests)) = manifest.get("test") else { return BTreeSet::new() };
+        let needs = tests.iter().filter_map(|test| if let Toml::Table(test) = test { test.get("required-features") } else { None });
+        let lists = needs.filter(|list| asked(Some(list)).contains(feature)).filter_map(|list| match list {
+            Toml::Array(all) => Some(all),
+            _ => None,
+        });
+        let names = lists.flatten().filter_map(|name| if let Toml::String(name) = name { Some(name.clone()) } else { None });
+        names.filter(|name| !NAMES.contains(&name.as_str())).collect()
+    }
     /// Without which a test file has to be left out that has this name.
     fn by_name(name: &str) -> BTreeSet<&'static str> {
         let begins = |with: &str| name.starts_with(with);
@@ -1725,11 +1737,14 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
     assert_eq!(left_out(&parse_toml(two).unwrap()), BTreeMap::from([("debug_a".to_string(), by_name("debug_a"))]));
     let both = "[[test]]\nname = \"both_a\"\nrequired-features = [\"internet\", \"debug\"]";
     assert_eq!(left_out(&parse_toml(both).unwrap()), BTreeMap::from([("both_a".to_string(), by_name("both_a"))]));
+    let more = "[[test]]\nname = \"debug_a\"\nrequired-features = [\"debug\", \"c\"]\n[[test]]\nname = \"b\"\nrequired-features = [\"d\"]";
+    let more = ["debug", "internet"].map(|feature| besides(&parse_toml(more).unwrap(), feature));
+    assert_eq!(more, [BTreeSet::from(["c".to_string()]), BTreeSet::new()]);
 
     let root = root();
     let all = files(&root, &|_| true);
     let mut offer: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let mut tested = offer.clone();
+    let (mut tested, mut needed) = (offer.clone(), offer.clone());
     for file in all.iter().filter(|f| f.ends_with("Cargo.toml")) {
         let manifest = parse_toml(&read(&root, file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         assert_eq!(switches(&manifest), [""; 0], "{file}");
@@ -1748,6 +1763,8 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         if let Some(Toml::Table(features)) = manifest.get("features") {
             for feature in ["debug", "internet"].into_iter().filter(|feature| features.contains_key(*feature)) {
                 offer.entry(feature).or_default().insert(name.clone());
+                let all = besides(&manifest, feature).into_iter().chain([feature.to_string()]);
+                needed.entry(feature).or_default().extend(all.map(|feature| format!("{name}/{feature}")));
             }
         }
     }
@@ -1765,7 +1782,7 @@ fn e2e_what_only_the_debug_package_has_is_asked_for_by_name() {
         let known: BTreeSet<String> = words.windows(2).filter(|two| two[0] == "-p").map(|two| two[1].to_string()).collect();
         assert_eq!(&known, offer, "the packages with a feature `{feature}`, and those that xtask knows");
         let features: BTreeSet<String> = words.last().unwrap().split(',').map(str::to_string).collect();
-        assert_eq!(features, offer.iter().map(|name| format!("{name}/{feature}")).collect());
+        assert_eq!(features, needed[feature], "what the tests of `{feature}` need, and what xtask builds them with");
         assert!(!tested.is_empty() && tested.is_subset(offer), "{tested:?} have tests of `{feature}`, and {offer:?} have it");
     }
 }

@@ -486,7 +486,7 @@ waves around the pole: without them it would be 13% to 72% smaller.
 
 - **Not a forecast.** The oval is a statistical one and Kp is what the program is
   told, as a number (`--aurora`), as an answer of GFZ that somebody has fetched
-  (`--kp`), or, on a Mac, by [asking GFZ](ask.md) (`--live kp`): one number for the
+  (`--kp`), or by [asking GFZ](ask.md), if somebody has turned that on: one number for the
   whole Earth and three hours.
 - **From space it looks drawn.** Five to eight curtains stand 2.2° apart all the way
   around the pole, and all fold alike. A real oval has fewer, uneven arcs that begin

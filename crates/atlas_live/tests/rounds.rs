@@ -253,14 +253,107 @@ fn e2e_starting_again_and_again_asks_nobody_again() {
     ];
     for (name, server, wanted, right) in cases {
         let (folder, world) = (Folder::new(), World::at(CHRISTMAS + 5 * HOUR));
-        world.unwanted.store(!wanted, Ordering::Relaxed);
+        // (It is the server that ends it. This once was so from the beginning, and somebody was asked all the same: that was wrong. Who is not
+        // wanted before the question is written down asks nobody, as the next test says.)
+        let unwanted = world.unwanted.clone();
+        let server = move |ask, now| {
+            unwanted.store(!wanted, Ordering::Relaxed);
+            server(ask, now)
+        };
         // Every 36 seconds, for two hours.
         for _ in 0..200 {
-            world.start(&folder, server).round(&world);
+            world.unwanted.store(false, Ordering::Relaxed);
+            world.start(&folder, server.clone()).round(&world);
             world.pass(36);
         }
         let minutes: Vec<i64> = world.tried().iter().map(|time| (time - CHRISTMAS - 5 * HOUR) / MINUTE).collect();
         assert_eq!(minutes, right, "{name}");
+    }
+}
+
+/// The world, in which nobody wants to know any more once the disk was used so many times: to look at a file, to lock one, or to write one.
+struct Leaves<'a>(&'a World, AtomicU32);
+
+impl Leaves<'_> {
+    fn after<T>(&self, done: T) -> T {
+        if self.1.fetch_sub(1, Ordering::Relaxed) == 1 {
+            self.0.unwanted.store(true, Ordering::Relaxed);
+        }
+        done
+    }
+}
+
+impl Around for Leaves<'_> {
+    fn now(&self) -> i64 {
+        self.0.now()
+    }
+    fn steady(&self) -> u64 {
+        self.0.steady()
+    }
+    fn chance(&self) -> u32 {
+        self.0.chance()
+    }
+    fn wanted(&self) -> bool {
+        self.0.wanted()
+    }
+    fn tell(&self, told: &Told) {
+        self.0.tell(told);
+    }
+    fn read(&self, file: &atlas_sys::Path, most: usize) -> Result<Vec<u8>, atlas_sys::Error> {
+        self.after(self.0.read(file, most))
+    }
+    fn replace(&self, file: &atlas_sys::Path, bytes: &[u8]) -> Result<(), atlas_sys::Error> {
+        self.after(self.0.replace(file, bytes))
+    }
+    fn alone(&self, lock: &atlas_sys::Path) -> Result<Option<(impl Sized, bool)>, atlas_sys::Error> {
+        self.after(self.0.alone(lock))
+    }
+}
+
+/// Somebody switches it off when the thread is about to ask. Then nobody is asked, nothing is written down, and nothing of the day is used
+/// up: before it has begun, and after each look at the disk. Only once it is being written down is it too late for that. But the one who carries
+/// the question is told that nobody wants to know any more, and so nobody is even looked for (`atlas_sys` has tests for that).
+#[test]
+fn e2e_who_does_not_want_to_know_any_more_asks_nobody() {
+    const LOOKS: [&str; 4] = ["before it begins", "at the first look at the disk", "when it has the lock", "at the second look"];
+    for was_asked in [false, true] {
+        for uses in 0..=LOOKS.len() as u32 {
+            let name = format!("{}, {was_asked}", LOOKS.get(uses as usize).unwrap_or(&"while it is written down"));
+            let (folder, world) = (Folder::new(), World::at(CHRISTMAS));
+            if was_asked {
+                let wait = world.start(&folder, well).round(&world).expect("there is always a next time");
+                world.pass(i64::from(wait));
+            }
+            let there = || std::fs::read(folder.file()).ok();
+            let (before, tried) = (there(), world.tried().len());
+            // Whoever carries the question asks this first of all.
+            let mut rounds = Rounds::new(
+                KP,
+                &folder.path(),
+                Server({
+                    let world = world.clone();
+                    move |_, wanted: &dyn Fn() -> bool| {
+                        assert!(!wanted(), "somebody is looked for");
+                        world.tried.lock().unwrap().push(world.now());
+                        Err(Nothing::Unsent("nobody wants to know any more"))
+                    }
+                }),
+            );
+            world.unwanted.store(uses == 0, Ordering::Relaxed);
+            let leaves = Leaves(&world, AtomicU32::new(uses));
+            assert_eq!((rounds.round(&leaves), uses == 0 && leaves.1.load(Ordering::Relaxed) != 0), (None, false), "{name}");
+            let is_too_late = uses as usize == LOOKS.len();
+            assert_eq!((world.tried().len() - tried, there() != before), (usize::from(is_too_late), is_too_late), "{name}");
+            if is_too_late {
+                let (asked, again, _, failures, _) = on_disk(&folder);
+                assert_eq!((asked, again, failures), (world.now(), world.now() + 15 * MINUTE, 1), "{name}");
+            } else if was_asked {
+                // Switched on again it is as if nothing had been.
+                world.unwanted.store(false, Ordering::Relaxed);
+                world.start(&folder, well).round(&world);
+                assert_eq!(world.tried().len(), tried + 1, "{name}");
+            }
+        }
     }
 }
 

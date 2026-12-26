@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
@@ -25,8 +25,11 @@ const DAY: i64 = 24 * HOUR;
 /// What they are as strong as if nobody has measured it.
 const USUAL: f32 = 3.0;
 const TOO_EARLY: &str = "there is no number for this moment, and it is too early to ask again";
-/// Long enough for something that must not happen to happen.
+/// Long enough for something that must not happen to happen. A question goes out a second after it was turned on, or after the start. But it is
+/// said at once that somebody is about to be asked, so this is enough where that is looked at (`waits`).
 const A_MOMENT: Duration = Duration::from_millis(100);
+/// Long enough for that question to go out.
+const A_QUESTION: Duration = Duration::from_millis(1500);
 
 fn now() -> i64 {
     atlas_sys::unix_time() as i64
@@ -217,11 +220,11 @@ impl<'a> Program<'a> {
         self.with(|lights| lights.state().into())
     }
 
-    /// Draws for a moment, and says what there is to see then.
-    fn seen_for_a_moment(&self) -> Seen {
+    /// Draws for so long, and says what there is to see then.
+    fn seen_after(&self, time: Duration) -> Seen {
         for _ in 0..10 {
             self.draws(true);
-            std::thread::sleep(A_MOMENT / 10);
+            std::thread::sleep(time / 10);
         }
         self.seen()
     }
@@ -246,14 +249,14 @@ fn question(moment: i64) -> Vec<u8> {
 
 const OFF: Seen = Seen { on: false, lights: true, waits: false, kp: None, last: None, wrong: None };
 
-/// From the first start on: nobody is asked, and nothing is written, until somebody turns it on. Then somebody is asked at once, for the 151 bytes,
+/// From the first start on: nobody is asked, and nothing is written, until somebody turns it on. Then somebody is asked, for the 151 bytes,
 /// and the number is on show. All starts after that know it, until somebody turns it off, and that they know as well.
 #[test]
 fn e2e_internet_nobody_is_asked_until_somebody_turns_it_on() {
     let disk = Disk::new();
     let phone = phone(&disk, server(&Arc::default()));
     let program = Program::new(&phone, "");
-    assert_eq!((program.draws(true), program.seen_for_a_moment()), (USUAL, OFF));
+    assert_eq!((program.draws(true), program.seen_after(A_QUESTION)), (USUAL, OFF));
     assert_eq!((phone.asked(), phone.talks(), disk.all()), (0, vec![], vec![]), "somebody was asked");
 
     let before = now();
@@ -279,17 +282,40 @@ fn e2e_internet_nobody_is_asked_until_somebody_turns_it_on() {
     let program = Program::new(&phone, "");
     assert_eq!(program.state(), Seen { on: true, lights: false, last: Some(last), ..OFF });
     within("a number", || program.seen().kp.is_some());
-    assert_eq!(program.seen_for_a_moment(), seen);
+    assert_eq!(program.seen_after(A_MOMENT), seen);
     program.turn(false);
     let off = Seen { last: Some(last), ..OFF };
-    assert_eq!((program.state(), program.draws(true), program.seen_for_a_moment()), (off.clone(), USUAL, off.clone()));
+    assert_eq!((program.state(), program.draws(true), program.seen_after(A_MOMENT)), (off.clone(), USUAL, off.clone()));
     assert_eq!(disk.all(), kept(&["kept", "lock"]));
     program.ends();
 
     // And now it is off.
     let program = Program::new(&phone, "");
-    assert_eq!((program.draws(true), program.seen_for_a_moment()), (USUAL, off));
+    assert_eq!((program.draws(true), program.seen_after(A_QUESTION)), (USUAL, off));
     assert_eq!(phone.talks().len(), 1);
+}
+
+/// Somebody has tapped, and did not mean to. Who turns it off again within a second has asked nobody, and nothing is left of it.
+#[test]
+fn e2e_internet_a_tap_by_mistake_can_be_taken_back() {
+    // (On a machine with much to do that second may be over before it is off. So it is tried until there was time enough.)
+    for _ in 0..100 {
+        let disk = Disk::new();
+        let phone = phone(&disk, server(&Arc::default()));
+        let program = Program::new(&phone, "");
+        let begin = Instant::now();
+        program.turn(true);
+        within("it says that somebody is about to be asked", || program.seen().waits);
+        let last = program.seen().last;
+        program.turn(false);
+        if Instant::now().duration_since(begin) >= Duration::from_secs(1) {
+            continue;
+        }
+        assert_eq!((last, program.seen(), program.seen_after(A_QUESTION)), (None, OFF, OFF));
+        assert_eq!((phone.asked(), phone.talks(), disk.all()), (0, vec![], vec![("no_backup".to_string(), 0o700)]));
+        return;
+    }
+    panic!("this machine is too slow for that");
 }
 
 /// Only what somebody agreed to who has turned it on is a reason to ask. Whatever else is in the place of it: it is off.
@@ -365,7 +391,7 @@ fn e2e_internet_nobody_is_asked_while_it_is_not_on_show() {
             program.activity.does_all(hides);
             // (A program that is not on show may draw all the same, for a moment.)
             let nothing = Seen { on: true, last: was_asked.then_some(long_ago), ..OFF };
-            assert_eq!((program.seen_for_a_moment(), phone.asked()), (nothing, 0), "{name}");
+            assert_eq!((program.seen_after(A_MOMENT), phone.asked()), (nothing, 0), "{name}");
             assert_eq!(disk.all(), before, "{name}: something was written down");
             program.activity.does_all(shows);
             within(name, || program.seen().kp.is_some());
@@ -384,7 +410,8 @@ fn e2e_internet_a_question_on_its_way_goes_to_its_end() {
     program.turn(true);
     within("a question", || program.seen().waits && phone.waits() > 0);
     program.activity.does_all(&[Do::TakeWindow, Do::Stop]);
-    std::thread::sleep(A_MOMENT);
+    // (Whoever wants to give it up does so within a tenth of a second.)
+    std::thread::sleep(5 * A_MOMENT);
     assert_eq!((phone.waits(), phone.talks()[0].is_closed), (1, false), "it was given up");
     holds.store(false, Ordering::SeqCst);
     assert_eq!(heard(&phone).len(), 1);
@@ -422,7 +449,8 @@ fn e2e_internet_a_question_is_given_up_when_it_is_turned_off() {
     }
     program.turn(true);
     within("it says why there is no number", || program.seen().wrong.as_deref() == Some(TOO_EARLY));
-    assert_eq!((program.seen_for_a_moment().last, phone.talks().len()), (last, 1));
+    let seen = program.seen_after(A_MOMENT);
+    assert_eq!((seen.last, seen.waits, phone.talks().len()), (last, false, 1));
 }
 
 /// Nobody is asked for lights that nobody sees, though it is on.
@@ -463,6 +491,17 @@ fn e2e_internet_a_day_that_is_used_up_stays_so() {
         }
         program.ends();
     }
+    // It is turned off before whoever asks has even looked at the disk, for nobody can see the program. What was known stays known.
+    let program = Program::hidden(&phone, "");
+    program.turn(true);
+    assert_eq!(program.seen_after(A_MOMENT), Seen { on: true, last: Some(last), ..OFF });
+    program.turn(false);
+    assert_eq!(program.seen(), Seen { last: Some(last), ..OFF });
+    // And if it stays on nobody is asked either.
+    program.turn(true);
+    program.activity.does_all(&[Do::Start, Do::GiveWindow(SHAPE)]);
+    let seen = program.seen_after(A_QUESTION);
+    assert_eq!((seen.last, seen.waits), (Some(last), false));
     assert_eq!((phone.talks(), phone.asked()), (vec![], 0));
 }
 
@@ -476,7 +515,8 @@ fn e2e_internet_a_time_that_is_still_to_come_is_not_said() {
     let program = Program::new(&phone, "");
     assert_eq!(program.seen(), OFF);
     program.turn(true);
-    assert_eq!((program.seen_for_a_moment().last, phone.asked()), (None, 0));
+    let seen = program.seen_after(A_MOMENT);
+    assert_eq!((seen.last, seen.waits, phone.asked()), (None, false, 0));
 }
 
 /// What somebody chooses holds, also if the phone cannot keep it. And it says so, with the reason.
@@ -490,7 +530,7 @@ fn e2e_internet_what_cannot_be_kept_holds_for_this_start() {
     let phone = phone(&disk, server(&Arc::default()));
     let program = Program::new(&phone, "");
     program.turn(true);
-    let seen = program.seen_for_a_moment();
+    let seen = program.seen_after(A_QUESTION);
     let why = "Permission denied (os error 13)";
     assert_eq!((seen.on, seen.wrong), (true, Some(format!("this is not kept for the next start: {why}"))));
     // (And whoever cannot remember that somebody was asked does not ask.)
@@ -511,7 +551,7 @@ fn e2e_internet_what_cannot_be_kept_holds_for_this_start() {
     let program = Program::new(&phone, "");
     let cannot = "the disk does not keep when somebody was asked";
     within("it says why nobody is asked", || program.seen().wrong.as_deref() == Some(cannot));
-    assert_eq!((program.seen_for_a_moment(), phone.asked()), (Seen { on: true, wrong: Some(cannot.into()), ..OFF }, 0));
+    assert_eq!((program.seen_after(A_MOMENT), phone.asked()), (Seen { on: true, wrong: Some(cannot.into()), ..OFF }, 0));
     // Now it can be kept.
     disk.takes_it_again();
     program.turn(false);
@@ -568,7 +608,7 @@ fn e2e_internet_who_measures_goes_by_what_was_typed() {
     disk.is_on(AGREED);
     let phone = phone(&disk, server(&Arc::default()));
     let program = Program::new(&phone, "--measure");
-    assert_eq!((program.draws(true), program.seen_for_a_moment(), phone.asked()), (USUAL, OFF, 0));
+    assert_eq!((program.draws(true), program.seen_after(A_MOMENT), phone.asked()), (USUAL, OFF, 0));
     program.ends();
     assert_eq!(std::fs::read(disk.file("on")).expect("it is still there"), AGREED);
     let program = Program::new(&phone, "--measure --live kp");
@@ -576,7 +616,8 @@ fn e2e_internet_who_measures_goes_by_what_was_typed() {
     program.ends();
 }
 
-/// Who gives a phone options turns it on for one start, as on a desk.
+/// Who gives a phone options turns it on for that start, as on a desk: the program does not remember it. (Android does. It hands over what was
+/// typed to every start, until somebody types something else or the phone is started anew.)
 #[test]
 fn e2e_internet_an_option_is_for_one_start() {
     let disk = Disk::new();

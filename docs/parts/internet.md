@@ -16,7 +16,7 @@ blue while somebody may be.
 |---|---|
 | Kp 3.0 usual | it is off, and the lights are as strong as usual |
 | Kp 4.3 now | it is on, and that is what was measured last |
-| Kp 3.0 asking | it is on, and an answer is on its way |
+| Kp 3.0 asking | it is on, and an answer is on its way, or a question will be within a second |
 | Kp 3.0 no news | it is on, and there is no number so far, or none that is still true |
 | lights off | the lights are not in the picture: then nobody is asked |
 
@@ -27,7 +27,8 @@ blue while somebody may be.
   by now. And what is wrong, if anything is.
 - **What is to be known before**, under four words: *what* it is for, *who* is asked and how often at the most, what is *sent*, and what is *seen* by
   whoever is asked: the internet address, when, and roughly which system it is. (All of that, word for word, is in [ask.md](ask.md).)
-- **One large button**: TURN ON, or TURN OFF. One tap is enough, and nobody asks once more whether that was meant. A cross closes the page.
+- **One large button**: TURN ON, or TURN OFF. One tap is enough, and nobody asks once more whether that was meant. Who did not mean it has
+  [a second](ask.md#on-a-phone-a-switch) to turn it off, and nobody was asked. A cross closes the page.
 
 It stays as somebody has set it, until they set it otherwise, also after the program has ended. If it cannot be kept that it is off, on
 a phone whose memory is full or broken, the page says "It is off. Nobody is asked until a restart", and why it was not saved.

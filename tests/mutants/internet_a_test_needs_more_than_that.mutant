@@ -1,0 +1,9 @@
+# One test file of what the packages with internet have needs the phone that is played here as well. If xtask does not say so cargo leaves the
+# whole file out, and nobody hears of it.
+file: xtask/src/main.rs
+killed-by: -p e2e --test rules e2e_what_only_the_debug_package_has_is_asked_for_by_name
+--- find
+,e2e/internet,atlas_app/stand-in",
+--- replace
+,e2e/internet",
+--- end

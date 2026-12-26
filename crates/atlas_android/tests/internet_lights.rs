@@ -21,8 +21,9 @@ const SHAPE: Shape = Shape { width: 90, height: 160, turns: 0 };
 const DISPLAY: Display = on((360, 800, 0), 1, ([24, 24], 8, 4, 1), ([0, 384], 45, 26, 1));
 /// Long enough for whatever has to happen, on a machine that others use too: so many looks, a millisecond or more apart.
 const LOOKS: u32 = 60_000;
-/// Long enough for something that must not happen to happen. (The program looks again after a second, though nothing moves.)
-const A_MOMENT: Duration = Duration::from_millis(1500);
+/// Long enough for something that must not happen to happen. (The program looks again after a second, though nothing moves, and a question goes
+/// out a second after it was turned on, or after the start.)
+const A_MOMENT: Duration = Duration::from_millis(2000);
 
 /// What a server says that has measured a Kp of 7 all the time.
 fn seven(question: &[u8]) -> (Vec<u8>, Then) {

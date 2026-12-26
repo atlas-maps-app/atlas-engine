@@ -9,7 +9,7 @@
 
 use crate::c;
 use crate::file::with_an_end;
-use crate::question::{Happened, NoAnswer, wait_for_the_answer};
+use crate::question::{Happened, NOT_WANTED, NoAnswer, wait_for_the_answer};
 use crate::thread::Shared;
 use crate::time::Instant;
 use NoAnswer::Unsent;
@@ -26,7 +26,8 @@ const PORT: &CStr = c"443";
 /// that is all of an answer only the answer can tell: a connection that was cut ends as well. There has to be room for one byte
 /// at least: the system is asked for no more than fits, and nobody can ask it for nothing.
 ///
-/// All of it together takes no longer than `limit`, and ends soon after `wanted` says no.
+/// All of it together takes no longer than `limit`, and ends soon after `wanted` says no. If it does so from the beginning nobody is
+/// even looked for.
 ///
 /// One place in the program may use this, `crates/atlas_live/src/wire.rs`, for what may be asked is not decided here.
 /// `tests/e2e/tests/rules.rs` holds that place, and what it hands over.
@@ -42,6 +43,9 @@ pub fn https(host: &str, text: &[u8], room: &mut [u8], limit: Duration, wanted: 
         (c::dispatch_queue_create(c"atlas".as_ptr(), null_mut()), privacy)
     };
     let exchange = Arc::new(Exchange { host, queue, privacy, happened: Shared::new(Happened::nothing(room.len())) });
+    if !wanted() {
+        return Err(Unsent(NOT_WANTED));
+    }
     let connection = Connection::begin(&exchange);
     let (send, more) = (|| connection.send(text), |most| connection.receive(most));
     wait_for_the_answer(&exchange.happened, room, (begin, limit), wanted, &send, &more)

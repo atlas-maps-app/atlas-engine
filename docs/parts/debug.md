@@ -276,12 +276,13 @@ do that for each picture. A step that is another one is a line of the log.
 ## Handing it on
 
 `Window::export` puts all of this into one file of text in the folder `Download/Atlas`, where whoever has the phone
-finds it like any other file, and says how it is called: `atlas-log-20261225-140559.txt`. With `Export::Share` the phone
-then asks whom to give it to, and shows all programs that take a text. Neither of the two happens unless somebody asks
-for it. **The program sends nothing anywhere itself**, and cannot: it has no permission for that. (What it keeps is in
-its own folder. If its owner moves to a new phone Android may carry that over. This program does not want that, but [on
-the phones of some makers](https://developer.android.com/guide/topics/manifest/application-element) that is not for a
-program to say.)
+finds it like any other file, and says how it is called: `atlas-log-20261225-140559.txt`. With `Export::Share` the
+phone then asks whom to give it to, and shows all programs that take a text. Neither of the two happens unless
+somebody asks for it. **The program does not send it anywhere itself**, and a debug package of a release cannot: it
+has no permission for that. One that was built with [the internet](ask.md) as well can ask one server for one number,
+and tells nobody anything else. (What the program keeps is in its own folder. If its owner moves to a new phone
+Android may carry that over. This program does not want that, but [on the phones of some
+makers](https://developer.android.com/guide/topics/manifest/application-element) that is not for a program to say.)
 
 What was last comes first in the file, for that is what one looks for:
 

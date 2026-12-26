@@ -247,6 +247,12 @@ fn e2e_nobody_waits_for_an_answer_that_is_not_wanted() {
     }
     // And the line is let go of, though the program goes on.
     assert_eq!(server.seen().iter().map(|seen| seen.alone).collect::<Vec<_>>(), [true, true]);
+    // If it is so from the beginning the system does not even hear whom somebody wanted to ask.
+    let fenced = near().fenced(server.port);
+    for (_, came) in fenced.ask(ASKS, 2, 30, 0, ROOM) {
+        assert_eq!(came, unsent("nobody wants to know any more"));
+    }
+    assert_eq!((fenced.said(), server.seen().len()), (vec![], 2));
 }
 
 /// The question does not go out any more once it is not wanted, also if the server is there at the first look: the machine may have slept

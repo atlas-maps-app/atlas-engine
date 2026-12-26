@@ -1,0 +1,8 @@
+# What was kept is damaged, or of a time that is still to come. So nobody will be asked for a day, and it says that somebody is about to be.
+file: crates/atlas_live/src/rounds.rs
+killed-by: -p atlas_live --features internet --test internet_rounds e2e_internet_who_has_just_turned_it_on_can_take_it_back
+--- find
+ && found != Found::Wrong && known(&self.kept, self.source).asked <= now {
+--- replace
+ && found != Found::Unreadable {
+--- end

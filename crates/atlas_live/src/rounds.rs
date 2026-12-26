@@ -31,6 +31,9 @@ const TOO_LATE: &str = "there was no whole answer in time";
 /// Seconds until somebody who finds that another one asks looks again. On a phone that is whoever was switched off a moment ago, and
 /// he is gone at once.
 const TAKEN: u32 = if cfg!(feature = "internet") { 1 } else { LOOKS };
+/// Seconds from the beginning until somebody is asked for the first time, at least. On a phone that is when it was turned on.
+#[cfg(feature = "internet")]
+const TAKES_BACK: u64 = 1;
 
 /// What [`Rounds`] has to know of the world, and whom it tells what it knows.
 pub trait Around {
@@ -102,7 +105,7 @@ impl Told {
         self.index?.at(moment)
     }
 
-    /// Whether an answer may be on its way.
+    /// Whether an answer may be on its way, or somebody will be asked in a moment.
     pub fn is_asking(&self) -> bool {
         self.wrong.as_deref() == Some(NOT_YET)
     }
@@ -204,8 +207,12 @@ impl<W: Wire> Rounds<W> {
     /// Does what is to be done now, and says for how many seconds there is nothing to be done then. `None`
     /// if nobody wants to know any more.
     pub fn round(&mut self, around: &impl Around) -> Option<u32> {
+        // (The thread may have slept, or not even have begun when nobody wanted to know any more.)
+        if !around.wanted() {
+            return None;
+        }
         let (now, chance, about) = (around.now(), around.chance(), self.source.about());
-        // (First of all: then there is nothing to look for, and above all nothing to write down.)
+        // (Before all else: then there is nothing to look for, and above all nothing to write down.)
         #[cfg(feature = "internet")]
         {
             self.rests = !self.wire.is_open();
@@ -216,8 +223,8 @@ impl<W: Wire> Rounds<W> {
         let ask = match self.source {
             Source::Kp => Ask::kp(now),
         };
-        // What was wrong with this machine the last time may be over.
-        if self.told.wrong.as_deref().is_some_and(|wrong| [NO_CLOCK, NO_DISK].contains(&wrong)) {
+        // What was wrong with this machine the last time may be over. (And whoever was about to be asked may not have to be any more.)
+        if self.told.wrong.as_deref().is_some_and(|wrong| [NO_CLOCK, NO_DISK, NOT_YET].contains(&wrong)) {
             self.told.wrong = None;
         }
         let Some(ask) = ask else {
@@ -234,6 +241,14 @@ impl<W: Wire> Rounds<W> {
         let quiet = self.quiet(&known(&self.kept, self.source), now).max(early);
         if found == Found::Last && quiet > 0 {
             return Some(quiet);
+        }
+        // Whoever has just turned it on may have done so by mistake, and has a moment to take that back: nobody was asked then. (This has to
+        // be before the lock, for whoever finds that and nothing else has to believe that somebody was. If nobody can say when somebody was,
+        // there will be no question today, and nobody says that there will.)
+        #[cfg(feature = "internet")]
+        if around.steady() < TAKES_BACK && found != Found::Wrong && known(&self.kept, self.source).asked <= now {
+            self.told.wrong = Some(NOT_YET.to_string());
+            return Some(TAKES_BACK as u32);
         }
 
         // There is something to be done, and one at a time does it. Another one may have done it by now.
@@ -286,6 +301,10 @@ impl<W: Wire> Rounds<W> {
         let wait = longer(about.pause, failures, LONG);
         let used = before.used.max(now) + self.share();
         let asked = Kept { asked: now, again: now + later(wait, chance), used, doubted: 0, failures, ..before };
+        // (Up to here it was the disk that had to be waited for, and what nobody wants to know any more takes nothing of the day.)
+        if !around.wanted() {
+            return None;
+        }
         if !self.keep(around, &asked) {
             return self.no_disk();
         }

@@ -42,8 +42,8 @@ pub trait Wire: Send + 'static {
     /// - There is no proxy, unless the user has told the system of one.
     ///
     /// It ends after so many `seconds`, wherever it is then. (An answer that comes later is not looked at.)
-    /// `wanted` has to be asked now and then, and always right before the text is sent: once it says no, it ends as well,
-    /// and what was not sent yet is not sent any more.
+    /// `wanted` has to be asked first of all, before anybody is looked for, then now and then, and always right before the text is
+    /// sent: once it says no, it ends as well, and what was not sent yet is not sent any more.
     fn carry(&mut self, ask: Ask, room: &mut [u8], seconds: u32, wanted: &dyn Fn() -> bool) -> Result<usize, Nothing>;
 
     /// Whether anybody may be asked now. A phone's program may only while it is on show. This is looked at first of all, each time that the
@@ -188,15 +188,17 @@ impl Between {
         loop {
             let Some(wait) = rounds.round(self) else { return };
             #[cfg(feature = "internet")]
-            let rests = rounds.rests();
+            let (rests, asks_soon) = (rounds.rests(), rounds.told().is_asking());
             #[cfg(not(feature = "internet"))]
-            let rests = false;
+            let (rests, asks_soon) = (false, false);
             if rests {
                 // (Nothing was looked at. So nothing is clear any more, until somebody may be asked again.)
                 self.settled.store(false, Ordering::Release);
             } else {
                 self.tell(rounds.told());
-                self.settle();
+                if !asks_soon {
+                    self.settle();
+                }
             }
             #[cfg(feature = "internet")]
             self.rests.store(rests, Ordering::Release);
@@ -208,9 +210,6 @@ impl Between {
                     break;
                 }
                 told.wait_for(wait.saturating_sub(begin.elapsed()));
-            }
-            if self.off() {
-                return;
             }
         }
     }

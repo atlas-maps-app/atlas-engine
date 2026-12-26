@@ -53,7 +53,8 @@ pub struct Lights {
     /// number for the moment that is shown.
     given: f32,
     of_a_file: Option<Kp>,
-    /// Somebody has said `--live`, or has turned it on by hand. Nobody is ever asked without this. The first one nothing remembers.
+    /// Somebody has said `--live`, or has turned it on by hand. Nobody is ever asked without this. (Nothing here remembers the first one. But on
+    /// a phone Android hands over what somebody has typed to every start, until it is started anew itself.)
     on: bool,
     /// Nothing is in the way of asking.
     may_ask: bool,
@@ -83,7 +84,7 @@ pub struct State<'a> {
     pub on: bool,
     /// The lights are on. As long as they are not nobody is asked, whatever somebody has turned on.
     pub lights: bool,
-    /// A question is on its way.
+    /// A question is on its way, or will be within a second.
     pub waits: bool,
     /// What was measured for the moment that is shown.
     pub kp: Option<Kp>,
@@ -298,6 +299,8 @@ fn place() -> Result<Path, String> {
 impl Lights {
     /// Somebody has turned it on or off. The next picture goes by that, and so does every start from now on, until somebody does it
     /// again.
+    ///
+    /// On: nobody is asked before a second has gone by, so that a tap by mistake can be taken back.
     ///
     /// Off: nobody is asked any more, and nothing is sent that was not sent yet. The lights are as strong as usual again. How often
     /// somebody was asked stays, so nobody is asked more often by whoever turns it off and on.

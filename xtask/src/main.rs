@@ -945,11 +945,12 @@ const DEBUG: [&str; 10] = [
     "--features", "atlas_window/debug,atlas_app/debug,atlas_android/debug,e2e/debug",
 ];
 
-/// The same for what only the packages with internet have (docs/parts/internet.md and docs/parts/ask.md), and its feature `internet`.
+/// The same for what only the packages with internet have (docs/parts/internet.md and docs/parts/ask.md), and its feature `internet`. (The
+/// switch is tested on the phone that is played, without the rest of the program. Hence the last one.)
 #[rustfmt::skip]
 const INTERNET: [&str; 14] = [
     "-p", "atlas_sys", "-p", "atlas_live", "-p", "atlas_window", "-p", "atlas_app", "-p", "atlas_android", "-p", "e2e",
-    "--features", "atlas_sys/internet,atlas_live/internet,atlas_window/internet,atlas_app/internet,atlas_android/internet,e2e/internet",
+    "--features", "atlas_sys/internet,atlas_live/internet,atlas_window/internet,atlas_app/internet,atlas_android/internet,e2e/internet,atlas_app/stand-in",
 ];
 
 /// What cargo is asked for to build all tests that `cargo test --workspace` leaves out, one call after the other: those of either, and what is
