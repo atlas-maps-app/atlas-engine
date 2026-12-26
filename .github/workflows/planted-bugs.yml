@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6]
+        share: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
-      ONLY: cover_a_carry_goes_one_byte_far,cover_a_credit_that_nobody_sees,cover_answers_that_nobody_asked_for,gate_heights_part_notice_of_two_lines,gate_jpeg_a_code_of_nothing_but_ones,gate_jpeg_as_high_as_it_likes,gate_jpeg_bits_behind_the_last_block,gate_jpeg_brighter_than_white,gate_jpeg_colour_of_the_nearest,gate_jpeg_differences_as_the_stream_says,gate_jpeg_fifteen_waves_that_are_nothing,gate_jpeg_first_waves_by_themselves,gate_jpeg_own_tables_hide_the_common_ones,gate_jpeg_steps_of_its_own_do_not_count,gate_jpeg_waves_that_end_in_nothing,gate_jpeg_zero_behind_a_full_byte,gate_photo_a_colour_of_16_bits,gate_photo_cells_beyond_the_edge,gate_photo_cells_of_half_a_centimetre,gate_photo_memory_for_one_colour,gate_photo_one_tile_a_thousand_times,gate_photo_range_by_its_first_byte,gate_photos_a_refused_tile_stays,gate_photos_answers_that_nobody_asked_for,gate_photos_beginning_without_the_credit,gate_photos_blocks_anywhere,gate_photos_damaged_tiles,gate_photos_more_than_the_file_says,gate_photos_not_over_the_date_line,gate_photos_of_nothing,gate_photos_quarters_of_another_file,gate_photos_texts_with_anything_in_them,gate_seen_letters_without_a_picture,gate_seen_texts_of_nothing_but_spaces,gate_seen_texts_that_turn_round,gate_survey_beyond_its_plane,gate_survey_cells_out_of_step,geo_photo_cells_without_an_end,geo_photo_chances_that_only_learn_quickly,geo_photo_corner_without_the_one_across,geo_photo_halves_rounded_down,geo_photo_highest_waves,geo_photo_left_of_a_gap,geo_photo_nearer_to_the_wrong_side,geo_photo_share_at_the_edge_of_a_cell,geo_photo_waves_along_the_other_slant,houses_notice_may_be_missing,houses_notice_with_anything_in_it,houses_written_without_a_source,photos_a_copy_of_every_other_cell,photos_a_copy_over_a_hole,photos_a_level_too_coarse,photos_chances_that_have_learned_nothing,photos_half_a_cell_to_the_south_east,photos_neighbours_are_not_looked_at,photos_not_over_the_date_line,photos_shown_where_one_block_is_whole,photos_the_coarser_picture_first,xtask_photos_all_of_the_light,xtask_photos_blocks_again_and_again,xtask_photos_borders_on_the_same_side,xtask_photos_borders_only_as_long,xtask_photos_cells_of_one_picture,xtask_photos_credit_that_nobody_said,xtask_photos_nothing_is_too_much,xtask_photos_rows_to_the_north
+      ONLY: cover_latitudes_from_the_centre,cover_nothing_goes_round_a_corner,cover_places_an_eighth_too_low,cover_quarters_are_far_from_their_tiles,cover_the_finest_level_is_not_merged,cover_the_last_class_is_asked_for,cover_the_middle_has_no_vote,cover_ties_go_round_with_the_face,cover_unknown_tiles_take_all_with_them,cover_water_beside_land_is_not_made,cover_zeros_at_the_end_are_fine,houses_empty_tile,houses_first_tile_of_all,houses_gable_stands_beside_its_wall,houses_guess_is_said_as_a_height,houses_more_in_a_solid_than_in_its_tile,houses_more_work_than_the_gate_lets_in,houses_notice_of_any_length,houses_roof_keeps_the_old_corners,houses_steps_are_what_they_always_were,houses_steps_of_any_length,houses_sum_is_not_looked_at,houses_tile_that_is_none,houses_tile_twice,houses_two_large_faces_are_too_many
     steps:
       - name: Fetch the commit
         run: |
@@ -33,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/6
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/2
