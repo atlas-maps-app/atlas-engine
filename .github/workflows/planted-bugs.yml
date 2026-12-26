@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_a_flight_over_the_ground_begins_anew,app_a_flight_with_buildings_begins_anew,app_a_flight_with_the_newest_part_begins_anew,app_a_newer_package_has_its_new_part_off,app_a_newer_package_switches_all_on_again,frame_two_parts_change_places,gate_flight_at_the_end_of_time,gate_flight_from_the_middle_of_the_earth,gate_flight_in_the_dark,gate_flight_more_after_the_end,gate_flight_of_a_newer_program,gate_flight_of_an_older_program,gate_flight_of_any_version,gate_flight_one_tier_for_another,gate_flight_tier_comes_round,gate_flight_with_a_gap_in_its_parts,gate_flight_with_a_squeezed_view,gate_flight_with_any_mark,gate_flight_with_parts_that_are_not,panel_time_of_a_place_is_kept,phone_a_damaged_flight_goes_unnoticed,phone_a_flight_with_relief_begins_anew,phone_a_flight_with_roads_begins_anew,phone_forgets_the_light,phone_forgets_the_tier,phone_forgets_the_time,phone_gives_up_what_was_missing_once
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/3
