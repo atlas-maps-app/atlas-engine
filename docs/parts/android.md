@@ -192,10 +192,13 @@ last bit something that the program could have written is said to be so in the l
 begins at its start.
 
 The options are kept with them, and compared. With others than before somebody wants to see something
-else, and nothing is taken up. Nor is it if there were other parts than now, which the flight says too:
-Android hands a package that was installed over an older one what that one has left, and a part that is
-new would be off there, though nobody has switched it off. A part that somebody wants and whose file could not be read is looked
+else, and nothing is taken up. A part that somebody wants and whose file could not be read is looked
 for again. Nothing else goes on: the ground does not glide any further, and eyes are used to the light.
+
+**A newer package that is installed over an older one** gets what that one has left. What somebody has
+switched stays as it is, and a part that is new is as at every start: it was not on when that was left, but nobody
+has switched it off. So the flight also says which parts there were. (Until 2026-12-25 it did not. What such a
+version has left is not taken up, and all of it begins once as at the first start.)
 
 ## The size of the window
 

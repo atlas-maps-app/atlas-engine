@@ -3593,3 +3593,10 @@ crates/atlas_app/tests/debug_panel.rs::nothing_on_a_page_is_cut_off_or_covered @
 crates/atlas_android/tests/debug_panel.rs::<helpers> @ aeabca86d9736c17
 crates/atlas_android/tests/program.rs::<helpers> @ b51bb13490a7930e
 crates/atlas_app/tests/debug_panel.rs::<helpers> @ 0bd7313a0c29c026
+crates/atlas_android/tests/program.rs::e2e_on_android_a_newer_package_begins_with_all_of_its_parts @ 3b20b3bce932189b
+crates/atlas_app/src/fly/again.rs::each_part_keeps_its_bit @ cd944fe96250d26e
+crates/atlas_app/src/fly/again.rs::goes_on_from_wherever_options_lead @ e9c2d49ed6d8eebd
+crates/atlas_gate/tests/flight.rs::e2e_a_damaged_flight_is_no_other_place @ 70faf1b7fecb7c09
+crates/atlas_gate/tests/flight.rs::e2e_a_flight_goes_on_where_it_was @ 4aecfea10e9beca6
+crates/atlas_gate/tests/flight.rs::e2e_every_broken_rule_of_a_flight_is_named @ 07297c3f647c0721
+crates/atlas_gate/tests/flight.rs::<helpers> @ 6e6c72d21cc06404

@@ -1,0 +1,12 @@
+# Two parts get each other's bit. Whoever has switched the stars off sees no planets with the next package, and has the stars back.
+file: crates/atlas_frame/src/lib.rs
+killed-by: -p atlas_app --lib each_part_keeps_its_bit
+--- find
+    pub const PLANETS: Self = Self(1 << 12);
+    /// The stars, likewise. No effect without the data (`atlas_geo::stars`).
+    pub const STARS: Self = Self(1 << 13);
+--- replace
+    pub const PLANETS: Self = Self(1 << 13);
+    /// The stars, likewise. No effect without the data (`atlas_geo::stars`).
+    pub const STARS: Self = Self(1 << 12);
+--- end

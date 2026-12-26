@@ -1369,8 +1369,12 @@ fn e2e_on_android_what_keys_have_changed_stays_so() {
 }
 
 /// Android keeps what a flight has left while a newer package is installed over the older one, and hands it to the newer. A part
-/// that is new there was not on when it was left, though nobody had switched it off. So that one begins at its start, with
-/// everything that is on at first.
+/// that is new there was not on when it was left, though nobody had switched it off. So that one is on as at every start, and what
+/// somebody has switched stays as it was.
+///
+/// What the first version has left does not say which parts there were. So nothing of that is taken up, and all begins as at the
+/// start: that happens once. (Until 2026-12-25 it was to happen with each package that has a part more, and this expected that the
+/// second kind begins at its start as well. The owner of this project has decided that day that it is for once only.)
 #[test]
 fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     let _gpu = on_android();
@@ -1395,22 +1399,26 @@ fn e2e_on_android_a_newer_package_begins_with_all_of_its_parts() {
     let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
     let first = [&left[..mark - 1], &[left[mark - 1] - 4], b"FLIGHT\0\x01", &left[mark + 8..mark + 84], &left[mark + 88..]].concat();
     // And what a program leaves that is like this one, but for the newest part: it has none.
+    let parts = |left: &[u8]| {
+        let mark = left.windows(7).position(|bytes| bytes == b"FLIGHT\0").expect("a flight");
+        [76, 84].map(|at| u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap()))
+    };
+    let [on, there_are] = parts(&left);
+    let (grid, newest) = (Features::GRATICULE.0, 1 << there_are.ilog2());
+    assert_eq!((on & grid, on & newest), (0, newest), "one was switched off, and the newest is on at first");
     let mut fewer = left.clone();
-    let there_were = u32::from_le_bytes(left[mark + 84..mark + 88].try_into().unwrap());
-    let others = there_were ^ 1 << there_were.ilog2();
-    for at in [76, 84] {
-        let on = u32::from_le_bytes(left[mark + at..mark + at + 4].try_into().unwrap());
-        fewer[mark + at..mark + at + 4].copy_from_slice(&(on & others).to_le_bytes());
+    for (at, word) in [(76, on), (84, there_are)] {
+        fewer[mark + at..mark + at + 4].copy_from_slice(&(word ^ newest).to_le_bytes());
     }
-    assert_ne!(fewer[mark + 76..mark + 80], left[mark + 76..mark + 80], "the newest part is on at first");
-    let [older, other] = ["another version than 2 at byte 7", "the parts of another program at byte 84"];
-    for (left, want, why) in [(&left, &without, None), (&first, &start, Some(older)), (&fewer, &start, Some(other))] {
+    for (left, want, goes_on) in [(&left, &without, true), (&first, &start, false), (&fewer, &without, true)] {
         let stage = Stage::new(STILL);
         let activity = stage.goes_on_with(left, UPRIGHT, want);
-        let refused = why.map_or(String::from("begins at its start"), |why| format!("begins at its start: not supported: {why}"));
-        let said = ["goes on where it was", &refused].map(|what| stage.said(what));
-        assert_eq!(said, [usize::from(why.is_none()), usize::from(why.is_some())], "{:#?}", stage.phone.log());
-        stage.end(&activity);
+        let refused = if goes_on { "begins at its start" } else { "begins at its start: not supported: another version than 2 at byte 7" };
+        let said = ["goes on where it was", refused].map(|what| stage.said(what));
+        assert_eq!(said, [usize::from(goes_on), usize::from(!goes_on)], "{:#?}", stage.phone.log());
+        // Whatever it began with, it has all of its parts now, and leaves which ones these are.
+        let is_on = if goes_on { on } else { on | grid };
+        assert_eq!(parts(&activity.make_way()), [is_on, there_are], "{:#?}", stage.phone.log());
     }
 }
 

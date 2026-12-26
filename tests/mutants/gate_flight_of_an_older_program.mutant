@@ -1,8 +1,8 @@
-# Whoever installs a newer package goes on without the part that is new in it, though nobody has switched that off.
+# Nobody hears that the program which left this had fewer parts. So whoever installs a newer package goes on without the part that is new in it.
 file: crates/atlas_gate/src/flight.rs
 killed-by: -p atlas_gate --test flight e2e_every_broken_rule
 --- find
-    if r.u32()? != parts {
+known: known & parts,
 --- replace
-    if r.u32()? & !parts != 0 {
+known: parts,
 --- end
