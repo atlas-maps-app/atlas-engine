@@ -362,6 +362,12 @@ impl Reader {
                 let by = [self.value(*place)?.to_vec(), self.all(more.get(1..).unwrap_or_default())?.concat()].concat();
                 self.make(*ty, *id, vec![by; self.size(*ty)?])
             }
+            // OpImage: the image without the way to look at it, which is no number. OpImageQuerySizeLod: how large one is, by how sharp.
+            (100, [ty, id, _]) => self.copy(*ty, *id, Vec::new()),
+            (103, [ty, id, _, level]) => {
+                let by = self.value(*level)?.to_vec();
+                self.make(*ty, *id, vec![by; self.size(*ty)?])
+            }
             // OpExtInst
             (12, [ty, id, set, function, of @ ..]) if *set == self.glsl => self.glsl(*ty, *id, *function, of),
             // Copies. OpUndef, OpVectorShuffle
@@ -842,6 +848,31 @@ mod tests {
         };
         assert_eq!(asks(87, &[]), Ok(2));
         assert_eq!(asks(88, &[2, 43]), Ok(3));
+    }
+
+    #[test]
+    fn how_large_an_image_is_takes_as_many_numbers_as_it_has_sides() {
+        const IMAGE: u32 = 61;
+        const SIZE: u32 = 65;
+        // OpTypeImage, OpTypeSampledImage, and a pair of whole numbers.
+        let about: &[Op] = &[
+            (25, &[63, FLOAT, 1, 0, 0, 0, 1, 0]),
+            (27, &[60, 63]),
+            (32, &[64, 0, 60]),
+            (59, &[64, IMAGE, 0]),
+            (21, &[UINT, 32, 0]),
+            (23, &[SIZE, UINT, 2]),
+        ];
+        // size = textureSize(image, level); out = size.x; out = size.y;
+        let asks = |first: &[Op], level: u32| {
+            let ask: &[Op] = &[(LOAD, &[60, 51, IMAGE]), (100, &[63, 52, 51]), (103, &[SIZE, 53, 52, level])];
+            let then: &[Op] = &[(PART, &[UINT, 54, 53, 0]), (STORE, &[OUT, 54]), (PART, &[UINT, 55, 53, 1]), (STORE, &[OUT, 55]), DONE];
+            keeps(about, &[first, ask, then].concat())
+        };
+        assert_eq!(asks(&[], ZERO), Ok(2), "both sides");
+        // (What arrives has four numbers, and one of them is the level.)
+        assert_eq!(asks(&[ARRIVES, (PART, &[FLOAT, 41, 40, 0]), (124, &[UINT, 50, 41])], 50), Ok(2));
+        assert_eq!(asks(&[ARRIVES, (PART, &[FLOAT, 41, 40, 0]), (124, &[UINT, 50, 41]), (STORE, &[OUT, 40])], 50), Ok(4));
     }
 
     /// `own[0..n] = 0.5; out = own[index];`

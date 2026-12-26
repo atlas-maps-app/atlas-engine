@@ -34,7 +34,8 @@ enum Found {
 }
 
 /// All that is drawn twice, in its order: at each place what is on, and then without this and that, as simple as it gets and as good.
-/// The surface of the ground, if there is one, is looked at in front of the mountains alone.
+/// The surface of the ground, if there is one, is looked at in front of the mountains alone. The world has as many pixels as somebody has said,
+/// and all of them if nobody has.
 fn cases(args: &Args, parts: Features) -> Vec<Case> {
     let only = [args.tier.min(MAX_TIER)];
     let tiers = if args.tier_given { &only[..] } else { &[0, MAX_TIER] };
@@ -50,7 +51,9 @@ fn cases(args: &Args, parts: Features) -> Vec<Case> {
         for (what, parts_left) in ALWAYS.map(|(what, missing)| (what, parts.without(missing))).into_iter().chain(here) {
             // (What is not there cannot be left out.)
             if what.is_empty() || parts_left != parts {
-                cases.extend(tiers.iter().map(|tier| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false }));
+                let as_good =
+                    |tier: &u8| Case { place, what, tier: *tier, parts: parts_left, pieces: None, counts: false, scale: args.scale };
+                cases.extend(tiers.iter().map(as_good));
             }
         }
     }

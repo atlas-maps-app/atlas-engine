@@ -250,7 +250,7 @@ impl Blocks {
             self.store.begin()
         }
         let there = There { lists: &self.lists, store: Some(&self.store) };
-        let Some(eye) = there.eye(view, features) else { return false };
+        let Some(eye) = there.eye(view, frame.share(), features) else { return false };
         // The faces of every layer that is on matter more than anything else, and of areas their quarters: some faces cannot
         // be drawn as a whole. They are read first, and stay. So wherever somebody looks next there is something of everything.
         for face in (0..FACES).map(Tile::whole) {

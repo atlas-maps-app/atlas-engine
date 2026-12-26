@@ -76,6 +76,8 @@ layout(location = 7) flat out vec4 v_air_side;
 // And only with the Moon: that of its light has the same rows, and columns of its own.
 layout(location = 8) flat out vec4 v_moon_columns; // of rays to the ground, and of rays to the sky
 layout(location = 9) flat out vec4 v_moon_side;
+// Only where the aurora is read out of an image: how many texels that has, across and down.
+layout(location = 10) flat out vec2 v_texels;
 
 #include "air.glsl"
 
@@ -237,6 +239,13 @@ void main() {
         // its middle at the corner of the picture: so every pixel lies between four.
         middle = half_a_screen / pc.cam_u.w;
         v_picture = vec4(middle + 0.5, 1.0 / middle);
+    }
+    if (AURORA_IMAGE == 1) {
+        // There is room for one for 2 x 2 pixels, and there is one behind the last pixel (atlas_globe::aurora). But of
+        // the picture that people see: if the world is drawn smaller, the number of the instance says how many
+        // (atlas_globe::aurora::told).
+        int told = gl_InstanceIndex >> 2;
+        v_texels = told == 0 ? floor(middle) + 2.0 : vec2(float(told & 0x7fff), float((told >> 15) & 0x7fff));
     }
     if (F_RELIEF) {
         // The upper left is that of what people see. A display that is turned wants a picture that is turned

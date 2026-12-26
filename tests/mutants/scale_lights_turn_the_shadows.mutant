@@ -1,0 +1,8 @@
+# How large the image of the northern lights is stands where a display says how it is turned: light on the ground comes from elsewhere.
+file: crates/atlas_globe/src/aurora.rs
+killed-by: -p e2e --test scaled e2e_a_street_lights_and_mountains_are_drawn_in_a_picture_of_its_size
+--- find
+    across << 2 | down << 17
+--- replace
+    across | down << 17
+--- end

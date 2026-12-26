@@ -306,6 +306,11 @@ impl Beside {
     }
 
     fn draw(&mut self, view: &View, time: f64, sky: Sky, features: Features, tier: u8) -> Picture {
+        self.draw_at(1.0, view, time, sky, features, tier)
+    }
+
+    /// The same with a world that is so much smaller, and enlarged.
+    fn draw_at(&mut self, scale: f32, view: &View, time: f64, sky: Sky, features: Features, tier: u8) -> Picture {
         let size = (view.width, view.height);
         if self.engine.size() != size {
             self.engine.resize(size.0, size.1).expect("a size");
@@ -326,6 +331,7 @@ impl Beside {
             ground: None,
             in_motion: false,
         };
+        frame.scale = scale;
         build_frame_with(&mut frame, view, &scene, &settings).expect("a frame");
         self.engine.render(&frame).expect("a picture");
         Picture { size, pixels: decode_rgb8(self.engine.pixel_layout(), self.engine.pixels()), stretched: false }
@@ -2529,17 +2535,23 @@ const EUROPE: Place = ("Europe", (52.0, 15.0, 4.0e6), 0.0, -90.0, 1.75e9);
 const FINLAND: Place = ("Finland", (60.2, 22.0, 2.0e4), 0.0, -20.0, 1.75e9);
 const AURORA: Place = ("aurora", (60.0, 20.0, 4.0e5), 0.0, -15.0, 1.7661e9);
 
-/// A line of its log: what it says there, the place, the tier from 0 on, and what is on.
-type Case = (String, Place, u8, Features);
+/// A line of its log: what it says there, the place, the tier from 0 on, what is on, and how large the world is drawn.
+type Case = (String, Place, u8, Features, f32);
 
 fn case(place: Place, what: &str, tier: u8, parts: Features) -> Case {
-    (format!("{} {what}", place.0).trim().into(), place, tier, parts)
+    (format!("{} {what}", place.0).trim().into(), place, tier, parts, 1.0)
 }
+
+/// The lines with a smaller world.
+const SMALLER: [(&str, f32); 3] = [("world at 0.9", 0.9), ("world at 0.7", 0.7), ("world at 0.5", 0.5)];
 
 fn cases(parts: Features) -> Vec<Case> {
     let mut all: Vec<Case> = Vec::new();
-    for place in [GLOBE, EUROPE, FINLAND, AURORA] {
-        all.extend((0..4).map(|tier| case(place, "", tier, parts)));
+    // (All tiers are one program, and there are smaller worlds instead of three of them. The first place has them all, to see what chance does.)
+    all.extend((0..4).map(|tier| case(GLOBE, "", tier, parts)));
+    for place in [EUROPE, FINLAND, AURORA] {
+        all.push(case(place, "", 3, parts));
+        all.extend(SMALLER.map(|(what, scale)| (format!("{} {what}", place.0), place, 3, parts, scale)));
     }
     all.push(case(EUROPE, "no names", 3, parts.without(Features::NAMES)));
     all.push(case(EUROPE, "no lines", 3, parts.without(Features::RIVERS).without(Features::BORDERS)));
@@ -2553,9 +2565,17 @@ fn cases(parts: Features) -> Vec<Case> {
     all
 }
 
+/// What the lines of a table say if there is one tier: each place, with smaller worlds at all but the first, then these, and the first once more.
+fn lines_of_one_tier(more: &[&str]) -> Vec<String> {
+    let smaller = |place| SMALLER.map(|(what, _)| format!("{place} {what}"));
+    let places = ["Europe", "Finland", "aurora"].into_iter().flat_map(|place| [place.to_owned()].into_iter().chain(smaller(place)));
+    let more = more.iter().chain(&["globe again"]).map(|what| (*what).to_owned());
+    ["globe".to_owned()].into_iter().chain(places).chain(more).collect()
+}
+
 /// What can be seen in picture `n` of a case, from 0 on. They are a sixtieth of a second apart, in
 /// which the camera turns by 10 degrees a second and goes east.
-fn flown((_, place, _, parts): &Case, n: u64, shape: Shape) -> (View, Sky) {
+fn flown((_, place, _, parts, _): &Case, n: u64, shape: Shape) -> (View, Sky) {
     let ((_, (lat, lon, height), heading, pitch, time), seconds) = (*place, n as f64 / 60.0);
     let camera = looking((lat, lon + 1.0e-6 * height * seconds, height), heading + 10.0 * seconds, pitch, shape);
     let mut view = seen_from(camera, shape, time);
@@ -2566,7 +2586,7 @@ fn flown((_, place, _, parts): &Case, n: u64, shape: Shape) -> (View, Sky) {
 impl Beside {
     fn measured(&mut self, case: &Case, n: u64, shape: Shape) -> Picture {
         let (view, sky) = flown(case, n, shape);
-        self.draw(&view, case.1.4, sky, case.3, case.2)
+        self.draw_at(case.4, &view, case.1.4, sky, case.3, case.2)
     }
 }
 
@@ -2663,6 +2683,8 @@ fn on_the_gpu(line: usize) -> [u64; 2] {
 ///
 /// (Until 2026-12-24 it was only held against 0 and against each other. That any time at all was more than
 /// nothing was true on this machine, and need not be on a faster one.)
+/// (Until 2026-12-25 there was a line for each tier over Europe, over Finland and under northern lights, too. With the air out of a table the
+/// tiers are one program there, and those lines said the same thing four times. Now three of them have a smaller world.)
 #[test]
 fn e2e_on_android_the_log_says_what_pictures_cost() {
     /// Pictures for each line: some that do not count, and then the ones that were asked for.
@@ -2776,6 +2798,8 @@ fn e2e_on_android_the_log_says_what_pictures_cost() {
 /// has no image to spare, in others the surface is lost, the window goes and another one comes, and
 /// the phone is turned. Nothing is drawn while there is no window. Each time the line begins anew,
 /// and in the end the table is whole.
+/// (Until 2026-12-25 it had one line for each place: with one tier there was nothing else. Now all but the globe have three more, with a
+/// smaller world: see `e2e_on_android_the_log_says_what_pictures_cost`.)
 #[test]
 fn e2e_on_android_measuring_goes_on_whatever_happens() {
     let _gpu = on_android();
@@ -2811,15 +2835,15 @@ fn e2e_on_android_measuring_goes_on_whatever_happens() {
     drop(images);
     laid_out.wait();
     within("it ends by itself", || activity.life().finishing);
-    assert_eq!(shown(), 16 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
+    assert_eq!(shown(), 2 * 17 * 5 + 2 + 3 + 3 + 2, "what there was of a line is counted");
     let rows = table(&stage.phone.log());
     // (One draws the globe, one fills the table of its air. The first alone was all until 2026-12-24.)
     assert_eq!(rows[0].made[0], 2.0, "made for a picture that nobody saw");
     let rows: Vec<_> = rows.into_iter().map(|row| (row.what, row.tier)).collect();
     // (There is no land in this package, there are no names, and nothing says how high the ground is, so they cannot
     // be left out either.)
-    let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "aurora no aurora", "aurora no lights image", "globe again"];
-    let expected: Vec<_> = whats.iter().chain(&whats).map(|what| ((*what).to_owned(), 0)).collect();
+    let whats = lines_of_one_tier(&["Finland no air", "aurora no aurora", "aurora no lights image"]);
+    let expected: Vec<_> = whats.iter().chain(&whats).map(|what| (what.clone(), 0)).collect();
     assert_eq!(rows, expected);
     let parts = everything().without(Features::LAND).without(Features::NAMES).without(Features::RELIEF).without(Features::DITHER);
     let last = Beside::with(parts).measured(&case(GLOBE, "again", 0, parts), 4, UPRIGHT);
@@ -2852,7 +2876,7 @@ fn e2e_on_android_the_ground_says_what_triangles_cost() {
         within_looks(FOR_600_PICTURES, || "it ends by itself".into(), || activity.life().finishing);
         let log = stage.phone.log();
         let rows: Vec<_> = table(&log).into_iter().map(|row| (row.what, row.tier)).collect();
-        let lines = plain.iter().chain(counted.iter().filter(|_| can_count)).chain(&["again"]);
+        let lines = plain.iter().chain(counted.iter().filter(|_| can_count)).chain(SMALLER.iter().map(|(what, _)| what)).chain(&["again"]);
         let once: Vec<_> = lines.map(|line| (format!("{what} {line}").trim().to_owned(), 0)).collect();
         assert_eq!(rows, [&once[..], &once].concat(), "{log:#?}");
         // Five pictures for each line. (On a machine with much else to do there may be more.) A piece has 2,048 triangles, and
@@ -2873,6 +2897,7 @@ fn e2e_on_android_the_ground_says_what_triangles_cost() {
 /// A display for which pictures always wait, a GPU that does not say how long it works, a tier that
 /// somebody has chosen, and a part that is off: what cannot be measured then is not in the table,
 /// and the log says why there is but one.
+/// (Until 2026-12-25 it had one line for each place. Now all but the globe have three more, with a smaller world.)
 #[test]
 fn e2e_on_android_what_cannot_be_measured_is_left_out() {
     let _gpu = on_android();
@@ -2887,8 +2912,11 @@ fn e2e_on_android_what_cannot_be_measured_is_left_out() {
     activity.open(UPRIGHT);
     within("it ends by itself", || activity.life().finishing);
     let rows = table(&stage.phone.log());
-    let whats = ["globe", "Europe", "Finland", "aurora", "Finland no air", "globe again"];
-    assert_eq!(rows.iter().map(|row| (&row.what[..], row.tier)).collect::<Vec<_>>(), whats.map(|what| (what, 2)));
+    let whats = lines_of_one_tier(&["Finland no air"]);
+    assert_eq!(
+        rows.iter().map(|row| (row.what.clone(), row.tier)).collect::<Vec<_>>(),
+        whats.into_iter().map(|what| (what, 2)).collect::<Vec<_>>()
+    );
     for Row { what, times: [every, gpu, most, build, record], .. } in &rows {
         // (Of two pictures, as above.)
         assert!(gpu.is_nan() && most.is_nan() && build + record <= every + 0.015, "{what}");
@@ -2918,6 +2946,8 @@ fn e2e_on_android_measuring_ends_if_no_picture_comes() {
 /// Where pictures take longer than half a second better ones are not drawn at all: a driver may take the GPU for
 /// one that hangs, and that would be the end of the measuring. The log says so, and what one part costs is
 /// measured with the best ones that are left. One picture alone that something has held up is no reason for that.
+/// (Until 2026-12-25 there was a line for each tier over Europe, over Finland and under northern lights, too. With the air out of a table the
+/// tiers are one program there, and those lines said the same thing four times. Now three of them have a smaller world.)
 #[test]
 fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
     let _gpu = on_android();
@@ -2941,8 +2971,9 @@ fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
     within("it ends by itself", || activity.life().finishing);
     let rows = table(&stage.phone.log());
     let mut expected: Vec<(String, u8)> = vec![("globe".into(), 0), ("globe".into(), 1)];
-    expected.extend(["Europe", "Finland", "aurora"].iter().flat_map(|place| (0..4).map(move |tier| ((*place).into(), tier))));
-    expected.extend([("Finland no air".into(), 3), ("globe again".into(), 1)]);
+    let others = lines_of_one_tier(&["Finland no air"]);
+    expected.extend(others[1..others.len() - 1].iter().map(|what| (what.clone(), 3)));
+    expected.push(("globe again".into(), 1));
     let twice: Vec<_> = expected.iter().chain(&expected).cloned().collect();
     assert_eq!(rows.iter().map(|row| (row.what.clone(), row.tier)).collect::<Vec<_>>(), twice, "{:#?}", stage.phone.log());
     for tier in [3, 4] {
@@ -2950,6 +2981,37 @@ fn e2e_on_android_what_takes_too_long_is_not_measured_better() {
         assert_eq!(stage.said(&line), 2, "\"{line}\" is not in {:#?}", stage.phone.log());
     }
     stage.end(&activity);
+}
+
+/// Where every pixel goes through the air itself there is a line for each tier, and each is drawn in its own. (With the air out of a table all
+/// tiers are the same picture, and nobody could tell by one which it was.)
+#[test]
+fn e2e_on_android_each_line_is_drawn_in_its_own_quality() {
+    let _gpu = on_android();
+    let parts = [Features::AIR_TABLE, Features::LAND, Features::NAMES, Features::RELIEF, Features::DITHER];
+    let parts = parts.into_iter().fold(everything(), Features::without);
+    let mut beside = Beside::with(parts);
+    let pictures = [0, 1, 2, 3].map(|tier| beside.measured(&case(GLOBE, "", tier, parts), 0, UPRIGHT));
+    let stage = Stage::new("--measure --frames 2 --no-air-table --no-dither");
+    let activity = stage.launch();
+    let (before, images) = (counts(), vulkan::ration(1));
+    let shown = || calls(&before, "vkQueuePresentKHR");
+    activity.open(UPRIGHT);
+    within("the first picture", || shown() == 1 && vulkan::somebody_waits());
+    for (line, picture) in pictures.iter().enumerate() {
+        // The first picture of each line. (On a machine with much else to do one may begin anew.)
+        while table(&stage.phone.log()).len() != line || !picture.differs_from(&activity).is_empty() {
+            let after = shown() + 1;
+            assert!(after < 60 && !activity.life().finishing, "tier {}: {:#?}", line + 1, stage.phone.log());
+            images.more(1);
+            within("the next picture", || (shown() == after && vulkan::somebody_waits()) || activity.life().finishing);
+        }
+        for (tier, other) in pictures.iter().enumerate().filter(|(tier, _)| *tier != line) {
+            assert_ne!(other.differs_from(&activity), "", "tiers {} and {} look the same", line + 1, tier + 1);
+        }
+    }
+    drop(images);
+    activity.end();
 }
 
 /// If nobody says how many pictures there should be, each line takes a little more than a second,

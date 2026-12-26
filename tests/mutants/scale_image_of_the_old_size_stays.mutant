@@ -1,0 +1,9 @@
+# The image of the world is never made for a window that has got another size.
+file: crates/atlas_engine/src/lib.rs
+killed-by: -p e2e --test scaled e2e_an_enlarged_world_lives_through_everything
+--- find
+        self.release_world();
+        if let Some(land) = &mut self.land {
+--- replace
+        if let Some(land) = &mut self.land {
+--- end

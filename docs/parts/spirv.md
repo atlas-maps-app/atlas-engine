@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fifteen programs have 168,840 bytes. In the application they take 55,958 (`pack.rs`). A word
+The fifteen programs have 169,368 bytes. In the application they take 56,135 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -64,7 +64,8 @@ made. What comes out is what `xtask` made, word for word: tests look at each of 
 way into the driver (`e2e_the_driver_gets_the_programs_of_the_land_as_they_are`,
 `…_of_names_as_they_are`, `…_of_buildings_without_what_is_off`, `…_the_program_of_the_ground_as_it_is`, and the one below for the globe's and
 those that fill the table of the air). On Android there are two more, for names on a display that is
-turned: 13,280 bytes, packed 4,207 (`e2e_names_have_a_program_for_each_way_a_display_is_turned`). Bytes
+turned: 13,280 bytes, packed 4,207 (`e2e_names_have_a_program_for_each_way_a_display_is_turned`). And there are two that
+[enlarge a world](pace.md#a-smaller-world-enlarged) which is drawn smaller: 1,492 bytes, packed 517. Bytes
 that are no packed program are an error, as everything is here that cannot happen.
 
 The seven programs that there were before names, in other ways:
@@ -141,30 +142,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 15,046 | |
-| all | 11,477 | 1,390 |
-| all but the roads | 11,435 | 1,384 |
-| nor relief | 10,713 | 1,275 |
-| nor the planets | 10,430 | 1,238 |
-| nor the Moon | 9,269 | 1,068 |
-| nor rivers and borders | 9,167 | 1,058 |
-| nor ice | 9,099 | 1,048 |
-| nor any land | 8,948 | 1,034 |
-| nor the sun | 8,641 | 991 |
-| aurora | 6,237 | 638 |
-| atmosphere and graticule | 4,968 | 431 |
-| atmosphere | 4,381 | 337 |
-| atmosphere out of a table | 3,977 | 265 |
-| relief | 3,286 | 187 |
-| Moon | 3,480 | 218 |
-| planets | 2,847 | 115 |
-| sun | 2,871 | 121 |
-| graticule | 3,151 | 172 |
-| land, rivers, borders and roads | 2,859 | 108 |
-| land, rivers and borders | 2,817 | 102 |
-| land and ice | 2,783 | 102 |
-| land | 2,715 | 92 |
-| none | 2,564 | 78 |
+| the whole shader | 15,055 | |
+| all | 11,481 | 1,390 |
+| all but the roads | 11,439 | 1,384 |
+| nor relief | 10,717 | 1,275 |
+| nor the planets | 10,434 | 1,238 |
+| nor the Moon | 9,273 | 1,068 |
+| nor rivers and borders | 9,171 | 1,058 |
+| nor ice | 9,103 | 1,048 |
+| nor any land | 8,952 | 1,034 |
+| nor the sun | 8,645 | 991 |
+| aurora | 6,241 | 638 |
+| atmosphere and graticule | 4,972 | 431 |
+| atmosphere | 4,385 | 337 |
+| atmosphere out of a table | 3,981 | 265 |
+| relief | 3,290 | 187 |
+| Moon | 3,484 | 218 |
+| planets | 2,851 | 115 |
+| sun | 2,875 | 121 |
+| graticule | 3,155 | 172 |
+| land, rivers, borders and roads | 2,863 | 108 |
+| land, rivers and borders | 2,821 | 102 |
+| land and ice | 2,787 | 102 |
+| land | 2,719 | 92 |
+| none | 2,568 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
@@ -178,8 +179,8 @@ or an aurora. (Of those that do work it leaves one or two: a value that would ha
 no work for a GPU.) (Beside borders roads that are off leave 22 more: labels, between which nothing is left
 to do.)
 To a pixel a star is what a planet is, so stars are not in this table. What knows them is the program for the
-corners of triangles: it has 927 words and 44 instructions that do work without points of light, 1,968 and 183
-with planets, and 2,260 and 222 with stars, with planets or without. With everything but relief on it has 2,561
+corners of triangles: it has 946 words and 44 instructions that do work without points of light, 1,987 and 183
+with planets, and 2,279 and 222 with stars, with planets or without. With everything but relief on it has 2,580
 and 266: it knows the air and the sun then, and the Moon, whose [glare](moon.md#its-glare) it works out as well.
 Relief takes 110 and 18 more there. The table of the air takes 1,438 and 215 more, which say where in it which ray is.
 24 pictures without the sun were the same as before it came, to the last bit, 48 without the Moon

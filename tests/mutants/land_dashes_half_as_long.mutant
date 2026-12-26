@@ -2,7 +2,7 @@
 file: crates/atlas_land/src/choice.rs
 killed-by: -p e2e --test lines_dashed e2e_dashed_lines_look_the_same_on_every_screen
 --- find
-LARGEST * eye.density * eye.pixel
+LARGEST * eye.ordinary
 --- replace
-0.5 * LARGEST * eye.density * eye.pixel
+0.5 * LARGEST * eye.ordinary
 --- end

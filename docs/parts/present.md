@@ -46,7 +46,8 @@ unchanged; which of the two an engine does is fixed when it is created
   pair up differently and the semaphore was signalled while the display could
   still be waiting for it. No picture shows this on a CPU driver.)
 - **One render pass**, final layout `PRESENT_SRC_KHR`, shared by all swapchain
-  images and by every pipeline, so a resize never recompiles a pipeline.
+  images and by every pipeline, so a resize never recompiles a pipeline. (A world that is drawn
+  smaller has a pass before it, to [an image of its own](pace.md#a-smaller-world-enlarged).)
 - **Rebuild** on `resize` and on `VK_ERROR_OUT_OF_DATE_KHR`: wait for the
   frames in flight, pass the old swapchain as `oldSwapchain`, destroy it. Any
   number of requests between two frames costs one rebuild. The size is known
@@ -124,10 +125,11 @@ unchanged; which of the two an engine does is fixed when it is created
   its slot has succeeded, so a timeout cannot make a later frame skip the
   wait that protects an evicted pipeline.
 - **Errors.** `Timeout`, `FrameMismatch`, `InvalidArgument` (a refused
-  packet), `SurfaceLost`, `TargetTooLarge`, `NoTarget` and `NoDepth` leave the engine
+  packet), `SurfaceLost`, `TargetTooLarge`, `NoTarget`, `NoDepth` and `NoSmallerWorld` leave the engine
   usable. (`NoTarget`: something of the target's size could not be made. If that is only
   the mask of [the land](land.md), frames without that are drawn all the same. `NoDepth`: it was
-  what a frame takes in which [something stands](depth.md), and all others are drawn.) Any
+  what a frame takes in which [something stands](depth.md), and all others are drawn. `NoSmallerWorld`:
+  it was what [enlarges a world](pace.md#a-smaller-world-enlarged) that is drawn smaller than the picture.) Any
   other error is final: later calls return `GpuError::Failed`, and
   dropping the engine still releases everything, unless waiting for the GPU
   fails: then everything is left behind rather than destroyed while in use.

@@ -5,6 +5,7 @@
 //! program, whatever the driver does (rule 6).
 #![forbid(unsafe_code)]
 
+use atlas_engine::shaders_gen::{ENLARGE_FRAG, ENLARGE_VERT};
 use atlas_frame::{Features, OutputMode};
 use atlas_globe::shaders_gen::{AIR_TABLE_FRAG, AIR_TABLE_VERT, GLOBE_FRAG, GLOBE_VERT};
 use atlas_globe::{MAX_TIER, pipeline_key};
@@ -2609,7 +2610,7 @@ fn e2e_an_image_of_the_aurora_is_absent_where_there_is_none() {
 /// driver to pack four numbers of 8 bits into a word or to take them out again: that goes wrong now and then with Arm's.
 #[test]
 fn e2e_no_program_leaves_an_angle_to_the_driver() {
-    let programs: [(&str, &[u32], usize); 21] = [
+    let programs: [(&str, &[u32], usize); 23] = [
         ("globe.vert", &GLOBE_VERT, 0),
         ("globe.frag", &GLOBE_FRAG, 3),
         ("air_table.vert", &AIR_TABLE_VERT, 0),
@@ -2621,6 +2622,8 @@ fn e2e_no_program_leaves_an_angle_to_the_driver() {
         ("line.frag", &LINE_FRAG, 0),
         ("name.vert", &NAME_VERT, 0),
         ("name.frag", &NAME_FRAG, 0),
+        ("enlarge.vert", &ENLARGE_VERT, 0),
+        ("enlarge.frag", &ENLARGE_FRAG, 0),
         ("probe.vert", &PROBE_VERT, 0),
         ("probe.frag", &PROBE_FRAG, 0),
         ("wall.vert", &WALL_VERT, 0),
@@ -2866,10 +2869,11 @@ const PROGRAM_BUDGET: [(Features, usize, usize); 32] = [
 
 /// The same for the two programs that there are with an image of the aurora
 /// (`docs/parts/aurora.md`, "Out of an image"): what fills it has the code of the aurora and
-/// nothing else, and what reads it has so much more than the same without an aurora.
+/// nothing else, and what reads it has so much more than the same without an aurora. (One less than until 2026-12-25: it does
+/// not ask the image how large it is any more. That comes with the corners.)
 const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
     (Features::AURORA, 2, 631, 2),
-    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 289, 0),
+    (Features::ATMOSPHERE.with(Features::AIR_TABLE), 1, 288, 0),
     (
         Features::ALL
             .with(Features::AIR_TABLE)
@@ -2883,7 +2887,7 @@ const IMAGE_BUDGET: [(Features, u32, usize, usize); 3] = [
             .with(Features::RELIEF)
             .with(Features::ROADS),
         1,
-        814,
+        813,
         2,
     ),
 ];

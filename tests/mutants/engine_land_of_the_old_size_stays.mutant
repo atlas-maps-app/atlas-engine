@@ -6,6 +6,7 @@ killed-by: -p e2e --test land_life e2e_land_goes_along_with_the_window
         self.release_what_has_its_size();
 --- replace
         self.destroy_retired(u64::MAX);
+        self.release_world();
         if let Some(depth) = &mut self.depth {
             depth.release(&mut self.gpu);
         }

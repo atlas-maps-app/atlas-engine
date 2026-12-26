@@ -1,0 +1,9 @@
+# The barrier between the two passes says that the image holds nothing: a GPU may throw the world
+# away.
+file: crates/atlas_gpu/src/picture.rs
+killed-by: -p e2e --test commands e2e_an_enlarged_frame_is_these_commands_in_this_order
+--- find
+oldLayout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+--- replace
+oldLayout: VK_IMAGE_LAYOUT_UNDEFINED,
+--- end
