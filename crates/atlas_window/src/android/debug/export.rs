@@ -4,7 +4,7 @@
 
 use super::super::*;
 use super::ended::ends;
-use super::java::{Java, number, thing};
+use super::java::Java;
 use super::kept::{self, STARTS, at, calendar, file_of};
 use super::marked::{MARKS, MATTERS, is_mark, matters, newest};
 use super::system_log;
@@ -12,6 +12,7 @@ use crate::debug::{COMMIT, Export};
 use crate::ndk::java::*;
 use alloc::{format, vec};
 use atlas_gate::plain;
+use atlas_sys::java::{Member, jvalue, number, thing};
 use atlas_sys::{File, Path, remove_file, unix_time, write_to};
 
 /// The file has so many bytes at most. It is to fit into a mail.

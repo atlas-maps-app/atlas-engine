@@ -1,8 +1,0 @@
-# Whoever installs a newer package goes on without the part that is new in it, though nobody has switched that off.
-file: crates/atlas_app/src/fly/again.rs
-killed-by: -p atlas_android --test program e2e_on_android_a_newer_package
---- find
-Flight { parts: there.parts | new, ..there }
---- replace
-Flight { parts: there.parts | (new & 0), ..there }
---- end

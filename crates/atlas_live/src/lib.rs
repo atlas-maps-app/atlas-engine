@@ -1,8 +1,9 @@
 //! When the program asks somebody for something new, what it keeps of the answer, and the thread that
 //! does it, so that no picture waits for a server (`docs/parts/ask.md`).
 //!
-//! Whoever starts this brings a [`Wire`]: tests bring servers that are functions, and [`Https`] is the connection that a Mac has.
-//! The program knows one place that starts it, and does so only if somebody has said `--live`.
+//! Whoever starts this brings a [`Wire`]: tests bring servers that are functions, and [`Https`] is the connection that a Mac has, or a
+//! phone, if it has the package that may use the internet. The program knows one place that starts it, and does so only if somebody has
+//! said `--live`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -15,6 +16,7 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use atlas_gate::ask::{Ask, Source};
 use atlas_sys::{Instant, Path, Shared, Thread, unix_time};
+use core::ffi::CStr;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use core::time::Duration;
 pub use rounds::{Around, Rounds, Told};
@@ -57,6 +59,11 @@ pub enum Nothing {
 /// the clock by which it waits with it.
 const LOOKS: u32 = 300;
 
+/// What the thread is called.
+const THREAD: &CStr = c"atlas-live";
+/// Its stack. (Java wants as much of whoever asks it for something as its own threads have.)
+const STACK: usize = if cfg!(feature = "internet") { 1 << 20 } else { 256 << 10 };
+
 /// Somebody who is asked, for as long as this is there. Who drops it need not wait for anything: an
 /// answer that is still on its way is thrown away, and the thread ends by itself.
 pub struct Live(Arc<Between>);
@@ -86,7 +93,7 @@ impl Live {
             off: AtomicBool::new(false),
         });
         let (theirs, rounds) = (between.clone(), Rounds::new(source, folder, wire));
-        Thread::start(c"atlas-live", 256 << 10, move || theirs.work(rounds)).map_err(|e| e.to_string())?;
+        Thread::start(THREAD, STACK, move || theirs.work(rounds)).map_err(|e| e.to_string())?;
         Ok(Self(between))
     }
 

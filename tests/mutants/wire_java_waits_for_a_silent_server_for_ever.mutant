@@ -1,0 +1,8 @@
+# Nobody tells Java for how long a server may be silent. If the one who asked cannot end it either, the thread stays.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_what_nobody_can_end_ends_by_itself
+--- find
+        java.call(&SILENCE_AT_MOST, secret, &[number(errand.left(1).saturating_add(SPARE))])?;
+--- replace
+
+--- end

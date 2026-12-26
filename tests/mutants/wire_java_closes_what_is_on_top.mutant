@@ -1,0 +1,11 @@
+# Whoever goes closes the one on top, in which another thread waits for the server. How long that takes is up to whoever has made it. The
+# real Java of a Mac is quick with it, so nobody can notice but the phone that is played: that one lets nobody close what another thread is in.
+file: crates/atlas_sys/src/java/connection.rs
+killed-by: -p atlas_window --features internet --test internet e2e_internet_whoever_goes_waits_for_nobody
+--- find
+                *open = self.secret(java, *open, host)?;
+--- replace
+                *open = self.secret(java, *open, host)?;
+                self.begins(java, *open)?;
+                self.orders.lock().is_there = false;
+--- end

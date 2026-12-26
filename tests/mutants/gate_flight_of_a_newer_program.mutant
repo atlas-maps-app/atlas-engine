@@ -1,8 +1,0 @@
-# Whoever goes back to an older package hands it parts that it does not have.
-file: crates/atlas_gate/src/flight.rs
-killed-by: -p atlas_gate --test flight e2e_every_broken_rule
---- find
-parts: on & parts,
---- replace
-parts: on,
---- end

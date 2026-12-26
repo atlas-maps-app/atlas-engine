@@ -2,7 +2,7 @@
 file: crates/atlas_window/src/android/debug/java.rs
 killed-by: -p atlas_window --features debug --test debug_export e2e_debug_an_export_is_text_that_one_can_see
 --- find
-        Some(plain(&bytes[..end]))
+plain(&unsafe { self.0.words(text, LONGEST) })
 --- replace
-        Some(alloc::string::String::from_utf8_lossy(&bytes[..end]).into_owned())
+alloc::string::String::from_utf8_lossy(&unsafe { self.0.words(text, LONGEST) }).into_owned()
 --- end

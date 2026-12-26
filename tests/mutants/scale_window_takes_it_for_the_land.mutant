@@ -1,0 +1,8 @@
+# The window gives up the land when there is no memory for enlarging the world.
+file: crates/atlas_app/src/fly.rs
+killed-by: -p atlas_app --test window e2e_window_enlarges_a_smaller_world
+--- find
+Err(GpuError::NoTarget) if self.frame.world.is_some() => {
+--- replace
+Err(GpuError::NoTarget) if self.frame.world.is_some() && self.earth.is_none() => {
+--- end

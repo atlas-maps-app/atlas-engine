@@ -1,0 +1,9 @@
+# The land has the detail of a picture as small as the world is drawn, not that of the one that
+# people see.
+file: crates/atlas_land/src/choice.rs
+killed-by: -p atlas_land --lib a_world_drawn_smaller_has_the_same_tiles
+--- find
+(LARGEST * eye.pixel * share).min(1.0)
+--- replace
+(LARGEST * eye.pixel * share.max(1.0)).min(1.0)
+--- end

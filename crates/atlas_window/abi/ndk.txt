@@ -306,6 +306,12 @@ off JNINativeInterface.PushLocalFrame 152
 field JNINativeInterface.PushLocalFrame Option<unsafe extern "C" fn(*mut JNIEnv, i32) -> i32>
 off JNINativeInterface.PopLocalFrame 160
 field JNINativeInterface.PopLocalFrame Option<unsafe extern "C" fn(*mut JNIEnv, jobject) -> jobject>
+off JNINativeInterface.NewGlobalRef 168
+field JNINativeInterface.NewGlobalRef Option<unsafe extern "C" fn(*mut JNIEnv, jobject) -> jobject>
+off JNINativeInterface.DeleteGlobalRef 176
+field JNINativeInterface.DeleteGlobalRef Option<unsafe extern "C" fn(*mut JNIEnv, jobject)>
+off JNINativeInterface.IsInstanceOf 256
+field JNINativeInterface.IsInstanceOf Option<unsafe extern "C" fn(*mut JNIEnv, jobject, jclass) -> u8>
 off JNINativeInterface.GetMethodID 264
 field JNINativeInterface.GetMethodID Option<unsafe extern "C" fn(*mut JNIEnv, jclass, *const c_char, *const c_char) -> jmethodID>
 off JNINativeInterface.GetStaticMethodID 904
@@ -332,6 +338,20 @@ off JNINativeInterface.GetStringLength 1312
 field JNINativeInterface.GetStringLength Option<unsafe extern "C" fn(*mut JNIEnv, jstring) -> i32>
 off JNINativeInterface.GetStringUTFRegion 1768
 field JNINativeInterface.GetStringUTFRegion Option<unsafe extern "C" fn(*mut JNIEnv, jstring, i32, i32, *mut c_char)>
+off JNINativeInterface.GetArrayLength 1368
+field JNINativeInterface.GetArrayLength Option<unsafe extern "C" fn(*mut JNIEnv, jarray) -> i32>
+off JNINativeInterface.NewObjectArray 1376
+field JNINativeInterface.NewObjectArray Option<unsafe extern "C" fn(*mut JNIEnv, i32, jclass, jobject) -> jobjectArray>
+off JNINativeInterface.GetObjectArrayElement 1384
+field JNINativeInterface.GetObjectArrayElement Option<unsafe extern "C" fn(*mut JNIEnv, jobjectArray, i32) -> jobject>
+off JNINativeInterface.SetObjectArrayElement 1392
+field JNINativeInterface.SetObjectArrayElement Option<unsafe extern "C" fn(*mut JNIEnv, jobjectArray, i32, jobject)>
+off JNINativeInterface.NewByteArray 1408
+field JNINativeInterface.NewByteArray Option<unsafe extern "C" fn(*mut JNIEnv, i32) -> jbyteArray>
+off JNINativeInterface.GetByteArrayRegion 1600
+field JNINativeInterface.GetByteArrayRegion Option<unsafe extern "C" fn(*mut JNIEnv, jbyteArray, i32, i32, *mut i8)>
+off JNINativeInterface.SetByteArrayRegion 1664
+field JNINativeInterface.SetByteArrayRegion Option<unsafe extern "C" fn(*mut JNIEnv, jbyteArray, i32, i32, *const i8)>
 const JNI_VERSION_1_6 65542
 size JavaVMAttachArgs 24
 align JavaVMAttachArgs 8
@@ -341,7 +361,25 @@ off JavaVMAttachArgs.name 8
 field JavaVMAttachArgs.name *const c_char
 off JavaVMAttachArgs.group 16
 field JavaVMAttachArgs.group jobject
+size JavaVMOption 16
+align JavaVMOption 8
+off JavaVMOption.optionString 0
+field JavaVMOption.optionString *const c_char
+off JavaVMOption.extraInfo 8
+field JavaVMOption.extraInfo *mut c_void
+size JavaVMInitArgs 24
+align JavaVMInitArgs 8
+off JavaVMInitArgs.version 0
+field JavaVMInitArgs.version i32
+off JavaVMInitArgs.nOptions 4
+field JavaVMInitArgs.nOptions i32
+off JavaVMInitArgs.options 8
+field JavaVMInitArgs.options *mut JavaVMOption
+off JavaVMInitArgs.ignoreUnrecognized 16
+field JavaVMInitArgs.ignoreUnrecognized u8
 size jvalue 8
+off jvalue.z 0
+field jvalue.z u8
 off jvalue.i 0
 field jvalue.i i32
 off jvalue.j 0
