@@ -6,7 +6,8 @@
 name: planted bugs
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [linux]
 
 permissions: {}
 
@@ -15,11 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        share: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       ATLAS_VK_LIB: /opt/google/chrome/libvk_swiftshader.so
+      ONLY: app_internet_a_full_disk_is_nobodys_business,app_internet_an_option_stays,app_internet_any_file_turns_it_on,app_internet_home_is_good_enough,app_internet_nobody_says_why_nobody_is_asked,app_internet_not_on_show_and_it_asks,app_internet_off_and_somebody_asks_on,app_internet_off_and_something_is_wrong_still,app_internet_off_and_the_number_stays,app_internet_off_before_anybody_has_looked,app_internet_off_is_not_kept,app_internet_off_says_more_than_the_reason,app_internet_off_without_a_folder_is_a_wrong,app_internet_on_from_the_start,app_internet_on_is_not_kept,app_internet_on_show_again_and_nobody_says_so,app_internet_somebody_was_asked_tomorrow,app_internet_what_goes_wrong_is_kept_secret,app_internet_who_measures_goes_by_a_tap,app_live_a_folder_where_it_starts,app_live_a_phone_asks_without_its_java,app_live_asks_without_being_told,app_live_is_remembered,app_live_two_of_them,debug_java_gives_nothing_and_nobody_minds,debug_java_gives_the_thread_another_name,debug_java_is_not_told_that_a_thread_goes,debug_tests_of_a_package_are_forgotten,debug_the_main_thread_is_sent_away_from_java,debug_what_java_gives_is_kept,debug_what_java_says_is_taken_as_it_is,debug_what_java_throws_is_not_looked_at,debug_what_java_throws_twice_is_left_there,internet_nobody_says_that_off_was_not_kept,internet_off_hides_what_is_wrong,internet_promises_to_ask_again,internet_promises_what_it_cannot,internet_tests_of_a_package_are_forgotten,internet_the_debug_panel_tells_a_usual_number,live_a_damaged_file_is_no_question,live_a_day_after_the_other,live_internet_a_clock_that_was_wrong_was_a_question,live_internet_a_damaged_file_was_a_question,live_internet_a_doubt_is_a_question,live_internet_a_lock_and_no_question,live_internet_a_mac_asks_where_there_is_no_java,live_internet_asks_whenever_it_is_time,live_internet_it_wakes_and_sleeps_on,live_internet_java_calls_it_something_else,live_internet_nobody_wakes_it,live_internet_nothing_was_looked_at_and_it_is_clear,live_internet_the_disk_is_read_all_day,live_internet_the_last_question_is_told_with_the_next,live_internet_the_next_one_does_not_know_the_last,live_internet_the_next_one_sleeps_for_minutes,live_the_thread_stays,live_what_is_remembered_is_put_back,live_whoever_draws_waits,ndk_java_has_it_in_another_place,near_java_is_taken_apart_while_it_runs,near_nobody_looks_at_what_java_says,rules_another_text_is_sent,sys_internet_the_disk_hears_of_it_later,window_internet_its_own_folder_is_not_found,window_internet_on_show_and_stopped,window_internet_on_show_without_a_window,window_internet_where_android_makes_copies,wire_a_limit_for_each_byte,wire_a_question_that_is_out_is_taken_back,wire_java_a_bad_certificate_is_a_bad_connection,wire_java_a_real_one_is_not_told_either,wire_java_a_text_goes_out_by_another_way,wire_java_closes_what_is_below,wire_java_closes_what_is_on_top,wire_java_does_not_get_back_what_it_lent,wire_java_gives_up_at_the_first_address,wire_java_goes_by_a_proxy,wire_java_goes_there_for_nobody,wire_java_has_no_time_for_the_next_address,wire_java_is_not_told_that_nobody_waits,wire_java_is_ready_before_it_knows_who_is_there,wire_java_is_told_once_to_close,wire_java_knows_of_the_one_before,wire_java_leaves_an_address_open,wire_java_no_permission_is_no_reason,wire_java_nobody_asks_whether_something_was_thrown,wire_java_nobody_says_that_the_word_does_not_come,wire_java_nobody_says_that_there_is_no_java,wire_java_sends_what_nobody_waits_for,wire_java_something_is_added,wire_java_speaks_an_old_version,wire_java_takes_a_good_certificate_for_any_name,wire_java_the_answer_waits_for_the_goodbye,wire_java_the_end_is_a_byte,wire_java_tries_every_address_that_there_is,wire_java_waits_for_a_silent_server_for_ever,wire_more_comes_while_it_is_copied,wire_no_name_is_a_server_that_fails,wire_ready_at_the_first_look,wire_something_is_added,wire_waiting_and_then_ready,wire_whoever_switches_it_off_waits,xtask_java_any_class_will_do
     steps:
       - name: Fetch the commit
         run: |
@@ -31,4 +33,4 @@ jobs:
           google-chrome --version
           rustc --version
       - name: Plant one in sixteen
-        run: cargo run -q -p xtask -- mutants ${{ matrix.share }}/16
+        run: cargo run -q -p xtask -- mutants "$ONLY" ${{ matrix.share }}/8
