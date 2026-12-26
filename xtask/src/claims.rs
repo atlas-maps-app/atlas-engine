@@ -14,8 +14,9 @@ use std::path::Path;
 /// fingers held that ground and the camera stayed above it: one more. It was 569 before the program could
 /// ask somebody: when, by which connection, and what became of it. That takes 24, with the room that was left one step.
 /// It was 589 before the world could be drawn smaller than the picture. That takes 7, and there was room for 4: one more. And it was 605
-/// before ground could have cells of 3 m, in several places at once, and was rock and snow high up. That takes 5: one more.)
-const PROGRAM_KB: u64 = 622;
+/// before ground could have cells of 3 m, in several places at once, and was rock and snow high up. That takes 5: one more. It was 622
+/// before the program could show what covers the ground. That takes 41, and there was room for 14: two more.)
+const PROGRAM_KB: u64 = 655;
 
 /// Numbers that a document has from another one: the words after the number, and then the document that says how
 /// it was counted, and the words after it there. All of these words are in their file once.

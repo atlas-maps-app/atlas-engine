@@ -1,0 +1,7 @@
+# A tile that the picture reads loses its place to one that has just come.
+file: crates/atlas_cover/src/choice.rs
+killed-by: -p atlas_cover --test choice in_flight_every_place_holds_what_the_table_says
+--- find
+                        self.known[at].read = self.picture;
+--- replace
+--- end

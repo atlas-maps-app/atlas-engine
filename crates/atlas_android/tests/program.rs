@@ -369,6 +369,7 @@ impl Beside {
             stars,
             relief,
             ground: None,
+            cover: false,
             in_motion: false,
         };
         frame.scale = scale;

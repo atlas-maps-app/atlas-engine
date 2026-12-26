@@ -607,6 +607,54 @@ fn e2e_nobody_writes_what_a_frame_in_flight_reads() {
     }
 }
 
+/// Of some buffers a set has a part, whose place is said when it is bound. All of that part is read, and nothing else: so a
+/// frame may have the first half of a buffer, and the next one is told something in the other.
+#[test]
+fn e2e_nobody_writes_the_part_that_a_frame_in_flight_has() {
+    let _gpu = gpu_lock();
+    const EARLY: [&str; 1] = ["words of a buffer are written while a frame in flight reads them"];
+    /// 50 words, from word 100 on.
+    fn frame(s: &Stage) {
+        s.allocate_set(DESCRIPTORS, SET);
+        s.describe_a_part(SET, READ_BUFFER, 200);
+        s.begin(COMMANDS, ONCE);
+        s.bind_pipeline(COMMANDS, PIPELINE);
+        s.bind_set_at(COMMANDS, SET, 400);
+        s.draw_from(COMMANDS, 0, 3);
+        s.end(COMMANDS);
+        s.submit(COMMANDS, None, None, FENCE);
+    }
+    for (from, count, is_read) in
+        [(0, 100, false), (0, 101, true), (120, 1, true), (149, 1, true), (150, 50, false), (0, 1000, true), (120, 0, false)]
+    {
+        let early = said(|s| {
+            frame(s);
+            s.write(READ_BUFFER, from, count);
+        });
+        assert_eq!(early, &EARLY[..usize::from(is_read)], "{count} words behind {from} others");
+        let waited = said(|s| {
+            frame(s);
+            s.wait(&[FENCE], true);
+            s.write(READ_BUFFER, from, count);
+        });
+        assert_eq!(waited, NOTHING, "{count} words behind {from} others, after a wait for the fence");
+    }
+    // The next frame has another part, and nothing of the one before.
+    let next = said(|s| {
+        frame(s);
+        s.wait(&[FENCE], true);
+        s.reset(FENCE);
+        s.begin(COMMANDS, ONCE);
+        s.bind_pipeline(COMMANDS, PIPELINE);
+        s.bind_set_at(COMMANDS, SET, 0);
+        s.end(COMMANDS);
+        s.submit(COMMANDS, None, None, FENCE);
+        s.write(READ_BUFFER, 100, 50);
+        s.write(READ_BUFFER, 49, 1);
+    });
+    assert_eq!(next, EARLY);
+}
+
 const MEMORY: u64 = 26;
 const READ_IMAGE: u64 = 27;
 const READ_MEMORY: u64 = 28;

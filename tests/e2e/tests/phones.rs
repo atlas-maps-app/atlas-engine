@@ -18,7 +18,7 @@ use atlas_globe::pipeline_key;
 use atlas_math::{DQuat, DVec3};
 use atlas_vk::VK_SUCCESS;
 use e2e::land::World;
-use e2e::life::{above, few_hills};
+use e2e::life::{above, covered, few_hills, few_patches};
 use e2e::names::{Named, made_up};
 use e2e::phones::in_the_frame;
 use e2e::shim::{Shim, build, numbers_of};
@@ -52,7 +52,7 @@ const NIGHT: Features = DAY.with(Features::AURORA);
 const TABLE: Features = Features::AIR_TABLE;
 
 /// The programs of the globe in the table, and what is in the pictures that need them.
-const GLOBE: [(&str, Features, u8, OutputMode); 31] = [
+const GLOBE: [(&str, Features, u8, OutputMode); 32] = [
     ("globe.frag, by day, tier 0", DAY, 0, SDR),
     ("globe.frag, by day, tier 1", DAY, 1, SDR),
     ("globe.frag, by day, tier 2", DAY, 2, SDR),
@@ -84,6 +84,7 @@ const GLOBE: [(&str, Features, u8, OutputMode); 31] = [
     ("globe.frag, nothing on it", Features::NONE, 0, SDR),
     ("globe.frag, by day, tier 0, HDR10", DAY, 0, HDR),
     ("globe.frag, by day, tier 0, with roads", DAY.with(Features::ROADS), 0, SDR),
+    ("globe.frag, by day, tier 0, with roads and what covers the ground", DAY.with(Features::ROADS).with(Features::COVER), 0, SDR),
 ];
 /// The programs for corners that go with these, in the order of the table. (One of them says where the light on the
 /// ground comes from. There were nine until then. And three say where in its tables the air is: one of them says as
@@ -173,6 +174,7 @@ fn frame(names: &Named, features: Features, tier: u8, output: OutputMode) -> Fra
         planets: &planets(0.0),
         stars: Some((&a_star(), DQuat::IDENTITY)),
         relief: atlas_relief::side(few_hills().levels()),
+        cover: features.contains(Features::COVER),
         in_motion: false,
     };
     let mut frame = Frame::new();
@@ -227,8 +229,12 @@ fn in_frames() -> &'static BTreeMap<&'static str, Vec<u32>> {
             let mut with_names = BTreeSet::new();
             let mut has_tables = false;
             for (name, features, tier, _) in GLOBE.into_iter().filter(|picture| picture.3 == output) {
-                // (The one with roads comes last. With its land all passes are new.)
+                // (Those with roads come last. With their land all passes are new, each time.)
                 if features.contains(Features::ROADS) {
+                    if features.contains(Features::COVER) {
+                        engine.set_land(None).unwrap();
+                        covered(&mut engine, few_patches());
+                    }
                     engine.set_land(Some(&world_of(features).corners)).unwrap();
                     handed_over(&[&LAND[..], &LAND, &LINE_WITH_ROADS].concat());
                     with_names.clear();

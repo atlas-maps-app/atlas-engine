@@ -376,11 +376,13 @@ mod depth;
 mod ground;
 mod layer;
 mod picture;
+mod sheets;
 mod table;
 pub use cube::{Cube, MAX_CUBE_SETS, Square};
 pub use depth::DepthImages;
 pub use layer::{Bindings, LineImage, MaskImages, NOTHING};
 pub use picture::Picture;
+pub use sheets::Sheets;
 pub use table::{PAGES, Tables};
 
 /// The first memory type among those `type_bits` allows that has every
@@ -456,6 +458,7 @@ const COLOR_IMAGE: ImageKind = ImageKind {
     aspect: VK_IMAGE_ASPECT_COLOR_BIT,
     mips: 1,
     cube: false,
+    places: 0,
 };
 
 /// What an image is made for.
@@ -468,11 +471,28 @@ struct ImageKind {
     mips: u32,
     /// Six layers, the faces of a cube.
     cube: bool,
+    /// So many layers, each by itself. 0: it is one image.
+    places: u32,
 }
 
 impl ImageKind {
     const fn layers(&self) -> u32 {
-        if self.cube { 6 } else { 1 }
+        if self.cube {
+            6
+        } else if self.places > 0 {
+            self.places
+        } else {
+            1
+        }
+    }
+    const fn view(&self) -> u32 {
+        if self.cube {
+            VK_IMAGE_VIEW_TYPE_CUBE
+        } else if self.places > 0 {
+            VK_IMAGE_VIEW_TYPE_2D_ARRAY
+        } else {
+            VK_IMAGE_VIEW_TYPE_2D
+        }
     }
     const fn flags(&self) -> VkFlags {
         if self.cube { VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT } else { 0 }
@@ -1267,7 +1287,7 @@ impl Gpu {
     /// An image whose size and kind [`check_combination`](Self::check_combination)
     /// has accepted, with a view of all of it.
     fn make_image(&mut self, width: u32, height: u32, kind: &ImageKind, memory: &[u32]) -> Result<Image, GpuError> {
-        let &ImageKind { format, usage, samples, aspect, mips, cube } = kind;
+        let &ImageKind { format, usage, samples, aspect, mips, .. } = kind;
         let ci = VkImageCreateInfo {
             flags: kind.flags(),
             imageType: VK_IMAGE_TYPE_2D,
@@ -1294,7 +1314,7 @@ impl Gpu {
             check("vkBindImageMemory", unsafe { (self.d.vkBindImageMemory)(self.device, out.image, out.memory, 0) })?;
             let vi = VkImageViewCreateInfo {
                 image: out.image,
-                viewType: if cube { VK_IMAGE_VIEW_TYPE_CUBE } else { VK_IMAGE_VIEW_TYPE_2D },
+                viewType: kind.view(),
                 format,
                 subresourceRange: VkImageSubresourceRange {
                     aspectMask: aspect,

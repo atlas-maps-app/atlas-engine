@@ -1,0 +1,8 @@
+# Pixels at the sides are taken to be as wide as those in the middle.
+file: crates/atlas_cover/src/eye.rs
+killed-by: -p atlas_cover --test choice a_picture_gets_every_tile_that_it_reads
+--- find
+let aside = (1.02 * aside.fold(1.0, f64::max)).min(self.widest);
+--- replace
+let aside = aside.fold(1.0, |_, _| 1.0);
+--- end

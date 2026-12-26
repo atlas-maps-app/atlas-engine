@@ -37,7 +37,8 @@
 //! Vulkan does not hear of it when the CPU writes to memory that shaders read. The engine says
 //! so ([`written`]), and nobody may write what a frame in flight reads. Which words a draw reads only
 //! its shader knows: it is taken to read one for every three vertices, and the one behind them, as
-//! those do that draw what is on the ground (`shaders/land.vert`, `line.vert`). Other buffers are
+//! those do that draw what is on the ground (`shaders/land.vert`, `line.vert`). Of a buffer whose place is said when
+//! the set is bound all words are taken to be read that the set has from there on. Other buffers are
 //! written once, before anybody knows of them.
 //!
 //! Not watched: image layouts, memory barriers, query pools, anything on several
@@ -166,6 +167,11 @@ pub struct Watch {
     /// `(command buffer, descriptor set, [first, end])`: the words that a draw reads from a buffer that
     /// the set leads to.
     reads: Vec<(Handle, Handle, [usize; 2])>,
+    /// `(descriptor set, buffer, count)`: it leads to so many words of the buffer, from a place on that is said when it is
+    /// bound.
+    parts_of_buffers: Vec<(Handle, Handle, usize)>,
+    /// `(command buffer, buffer, [first, end])`: such words that are read.
+    placed: Vec<(Handle, Handle, [usize; 2])>,
     /// `(semaphore, swapchain)`: whose image it was last signalled for.
     acquired_from: Vec<(Handle, Handle)>,
     /// In submission order.
@@ -201,6 +207,8 @@ impl Default for Watch {
             drawn: Vec::with_capacity(ROOM),
             sets: Vec::with_capacity(ROOM),
             reads: Vec::with_capacity(8 * ROOM),
+            parts_of_buffers: Vec::with_capacity(ROOM),
+            placed: Vec::with_capacity(ROOM),
             acquired_from: Vec::with_capacity(ROOM),
             in_flight: Vec::with_capacity(ROOM),
             taken: Vec::with_capacity(ROOM),
@@ -325,6 +333,7 @@ impl Watch {
         self.draws.retain(|(c, _)| *c != command);
         self.sets.retain(|(c, ..)| *c != command);
         self.reads.retain(|(c, ..)| *c != command);
+        self.placed.retain(|(c, ..)| *c != command);
         self.set_recording(command, Recording::Open);
     }
 
@@ -386,6 +395,9 @@ impl Watch {
         }
         self.sizes.retain(|(o, _)| *o != object);
         self.parts.retain(|(o, _)| *o != object);
+        if object.0 == "descriptor set" {
+            self.parts_of_buffers.retain(|(set, ..)| *set != object.1);
+        }
         if object.0 == "image" {
             self.draws.retain(|(_, image)| *image != object.1);
             self.drawn.retain(|image| *image != object.1);
@@ -578,6 +590,22 @@ impl Watch {
         self.sets.push((command, number, set));
     }
 
+    /// Before `vkUpdateDescriptorSets`: from now on `set` leads to so many words of `buffer`, from the place on that is said when it
+    /// is bound.
+    pub fn describe_a_part(&mut self, set: Handle, binding: u32, buffer: Handle, words: usize) {
+        self.describe(set, binding, "buffer", buffer);
+        self.parts_of_buffers.retain(|(of, ..)| *of != set);
+        self.parts_of_buffers.push((set, buffer, words));
+    }
+
+    /// `vkCmdBindDescriptorSets`, too: behind so many bytes is what `set` leads to a part of.
+    pub fn bind_part(&mut self, command: Handle, set: Handle, bytes: u32) {
+        let first = bytes as usize / 4;
+        for (_, buffer, words) in self.parts_of_buffers.iter().filter(|(of, ..)| *of == set) {
+            self.placed.push((command, *buffer, [first, first + words]));
+        }
+    }
+
     /// `vkCmdDraw`, too: so many vertices behind `first` others read words of the sets that are bound (see the
     /// module's documentation).
     pub fn draw_reads(&mut self, command: Handle, first: u32, vertices: u32) {
@@ -591,11 +619,15 @@ impl Watch {
     pub fn written(&mut self, buffer: Handle, from: usize, count: usize) {
         let leads_there = |set: Handle| {
             let needed = |(user, _, needed): &(Object, u32, Object)| *user == ("descriptor set", set) && *needed == ("buffer", buffer);
-            self.needs.iter().any(needed)
+            self.needs.iter().any(needed) && !self.parts_of_buffers.iter().any(|(of, there, _)| (*of, *there) == (set, buffer))
         };
         self.words_written += count;
-        let mut read = self.reads.iter().filter(|(.., [first, end])| from.max(*first) < (from + count).min(*end));
-        if read.any(|(command, set, _)| self.is_in_flight(*command) && leads_there(*set)) {
+        let among = |[first, end]: [usize; 2]| from.max(first) < (from + count).min(end);
+        let mut read = self.reads.iter().filter(|(.., words)| among(*words));
+        let mut placed = self.placed.iter().filter(|(_, there, words)| *there == buffer && among(*words));
+        if read.any(|(command, set, _)| self.is_in_flight(*command) && leads_there(*set))
+            || placed.any(|(command, ..)| self.is_in_flight(*command))
+        {
             self.broken("words of a buffer are written while a frame in flight reads them".into());
         }
     }
@@ -840,6 +872,7 @@ impl Watch {
         self.needs.retain(|((kind, user), ..)| *kind != "command buffer" || !gone.contains(user));
         self.sets.retain(|(c, ..)| !gone.contains(c));
         self.reads.retain(|(c, ..)| !gone.contains(c));
+        self.placed.retain(|(c, ..)| !gone.contains(c));
     }
 
     /// Before `vkDestroySemaphore`.
@@ -1456,6 +1489,12 @@ unsafe extern "system" fn update_descriptor_sets(
         // with as many descriptors of its type as it states.
         let (write, kind, object, sampler) = unsafe {
             let write = &*writes.add(i);
+            if write.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC {
+                let read = *write.pBufferInfo;
+                assert!(read.offset == 0, "atlas_vk::trace::order watches such a part from the beginning of its buffer on");
+                watch().describe_a_part(write.dstSet.0, write.dstBinding, read.buffer.0, read.range as usize / 4);
+                continue;
+            }
             assert!(write.descriptorCount == 1, "atlas_vk::trace::order watches one descriptor per write");
             match write.descriptorType {
                 VK_DESCRIPTOR_TYPE_STORAGE_BUFFER => (write, "buffer", (*write.pBufferInfo).buffer.0, None),
@@ -1492,6 +1531,11 @@ unsafe extern "system" fn cmd_bind_descriptor_sets(
     let bound = unsafe { list(sets, count, |s| s.0) };
     for (number, set) in (first..).zip(bound.iter()) {
         watch().bind_set(command(cmd), number, set);
+        if offsets > 0 {
+            assert!((count, offsets) == (1, 1), "atlas_vk::trace::order watches one place for one set");
+            // SAFETY: see above; there is one.
+            watch().bind_part(command(cmd), set, unsafe { *offset });
+        }
     }
     // SAFETY: see above.
     unsafe { (next_layers().vkCmdBindDescriptorSets)(cmd, bind_point, layout, first, count, sets, offsets, offset) }

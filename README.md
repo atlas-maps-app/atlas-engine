@@ -45,6 +45,9 @@ before relying on anything.
   upper left, whatever the hour. Slopes are shown steeper than they are, or nothing would be seen of them from
   space, and the document says by how much. It is one image of 16.8 MB, which a pixel reads once, or from close
   by four times.
+- **[What covers the ground](docs/parts/cover.md)**: woods, meadows, fields, towns and rock out of ESA's WorldCover, in
+  cells of 20 m with round borders, in colours that people who see fewer of them can tell apart as well. Only what is
+  in view is read. No map of it comes with this: `--cover FILE` shows one that you have made.
 - **[Rivers and borders](docs/parts/lines.md)** with smooth edges, which grow as you come closer. Held against
   rays in 3,706 pictures, from 10 cm to 30,000 km up, they cover 98% to 100% of what they should.
 - **[Names](docs/parts/names.md)** of 7,341 towns, of 294 oceans, seas, bays and straits, and of 260 countries
@@ -89,9 +92,9 @@ before relying on anything.
 - **[Outputs](docs/parts/output.md)** in HDR10 (BT.2020 PQ, 10 bit) and SDR (8 or 10 bit), with a fine pattern
   that hides the steps of each.
 - **No dependencies at all.** `Cargo.lock` contains only this workspace. The [Vulkan bindings](docs/parts/vk.md)
-  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 930 layouts and constants,
-  529 field types, 98 function signatures. The release binary has about 621 KB on a Mac (`ci` refuses one over
-  622 KB).
+  are written by hand and verified by a C compiler against the real `vulkan_core.h`: 932 layouts and constants,
+  529 field types, 98 function signatures. The release binary has about 655 KB on a Mac (`ci` refuses one over
+  655 KB).
 
 **The data**
 
@@ -111,8 +114,8 @@ before relying on anything.
   them. What ships has cells of 12.5 km. With `--finer` a part of the Earth is there as finely as it was surveyed, down to cells of 3 m,
   and `xtask` [makes such files](docs/parts/heights.md#several-maps-one-ground) out of swisstopo's surveys, ArcticDEM and Copernicus.
 
-**2344 tests**, edge to edge where it matters, are in an append-only ledger, and there are
-**4602 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
+**2387 tests**, edge to edge where it matters, are in an append-only ledger, and there are
+**4669 deliberate defects** that they are required to notice. After every push GitHub runs every test on Linux,
 too, on Intel and on ARM, with [another driver](docs/TESTING.md#on-other-machines).
 
 ## Try it

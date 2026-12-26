@@ -9,6 +9,7 @@
 pub mod atmosphere_reference;
 pub mod aurora_reference;
 pub mod buildings;
+pub mod cover;
 pub mod enlarging;
 pub mod eye;
 pub mod failing;

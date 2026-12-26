@@ -28,6 +28,7 @@ version = "0.2.0"
 dependencies = [
  "atlas_assembler",
  "atlas_camera",
+ "atlas_cover",
  "atlas_engine",
  "atlas_frame",
  "atlas_gate",
@@ -76,9 +77,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atlas_cover"
+version = "0.2.0"
+dependencies = [
+ "atlas_camera",
+ "atlas_frame",
+ "atlas_geo",
+ "atlas_math",
+ "atlas_measure",
+]
+
+[[package]]
 name = "atlas_engine"
 version = "0.2.0"
 dependencies = [
+ "atlas_cover",
  "atlas_frame",
  "atlas_geo",
  "atlas_globe",
@@ -275,6 +288,7 @@ dependencies = [
  "atlas_assembler",
  "atlas_buildings",
  "atlas_camera",
+ "atlas_cover",
  "atlas_engine",
  "atlas_frame",
  "atlas_gate",
