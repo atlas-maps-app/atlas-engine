@@ -1,0 +1,8 @@
+# Two files say other heights on their border, and between two pieces of one level nothing closes the gap.
+file: crates/atlas_ground/src/lib.rs
+killed-by: -p atlas_ground no_gap_is_between_two_files
+--- find
+pieces[i].deepen(other.map_or(0.0, |other| apart(&pieces[i], &pieces[other], [side, back])));
+--- replace
+let _ = (other, back);
+--- end

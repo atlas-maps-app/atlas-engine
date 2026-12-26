@@ -79,7 +79,8 @@ fn corner_and_way(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], 
     let each = |f: &dyn Fn(usize) -> f32| -> V { [f(0), f(1), f(2)] };
     let word = |i: usize| f32::from_bits(face[i]);
     let row = |i: usize| -> V { [word(4 * i), word(4 * i + 1), word(4 * i + 2)] };
-    let (unit, metre, near) = (word(3), word(15), word(19));
+    let (unit, base, near) = (word(3), word(15), word(19));
+    let metre = 0.25f32 / 6_378_137.0;
     let (offset, squash) = (row(3), row(4));
 
     let first = piece.push[3] as usize;
@@ -94,7 +95,8 @@ fn corner_and_way(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], 
     }
     let number = (at[1] + 1) * WIDE + at[0] + 1;
     let height = |number: usize| told(heights, first, number);
-    let h = (height(number) - i32::from(ZERO) - deeper) as f32 * metre;
+    let steps = (height(number) - i32::from(ZERO) - deeper) as f32;
+    let (h, higher) = (steps * metre, (steps - base) * metre);
     let to_right = (height(number + 1) - height(number - 1)) as f32 * metre;
     let upwards = (height(number + WIDE) - height(number - WIDE)) as f32 * metre;
     let cell = f32::from_bits(piece.push[2]);
@@ -117,7 +119,7 @@ fn corner_and_way(face: &[u32; FACE_WORDS], piece: &PieceDraw, heights: &[u32], 
     let more = dot(each(&|i| 2.0 * up[i] + d[i]), d);
     let longer = (1.0 + more).sqrt();
     let turned = each(&|i| (d[i] - up[i] * (more / (longer + 1.0))) / longer);
-    let p = each(&|i| offset[i] + up[i] * h + x[i] * squash[i] + turned[i] * h);
+    let p = each(&|i| offset[i] + up[i] * higher + x[i] * squash[i] + turned[i] * h);
 
     let up = each(&|i| up[i] + turned[i]);
     let [along, across] = [(0, to_right), (1, upwards)]
@@ -180,6 +182,59 @@ fn a_corner_stays_in_its_place_in_32_bits() {
         assert!(worst < tolerated && corners > 10_000, "{worst} px off, {own} m over the ground of level {level}");
     }
     assert!(faces.iter().all(|pieces| *pieces > 0), "a face that no viewer has seen: {faces:?}");
+}
+
+/// The same for whoever stands on the ground of a survey, whose corners are three metres apart, on a mountain and by the sea: they are close
+/// in front of the viewer, and seen from there a pixel is a millimetre wide.
+#[test]
+fn a_corner_of_a_survey_stays_in_its_place_in_32_bits() {
+    let mut some = always_the_same(15);
+    for (level, height, own) in
+        [(FINEST, 4478.0, 2.0), (FINEST, 4478.0, 30.0), (FINEST, 8800.0, 2.0), (FINEST, 3.0, 2.0), (13, 4478.0, 2.0)]
+    {
+        // (As steep as 60 degrees.)
+        let heights = grid(|x, y| height + 0.6 * (x as f64 - 64.0) * f64::from(height > 100.0) + 2.0 * (y as f64 * 0.9).sin());
+        let (mut worst, mut corners, mut nearest) = (0f64, 0u32, f64::MAX);
+        for _ in 0..60 {
+            let under = anywhere(&mut some);
+            let (tile, [x, y]) = Tile::seen(under, level);
+            let mut maker = Maker::new(level);
+            maker.add(tile, &heights);
+            let (ground, surface) = maker.finish().unwrap();
+            let eye = metres(under.normalize(), heights.ground(x, y) + own);
+            let there = metres(tile.at(some(), some()), height) - eye;
+            let view = looking(eye, there, 0.8);
+            let mut frame = Frame::new();
+            ground.emit(&mut frame, &view);
+            for piece in frame.pieces() {
+                let place = ground.places[piece.push[3] as usize / WORDS];
+                let of = Tile { level: level + 2, face: place.face, x: place.at[0], y: place.at[1] };
+                for number in 0..SIDE * SIDE {
+                    let [column, row] = [number % SIDE, number / SIDE];
+                    let truth = metres(
+                        of.at(column as f64 / CELLS as f64, row as f64 / CELLS as f64),
+                        surface.corner(piece.push[3] as usize / WORDS, column, row) * STEP,
+                    ) - eye;
+                    let camera = &view.camera;
+                    let truth = [camera.right().dot(truth), -camera.up().dot(truth), camera.forward().dot(truth)];
+                    if truth[2] < 0.5 {
+                        continue;
+                    }
+                    let [x, y, _, w] = corner(&frame.ground.push[piece.face as usize], piece, surface.words(), number).map(f64::from);
+                    let tan = [0.4f64.tan() * 1600.0 / 900.0, 0.4f64.tan()];
+                    let off = [x * tan[0] - truth[0] / WGS84_A, y * tan[1] - truth[1] / WGS84_A, w - truth[2] / WGS84_A];
+                    let off = off.iter().map(|off| off * off).sum::<f64>().sqrt() * WGS84_A;
+                    let far = truth.iter().map(|part| part * part).sum::<f64>().sqrt();
+                    (worst, nearest) = (worst.max(off / far / (0.8 / 900.0)), nearest.min(far));
+                    corners += 1;
+                }
+            }
+        }
+        println!(
+            "level {level}, {own} m over a mountain of {height} m: {corners} corners, the nearest {nearest:.1} m away, {worst:.4} px off at most"
+        );
+        assert!(worst < 0.1 && corners > 10_000 && nearest < 2.0 * own, "{worst} px off, {own} m over {height} m on level {level}");
+    }
 }
 
 /// One triangle beside the other covers a piece, each is seen from above, and between its corners the ground is where `Grid::ground`
@@ -779,6 +834,85 @@ fn no_gap_is_between_two_levels() {
     }
     println!("{met} places where two levels meet, {over_an_edge} on the edge of a face, up to {widest} m apart");
     assert!(met > 1000 && over_an_edge > 20 && widest > 100.0, "{met} {over_an_edge} {widest}");
+}
+
+/// The mountains with a second part to the right of the first one and over the edge of the face, out of another file: there the ground is up to kilometres higher or lower,
+/// on the border of the two as well.
+fn two_files() -> (Ground, Surface) {
+    let mut maker = globe_without_a_part(hills);
+    for (level, columns, more, rows) in [(4, 6..8, 10, 0..2), (5, 13..15, 19, 0..3), (6, 27..29, 33, 0..5), (7, 55..57, 61, 0..9)] {
+        for (y, x) in rows.flat_map(|y| (columns.start..more).map(move |x| (y, x))) {
+            let tile = Tile { level, face: 2, x, y };
+            let other = |tile: Tile| rough(tile, -200.0, 1000.0);
+            maker.add(tile, &if columns.contains(&x) { hills(tile) } else { other(tile) });
+            if y == 0 {
+                let (over_the_edge, _) = tile.beside(SIDES[0]);
+                assert_ne!(over_the_edge.face, 2);
+                maker.add(over_the_edge, &other(over_the_edge));
+            }
+        }
+    }
+    maker.finish().unwrap()
+}
+
+/// Two files with ground for places beside each other need not say the same about their border. What is apart there is closed by a wall from the higher one to the
+/// lower one, between two pieces of one level as well as between two levels, and its feet are under the ground.
+#[test]
+fn no_gap_is_between_two_files() {
+    let globe = two_files();
+    walls_of(&globe);
+    let (ground, surface) = &globe;
+    let mut some = always_the_same(46);
+    let mut frame = Frame::new();
+    let mut met = [0; 3];
+    for _ in 0..60 {
+        let eye = Tile { level: 7, face: 2, x: 57, y: 2 }.at(5.0 * some() - 2.5, 5.0 * some() - 4.0);
+        let eye = metres(eye, 10f64.powf(3.9 + 1.6 * some()));
+        frame.reset();
+        ground.emit(&mut frame, &looking(eye, eye * -1.0, 1.9));
+        let drawn: Vec<(usize, bool)> = frame.pieces().iter().map(|piece| (piece.push[3] as usize / WORDS, piece.has_walls)).collect();
+        for (own, place) in drawn.iter().map(|(own, _)| (*own, &ground.places[*own])) {
+            let tile = Tile { level: place.level, face: place.face, x: place.at[0], y: place.at[1] };
+            for (side, along) in (0..4).map(|side| (side, some())) {
+                let way = |out: f64| [[along, -out], [along, 1.0 + out], [-out, along], [1.0 + out, along]][side];
+                let there = tile.at(way(1e-7)[0], way(1e-7)[1]);
+                let beside = drawn.iter().find_map(|(i, _)| on(&ground.places[*i], there).map(|at| (*i, at)));
+                let Some((other, at)) = beside else { continue };
+                let heights = [surface_at(surface.words(), own, way(0.0)), surface_at(surface.words(), other, at)];
+                let apart = (heights[0] - heights[1]).abs();
+                if apart < 1.0 {
+                    continue;
+                }
+                let higher = if heights[0] > heights[1] { own } else { other };
+                let deep = f64::from(surface.words()[higher * WORDS + WORDS - 1] >> 16) * STEP;
+                assert!(ground.places[higher].has_walls && deep > apart, "a gap of {apart} m, and a wall of {deep} m, {place:?}");
+                let [same_level, same_face] = [ground.places[other].level == place.level, ground.places[other].face == place.face];
+                met[if !same_level { 2 } else { usize::from(!same_face) }] += 1;
+            }
+        }
+    }
+    // How steep it is on that border is told by the ground beyond, and not by how far that is below.
+    let told = |piece: usize, x: i32, y: i32| told(surface.words(), piece * WORDS, number([x, y]));
+    let mut steep = 0;
+    for (left, place) in ground.places.iter().enumerate() {
+        let is_right = |other: &Place| (other.level, other.face, other.at) == (place.level, place.face, [place.at[0] + 1, place.at[1]]);
+        let Some(right) = ground.places.iter().position(is_right) else { continue };
+        for y in 0..=CELLS as i32 {
+            let far = CELLS as i32;
+            if told(left, far, y) != told(right, 0, y) {
+                assert_eq!(told(left, far + 1, y) - told(left, far, y), told(right, 1, y) - told(right, 0, y));
+                steep += 1;
+            }
+        }
+    }
+    assert!(steep > 100, "{steep}");
+    println!(
+        "places where the ground is apart: {} on one level, {} of them over the edge of a face, {} between two levels",
+        met[0] + met[1],
+        met[1],
+        met[2]
+    );
+    assert!(met.iter().all(|met| *met > 100), "{met:?}");
 }
 
 /// A wall ends under the ground beside it, whatever level that is of: nobody sees its feet, and nothing behind it is hidden by them. That

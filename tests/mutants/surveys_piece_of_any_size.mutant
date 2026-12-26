@@ -1,0 +1,8 @@
+# A sheet with too few cells is not refused.
+file: assembler/src/surveys.rs
+killed-by: -p atlas_assembler --test surveys e2e_surveys_that_do_not_fit_are_refused
+--- find
+if heights.len() != columns * rows {
+--- replace
+if heights.len() > columns * rows {
+--- end

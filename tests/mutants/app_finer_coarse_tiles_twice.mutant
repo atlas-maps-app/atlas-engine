@@ -1,0 +1,8 @@
+# A coarse tile that is around two places is there twice.
+file: crates/atlas_app/src/ground.rs
+killed-by: -p atlas_app --lib of_two_files_about_the_same_place_the_first_is_drawn
+--- find
+others.iter().all(|other| other.bounds(*tile).is_err())
+--- replace
+others.iter().all(|_| true)
+--- end

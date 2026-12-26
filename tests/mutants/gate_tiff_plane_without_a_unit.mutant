@@ -1,0 +1,8 @@
+# Nobody misses the unit of a plane.
+file: crates/atlas_gate/src/tiff.rs
+killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
+--- find
+&[1024, 1025, 3072, 3076]
+--- replace
+&[1024, 1025, 3072]
+--- end

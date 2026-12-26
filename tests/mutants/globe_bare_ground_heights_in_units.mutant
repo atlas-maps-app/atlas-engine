@@ -1,0 +1,8 @@
+# Heights are taken for metres before they are any.
+file: shaders/globe.frag
+killed-by: -p e2e --test ground e2e_the_ground_is_green_rock_and_snow_where_it_should_be
+--- find
+float metres = high * WGS84_A;
+--- replace
+float metres = high;
+--- end

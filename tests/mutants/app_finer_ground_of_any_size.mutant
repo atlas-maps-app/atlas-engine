@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/ground.rs
 killed-by: -p atlas_app --test ground e2e_no_file_of_finer_ground_takes_all_memory
 --- find
-if tiles > MOST {
+const MOST: usize = 4096;
 --- replace
-if tiles > MOST * 1000 {
+const MOST: usize = 4096 * 1000;
 --- end

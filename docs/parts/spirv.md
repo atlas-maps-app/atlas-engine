@@ -48,7 +48,7 @@ SPIR-V newer than 1.3 is refused: nobody has looked at what is different there.
 
 ## Packed
 
-The fifteen programs have 169,368 bytes. In the application they take 56,135 (`pack.rs`). A word
+The fifteen programs have 170,440 bytes. In the application they take 56,537 (`pack.rs`). A word
 of a program is a small number for the most part, or an id: the number of a value that an
 instruction has made. `xtask shaders` numbers the ids in the order in which they first appear
 (`spirv-opt --compact-ids`), so most of them are new, or were a moment ago. So:
@@ -142,30 +142,30 @@ The program the driver gets, for linear output:
 
 | parts | words | instructions that do work |
 |-------|---:|---:|
-| the whole shader | 15,055 | |
-| all | 11,481 | 1,390 |
-| all but the roads | 11,439 | 1,384 |
-| nor relief | 10,717 | 1,275 |
-| nor the planets | 10,434 | 1,238 |
-| nor the Moon | 9,273 | 1,068 |
-| nor rivers and borders | 9,171 | 1,058 |
-| nor ice | 9,103 | 1,048 |
-| nor any land | 8,952 | 1,034 |
-| nor the sun | 8,645 | 991 |
-| aurora | 6,241 | 638 |
-| atmosphere and graticule | 4,972 | 431 |
-| atmosphere | 4,385 | 337 |
-| atmosphere out of a table | 3,981 | 265 |
-| relief | 3,290 | 187 |
-| Moon | 3,484 | 218 |
-| planets | 2,851 | 115 |
-| sun | 2,875 | 121 |
-| graticule | 3,155 | 172 |
-| land, rivers, borders and roads | 2,863 | 108 |
-| land, rivers and borders | 2,821 | 102 |
-| land and ice | 2,787 | 102 |
-| land | 2,719 | 92 |
-| none | 2,568 | 78 |
+| the whole shader | 15,309 | |
+| all | 11,547 | 1,390 |
+| all but the roads | 11,505 | 1,384 |
+| nor relief | 10,783 | 1,275 |
+| nor the planets | 10,500 | 1,238 |
+| nor the Moon | 9,339 | 1,068 |
+| nor rivers and borders | 9,237 | 1,058 |
+| nor ice | 9,169 | 1,048 |
+| nor any land | 9,018 | 1,034 |
+| nor the sun | 8,711 | 991 |
+| aurora | 6,307 | 638 |
+| atmosphere and graticule | 5,038 | 431 |
+| atmosphere | 4,451 | 337 |
+| atmosphere out of a table | 4,047 | 265 |
+| relief | 3,356 | 187 |
+| Moon | 3,550 | 218 |
+| planets | 2,917 | 115 |
+| sun | 2,941 | 121 |
+| graticule | 3,221 | 172 |
+| land, rivers, borders and roads | 2,929 | 108 |
+| land, rivers and borders | 2,887 | 102 |
+| land and ice | 2,853 | 102 |
+| land | 2,785 | 92 |
+| none | 2,634 | 78 |
 
 When a part comes into the shader, every program without it stays as it was, but for words that
 declare constants and types: 40 for the sun, 58 for the land, 29 for the ice, 21 for rivers and
@@ -175,7 +175,7 @@ for the formula that says [how deep the air is on the way to the sun](atmosphere
 33 for [roads](roads.md), 67 for [the table of the air](atmosphere.md#the-table), which leaves 46 more in
 the air without a table, 57 for [an image of the aurora](aurora.md#out-of-an-image), which leaves 29 more in an
 aurora that every pixel works out, and 58 for [the ground's surface](ground.md), which leaves 5 to 14 more where there is air
-or an aurora. (Of those that do work it leaves one or two: a value that would have come two ways and now comes one. That is
+or an aurora, and 66 for [what the ground is made of](ground.md#what-it-is-made-of). (Of those that do work it leaves one or two: a value that would have come two ways and now comes one. That is
 no work for a GPU.) (Beside borders roads that are off leave 22 more: labels, between which nothing is left
 to do.)
 To a pixel a star is what a planet is, so stars are not in this table. What knows them is the program for the

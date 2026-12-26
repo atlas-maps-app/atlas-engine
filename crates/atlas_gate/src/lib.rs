@@ -29,6 +29,7 @@ mod inflate;
 mod kept;
 mod kp;
 mod letters;
+mod lzw;
 mod mosaic;
 mod names;
 pub mod osm;

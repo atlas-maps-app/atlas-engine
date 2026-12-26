@@ -1,0 +1,8 @@
+# Near the pole the latitude is worked out from its sine.
+file: assembler/src/planes.rs
+killed-by: -p atlas_assembler --test planes e2e_every_place_comes_back_from_its_plane
+--- find
+(isometric + e * (e * sin).atanh()).sinh().atan()
+--- replace
+(isometric + e * (e * sin).atanh()).tanh().asin()
+--- end

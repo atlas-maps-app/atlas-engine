@@ -1,0 +1,8 @@
+# Bessel's ellipsoid is moved the wrong way along the Earth's axis.
+file: assembler/src/planes.rs
+killed-by: -p atlas_assembler --test planes e2e_places_in_switzerland_are_where_swisstopo_says
+--- find
+z: 405.346
+--- replace
+z: -405.346
+--- end

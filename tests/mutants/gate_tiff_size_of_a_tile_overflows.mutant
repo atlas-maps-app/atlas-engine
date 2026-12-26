@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_memory_for_a_picture_is_bounded_by_the_caller
 --- find
-let unpacked = (cell * u64::from(side)).saturating_mul(u64::from(side));
+let unpacked = (kind.cell * u64::from(side)).saturating_mul(u64::from(side));
 --- replace
-let unpacked = cell * u64::from(side) * u64::from(side);
+let unpacked = kind.cell * u64::from(side) * u64::from(side);
 --- end
