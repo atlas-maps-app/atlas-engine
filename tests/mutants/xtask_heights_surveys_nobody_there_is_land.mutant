@@ -1,8 +1,0 @@
-# Where no picture has anything is land, and not the sea.
-file: xtask/src/heights/surveys.rs
-killed-by: -p xtask heights::surveys::tests::sheets_of_surveys_and_pictures_become_one_ground
---- find
-let mut heights = vec![0.0; size[0] * size[1]];
---- replace
-let mut heights = vec![1.0; size[0] * size[1]];
---- end

@@ -43,7 +43,6 @@ pub const SPEC_WORDS: usize = 24;
 pub const ALBEDO: [f64; 3] = [0.020, 0.060, 0.140];
 pub const LAND_ALBEDO: [f64; 3] = [0.130, 0.170, 0.070];
 pub const ICE_ALBEDO: [f64; 3] = [0.700, 0.750, 0.800];
-pub const ROCK_ALBEDO: [f64; 3] = [0.160, 0.163, 0.135];
 pub const BORDER_COLOR: [f64; 3] = [0.900, 0.350, 0.100];
 pub const ROAD_COLOR: [f64; 3] = [0.420, 0.400, 0.360];
 pub const MOTORWAY_COLOR: [f64; 3] = [0.800, 0.560, 0.200];

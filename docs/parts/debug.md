@@ -17,7 +17,7 @@ log](../PHONES.md#what-the-second-phone-said-the-next-day) has come out of it.
 ```sh
 cargo run -p xtask -- apk --debug                    # makes target/apk-debug/atlas-debug.apk
 cargo run -p xtask -- apk --debug --out FOLDER       # and puts it there as atlas-debug-COMMIT.apk
-cargo run -p xtask -- apk --debug --finer FILE       # with finer ground for a part of the Earth in it (more than once: for more parts)
+cargo run -p xtask -- apk --debug --finer FILE       # with finer ground for a part of the Earth in it
 cargo run -p xtask -- apk --debug --internet         # one that can use the internet as well, if somebody turns that on (internet.md)
 cargo run -p xtask -- apk --debug --check FILE       # looks at one that is there
 ```
@@ -39,7 +39,7 @@ of the same files. So what it measures is what the other one would. What is not 
 | what Android calls it | `io.github.atlas_maps_app.atlas` | `io.github.atlas_maps_app.atlas.debug` |
 | [its icon](icon.md) | the bar of the A is green | the bar of the A is orange |
 | what is under its icon | Atlas | Atlas Debug |
-| its version | `0.1.0` | `0.1.0-debug-0123abcd`: from which commit it is |
+| its version | `0.2.0` | `0.2.0-debug-0123abcd`: from which commit it is |
 | its number for Android | a larger one for each version | always 1 |
 | the names of its functions | in a file beside it | in its library |
 | its key | in a release [one that lasts](../RELEASES.md#the-key-of-androids-packages), else of the machine that has made it | [in this repository](../../xtask/src/apk/public-key-proves-nothing.txt) |
@@ -59,7 +59,7 @@ of the same files. So what it measures is what the other one would. What is not 
   pictures twice, and the log says which of them [were not the same](panel.md#the-same-picture-twice).
 - **Finer ground is there for whoever has a surface**, and needs no cable: if there is a file for that in the package,
   the ground [with a surface](ground.md) has it, whether that was switched on in the panel (DO, Everest) or by
-  [`--ground`](android.md#what-else-is-asked-of-the-system). `--finer` can still name others, and then only those are drawn. The log says at each
+  [`--ground`](android.md#what-else-is-asked-of-the-system). `--finer` can still name another one. The log says at each
   start that it is there. If the file is damaged the panel says so, and the land stays. Nothing switches the surface on
   by itself: such a package starts like every other, with land, lines and names. (Nothing lies on a surface yet, and
   from 2,000 km up one sees only sea on it.)

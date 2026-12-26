@@ -1,8 +1,0 @@
-# A wall between two files goes as deep as the ground falls beside it, but it begins higher up than that.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground no_gap_is_between_two_files
---- find
-let falls = pieces[other].falls(back, OUT) + apart(&pieces[i], &pieces[other], [side, back]);
---- replace
-let falls = pieces[other].falls(back, OUT);
---- end

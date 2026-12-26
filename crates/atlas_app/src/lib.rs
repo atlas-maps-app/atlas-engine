@@ -103,7 +103,7 @@ atlas - globe renderer
                          is sea
   --finer FILE           finer ground for a part of it, as `xtask heights` makes it of a
                          map, and with that --ground. In a package that has one the name
-                         is finer. More than once: of two for the same place the first
+                         is finer
   --no-land              turn the land part off, and with it what is on it
   --no-lakes             turn the lakes part off
   --no-ice               turn the ice part off
@@ -191,8 +191,8 @@ struct Args {
     stars: Option<String>,
     /// And the one with the heights of the ground.
     heights: Option<String>,
-    /// The files with finer heights of parts of the Earth. None come with the program.
-    finer: Vec<String>,
+    /// The file with finer heights of a part of the Earth. None come with the program.
+    finer: Option<String>,
     /// The file with buildings. None come with the program.
     buildings: Option<String>,
     /// The program's own file, and whether it is in an application bundle.
@@ -317,7 +317,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
         letters: None,
         stars: None,
         heights: None,
-        finer: Vec::new(),
+        finer: None,
         buildings: None,
         program,
         bundled,
@@ -403,10 +403,7 @@ fn parse_args(mut it: impl Iterator<Item = String>, alone: bool) -> Result<Args,
             "--heights" => a.heights = Some(value("--heights")?),
             "--buildings" => (a.buildings, a.features) = (Some(value("--buildings")?), a.features.with(Features::BUILDINGS)),
             "--ground" => ground = true,
-            "--finer" => {
-                a.finer.push(value("--finer")?);
-                ground = true;
-            }
+            "--finer" => (a.finer, ground) = (Some(value("--finer")?), true),
             "--no-land" => a.features = a.features.without(Features::LAND),
             "--no-lakes" => a.features = a.features.without(Features::LAKES),
             "--no-ice" => a.features = a.features.without(Features::ICE),

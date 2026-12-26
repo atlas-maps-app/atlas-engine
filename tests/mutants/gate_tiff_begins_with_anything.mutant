@@ -4,5 +4,5 @@ killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
 --- find
 _ => return refuse(0, Why::Malformed("something else than a TIFF file")),
 --- replace
-_ => false,
+_ => {}
 --- end

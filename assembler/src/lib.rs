@@ -28,8 +28,7 @@
 //! globe has to read only a few. `atlas_gate::world` reads it.
 //!
 //! [`heights`] makes a file of the heights of the ground out of a picture of the Earth. It is read by
-//! `atlas_gate::Heights`. [`heights_of_a_part`] makes one of finer heights of a part of it. [`to_plane`] says where a place is on the
-//! planes in which surveys are made, [`from_plane`] which place is there.
+//! `atlas_gate::Heights`. [`heights_of_a_part`] makes one of finer heights of a part of it.
 //!
 //! [`cover()`] makes a file of what covers the ground out of a map with a class in every cell. It is read by
 //! `atlas_gate::Cover`.
@@ -56,7 +55,6 @@ mod mosaic;
 mod names;
 mod pack;
 mod part;
-mod planes;
 mod repair;
 mod rim;
 mod rings;
@@ -64,7 +62,6 @@ mod seas;
 mod sine;
 mod stars;
 mod strokes;
-mod surveys;
 mod tiles;
 mod union;
 mod ways;
@@ -83,13 +80,11 @@ pub use ground::Picture;
 pub use heights::{Level, heights};
 pub use letters::letters;
 pub use names::{Country, Town, names, names_with_seas};
-pub use part::{Around, Cutout, heights_of_a_part, heights_of_surveys};
-pub use planes::{from_plane, to_plane};
+pub use part::{Around, Cutout, heights_of_a_part};
 pub use repair::{filled, holes, square_km, up_to_the_end};
 pub use seas::{Dry, Sea};
 pub use stars::stars;
 pub use strokes::{Kind, Seen};
-pub use surveys::{Piece, Rectangle, Survey};
 pub use union::union;
 pub use world::{Content, write_world, write_world_for};
 

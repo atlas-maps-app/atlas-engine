@@ -495,7 +495,7 @@ fn again(app: &App) -> String {
     if app.features.contains(Features::GROUND) {
         text += " --ground";
         // (Without it there is another surface, and so another picture.)
-        for finer in app.ground.iter().flat_map(|given| &given.finer) {
+        if let Some(finer) = app.ground.as_ref().and_then(|given| given.finer.as_ref()) {
             let _ = write!(text, " --finer {finer}");
         }
     }

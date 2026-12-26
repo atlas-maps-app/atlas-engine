@@ -1,7 +1,7 @@
 N: android=http://schemas.android.com/apk/res/android
   E: manifest
-    A: android:versionCode(0x0101021b)=100
-    A: android:versionName(0x0101021c)="0.1.0" (Raw: "0.1.0")
+    A: android:versionCode(0x0101021b)=200
+    A: android:versionName(0x0101021c)="0.2.0" (Raw: "0.2.0")
     A: package="io.github.atlas_maps_app.atlas" (Raw: "io.github.atlas_maps_app.atlas")
       E: uses-sdk
         A: android:minSdkVersion(0x0101020c)=29

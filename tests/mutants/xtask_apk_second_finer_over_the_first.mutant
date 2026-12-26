@@ -1,8 +1,0 @@
-# The second file with finer ground has the name of the first one in a package.
-file: xtask/src/apk.rs
-killed-by: -p xtask several_finer_files_are_in_a_package
---- find
-let number = if others == 0 { String::new() } else { (others + 1).to_string() };
---- replace
-let number = String::new();
---- end

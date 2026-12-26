@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/ground.rs
 killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
 --- find
-names.take_while(|name: &String| atlas_window::Shipped::open(&Path::from(name.as_str())).is_some()).collect()
+    atlas_window::Shipped::open(&Path::from(FILE)).is_some().then(|| FILE.into())
 --- replace
-names.take(1).collect()
+    Some(FILE.into())
 --- end

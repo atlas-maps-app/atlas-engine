@@ -48,10 +48,9 @@ tunnels and 35,517,624 single trees. Of the tables used today only seas and rive
 | all land | [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), 2024_1; most tiles from [Amazon's copy](https://registry.opendata.aws/copernicus-dem/) of 2021: `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N52_00_E005_00_DEM/Copernicus_DSM_COG_10_N52_00_E005_00_DEM.tif` | 30 m; LE90 below 4 m, [1.92 m on average](https://dataspace.copernicus.eu/sites/default/files/media/files/2026-10/geo1988-copernicusdem-spe-002_producthandbook_i6.1.pdf) without Greenland and Antarctica (table 12) | [587.4 GB](https://source.coop/portolan-mirrors/copernicus-dem) | [its own](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf), free, with duties | GeoTIFF, float, DEFLATE, predictor 3: being built |
 | 227 of its 26,475 tiles | a [mirror of 2024_1](https://data.source.coop/portolan-mirrors/copernicus-dem/glo-30-2024-1/README.md), `https://data.source.coop/portolan-mirrors/copernicus-dem/glo-30-2024-1/N40_E045/N40_E045_DEM.tif` | newer than Amazon's copy, or missing there | | as above | packing not stated |
 | low coasts, bare ground | [DeltaDTM v1.1](https://data.4tu.nl/datasets/1da2e70f-6c4d-4b03-86bd-b53e789cc629) | 30 m, below 10 m over the sea; 0.43 m off on average | 35,957,367,242 | CC BY 4.0 | GeoTIFF in ZIP; packing not known |
-| zero level | [EGM2008, 2.5 minutes](https://cdn.proj.org/us_nga_README.txt) | 4.6 km; [0.135 m off at most](https://geographiclib.sourceforge.io/C++/doc/geoid.html) | 80,585,622 | public domain | GeoTIFF, another kind: [read](parts/heights.md#several-maps-one-ground) |
+| zero level | [EGM2008, 2.5 minutes](https://cdn.proj.org/us_nga_README.txt) | 4.6 km; [0.135 m off at most](https://geographiclib.sourceforge.io/C++/doc/geoid.html) | 80,585,622 | public domain | GeoTIFF, another kind |
 | floor of the sea, bed under ice | [GEBCO_2026](https://www.gebco.net/data-products-gridded-bathymetry-data/gebco2026-grid) | 15 seconds (460 m) | 4 GB | public domain | GeoTIFF in ZIP, another kind |
-| finer: Switzerland | [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d) | 0.5 m or 2 m; 0.3 to 3 m off | about 770 or 44 GB | [free, name the source](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) | GeoTIFF, LZW: [read](parts/heights.md#zermatt-and-reine) |
-| finer: the Arctic from 60° north on | [ArcticDEM 4.1](https://www.pgc.umn.edu/data/arcticdem/), mosaics of 50 x 50 km | 2 m, over the ellipsoid; the ground with what stands on it, out of photographs | not summed; one of Lofoten has 172,318,615 | [CC BY 4.0](https://registry.opendata.aws/pgc-arcticdem/) | GeoTIFF, LZW, predictor 3: [read](parts/heights.md#zermatt-and-reine) |
+| finer: Switzerland | [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d) | 0.5 m or 2 m; 0.3 to 3 m off | about 770 or 44 GB | [free, name the source](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) | GeoTIFF, LZW |
 | finer: Netherlands | [AHN4](https://service.pdok.nl/rws/actueel-hoogtebestand-nederland/atom/index.xml) | 0.5 m, flown 2020 to 2022 | not summed | CC0 | GeoTIFF |
 | finer: Austria | [ALS DTM](https://data.bev.gv.at/geonetwork/srv/api/records/5ce253fc-b7c5-4362-97af-6556c18a45d9/formatters/xml), 15 September 2024 | 1 m; ±0.5 m | 55 tiles, one has 166,522,867 | CC BY 4.0 | GeoTIFF |
 | finer: USA | [3DEP, seamless 1 m](https://catalog.data.gov/dataset/seamless-1-meter-digital-elevation-models-dems-usgs-national-map-3dep-downloadable-data-co) | 1 m, where flown | not summed | public domain | GeoTIFF |
@@ -139,7 +138,6 @@ Trees in 3D are grown by the program out of class, height and region. The sun by
 | Surface water | "Source: EC JRC/Google", and the paper named on its page |
 | CHMv2 | Meta and World Resources Institute, 2026, and "Source imagery for CHM © 2016 Vantor" |
 | 3DBAG; Switzerland | "© 3DBAG by tudelft3d and 3DGI" with [a link](https://docs.3dbag.nl/en/copyright); "©swisstopo" |
-| ArcticDEM | with a picture ["DEM(s) courtesy of the Polar Geospatial Center"](https://www.pgc.umn.edu/guides/user-services/acknowledgement-policy/), elsewhere the longer sentence on that page, and: Porter et al., 2023, "ArcticDEM - Mosaics, Version 4.1", DOI 10.7910/DVN/3VDC4W |
 | other CC BY sources | [name, licence with its link, and that it was changed](https://creativecommons.org/licenses/by/4.0/deed.en); the citation stands on the linked page |
 | ETOPO; GEBCO | "NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model.", DOI 10.25921/fd45-gt74; the name GEBCO_2026, DOI 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, and that it is not for navigation |
 | Microsoft; Noto | the text of [the agreement](https://cdla.dev/permissive-2-0/), of the OFL |
@@ -278,7 +276,7 @@ the program shows what it has and says how old that is. In this order:
   [abstract](https://repository.tudelft.nl/record/uuid:bf89da1d-0ef5-4ec6-b1d0-e39d4bfe3a99) has 0.45 m for v1.0.
 - **JRC's flood maps at JRC**, whose servers were out of service: licence, sizes, the ground used.
 - **How exact** CHMv2 is as means of 10 m, and how exact GLOBathy, PLATEAU and Berlin's roofs are.
-- **The licence** of Helsinki's vehicles. ArcticDEM's own page has only a duty to acknowledge; its licence stands where Amazon keeps the copy.
+- **Licences** of Helsinki's vehicles and of ArcticDEM (its page has only a duty to acknowledge).
 - **The thickness of the crust, and a map of the rocks**: no source with a clear licence was found.
 - **Sizes** marked "not stated" or "not summed"; fine ground in other countries than the five in 2.2.
 - **What the tags of OSM take** in our container, and what forests cost in heights: not measured.

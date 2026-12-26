@@ -1,8 +1,0 @@
-# What was named first is left out where the GPU cannot take all.
-file: crates/atlas_app/src/ground.rs
-killed-by: -p atlas_app --lib a_gpu_that_cannot_take_all_files_has_the_first
---- find
-let last = finer.pop().unwrap_or_default();
---- replace
-let last = finer.remove(0);
---- end

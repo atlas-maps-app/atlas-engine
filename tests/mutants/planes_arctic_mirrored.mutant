@@ -1,8 +1,0 @@
-# The Arctic is seen from below.
-file: assembler/src/planes.rs
-killed-by: -p atlas_assembler --test planes e2e_places_on_planes_are_right_to_a_hundredth_of_a_millimetre
---- find
-[far * sin, -far * cos]
---- replace
-[-far * sin, -far * cos]
---- end

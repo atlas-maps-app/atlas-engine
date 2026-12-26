@@ -1,8 +1,0 @@
-# Between two rows of the net on which places are worked out the lower one is taken for the upper one.
-file: assembler/src/surveys.rs
-killed-by: -p atlas_assembler --test surveys e2e_surveys_are_in_the_heights_of_all_levels
---- find
-self.knots[from + self.columns + own], down)
---- replace
-self.knots[from + own], down)
---- end

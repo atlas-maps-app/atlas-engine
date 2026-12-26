@@ -47,7 +47,7 @@ mark 1 again: --size 1080x2340 --density 2.6 --lat 47.1 --lon 8.2 --alt 6500 --h
 ```
 
 If the surface is on, and the package has finer ground in it for a part of the Earth, there is `--finer finer`: that is what the package
-calls it. With more than one there is `--finer finer2` as well, and so on. On a desk they are the files that the package was made with.
+calls it. On a desk it is the file that the package was made with.
 
 **A place** is one of those that `--measure` looks at, in its own light: the time goes there, too. That is lent. Whoever goes
 on, or home, leaves it there, and a program that is started again goes on in the place that it was in and in the present. The

@@ -2,7 +2,7 @@
 file: crates/atlas_gate/src/tiff.rs
 killed-by: -p atlas_gate --test tiff e2e_every_broken_rule_of_a_picture_is_named
 --- find
-        if seen != needed.len() {
+        if seen != 3 {
 --- replace
-        if seen > needed.len() {
+        if seen > 3 {
 --- end

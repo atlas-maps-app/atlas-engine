@@ -1,8 +1,0 @@
-# A text is held against all of the room, and not against what is left of it.
-file: crates/atlas_gate/src/lzw.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
---- find
-if long > out.len() - written {
---- replace
-if long > out.len() {
---- end

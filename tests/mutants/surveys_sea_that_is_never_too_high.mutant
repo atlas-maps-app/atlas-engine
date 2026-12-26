@@ -1,8 +1,0 @@
-# The survey is as sure of land in the sea of the picture as on its land, so where it has the sea 1 m too high there is land.
-file: assembler/src/surveys.rs
-killed-by: -p atlas_assembler --test surveys e2e_a_shore_is_where_the_survey_has_it_and_the_sea_where_the_picture_has
---- find
-Around::Both if metres <= SHORE + (ROCK - SHORE) * cutout.sea(at) => 0.0,
---- replace
-Around::Both if metres <= SHORE => 0.0,
---- end

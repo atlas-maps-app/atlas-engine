@@ -1,8 +1,0 @@
-# Two places that lie in the same coarse tile are taken for the same.
-file: crates/atlas_app/src/ground.rs
-killed-by: -p atlas_app --lib of_two_files_about_the_same_place_the_first_is_drawn
---- find
-let [level, last] = [coarse, fine].map(|heights| heights.levels() - 1);
---- replace
-let [level, last] = [4, fine.levels() - 1];
---- end

@@ -2,7 +2,7 @@
 file: shaders/globe.frag
 killed-by: -p e2e --test ground e2e_a_gentle_slope_has_no_rings
 --- find
-own = normalize(own);
+mix(n, normalize(own), real)
 --- replace
-own = own;
+mix(n, own, real)
 --- end

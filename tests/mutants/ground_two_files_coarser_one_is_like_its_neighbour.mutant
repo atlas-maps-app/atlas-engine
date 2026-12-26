@@ -1,8 +1,0 @@
-# Where finer ground of one file ends at coarser ground of another one, the wall is only as deep as if that were out of the same file.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground no_gap_is_between_two_files
---- find
-let walls = most + apart + sag(above) + 1.0;
---- replace
-let walls = most + 0.0 * apart + sag(above) + 1.0;
---- end

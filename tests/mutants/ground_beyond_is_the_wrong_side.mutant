@@ -2,7 +2,7 @@
 file: crates/atlas_ground/src/lib.rs
 killed-by: -p atlas_ground a_piece_knows_how_high_it_is_beyond_its_borders
 --- find
-i32::from(pieces[same].side(side ^ 1, inside, n))
+*beyond = pieces[same].side(side ^ 1, 1, n);
 --- replace
-i32::from(pieces[same].side(side, inside, n))
+*beyond = pieces[same].side(side, 1, n);
 --- end

@@ -1,8 +1,0 @@
-# A tile does not say how high the cells of the survey in it are.
-file: assembler/src/surveys.rs
-killed-by: -p atlas_assembler --test surveys e2e_a_single_cell_of_a_survey_is_in_the_bounds_of_its_tiles
---- find
-extent = four.iter().fold(extent, |[low, high], height| [low.min(*height), high.max(*height)]);
---- replace
-extent = [extent[0].min(9999.0), extent[1]];
---- end

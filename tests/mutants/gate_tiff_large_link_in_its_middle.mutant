@@ -1,8 +1,0 @@
-# In a large file a refusal points into the middle of a place.
-file: crates/atlas_gate/src/tiff.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
---- find
-at: end - if self.large { 8 } else { 4 },
---- replace
-at: end - 4,
---- end

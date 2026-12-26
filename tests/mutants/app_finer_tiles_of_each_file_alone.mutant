@@ -1,8 +1,0 @@
-# Each file may have 4,096 tiles, however many there are already.
-file: crates/atlas_app/src/ground.rs
-killed-by: -p atlas_app --test ground e2e_files_of_finer_ground_that_no_longer_fit_are_left_out
---- find
-tiles += own;
---- replace
-tiles += 0 * own;
---- end

@@ -1,8 +1,0 @@
-# On the Arctic plane Greenwich is below the pole.
-file: assembler/src/planes.rs
-killed-by: -p atlas_assembler --test planes e2e_places_on_planes_are_right_to_a_hundredth_of_a_millimetre
---- find
-const DOWN: f64 = -45.0;
---- replace
-const DOWN: f64 = 0.0;
---- end

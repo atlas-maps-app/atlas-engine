@@ -2,7 +2,7 @@
 file: crates/atlas_app/src/ground.rs
 killed-by: -p atlas_android --features debug --test debug_ground e2e_debug_a_package_with_finer_ground_shows_it
 --- find
-        finer = of_the_package();
+    let finer = &finer.clone().or_else(of_the_package);
 --- replace
-        finer = Vec::new();
+    let finer = &finer.clone().or(None::<String>);
 --- end

@@ -1,9 +1,0 @@
-# Over the edge of a face the border of the other file is read from its wrong end.
-file: crates/atlas_ground/src/lib.rs
-killed-by: -p atlas_ground no_gap_is_between_two_files
---- find
-let at = [[along, 0.0], [along, 1.0], [0.0, along], [1.0, along]][side];
---- replace
-let along = 1.0 - along;
-        let at = [[along, 0.0], [along, 1.0], [0.0, along], [1.0, along]][side];
---- end

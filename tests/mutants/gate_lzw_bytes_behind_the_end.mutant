@@ -1,8 +1,0 @@
-# What stands behind the end of a tile is passed over.
-file: crates/atlas_gate/src/lzw.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_lzw_is_named
---- find
- != 0 || at != input.len() {
---- replace
- != 0 {
---- end

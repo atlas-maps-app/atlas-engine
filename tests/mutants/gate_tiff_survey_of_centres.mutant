@@ -1,8 +1,0 @@
-# The heights of a survey may be those of the centres of its cells, and are taken for those of all of them.
-file: crates/atlas_gate/src/tiff.rs
-killed-by: -p atlas_gate --test survey e2e_every_broken_rule_of_a_survey_is_named
---- find
-value == 1 || value == 2 && in_degrees
---- replace
-value == 1 || value == 2
---- end

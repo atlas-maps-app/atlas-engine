@@ -1,0 +1,8 @@
+# The step that looks whose key the packages have leaves out every one of them, and not only the debug package.
+file: .github/workflows/release.yml
+killed-by: -p e2e --test rules e2e_a_release_is_made_of_what_has_passed_and_written_in_one_place
+--- find
+            case "$file" in *-debug.apk) continue ;; esac
+--- replace
+            case "$file" in *.apk) continue ;; esac
+--- end

@@ -105,7 +105,8 @@ jobs:
           ours="$(sed -n 's/^    \([0-9a-f]\{64\}\)$/\1/p' docs/RELEASES.md)"
           test -n "$ours" || { echo "docs/RELEASES.md does not say whose key it is"; exit 1; }
           for signer in "$ANDROID_HOME"/build-tools/*/apksigner; do :; done
-          for file in files/*-android-arm64.apk files/*-android-arm64-internet.apk; do
+          for file in files/*.apk; do
+            case "$file" in *-debug.apk) continue ;; esac
             theirs="$("$signer" verify --print-certs "$file" | sed -n 's/^.* certificate SHA-256 digest: //p' | sort -u)"
             test "$theirs" = "$ours" || { echo "$file is signed with the key $theirs"; exit 1; }
           done

@@ -9,7 +9,7 @@ use atlas_gate::Heights;
 use atlas_geo::cube::{Tile, to_unit};
 use atlas_geo::heights::{CELLS, Grid, METRE, Room, Steps, finer};
 use atlas_geo::{Geodetic, WGS84_A, ecef_to_geodetic, geodetic_to_ecef, ray_ellipsoid, surface_normal};
-use atlas_globe::{ALBEDO, ICE_ALBEDO, LAND_ALBEDO, ROCK_ALBEDO};
+use atlas_globe::{ALBEDO, LAND_ALBEDO};
 use atlas_ground::STEP;
 use atlas_math::DVec3;
 use std::collections::BTreeMap;
@@ -50,19 +50,6 @@ pub fn degree_of_mountains(first: [f64; 2]) -> Vec<u8> {
         let steep = 0.5 + 0.5 * noise(x / 60.0, y / 60.0, 0);
         let hills = |wide: u64| 12.0 * wide as f64 * noise(x / wide as f64, y / wide as f64, wide);
         (5000.0 + hills(100) + steep * steep * (hills(50) + hills(25) + hills(12) + hills(6) + hills(3))) as f32
-    };
-    degree(Cutout { first, per_degree: [400, 400], columns: WIDE, heights: (0..WIDE * WIDE).map(height).collect() }, 8)
-}
-
-/// The levels 4 to 8 of a degree with one plain at `low` metres in its west, a wall of 55 degrees up to one at `high`, and from there on a slope of a few
-/// degrees back down to `low`, which is as high in the east. Every height between the two is there, steep and gentle.
-pub fn degree_with_a_wall(first: [f64; 2], low: f64, high: f64) -> Vec<u8> {
-    const WIDE: usize = 401;
-    let cell = 111_200.0 * (first[1] - 0.5).to_radians().cos() / (WIDE - 1) as f64;
-    let height = |i: usize| {
-        let x = (i % WIDE) as f64;
-        let up = low + (x - 80.0) * cell * 55f64.to_radians().tan();
-        up.min(low + (380.0 - x) / 180.0 * (high - low)).clamp(low, high) as f32
     };
     degree(Cutout { first, per_degree: [400, 400], columns: WIDE, heights: (0..WIDE * WIDE).map(height).collect() }, 8)
 }
@@ -117,22 +104,10 @@ pub struct Look {
     pub seen: Seen,
     /// Red, green and blue.
     pub light: [f64; 3],
-    /// How much of the light that falls there the ground gives back. Nothing in the sky.
-    pub albedo: [f64; 3],
-    /// Where that is on land: how many degrees north, how many metres up, and how many degrees steep.
-    pub place: [f64; 3],
     /// How far away it is, in metres.
     pub far: f64,
     /// Which triangle of the ground it is, if it is any.
     pub triangle: Option<(Tile, usize, usize, bool)>,
-}
-
-impl Look {
-    /// How green the light would be if the same land lay so many metres higher.
-    pub fn if_higher(&self, by: f64) -> f64 {
-        let [north, metres, steep] = self.place;
-        self.light[1] / self.albedo[1] * bare_ground(north, metres + by, steep)[1]
-    }
 }
 
 /// A triangle of the ground, and how high it is at the place that was asked for.
@@ -281,54 +256,24 @@ impl Globe {
         };
         match (land, sea) {
             (Some(t), _) => {
-                let (place, own) = (ecef_to_geodetic(eye + way * t), flat(t));
-                let under = self.triangle(place);
-                let away = self.away(&under);
-                let steep = away.dot(own).clamp(-1.0, 1.0).acos().to_degrees();
-                let on = [place.lat.to_degrees(), under.height, steep];
-                let albedo = bare_ground(on[0], on[1], on[2]);
-                let falls = falls(view, (way, t), own, away);
-                Look { seen: Seen::Land, light: lit(albedo, falls), albedo, place: on, far: t, triangle: Some(under.which) }
+                let under = self.triangle(ecef_to_geodetic(eye + way * t));
+                let falls = falls(view, (way, t), flat(t), self.away(&under));
+                Look { seen: Seen::Land, light: lit(LAND_ALBEDO, falls), far: t, triangle: Some(under.which) }
             }
-            (None, Some(t)) => {
-                let light = lit(ALBEDO, flat(t).dot(view.sun_dir).max(0.0));
-                Look { seen: Seen::Sea, light, albedo: ALBEDO, place: [0.0; 3], far: t, triangle: None }
-            }
-            (None, None) => Look { seen: Seen::Sky, light: [0.0; 3], albedo: [0.0; 3], place: [0.0; 3], far: f64::MAX, triangle: None },
+            (None, Some(t)) => Look { seen: Seen::Sea, light: lit(ALBEDO, flat(t).dot(view.sun_dir).max(0.0)), far: t, triangle: None },
+            (None, None) => Look { seen: Seen::Sky, light: [0.0; 3], far: f64::MAX, triangle: None },
         }
     }
-}
-
-/// Nothing of it up to `from`, all of it from `to` on, and between the two a curve that begins and ends flat.
-fn smooth(from: f64, to: f64, at: f64) -> f64 {
-    let t = ((at - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-/// What the ground is made of at so many degrees north, so many metres up and so many degrees steep: green, rock, snow or something between them.
-/// (docs/parts/ground.md#what-it-is-made-of says why.)
-pub fn bare_ground(north: f64, metres: f64, steep: f64) -> [f64; 3] {
-    let level = steep.to_radians().cos();
-    // At the equator 1, and at a pole 0. In the south that comes sooner.
-    let warm = (1.0 - if north < 0.0 { 1.3 } else { 1.0 } * north.to_radians().sin().powi(2)).max(0.0);
-    let trees = (350.0 + 2250.0 * warm + 4500.0 * warm.powi(2)).min(4400.0);
-    let white = (200.0 + 2500.0 * warm + 6750.0 * warm.powi(2)).min(4900.0);
-    // (Steepness counts by its cosine, and these are those of 50, 35 and 10 degrees.)
-    let gentle = smooth(0.643, 0.819, level);
-    let rock = 1.0 - (1.0 - smooth(trees - 350.0, trees + 350.0, metres)).min(gentle);
-    let snow = smooth(white - 400.0, white + 400.0, metres) * smooth(0.643, 0.985, level);
-    [0, 1, 2].map(|c| (LAND_ALBEDO[c] * (1.0 - rock) + ROCK_ALBEDO[c] * rock) * (1.0 - snow) + ICE_ALBEDO[c] * snow)
-}
-
-/// Whether a picture without air has water in a pixel. The sea is more than twice as blue as it is green, and snow a little bluer than green.
-pub fn is_sea(light: [f32; 4]) -> bool {
-    light[2] > 1.5 * light[1]
 }
 
 /// How much of the sun's light the ground gets at the end of a way that is so long: as its own slope does as long as a pixel is no
 /// wider than 200 m there, as flat ground does from 800 m on, and between the two something of both. 15% of the light comes from all of
 /// the sky, and falls as on flat ground.
 fn falls(view: &View, (way, far): (DVec3, f64), flat: DVec3, own: DVec3) -> f64 {
+    let smooth = |from: f64, to: f64, at: f64| {
+        let t = ((at - from) / (to - from)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
     // (Towards the sides of a picture pixels are smaller, by the cosine.)
     let wide = far * 2.0 * (0.5 * view.camera.fov_y).tan() / f64::from(view.height) * way.dot(view.camera.forward());
     let real = 1.0 - smooth(200.0, 800.0, wide);
